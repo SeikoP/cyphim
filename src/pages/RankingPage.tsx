@@ -11,7 +11,7 @@ const TABS: Tab[] = [
   { label: "Series / TV", mediaType: "tv" },
 ];
 
-const CACHE_PREFIX = "tmdb_ranking_v2_";
+const CACHE_PREFIX = "tmdb_ranking_v3_";
 const CACHE_TTL = 30 * 60 * 1000;
 
 function cacheKey(mediaType: TmdbMediaType, region: string) {

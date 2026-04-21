@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { getTmdbTrending, getTmdbPosterUrl, getTmdbTitle, TMDB_REGIONS, type TmdbMovie } from "../services/api";
 import { SectionTitle } from "./SectionTitle";
 
-const CACHE_PREFIX = "tmdb_trending_section_v2_";
+const CACHE_PREFIX = "tmdb_trending_section_v3_";
 const CACHE_TTL = 30 * 60 * 1000;
 
 function loadCache(region: string): TmdbMovie[] | null {
