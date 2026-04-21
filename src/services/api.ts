@@ -163,10 +163,76 @@ export async function getMovieDetail(slug: string): Promise<MovieDetail> {
 }
 
 export async function searchMovies(keyword: string): Promise<Movie[]> {
-  const encoded = encodeURIComponent(keyword.trim());
+  const trimmed = keyword.trim();
+  const encoded = encodeURIComponent(trimmed);
   if (!encoded) return [];
-  const payload = await requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}`);
-  return pickItems(payload);
+
+  // Fetch 2 trang song song để có nhiều kết quả hơn
+  const [page1, page2] = await Promise.allSettled([
+    requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=1`),
+    requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=2`),
+  ]);
+
+  const items1 = page1.status === "fulfilled" ? pickItems(page1.value) : [];
+  const items2 = page2.status === "fulfilled" ? pickItems(page2.value) : [];
+
+  // Loại trùng theo slug
+  const seen = new Set<string>();
+  const combined: Movie[] = [];
+  for (const m of [...items1, ...items2]) {
+    if (!seen.has(m.slug)) { seen.add(m.slug); combined.push(m); }
+  }
+
+  return rankSearchResults(combined, trimmed);
+}
+
+/**
+ * Re-rank kết quả tìm kiếm client-side theo độ khớp với keyword.
+ * Score cao = hiển thị trước.
+ */
+export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
+  const kw = normalizeSearchText(keyword);
+  const kwParts = kw.split(/\s+/).filter(Boolean);
+
+  function score(m: Movie): number {
+    const title = normalizeSearchText(decodeUnicode(m.name || ""));
+    const origin = normalizeSearchText(decodeUnicode(m.origin_name || m.original_name || ""));
+    let s = 0;
+
+    // Khớp hoàn toàn tên tiếng Việt
+    if (title === kw) s += 100;
+    else if (title.startsWith(kw)) s += 70;
+    else if (title.includes(kw)) s += 40;
+
+    // Khớp hoàn toàn tên gốc
+    if (origin === kw) s += 80;
+    else if (origin.startsWith(kw)) s += 55;
+    else if (origin.includes(kw)) s += 30;
+
+    // Khớp từng từ (mỗi từ khớp trong title +15, trong origin +10)
+    for (const part of kwParts) {
+      if (title.includes(part)) s += 15;
+      if (origin.includes(part)) s += 10;
+    }
+
+    // Ưu tiên phim mới hơn
+    if (m.year) s += Math.min((m.year - 2000) * 0.5, 15);
+
+    return s;
+  }
+
+  return [...movies].sort((a, b) => score(b) - score(a));
+}
+
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export async function getCategoryMovies(
@@ -302,4 +368,85 @@ function writeCachedTaxonomy(value: { categories: TaxonomyOption[]; countries: T
 
 export function getPosterUrl(movie: Movie): string {
   return movie.poster_url || movie.thumb_url || "";
+}
+
+// ─── TMDB Trending ────────────────────────────────────────────────────────────
+
+const TMDB_BASE = "https://api.themoviedb.org/3";
+
+export interface TmdbMovie {
+  id: number;
+  title?: string;
+  name?: string;
+  original_title?: string;
+  original_name?: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  overview: string;
+  vote_average: number;
+  vote_count: number;
+  media_type: "movie" | "tv";
+  popularity: number;
+  release_date?: string;
+  first_air_date?: string;
+}
+
+export type TmdbMediaType = "all" | "movie" | "tv";
+export type TmdbTimeWindow = "day" | "week";
+
+async function tmdbRequest<T>(path: string): Promise<T> {
+  const token = import.meta.env.VITE_TMDB_TOKEN as string | undefined;
+  if (!token) throw new Error("Thiếu VITE_TMDB_TOKEN trong .env");
+
+  const response = await fetch(`${TMDB_BASE}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`TMDB API lỗi ${response.status}: ${response.statusText}`);
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export interface TmdbRegion {
+  code: string; // ISO 3166-1 alpha-2, hoặc "" cho toàn cầu
+  label: string;
+}
+
+export const TMDB_REGIONS: TmdbRegion[] = [
+  { code: "", label: "Toàn cầu" },
+  { code: "VN", label: "Việt Nam" },
+  { code: "US", label: "Mỹ" },
+  { code: "KR", label: "Hàn Quốc" },
+  { code: "CN", label: "Trung Quốc" },
+  { code: "JP", label: "Nhật Bản" },
+  { code: "TH", label: "Thái Lan" },
+  { code: "GB", label: "Anh" },
+  { code: "FR", label: "Pháp" },
+  { code: "IN", label: "Ấn Độ" },
+];
+
+export async function getTmdbTrending(
+  mediaType: TmdbMediaType = "all",
+  timeWindow: TmdbTimeWindow = "week",
+  region = ""
+): Promise<TmdbMovie[]> {
+  const regionParam = region ? `&region=${encodeURIComponent(region)}` : "";
+  const data = await tmdbRequest<{ results: TmdbMovie[] }>(
+    `/trending/${mediaType}/${timeWindow}?language=vi-VN${regionParam}`
+  );
+  return data.results ?? [];
+}
+
+export function getTmdbPosterUrl(posterPath: string | null, size: "w300" | "w500" | "original" = "w300"): string {
+  if (!posterPath) return "";
+  return `https://image.tmdb.org/t/p/${size}${posterPath}`;
+}
+
+export function getTmdbTitle(movie: TmdbMovie): string {
+  return movie.title || movie.name || movie.original_title || movie.original_name || "Không có tên";
 }

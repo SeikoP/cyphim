@@ -8,6 +8,7 @@ import { PlayerPage } from "./pages/PlayerPage";
 import { SearchPage } from "./pages/SearchPage";
 import { AuthPage } from "./pages/AuthPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { RankingPage } from "./pages/RankingPage";
 
 function AppShell() {
   return (
@@ -22,6 +23,7 @@ function AppShell() {
         <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
         <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
         <Route path="/auth" element={<AuthPage />} />
+        <Route path="/xep-hang" element={<RankingPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

@@ -143,6 +143,9 @@ export function Header() {
             <NavLink to="/tim-kiem" className={navClassName}>
               Tìm kiếm
             </NavLink>
+            <NavLink to="/xep-hang" className={navClassName}>
+              Xếp hạng
+            </NavLink>
           </nav>
 
           {user ? (
