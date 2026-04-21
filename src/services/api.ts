@@ -3,6 +3,11 @@ import { getRequiredEnv } from "../lib/env";
 
 const API_BASE = getRequiredEnv("VITE_API_BASE_URL").replace(/\/+$/, "");
 
+// OPhim — nguồn chính (mặc định https://ophim1.com, override qua VITE_OPHIM_BASE_URL)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const OPHIM_BASE = (((import.meta as any).env?.VITE_OPHIM_BASE_URL as string | undefined) ?? "https://ophim1.com").replace(/\/+$/, "");
+const OPHIM_CDN = "https://img.ophim.live/uploads/movies/";
+
 export interface TaxonomyOption {
   name: string;
   slug: string;
@@ -26,6 +31,15 @@ function toAbsoluteUrl(path: string) {
   if (!path) return "";
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
   return `${API_BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
+// Chuyển relative path của OPhim thành URL tuyệt đối
+function ophimImageUrl(path: string): string {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  const clean = path.replace(/^\/+/, "");
+  if (clean.startsWith("uploads/")) return `https://img.ophim.live/${clean}`;
+  return `${OPHIM_CDN}${clean}`;
 }
 
 export function decodeUnicode(str: string): string {
@@ -61,6 +75,18 @@ async function requestJson<T>(path: string): Promise<T> {
   } catch {
     throw new Error(`Không parse được JSON từ API (${url}).`);
   }
+}
+
+async function requestOphim<T>(path: string): Promise<T> {
+  const url = `${OPHIM_BASE}${path}`;
+  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  const bodyText = await response.text();
+  if (!response.ok) throw new Error(`OPhim API lỗi ${response.status}`);
+  if (/^\s*</.test(bodyText)) throw new Error("OPhim trả về HTML");
+  const data = JSON.parse(bodyText) as Record<string, unknown>;
+  // Cả v1 ("success") lẫn old (true) đều hợp lệ
+  if (data.status === "error" || data.status === false) throw new Error("OPhim status error");
+  return data as T;
 }
 
 function pickItems<T>(payload: PaginatedResponse<T>): T[] {
@@ -110,9 +136,11 @@ function normalizeEpisodes(rawEpisodes: unknown): MovieDetail["episodes"] {
   if (!Array.isArray(rawEpisodes)) return [];
 
   return rawEpisodes.map((server) => {
-    const items = Array.isArray((server as { items?: unknown }).items) ? (server as { items: unknown[] }).items : [];
+    const s = server as { server_name?: string; items?: unknown[]; server_data?: unknown[] };
+    // OPhim dùng server_data, nguonc dùng items
+    const items = Array.isArray(s.items) ? s.items : Array.isArray(s.server_data) ? s.server_data : [];
     return {
-      server_name: (server as { server_name?: string }).server_name,
+      server_name: s.server_name,
       items: items.map((item) => {
         const episode = item as { name?: string; slug?: string; embed?: string; m3u8?: string; link_embed?: string; link_m3u8?: string };
         return {
@@ -126,6 +154,66 @@ function normalizeEpisodes(rawEpisodes: unknown): MovieDetail["episodes"] {
   });
 }
 
+// ─── OPhim parsers ──────────────────────────────────────────────────────────────────────────────
+
+function parseOphimList(payload: Record<string, unknown>, page: number): PaginatedResponse<Movie> {
+  const data = (payload.data || payload) as Record<string, unknown>;
+  const rawItems = Array.isArray(data.items) ? (data.items as Record<string, unknown>[]) : [];
+  const p = ((data.params as Record<string, unknown> | undefined)?.pagination ?? data.pagination) as
+    | { totalItems?: number; totalItemsPerPage?: number; currentPage?: number }
+    | undefined;
+  const totalItems = p?.totalItems ?? 0;
+  const perPage = p?.totalItemsPerPage ?? 24;
+  const totalPages = perPage > 0 ? Math.ceil(totalItems / perPage) : page;
+  const currentPage = p?.currentPage ?? page;
+
+  const movies: Movie[] = rawItems.map((item) => ({
+    slug: String(item.slug ?? ""),
+    name: decodeUnicode(String(item.name ?? "")),
+    origin_name: String(item.origin_name ?? ""),
+    thumb_url: ophimImageUrl(String(item.thumb_url ?? "")),
+    poster_url: ophimImageUrl(String(item.poster_url ?? "")),
+    year: item.year ? Number(item.year) : undefined,
+    quality: String(item.quality ?? ""),
+    lang: String(item.lang ?? ""),
+    time: String(item.time ?? ""),
+    episode_current: String(item.episode_current ?? ""),
+    category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
+    country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
+  }));
+
+  return { items: movies, pagination: { currentPage, totalPages } };
+}
+
+function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
+  const data = (payload.data || payload) as Record<string, unknown>;
+  const raw = ((data.item || data.movie) ?? {}) as Record<string, unknown>;
+  const category = Array.isArray(raw.category) ? (raw.category as Movie["category"]) : [];
+  const country = Array.isArray(raw.country) ? (raw.country as Movie["country"]) : [];
+  const episodes = normalizeEpisodes(raw.episodes);
+
+  return {
+    movie: {
+      slug: String(raw.slug ?? ""),
+      name: decodeUnicode(String(raw.name ?? "")),
+      origin_name: String(raw.origin_name ?? ""),
+      content: decodeUnicode(String((raw.content ?? raw.description) ?? "")),
+      thumb_url: ophimImageUrl(String(raw.thumb_url ?? "")),
+      poster_url: ophimImageUrl(String(raw.poster_url ?? "")),
+      year: raw.year ? Number(raw.year) : undefined,
+      quality: String(raw.quality ?? ""),
+      lang: String(raw.lang ?? ""),
+      time: String(raw.time ?? ""),
+      episode_current: String(raw.episode_current ?? ""),
+      director: normalizeStringList(raw.director),
+      actor: normalizeStringList(raw.actor ?? raw.casts),
+      category,
+      country,
+    },
+    episodes,
+  };
+}
+
 function pickPagination(payload: PaginatedResponse<Movie>, currentPage: number) {
   const current = payload.data?.pagination?.currentPage ?? payload.pagination?.currentPage ?? currentPage;
   const total = payload.data?.pagination?.totalPages ?? payload.pagination?.totalPages ?? currentPage;
@@ -133,33 +221,42 @@ function pickPagination(payload: PaginatedResponse<Movie>, currentPage: number) 
 }
 
 export async function getNewMovies(page: number): Promise<PaginatedResponse<Movie>> {
-  const payload = await requestJson<PaginatedResponse<Movie>>(`/films/phim-moi-cap-nhat?page=${page}`);
-  return {
-    ...payload,
-    items: pickItems(payload),
-    pagination: pickPagination(payload, page)
-  };
+  try {
+    const payload = await requestOphim<Record<string, unknown>>(`/v1/api/danh-sach/phim-moi-cap-nhat?page=${page}`);
+    return parseOphimList(payload, page);
+  } catch {
+    const payload = await requestJson<PaginatedResponse<Movie>>(`/films/phim-moi-cap-nhat?page=${page}`);
+    return {
+      ...payload,
+      items: pickItems(payload),
+      pagination: pickPagination(payload, page)
+    };
+  }
 }
 
 export async function getMovieDetail(slug: string): Promise<MovieDetail> {
-  const payload = await requestJson<{ status?: string; movie: Movie; episodes?: MovieDetail["episodes"] }>(`/film/${slug}`);
-  const rawMovie = payload.movie || ({} as Movie);
-  const { category, country } = normalizeCategoryAndCountry(rawMovie.category);
-  const episodes = normalizeEpisodes(payload.episodes || rawMovie.episodes);
-
-  return {
-    movie: {
-      ...rawMovie,
-      origin_name: rawMovie.origin_name || rawMovie.original_name,
-      name: decodeUnicode(rawMovie.name || ""),
-      content: decodeUnicode(rawMovie.content || rawMovie.description || ""),
-      director: normalizeStringList(rawMovie.director),
-      actor: normalizeStringList(rawMovie.actor || rawMovie.casts),
-      category,
-      country
-    },
-    episodes
-  };
+  try {
+    const payload = await requestOphim<Record<string, unknown>>(`/v1/api/phim/${slug}`);
+    return parseOphimDetail(payload);
+  } catch {
+    const payload = await requestJson<{ status?: string; movie: Movie; episodes?: MovieDetail["episodes"] }>(`/film/${slug}`);
+    const rawMovie = payload.movie || ({} as Movie);
+    const { category, country } = normalizeCategoryAndCountry(rawMovie.category);
+    const episodes = normalizeEpisodes(payload.episodes || rawMovie.episodes);
+    return {
+      movie: {
+        ...rawMovie,
+        origin_name: rawMovie.origin_name || rawMovie.original_name,
+        name: decodeUnicode(rawMovie.name || ""),
+        content: decodeUnicode(rawMovie.content || rawMovie.description || ""),
+        director: normalizeStringList(rawMovie.director),
+        actor: normalizeStringList(rawMovie.actor || rawMovie.casts),
+        category,
+        country
+      },
+      episodes
+    };
+  }
 }
 
 export async function searchMovies(keyword: string): Promise<Movie[]> {
@@ -167,22 +264,36 @@ export async function searchMovies(keyword: string): Promise<Movie[]> {
   const encoded = encodeURIComponent(trimmed);
   if (!encoded) return [];
 
-  // Fetch 2 trang song song để có nhiều kết quả hơn
+  // Thử OPhim trước (fetch 2 trang song song)
+  try {
+    const [p1, p2] = await Promise.allSettled([
+      requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`),
+      requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=2`),
+    ]);
+    const items1 = p1.status === "fulfilled" ? parseOphimList(p1.value, 1).items ?? [] : [];
+    const items2 = p2.status === "fulfilled" ? parseOphimList(p2.value, 2).items ?? [] : [];
+    if (items1.length === 0 && items2.length === 0) throw new Error("OPhim không có kết quả");
+    const seen = new Set<string>();
+    const combined: Movie[] = [];
+    for (const m of [...items1, ...items2]) {
+      if (m.slug && !seen.has(m.slug)) { seen.add(m.slug); combined.push(m); }
+    }
+    return rankSearchResults(combined, trimmed);
+  } catch {
+    // Fallback: nguonc
+  }
+
   const [page1, page2] = await Promise.allSettled([
     requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=1`),
     requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=2`),
   ]);
-
   const items1 = page1.status === "fulfilled" ? pickItems(page1.value) : [];
   const items2 = page2.status === "fulfilled" ? pickItems(page2.value) : [];
-
-  // Loại trùng theo slug
   const seen = new Set<string>();
   const combined: Movie[] = [];
   for (const m of [...items1, ...items2]) {
     if (!seen.has(m.slug)) { seen.add(m.slug); combined.push(m); }
   }
-
   return rankSearchResults(combined, trimmed);
 }
 
@@ -240,13 +351,19 @@ export async function getCategoryMovies(
   slug: string,
   page: number
 ): Promise<PaginatedResponse<Movie>> {
-  const path = type === "the-loai" ? `/films/the-loai/${slug}?page=${page}` : `/films/quoc-gia/${slug}?page=${page}`;
-  const payload = await requestJson<PaginatedResponse<Movie>>(path);
-  return {
-    ...payload,
-    items: pickItems(payload),
-    pagination: pickPagination(payload, page)
-  };
+  try {
+    const path = `/v1/api/${type}/${slug}?page=${page}`;
+    const payload = await requestOphim<Record<string, unknown>>(path);
+    return parseOphimList(payload, page);
+  } catch {
+    const path = type === "the-loai" ? `/films/the-loai/${slug}?page=${page}` : `/films/quoc-gia/${slug}?page=${page}`;
+    const payload = await requestJson<PaginatedResponse<Movie>>(path);
+    return {
+      ...payload,
+      items: pickItems(payload),
+      pagination: pickPagination(payload, page)
+    };
+  }
 }
 
 export async function getTaxonomyOptions(): Promise<{ categories: TaxonomyOption[]; countries: TaxonomyOption[] }> {
@@ -255,37 +372,20 @@ export async function getTaxonomyOptions(): Promise<{ categories: TaxonomyOption
 
   const categoryPool: TaxonomyOption[] = [];
   const countryPool: TaxonomyOption[] = [];
-  const maxPages = 3;
 
-  for (let page = 1; page <= maxPages; page += 1) {
-    let pageItems: Movie[] = [];
-
+  // OPhim đã trả category/country đầy đủ trong list items — không cần gọi detail từng phim
+  for (let page = 1; page <= 3; page += 1) {
     try {
       const latest = await getNewMovies(page);
-      pageItems = (latest.items || []).slice(0, 10);
+      for (const movie of latest.items || []) {
+        const cats = (movie.category || []).filter((c) => c.slug && c.name) as TaxonomyOption[];
+        const ctrs = (movie.country || []).filter((c) => c.slug && c.name) as TaxonomyOption[];
+        categoryPool.push(...cats);
+        countryPool.push(...ctrs);
+      }
+      if (uniqueOptions(categoryPool).length >= 15 && uniqueOptions(countryPool).length >= 8) break;
     } catch {
       continue;
-    }
-
-    for (const movie of pageItems) {
-      if (!movie.slug) continue;
-
-      try {
-        const detail = await getMovieDetail(movie.slug);
-        const categories = (detail.movie.category || []).filter((item) => item.slug && item.name) as TaxonomyOption[];
-        const countries = (detail.movie.country || []).filter((item) => item.slug && item.name) as TaxonomyOption[];
-
-        categoryPool.push(...categories);
-        countryPool.push(...countries);
-
-        const uniqueCategoryCount = uniqueOptions(categoryPool).length;
-        const uniqueCountryCount = uniqueOptions(countryPool).length;
-        if (uniqueCategoryCount >= 15 && uniqueCountryCount >= 8) {
-          break;
-        }
-      } catch {
-        // Bỏ qua item lỗi và thử phim kế tiếp.
-      }
     }
   }
 
@@ -444,7 +544,7 @@ export async function getTmdbTrending(
 ): Promise<TmdbMovie[]> {
   // Khi có lọc quốc gia hoặc năm: dùng /discover
   if (region || year) {
-    return getTmdbByDiscover(mediaType, region, year);
+    return getTmdbByOriginCountry(mediaType, region);
   }
 
   const data = await tmdbRequest<{ results: TmdbMovie[] }>(
