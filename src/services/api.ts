@@ -430,16 +430,69 @@ export const TMDB_REGIONS: TmdbRegion[] = [
   { code: "IN", label: "Ấn Độ" },
 ];
 
+// Năm từ hiện tại về 2000
+export const TMDB_YEARS: number[] = Array.from(
+  { length: new Date().getFullYear() - 1999 },
+  (_, i) => new Date().getFullYear() - i
+);
+
 export async function getTmdbTrending(
   mediaType: TmdbMediaType = "all",
   timeWindow: TmdbTimeWindow = "week",
-  region = ""
+  region = "",
+  year = 0
 ): Promise<TmdbMovie[]> {
-  const regionParam = region ? `&region=${encodeURIComponent(region)}` : "";
+  // Khi có lọc quốc gia hoặc năm: dùng /discover
+  if (region || year) {
+    return getTmdbByDiscover(mediaType, region, year);
+  }
+
   const data = await tmdbRequest<{ results: TmdbMovie[] }>(
-    `/trending/${mediaType}/${timeWindow}?language=vi-VN${regionParam}`
+    `/trending/${mediaType}/${timeWindow}?language=vi-VN`
   );
   return data.results ?? [];
+}
+
+/**
+ * Dùng TMDB /discover để lọc phim theo quốc gia sản xuất (with_origin_country).
+ * Khi mediaType="all" thì gọi cả movie lẫn tv rồi ghép lại, sắp xếp theo popularity.
+ */
+async function getTmdbByOriginCountry(
+  mediaType: TmdbMediaType,
+  countryCode: string
+): Promise<TmdbMovie[]> {
+  const country = encodeURIComponent(countryCode);
+  const baseParams = `language=vi-VN&sort_by=popularity.desc&with_origin_country=${country}&page=1`;
+
+  if (mediaType === "movie") {
+    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
+      `/discover/movie?${baseParams}`
+    );
+    return (data.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }));
+  }
+
+  if (mediaType === "tv") {
+    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
+      `/discover/tv?${baseParams}`
+    );
+    return (data.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }));
+  }
+
+  // mediaType === "all": gọi song song cả hai
+  const [moviesRes, tvRes] = await Promise.allSettled([
+    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/movie?${baseParams}`),
+    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/tv?${baseParams}`),
+  ]);
+
+  const movies = moviesRes.status === "fulfilled"
+    ? (moviesRes.value.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }))
+    : [];
+  const tvShows = tvRes.status === "fulfilled"
+    ? (tvRes.value.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }))
+    : [];
+
+  // Xen kẽ movie + tv rồi sắp xếp theo popularity
+  return [...movies, ...tvShows].sort((a, b) => b.popularity - a.popularity);
 }
 
 export function getTmdbPosterUrl(posterPath: string | null, size: "w300" | "w500" | "original" = "w300"): string {
