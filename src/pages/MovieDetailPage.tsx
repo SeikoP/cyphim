@@ -142,7 +142,7 @@ export function MovieDetailPage() {
       <div className="cp-panel p-4 sm:p-6">
         <h2 className="mb-1 text-lg font-semibold text-white">Danh sách tập</h2>
         <p className="mb-3 text-xs text-slate-400">
-          Tổng số tập khả dụng: {servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed).length, 0)}
+          Tổng số tập khả dụng: {servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0)}
         </p>
 
         {servers.length === 0 && <p className="text-sm text-slate-400">Chưa có tập phim</p>}
@@ -152,24 +152,38 @@ export function MovieDetailPage() {
             <div key={`${server.name}-${serverIndex}`}>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{server.name}</p>
               <div className="flex flex-wrap gap-2">
-                {server.items.map((episode, index) => (
-                  episode.link_embed ? (
+                {server.items.map((episode, index) => {
+                  const canPlay = episode.link_embed || episode.link_m3u8;
+                  if (!canPlay) {
+                    return (
+                      <span
+                        key={`${server.name}-${episode.name}-${index}`}
+                        className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm"
+                      >
+                        {decodeUnicode(episode.name || `Tập ${index + 1}`)} (Không có nguồn phát)
+                      </span>
+                    );
+                  }
+                  const params = new URLSearchParams({
+                    embedUrl: episode.link_embed || "",
+                    m3u8Url: episode.link_m3u8 || "",
+                    movieSlug: movie.slug,
+                    episodeName: episode.name,
+                    episodeSlug: episode.slug || "",
+                    movieName: movie.name || movie.origin_name || movie.original_name || slug,
+                    posterUrl: poster || "",
+                    serverName: server.name,
+                  });
+                  return (
                     <Link
                       key={`${server.name}-${episode.name}-${index}`}
                       className="cp-btn cp-btn-primary text-xs sm:text-sm"
-                      to={`/player?embedUrl=${encodeURIComponent(episode.link_embed)}&movieSlug=${encodeURIComponent(movie.slug)}&episodeName=${encodeURIComponent(episode.name)}&episodeSlug=${encodeURIComponent(episode.slug || "")}&movieName=${encodeURIComponent(movie.name || movie.origin_name || movie.original_name || slug)}&posterUrl=${encodeURIComponent(poster || "")}&serverName=${encodeURIComponent(server.name)}`}
+                      to={`/player?${params.toString()}`}
                     >
                       {decodeUnicode(episode.name || `Tập ${index + 1}`)}
                     </Link>
-                  ) : (
-                    <span
-                      key={`${server.name}-${episode.name}-${index}`}
-                      className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm"
-                    >
-                      {decodeUnicode(episode.name || `Tập ${index + 1}`)} (Không có nguồn phát)
-                    </span>
-                  )
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}

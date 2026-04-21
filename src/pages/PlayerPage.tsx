@@ -1,3 +1,4 @@
+import Hls from "hls.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { decodeUnicode, getMovieDetail } from "../services/api";
@@ -83,6 +84,7 @@ function buildEmbedSrc(url: string, seconds: number): string {
 export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const embedUrl = searchParams.get("embedUrl") || "";
+  const m3u8Url = searchParams.get("m3u8Url") || "";
   const resumeAt = Number(searchParams.get("resumeAt") || "0");
   const movieSlug = searchParams.get("movieSlug") || "unknown";
   const episodeName = searchParams.get("episodeName") || "tap-1";
@@ -93,10 +95,12 @@ export function PlayerPage() {
 
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [resolvedEmbedUrl, setResolvedEmbedUrl] = useState(embedUrl);
+  const [resolvedM3u8Url, setResolvedM3u8Url] = useState(m3u8Url);
   const [initialResumeSeconds, setInitialResumeSeconds] = useState(0);
   const [isResolvingSource, setIsResolvingSource] = useState(false);
-  const [availableServers, setAvailableServers] = useState<Array<{ name: string; items: EpisodeItem[] }>>([]);
+  const [availableServers, setAvailableServers] = useState<Array<{ name: string; items: EpisodeItem[] }>>([]); 
   const [resolvedServerName, setResolvedServerName] = useState(serverName);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const storageKey = useMemo(() => `progress_${movieSlug}_${episodeName}`, [movieSlug, episodeName]);
   const currentTimeRef = useRef(0);
@@ -112,9 +116,10 @@ export function PlayerPage() {
 
   useEffect(() => {
     setResolvedEmbedUrl(embedUrl);
+    setResolvedM3u8Url(m3u8Url);
     setResolvedServerName(serverName);
     setPlayerError(null);
-  }, [embedUrl, serverName]);
+  }, [embedUrl, m3u8Url, serverName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -173,6 +178,11 @@ export function PlayerPage() {
 
         if (!cancelled && selectedEpisode?.link_embed) {
           setResolvedEmbedUrl(selectedEpisode.link_embed);
+          setResolvedM3u8Url(selectedEpisode.link_m3u8 || "");
+          setResolvedServerName(selectedServer?.name || "");
+        } else if (!cancelled && selectedEpisode?.link_m3u8) {
+          setResolvedEmbedUrl("");
+          setResolvedM3u8Url(selectedEpisode.link_m3u8);
           setResolvedServerName(selectedServer?.name || "");
         }
       } catch {
@@ -194,9 +204,10 @@ export function PlayerPage() {
   }, [availableServers, resolvedServerName]);
 
   const jumpToEpisode = (targetEpisode: EpisodeItem, targetServerName: string) => {
-    if (!targetEpisode.link_embed) return;
+    if (!targetEpisode.link_embed && !targetEpisode.link_m3u8) return;
     const next = new URLSearchParams(searchParams);
-    next.set("embedUrl", targetEpisode.link_embed);
+    next.set("embedUrl", targetEpisode.link_embed || "");
+    next.set("m3u8Url", targetEpisode.link_m3u8 || "");
     next.set("episodeName", targetEpisode.name);
     next.set("episodeSlug", targetEpisode.slug || "");
     next.set("serverName", targetServerName);
@@ -210,13 +221,13 @@ export function PlayerPage() {
   const onChangeServer = (targetName: string) => {
     const targetServer = availableServers.find((server) => server.name === targetName);
     if (!targetServer) return;
-    const playable = targetServer.items.find((ep) => ep.link_embed);
+    const playable = targetServer.items.find((ep) => ep.link_embed || ep.link_m3u8);
     if (!playable) return;
     jumpToEpisode(playable, targetName);
   };
 
   useEffect(() => {
-    if (!resolvedEmbedUrl) return;
+    if (!resolvedEmbedUrl && !resolvedM3u8Url) return;
 
     const saved = Number(localStorage.getItem(storageKey) || "0");
     // Không dùng minimum cứng 5s — dùng đúng thời gian đã lưu hoặc resumeAt.
@@ -314,7 +325,66 @@ export function PlayerPage() {
         // Không chặn trải nghiệm nếu cloud lỗi.
       });
     };
-  }, [episodeName, episodeSlug, movieName, movieSlug, posterUrl, resolvedEmbedUrl, resumeAt, storageKey]);
+  }, [episodeName, episodeSlug, movieName, movieSlug, posterUrl, resolvedEmbedUrl, resolvedM3u8Url, resumeAt, storageKey]);
+
+  // HLS player cho m3u8 trực tiếp
+  useEffect(() => {
+    if (!resolvedM3u8Url || resolvedEmbedUrl) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    let hls: Hls | null = null;
+
+    const setupHls = () => {
+      if (Hls.isSupported()) {
+        hls = new Hls({ startPosition: initialResumeSeconds || resumeAt });
+        hls.loadSource(resolvedM3u8Url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          void video.play();
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            setPlayerError(`Lỗi phát video: ${data.details}`);
+          }
+        });
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        // Native HLS (Safari/WebKit)
+        video.src = resolvedM3u8Url;
+        video.currentTime = initialResumeSeconds || resumeAt;
+        void video.play();
+      } else {
+        setPlayerError("Trình duyệt không hỗ trợ phát m3u8.");
+      }
+    };
+
+    setupHls();
+
+    return () => {
+      hls?.destroy();
+    };
+  }, [resolvedM3u8Url, resolvedEmbedUrl, initialResumeSeconds, resumeAt]);
+
+  // Tracking thời gian từ video tag (m3u8)
+  useEffect(() => {
+    if (!resolvedM3u8Url || resolvedEmbedUrl) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onTimeUpdate = () => {
+      if (!isFinite(video.currentTime) || video.currentTime <= 0) return;
+      const now = Date.now();
+      currentTimeRef.current = video.currentTime;
+      hasDirectSignalRef.current = true;
+      estimatedStartedRef.current = true;
+      progressSourceRef.current = "direct";
+      lastDirectSignalAtRef.current = now;
+      lastTickRef.current = now;
+    };
+
+    video.addEventListener("timeupdate", onTimeUpdate);
+    return () => video.removeEventListener("timeupdate", onTimeUpdate);
+  }, [resolvedM3u8Url, resolvedEmbedUrl]);
 
   useEffect(() => {
     const handler = (event: MessageEvent) => {
@@ -366,13 +436,13 @@ export function PlayerPage() {
         </div>
       )}
 
-      {isResolvingSource && !resolvedEmbedUrl && (
+      {isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && (
         <div className="cp-panel px-4 py-5 text-sm text-slate-300">
           Đang tải nguồn phát cho tập này...
         </div>
       )}
 
-      {!isResolvingSource && !resolvedEmbedUrl && (
+      {!isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && (
         <div className="cp-error">
           Không tìm thấy nguồn phát cho tập này. Bạn có thể quay lại trang chi tiết để đổi server hoặc tập khác.
         </div>
@@ -402,7 +472,8 @@ export function PlayerPage() {
             <div className="flex flex-wrap gap-2">
               {currentServer.items.map((ep, index) => {
                 const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
-                return ep.link_embed ? (
+                const canPlay = ep.link_embed || ep.link_m3u8;
+                return canPlay ? (
                   <button
                     key={`${currentServer.name}-${ep.name}-${index}`}
                     type="button"
@@ -432,6 +503,17 @@ export function PlayerPage() {
             allowFullScreen
             loading="eager"
             referrerPolicy="no-referrer"
+            title={`Trình phát ${decodeUnicode(episodeName)}`}
+          />
+        </div>
+      ) : resolvedM3u8Url ? (
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-black p-2 shadow-panel">
+          <video
+            ref={videoRef}
+            className="aspect-video w-full rounded-xl"
+            controls
+            autoPlay
+            playsInline
             title={`Trình phát ${decodeUnicode(episodeName)}`}
           />
         </div>
