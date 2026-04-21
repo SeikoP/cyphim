@@ -7,6 +7,9 @@ import type { EpisodeItem } from "../types/movie";
 
 const STARTUP_GUARD_MS = 30000;
 const STARTUP_BACKWARD_TOLERANCE_SECONDS = 20;
+// Sau bao lâu (ms) kể từ khi page load mà chưa nhận tín hiệu nào từ embed,
+// thì mới bắt đầu ước lượng thời gian theo wall-clock (video đã bắt đầu phát).
+const ESTIMATED_DELAY_MS = 8000;
 
 function normalizePlayerTime(value: number): number {
   if (!isFinite(value) || value <= 0) return 0;
@@ -104,6 +107,8 @@ export function PlayerPage() {
   const sessionStartedAtRef = useRef(0);
   const authoritativeStartRef = useRef(0);
   const progressSourceRef = useRef<"direct" | "estimated">("estimated");
+  // Chỉ bắt đầu ước lượng wall-clock sau ESTIMATED_DELAY_MS để bỏ qua thời gian loading embed.
+  const estimatedStartedRef = useRef(false);
 
   useEffect(() => {
     setResolvedEmbedUrl(embedUrl);
@@ -214,7 +219,8 @@ export function PlayerPage() {
     if (!resolvedEmbedUrl) return;
 
     const saved = Number(localStorage.getItem(storageKey) || "0");
-    const baseTime = Math.max(saved, resumeAt, 5);
+    // Không dùng minimum cứng 5s — dùng đúng thời gian đã lưu hoặc resumeAt.
+    const baseTime = Math.max(saved, resumeAt, 0);
 
     currentTimeRef.current = baseTime;
     setInitialResumeSeconds(baseTime);
@@ -225,12 +231,11 @@ export function PlayerPage() {
     progressSourceRef.current = "estimated";
     hasDirectSignalRef.current = false;
     lastDirectSignalAtRef.current = 0;
+    estimatedStartedRef.current = false;
 
     const persist = () => {
       const currentTime = Math.max(0, Math.floor(currentTimeRef.current));
       localStorage.setItem(storageKey, String(currentTime));
-
-      if (Math.abs(currentTime - lastSyncedSecondRef.current) < 10) return;
 
       const watchItem = {
         movieSlug,
@@ -246,11 +251,16 @@ export function PlayerPage() {
         updatedAt: Date.now()
       };
 
+      // Luôn cập nhật localStorage continue watching mỗi 5s để không mất dữ liệu khi đóng app đột ngột.
       upsertContinueWatching(watchItem, { forceKeep: true });
-      cloudUpsertWatchHistory(watchItem).catch(() => {
-        // Không chặn trải nghiệm nếu cloud lỗi.
-      });
-      lastSyncedSecondRef.current = currentTime;
+
+      // Chỉ sync cloud khi có thay đổi đáng kể để tránh gọi API quá nhiều.
+      if (Math.abs(currentTime - lastSyncedSecondRef.current) >= 10) {
+        cloudUpsertWatchHistory(watchItem).catch(() => {
+          // Không chặn trải nghiệm nếu cloud lỗi.
+        });
+        lastSyncedSecondRef.current = currentTime;
+      }
     };
 
     persist();
@@ -270,8 +280,15 @@ export function PlayerPage() {
 
       // Nếu đang nhận tín hiệu thời gian thật từ embed, không cộng dồn thủ công để tránh lệch.
       if (!directSignalIsFresh) {
-        currentTimeRef.current += elapsed;
-        progressSourceRef.current = "estimated";
+        // Chỉ ước lượng sau ESTIMATED_DELAY_MS để bỏ qua thời gian loading/buffering ban đầu.
+        const delayPassed = now - sessionStartedAtRef.current >= ESTIMATED_DELAY_MS;
+        if (delayPassed) {
+          estimatedStartedRef.current = true;
+        }
+        if (estimatedStartedRef.current) {
+          currentTimeRef.current += elapsed;
+          progressSourceRef.current = "estimated";
+        }
       }
 
       persist();
@@ -317,6 +334,7 @@ export function PlayerPage() {
 
       currentTimeRef.current = timeFromMessage;
       hasDirectSignalRef.current = true;
+      estimatedStartedRef.current = true; // Xác nhận video đã bắt đầu phát.
       progressSourceRef.current = "direct";
       lastDirectSignalAtRef.current = now;
       lastTickRef.current = now;
