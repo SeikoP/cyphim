@@ -1,0 +1,144 @@
+import type { Movie } from "../types/movie";
+
+const FAVORITES_KEY = "cyphim_favorites_v1";
+const CONTINUE_KEY = "cyphim_continue_v1";
+export const LIBRARY_UPDATED_EVENT = "cyphim:library-updated";
+
+export interface ContinueWatchingItem {
+  movieSlug: string;
+  movieName: string;
+  posterUrl: string;
+  episodeName: string;
+  episodeSlug?: string;
+  embedUrl?: string;
+  m3u8Url?: string;
+  currentTime: number;
+  duration: number;
+  progressSource?: "direct" | "estimated";
+  updatedAt: number;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson<T>(key: string, value: T) {
+  localStorage.setItem(key, JSON.stringify(value));
+  window.dispatchEvent(new CustomEvent(LIBRARY_UPDATED_EVENT));
+}
+
+export function getFavorites(): Movie[] {
+  return readJson<Movie[]>(FAVORITES_KEY, []);
+}
+
+export function isFavorite(slug: string): boolean {
+  return getFavorites().some((movie) => movie.slug === slug);
+}
+
+export function toggleFavorite(movie: Movie): boolean {
+  const favorites = getFavorites();
+  const exists = favorites.some((item) => item.slug === movie.slug);
+
+  if (exists) {
+    writeJson(
+      FAVORITES_KEY,
+      favorites.filter((item) => item.slug !== movie.slug)
+    );
+    return false;
+  }
+
+  const minimal: Movie = {
+    slug: movie.slug,
+    name: movie.name,
+    origin_name: movie.origin_name,
+    original_name: movie.original_name,
+    poster_url: movie.poster_url,
+    thumb_url: movie.thumb_url,
+    current_episode: movie.current_episode,
+    episode_current: movie.episode_current
+  };
+
+  writeJson(FAVORITES_KEY, [minimal, ...favorites].slice(0, 80));
+  return true;
+}
+
+export function getContinueWatching(): ContinueWatchingItem[] {
+  const items = readJson<ContinueWatchingItem[]>(CONTINUE_KEY, []);
+  return items.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function setContinueWatching(items: ContinueWatchingItem[]) {
+  const normalized = [...items]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 60);
+  writeJson(CONTINUE_KEY, normalized);
+}
+
+export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudItems: ContinueWatchingItem[]): ContinueWatchingItem[] {
+  const map = new Map<string, ContinueWatchingItem>();
+
+  const upsert = (item: ContinueWatchingItem) => {
+    const key = `${item.movieSlug}__${item.episodeName}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, item);
+      return;
+    }
+
+    if (item.updatedAt > existing.updatedAt) {
+      map.set(key, {
+        ...item,
+        embedUrl: item.embedUrl || existing.embedUrl,
+        m3u8Url: item.m3u8Url || existing.m3u8Url,
+        progressSource: item.progressSource || existing.progressSource
+      });
+    }
+  };
+
+  localItems.forEach(upsert);
+  cloudItems.forEach(upsert);
+
+  return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 60);
+}
+
+export function upsertContinueWatching(item: ContinueWatchingItem, options?: { forceKeep?: boolean }) {
+  const list = getContinueWatching().filter(
+    (entry) => !(entry.movieSlug === item.movieSlug && entry.episodeName === item.episodeName)
+  );
+
+  const nearEnd = item.duration > 0 && item.duration - item.currentTime <= 15;
+  if (!options?.forceKeep && (item.currentTime < 5 || nearEnd)) {
+    writeJson(CONTINUE_KEY, list.slice(0, 60));
+    return;
+  }
+
+  writeJson(CONTINUE_KEY, [item, ...list].slice(0, 60));
+}
+
+export function removeContinueWatching(movieSlug: string, episodeName: string) {
+  const list = getContinueWatching().filter(
+    (entry) => !(entry.movieSlug === movieSlug && entry.episodeName === episodeName)
+  );
+  writeJson(CONTINUE_KEY, list);
+}
+
+export function onLibraryUpdated(listener: () => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === FAVORITES_KEY || event.key === CONTINUE_KEY) {
+      listener();
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(LIBRARY_UPDATED_EVENT, listener);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(LIBRARY_UPDATED_EVENT, listener);
+  };
+}
