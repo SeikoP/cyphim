@@ -3,6 +3,7 @@ import { ContinueCard } from "../components/ContinueCard";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { SectionTitle } from "../components/SectionTitle";
+import { TrendingSection } from "../components/TrendingSection";
 import { getNewMovies } from "../services/api";
 import { getContinueWatching, getFavorites, onLibraryUpdated, type ContinueWatchingItem } from "../services/library";
 import type { Movie } from "../types/movie";
@@ -87,6 +88,8 @@ export function HomePage() {
           </div>
         </div>
       )}
+
+      <TrendingSection />
 
       {favorites.length > 0 && (
         <div>

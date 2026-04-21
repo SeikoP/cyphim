@@ -12,6 +12,7 @@ export interface Movie {
   time?: string;
   current_episode?: string;
   episode_current?: string;
+  total_episodes?: number;
   description?: string;
   category?: Array<{ id?: string; name: string; slug: string }>;
   country?: Array<{ id?: string; name: string; slug: string }>;
