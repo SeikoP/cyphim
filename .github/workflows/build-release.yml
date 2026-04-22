@@ -1,6 +1,6 @@
 name: Release
 
-# Trigger thủ công (chọn loại bump) hoặc tự động khi push lên main
+# Trigger thủ công để tránh tạo release cho mọi push lên main.
 on:
   workflow_dispatch:
     inputs:
@@ -10,12 +10,10 @@ on:
         default: 'patch'
         type: choice
         options: [patch, minor, major]
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/**'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write   # Cần để tạo tag và release
