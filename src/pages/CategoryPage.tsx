@@ -14,14 +14,23 @@ export function CategoryPage({ type }: CategoryPageProps) {
   const navigate = useNavigate();
   const [slugInput, setSlugInput] = useState(slug);
   const [movies, setMovies] = useState<Movie[]>([]);
+  const [allMovies, setAllMovies] = useState<Movie[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  
+  // Bộ lọc năm
+  const [filterYear, setFilterYear] = useState("");
+  const [filterYearFrom, setFilterYearFrom] = useState("");
+  const [filterYearTo, setFilterYearTo] = useState("");
 
   useEffect(() => {
     setSlugInput(slug);
     setPage(1);
+    setFilterYear("");
+    setFilterYearFrom("");
+    setFilterYearTo("");
   }, [slug]);
 
   useEffect(() => {
@@ -34,7 +43,9 @@ export function CategoryPage({ type }: CategoryPageProps) {
       try {
         const payload = await getCategoryMovies(type, slug, page);
         if (!cancelled) {
-          setMovies(payload.items ?? []);
+          const items = payload.items ?? [];
+          setAllMovies(items);
+          setMovies(items);
           setTotalPages(payload.pagination?.totalPages ?? page);
         }
       } catch (err) {
@@ -51,6 +62,24 @@ export function CategoryPage({ type }: CategoryPageProps) {
       cancelled = true;
     };
   }, [slug, type, page]);
+  
+  // Lọc phim theo năm
+  useEffect(() => {
+    let filtered = allMovies;
+    
+    if (filterYear) {
+      filtered = filtered.filter((m) => String(m.year) === filterYear);
+    } else if (filterYearFrom || filterYearTo) {
+      const from = filterYearFrom ? parseInt(filterYearFrom) : 0;
+      const to = filterYearTo ? parseInt(filterYearTo) : 9999;
+      filtered = filtered.filter((m) => {
+        const year = m.year ?? 0;
+        return year >= from && year <= to;
+      });
+    }
+    
+    setMovies(filtered);
+  }, [allMovies, filterYear, filterYearFrom, filterYearTo]);
 
   const applySlug = () => {
     const nextSlug = slugInput.trim().toLowerCase();
@@ -65,6 +94,11 @@ export function CategoryPage({ type }: CategoryPageProps) {
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(" ");
   };
+  
+  // Lấy danh sách năm có sẵn
+  const availableYears = Array.from(
+    new Set(allMovies.map(m => m.year).filter(Boolean))
+  ).sort((a, b) => b - a);
 
   return (
     <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
@@ -111,6 +145,73 @@ export function CategoryPage({ type }: CategoryPageProps) {
           </button>
         </div>
       </div>
+      
+      {/* Bộ lọc năm */}
+      {availableYears.length > 1 && (
+        <div className="cp-panel mb-4 flex flex-wrap items-center gap-2 p-3">
+          <select
+            value={filterYear}
+            onChange={(e) => {
+              setFilterYear(e.target.value);
+              if (e.target.value) {
+                setFilterYearFrom("");
+                setFilterYearTo("");
+              }
+            }}
+            className="cp-input max-w-[130px] text-sm"
+            aria-label="Lọc theo năm"
+          >
+            <option value="">Tất cả năm</option>
+            {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+          </select>
+          
+          {!filterYear && (
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                placeholder="Từ năm"
+                value={filterYearFrom}
+                onChange={(e) => setFilterYearFrom(e.target.value)}
+                className="cp-input w-[90px] text-sm"
+                aria-label="Từ năm"
+                min="1900"
+                max="2100"
+              />
+              <span className="text-slate-400 text-xs">-</span>
+              <input
+                type="number"
+                placeholder="Đến năm"
+                value={filterYearTo}
+                onChange={(e) => setFilterYearTo(e.target.value)}
+                className="cp-input w-[90px] text-sm"
+                aria-label="Đến năm"
+                min="1900"
+                max="2100"
+              />
+            </div>
+          )}
+          
+          {(filterYear || filterYearFrom || filterYearTo) && (
+            <button
+              type="button"
+              onClick={() => { 
+                setFilterYear(""); 
+                setFilterYearFrom("");
+                setFilterYearTo("");
+              }}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
+          
+          {allMovies.length > 0 && (
+            <span className="text-xs text-slate-400 ml-auto">
+              Hiển thị {movies.length}/{allMovies.length} phim
+            </span>
+          )}
+        </div>
+      )}
 
       {loading && (
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
