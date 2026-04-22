@@ -17,7 +17,7 @@ export function MovieCard({ movie }: MovieCardProps) {
   return (
     <Link
       to={`/phim/${movie.slug}`}
-      className="group overflow-hidden rounded-2xl border border-white/10 bg-[#151b29] shadow-panel transition hover:-translate-y-0.5 hover:border-white/25"
+      className="group cp-panel overflow-hidden transition hover:-translate-y-0.5 hover:border-white/25"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#0f1420]">
         {poster ? (
@@ -31,9 +31,9 @@ export function MovieCard({ movie }: MovieCardProps) {
         <h3 className="line-clamp-2 text-sm font-semibold text-white">{title}</h3>
         <p className="line-clamp-1 text-xs text-slate-300">Tập mới: {decodeUnicode(episode)}</p>
         <div className="flex flex-wrap gap-1 pt-1">
-          <span className="whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">{year}</span>
-          <span className="whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">{quality}</span>
-          <span className="whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">{language}</span>
+          <span className="cp-chip">{year}</span>
+          <span className="cp-chip">{quality}</span>
+          <span className="cp-chip">{language}</span>
         </div>
       </div>
     </Link>

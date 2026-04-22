@@ -1,5 +1,9 @@
 import { supabase } from "../lib/supabase";
-import { getContinueWatching, mergeContinueWatching, setContinueWatching, type ContinueWatchingItem } from "./library";
+import type { Movie } from "../types/movie";
+import { getContinueWatching, getFavorites, mergeContinueWatching, mergeFavorites, setContinueWatching, setFavorites, type ContinueWatchingItem } from "./library";
+import { syncNotificationPrefsWithCloud } from "./notification-prefs";
+import { syncUserSettings } from "./user-settings";
+import { syncWatchlistsWithCloud } from "./watchlists";
 
 export interface CloudWatchRecord {
   id?: string;
@@ -12,6 +16,22 @@ export interface CloudWatchRecord {
   current_time: number;
   duration: number;
   progress_source?: "direct" | "estimated";
+  subtitle_lang_used?: string;
+  quality_watched?: string;
+  device_name?: string;
+  updated_at?: string;
+}
+
+export interface CloudFavoriteRecord {
+  id?: string;
+  user_id?: string;
+  movie_slug: string;
+  movie_name: string;
+  origin_name?: string;
+  poster_url?: string;
+  thumb_url?: string;
+  current_episode?: string;
+  episode_current?: string;
   updated_at?: string;
 }
 
@@ -33,6 +53,8 @@ async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
 
   throw lastError;
 }
+
+export { withRetry };
 
 /** Upsert a watch-history record for the currently signed-in user */
 export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promise<void> {
@@ -56,7 +78,25 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
       progress_source: item.progressSource || "estimated",
     };
 
-    let { error } = await supabase.from("watch_history").upsert(withSourcePayload, { onConflict: "user_id,movie_slug,episode_name" });
+    const withMetadataPayload = {
+      ...withSourcePayload,
+      subtitle_lang_used: item.subtitleLangUsed || "",
+      quality_watched: item.qualityWatched || "",
+      device_name: item.deviceName || "",
+    };
+
+    let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_name" });
+
+    // Tương thích ngược: nếu DB chưa có các cột metadata mới thì fallback về payload cũ.
+    if (
+      error &&
+      ["subtitle_lang_used", "quality_watched", "device_name"].some((column) =>
+        String(error?.message || "").includes(column)
+      )
+    ) {
+      const retryWithSource = await supabase.from("watch_history").upsert(withSourcePayload, { onConflict: "user_id,movie_slug,episode_name" });
+      error = retryWithSource.error;
+    }
 
     // Tương thích ngược: nếu DB chưa có cột progress_source thì tự động fallback.
     if (error && String(error.message || "").includes("progress_source")) {
@@ -91,6 +131,9 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
     currentTime: r.current_time,
     duration: r.duration,
     progressSource: r.progress_source || "estimated",
+    subtitleLangUsed: r.subtitle_lang_used || "",
+    qualityWatched: r.quality_watched || "",
+    deviceName: r.device_name || "",
     updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : 0,
   }));
 }
@@ -123,3 +166,87 @@ export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: st
     .eq("movie_slug", movieSlug)
     .eq("episode_name", episodeName);
 }
+
+export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !movie.slug) return;
+
+  await withRetry(async () => {
+    const payload = {
+      user_id: user.id,
+      movie_slug: movie.slug,
+      movie_name: movie.name,
+      origin_name: movie.origin_name || movie.original_name || "",
+      poster_url: movie.poster_url || "",
+      thumb_url: movie.thumb_url || "",
+      current_episode: movie.current_episode || "",
+      episode_current: movie.episode_current || "",
+    };
+
+    const { error } = await supabase.from("favorites").upsert(payload, { onConflict: "user_id,movie_slug" });
+    if (error) throw error;
+  });
+}
+
+export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !movieSlug) return;
+
+  await supabase
+    .from("favorites")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("movie_slug", movieSlug);
+}
+
+export async function cloudGetFavorites(): Promise<Movie[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from("favorites")
+    .select("movie_slug,movie_name,origin_name,poster_url,thumb_url,current_episode,episode_current,updated_at")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false })
+    .limit(80);
+
+  if (error || !data) return [];
+
+  return data.map((r: CloudFavoriteRecord) => ({
+    slug: r.movie_slug,
+    name: r.movie_name,
+    origin_name: r.origin_name || "",
+    poster_url: r.poster_url || "",
+    thumb_url: r.thumb_url || "",
+    current_episode: r.current_episode || "",
+    episode_current: r.episode_current || "",
+  }));
+}
+
+export async function syncFavoritesWithCloud(): Promise<void> {
+  const [cloudItems, localItems] = await Promise.all([
+    cloudGetFavorites(),
+    Promise.resolve(getFavorites())
+  ]);
+
+  const merged = mergeFavorites(localItems, cloudItems);
+  setFavorites(merged);
+
+  const cloudSlugs = new Set(cloudItems.map((item) => item.slug));
+  const pendingPush = merged.filter((movie) => movie.slug && !cloudSlugs.has(movie.slug));
+  await Promise.allSettled(pendingPush.map((movie) => cloudUpsertFavorite(movie)));
+}
+
+// Điểm vào đồng bộ tổng, dùng cho login bootstrap và mở rộng tính năng mới sau này.
+export async function syncCloudLibrary(): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+
+  await Promise.allSettled([
+    syncWatchHistoryWithCloud(),
+    syncFavoritesWithCloud(),
+    user ? syncUserSettings(user.id) : Promise.resolve(),
+    syncNotificationPrefsWithCloud(),
+    syncWatchlistsWithCloud(),
+  ]);
+}
+

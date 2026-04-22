@@ -66,3 +66,46 @@ export interface PaginatedResponse<T> {
     totalItems?: number;
   };
 }
+
+export type VideoQuality = 'auto' | '360p' | '480p' | '720p' | '1080p' | '2160p';
+export type Theme = 'light' | 'dark' | 'auto';
+
+export interface UserSettings {
+  user_id: string;
+  quality: VideoQuality;
+  language: string;
+  subtitle_lang: string; // ISO 639-1: 'vi', 'en', 'off'
+  autoplay: boolean;
+  theme: Theme;
+  volume: number; // 0-100
+  updated_at?: string;
+}
+
+export interface Watchlist {
+  id: string;
+  user_id?: string;
+  name: string;
+  description?: string;
+  is_private?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WatchlistItem {
+  id: string;
+  watchlist_id: string;
+  movie_slug: string;
+  movie_name: string;
+  poster_url?: string;
+  origin_name?: string;
+  added_at?: string;
+}
+
+export interface NotificationPrefs {
+  user_id: string;
+  new_episodes: boolean;
+  trending_picks: boolean;
+  email_digest: boolean;
+  push_enabled: boolean;
+  updated_at?: string;
+}

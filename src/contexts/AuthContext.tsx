@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
-import { syncWatchHistoryWithCloud } from "../services/cloud";
+import { syncCloudLibrary } from "../services/cloud";
 
 interface AuthContextValue {
   user: User | null;
@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session?.user?.id) return;
-    syncWatchHistoryWithCloud().catch(() => {
+    syncCloudLibrary().catch(() => {
       // Không chặn trải nghiệm nếu sync cloud thất bại.
     });
   }, [session?.user?.id]);

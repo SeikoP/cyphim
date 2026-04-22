@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getTmdbTrending, getTmdbPosterUrl, getTmdbTitle, TMDB_REGIONS, type TmdbMovie, type TmdbMediaType } from "../services/api";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMediaType, type TmdbMovie } from "../services/api";
 
 type Tab = { label: string; mediaType: TmdbMediaType };
 
@@ -85,58 +85,56 @@ export function RankingPage() {
   const movies = moviesByType[activeTab];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8">
-      <h1 className="mb-6 text-2xl font-extrabold tracking-tight text-white">
-        🏆 Xếp hạng phim
-      </h1>
-      <p className="mb-5 -mt-4 text-sm text-slate-400">
-        Dữ liệu trending toàn cầu từ TMDB. Click vào phim để tìm trong ứng dụng.
-      </p>
-
-      {/* Tabs loại phim */}
-      <div className="mb-4 flex gap-2" role="tablist" aria-label="Lọc theo loại phim">
-        {TABS.map((tab) => (
-          <button
-            key={tab.mediaType}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.mediaType}
-            onClick={() => setActiveTab(tab.mediaType)}
-            className={`cp-btn transition ${
-              activeTab === tab.mediaType
-                ? "cp-btn-primary"
-                : "border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
+      <div className="cp-reveal mb-4 rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
+        <h1 className="cp-title-page">🏆 Xếp hạng phim</h1>
+        <p className="cp-subtitle mt-1">Phim được yêu thích nhất tuần này từ TMDB. Nhấp để tìm trong ứng dụng.</p>
       </div>
 
-      {/* Bộ lọc quốc gia */}
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-400">Quốc gia:</span>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo quốc gia">
-          {TMDB_REGIONS.map((r) => (
+      <div className="cp-reveal mb-4 rounded-2xl border border-white/10 bg-[#0d0d0d] p-3" style={{ animationDelay: "50ms" }}>
+        {/* Tabs loại phim */}
+        <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
+          {TABS.map((tab) => (
             <button
-              key={r.code}
+              key={tab.mediaType}
               type="button"
-              onClick={() => setRegion(r.code)}
-              aria-pressed={region === r.code}
-              className={`rounded-full px-3 py-0.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914] ${
-                region === r.code
-                  ? "bg-[#e50914] text-white"
-                  : "border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10"
-              }`}
+              role="tab"
+              aria-selected={activeTab === tab.mediaType}
+              onClick={() => setActiveTab(tab.mediaType)}
+              className={`cp-btn transition ${activeTab === tab.mediaType
+                ? "cp-btn-primary"
+                : "border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
+                }`}
             >
-              {r.label}
+              {tab.label}
             </button>
           ))}
+        </div>
+
+        {/* Bộ lọc quốc gia */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Quốc gia:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo quốc gia">
+            {TMDB_REGIONS.map((r) => (
+              <button
+                key={r.code}
+                type="button"
+                onClick={() => setRegion(r.code)}
+                aria-pressed={region === r.code}
+                className={`cp-chip cursor-pointer transition ${region === r.code
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {error && (
-        <p className="cp-error mb-4">{error}</p>
+        <p className="cp-error mb-4 cp-reveal" style={{ animationDelay: "70ms" }}>{error}</p>
       )}
 
       {isLoading ? (
@@ -148,20 +146,20 @@ export function RankingPage() {
               key={movie.id}
               type="button"
               onClick={() => handleClick(movie)}
-              className="cp-panel group flex items-center gap-4 p-3 text-left transition hover:border-white/20 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              className="cp-panel cp-reveal group flex items-center gap-4 p-3 text-left transition hover:border-white/20 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              style={{ animationDelay: `${90 + index * 40}ms` }}
               aria-label={`Tìm kiếm ${getTmdbTitle(movie)}`}
             >
               {/* Rank */}
               <span
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
-                  index === 0
-                    ? "bg-yellow-500 text-black"
-                    : index === 1
-                      ? "bg-slate-300 text-black"
-                      : index === 2
-                        ? "bg-amber-600 text-white"
-                        : "bg-white/10 text-slate-300"
-                }`}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${index === 0
+                  ? "bg-yellow-500 text-black"
+                  : index === 1
+                    ? "bg-slate-300 text-black"
+                    : index === 2
+                      ? "bg-amber-600 text-white"
+                      : "bg-white/10 text-slate-300"
+                  }`}
               >
                 {index + 1}
               </span>

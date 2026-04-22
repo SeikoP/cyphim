@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { MovieCard } from "../components/MovieCard";
 import { getCategoryMovies } from "../services/api";
 import type { Movie } from "../types/movie";
-import { MovieCard } from "../components/MovieCard";
-import { LoadingSkeleton } from "../components/LoadingSkeleton";
 
 interface CategoryPageProps {
   type: "the-loai" | "quoc-gia";
@@ -19,7 +19,7 @@ export function CategoryPage({ type }: CategoryPageProps) {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  
+
   // Bộ lọc năm
   const [filterYear, setFilterYear] = useState("");
   const [filterYearFrom, setFilterYearFrom] = useState("");
@@ -62,11 +62,11 @@ export function CategoryPage({ type }: CategoryPageProps) {
       cancelled = true;
     };
   }, [slug, type, page]);
-  
+
   // Lọc phim theo năm
   useEffect(() => {
     let filtered = allMovies;
-    
+
     if (filterYear) {
       filtered = filtered.filter((m) => String(m.year) === filterYear);
     } else if (filterYearFrom || filterYearTo) {
@@ -77,7 +77,7 @@ export function CategoryPage({ type }: CategoryPageProps) {
         return year >= from && year <= to;
       });
     }
-    
+
     setMovies(filtered);
   }, [allMovies, filterYear, filterYearFrom, filterYearTo]);
 
@@ -94,15 +94,15 @@ export function CategoryPage({ type }: CategoryPageProps) {
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(" ");
   };
-  
+
   // Lấy danh sách năm có sẵn
   const availableYears = Array.from(
-    new Set(allMovies.map(m => m.year).filter(Boolean))
+    new Set(allMovies.map((m) => m.year).filter((year): year is number => typeof year === "number"))
   ).sort((a, b) => b - a);
 
   return (
     <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
-      <div className="cp-panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="cp-panel cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <h1 className="text-2xl font-bold text-white">
           {type === "the-loai" ? "Thể loại" : "Quốc gia"}: {formatSlug(slug)}
         </h1>
@@ -145,10 +145,10 @@ export function CategoryPage({ type }: CategoryPageProps) {
           </button>
         </div>
       </div>
-      
+
       {/* Bộ lọc năm */}
       {availableYears.length > 1 && (
-        <div className="cp-panel mb-4 flex flex-wrap items-center gap-2 p-3">
+        <div className="cp-panel cp-reveal mb-4 flex flex-wrap items-center gap-2 p-3" style={{ animationDelay: "45ms" }}>
           <select
             value={filterYear}
             onChange={(e) => {
@@ -164,7 +164,7 @@ export function CategoryPage({ type }: CategoryPageProps) {
             <option value="">Tất cả năm</option>
             {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
           </select>
-          
+
           {!filterYear && (
             <div className="flex items-center gap-1">
               <input
@@ -190,12 +190,12 @@ export function CategoryPage({ type }: CategoryPageProps) {
               />
             </div>
           )}
-          
+
           {(filterYear || filterYearFrom || filterYearTo) && (
             <button
               type="button"
-              onClick={() => { 
-                setFilterYear(""); 
+              onClick={() => {
+                setFilterYear("");
                 setFilterYearFrom("");
                 setFilterYearTo("");
               }}
@@ -204,7 +204,7 @@ export function CategoryPage({ type }: CategoryPageProps) {
               Xóa bộ lọc
             </button>
           )}
-          
+
           {allMovies.length > 0 && (
             <span className="text-xs text-slate-400 ml-auto">
               Hiển thị {movies.length}/{allMovies.length} phim

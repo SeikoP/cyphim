@@ -1,14 +1,17 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider } from "./contexts/AuthContext";
 import { Header } from "./components/Header";
+import { AuthProvider } from "./contexts/AuthContext";
+import { SettingsProvider } from "./contexts/SettingsContext";
+import { AuthPage } from "./pages/AuthPage";
 import { CategoryPage } from "./pages/CategoryPage";
+import { HistoryPage } from "./pages/HistoryPage";
 import { HomePage } from "./pages/HomePage";
 import { MovieDetailPage } from "./pages/MovieDetailPage";
 import { PlayerPage } from "./pages/PlayerPage";
-import { SearchPage } from "./pages/SearchPage";
-import { AuthPage } from "./pages/AuthPage";
-import { HistoryPage } from "./pages/HistoryPage";
 import { RankingPage } from "./pages/RankingPage";
+import { SearchPage } from "./pages/SearchPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { WatchlistPage } from "./pages/WatchlistPage";
 
 function AppShell() {
   return (
@@ -19,7 +22,9 @@ function AppShell() {
         <Route path="/phim/:slug" element={<MovieDetailPage />} />
         <Route path="/player" element={<PlayerPage />} />
         <Route path="/lich-su" element={<HistoryPage />} />
+        <Route path="/danh-sach-xem" element={<WatchlistPage />} />
         <Route path="/tim-kiem" element={<SearchPage />} />
+        <Route path="/cai-dat" element={<SettingsPage />} />
         <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
         <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
         <Route path="/auth" element={<AuthPage />} />
@@ -33,9 +38,11 @@ function AppShell() {
 function App() {
   return (
     <AuthProvider>
-      <HashRouter>
-        <AppShell />
-      </HashRouter>
+      <SettingsProvider>
+        <HashRouter>
+          <AppShell />
+        </HashRouter>
+      </SettingsProvider>
     </AuthProvider>
   );
 }

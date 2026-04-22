@@ -33,7 +33,8 @@ Du an da duoc khoi tao de dung chung UI cho:
 
 ### Chay nhanh bang 1 lenh
 
-- Desktop: `npm run run:desktop`
+- Desktop (live-reload): `npm run run:desktop`
+- Desktop (release binary): `npm run run:desktop:release`
 - Android: `npm run run:android`
 
 Hai script nay nam trong `scripts/run-desktop.ps1` va `scripts/run-android.ps1`, tu dong set moi truong can thiet.
