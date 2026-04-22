@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getTmdbTrending, getTmdbPosterUrl, getTmdbTitle, TMDB_REGIONS, type TmdbMovie } from "../services/api";
+import { UI_CLASSNAMES } from "../lib/ui-config";
+import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMovie } from "../services/api";
 import { SectionTitle } from "./SectionTitle";
 
 const CACHE_PREFIX = "tmdb_trending_section_v3_";
@@ -90,11 +91,10 @@ export function TrendingSection() {
             key={r.code}
             type="button"
             onClick={() => setRegion(r.code)}
-            className={`rounded-full px-3 py-0.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914] ${
-              region === r.code
-                ? "bg-[#e50914] text-white"
-                : "border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10"
-            }`}
+            className={`cp-chip px-3 py-0.5 text-xs font-medium transition focus-visible:outline-none ${region === r.code
+                ? `${UI_CLASSNAMES.accentBadge} border-transparent text-white`
+                : "hover:border-white/20 hover:bg-white/10"
+              }`}
             aria-pressed={region === r.code}
           >
             {r.label}
@@ -107,7 +107,7 @@ export function TrendingSection() {
           {Array.from({ length: 8 }).map((_, i) => (
             <div
               key={i}
-              className="min-w-[130px] max-w-[130px] animate-shimmer rounded-xl bg-[#ffffff0f]"
+              className={`min-w-[130px] max-w-[130px] animate-shimmer rounded-xl ${UI_CLASSNAMES.card}`}
               style={{ aspectRatio: "2/3" }}
             />
           ))}
@@ -123,22 +123,22 @@ export function TrendingSection() {
               key={movie.id}
               type="button"
               onClick={() => handleClick(movie)}
-              className="group relative min-w-[130px] max-w-[130px] snap-start overflow-hidden rounded-xl border border-white/10 bg-[#151b29] shadow-panel transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              className={`group relative min-w-[130px] max-w-[130px] snap-start overflow-hidden rounded-xl transition hover:-translate-y-0.5 focus-visible:outline-none ${UI_CLASSNAMES.card}`}
               aria-label={`Tìm kiếm ${getTmdbTitle(movie)}`}
               title={`Tìm kiếm "${getTmdbTitle(movie)}" trong ứng dụng`}
             >
               {/* Rank badge */}
-              <span className="absolute left-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#e50914] text-[11px] font-extrabold text-white shadow">
+              <span className={`absolute left-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold text-white ${UI_CLASSNAMES.accentBadge}`}>
                 {index + 1}
               </span>
 
               {/* Media type badge */}
-              <span className="absolute right-1.5 top-1.5 z-10 rounded-full bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+              <span className="absolute right-1.5 top-1.5 z-10 rounded-full border border-white/10 bg-slate-950/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white backdrop-blur-sm">
                 {movie.media_type === "movie" ? "Phim" : "Series"}
               </span>
 
               {/* Poster */}
-              <div className="aspect-[2/3] overflow-hidden bg-[#0c1321]">
+              <div className={`aspect-[2/3] overflow-hidden ${UI_CLASSNAMES.mediaFrame}`}>
                 {movie.poster_path ? (
                   <img
                     src={getTmdbPosterUrl(movie.poster_path, "w300")}

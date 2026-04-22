@@ -140,17 +140,30 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
 }
 
 export function upsertContinueWatching(item: ContinueWatchingItem, options?: { forceKeep?: boolean }) {
+  const existing = getContinueWatching().find(
+    (entry) => entry.movieSlug === item.movieSlug && entry.episodeName === item.episodeName
+  );
+
+  const normalizedItem: ContinueWatchingItem = {
+    ...item,
+    // Giữ poster/link cũ nếu payload mới thiếu để tránh thẻ "Xem tiếp" bị mất ảnh.
+    posterUrl: item.posterUrl || existing?.posterUrl || "",
+    embedUrl: item.embedUrl || existing?.embedUrl,
+    m3u8Url: item.m3u8Url || existing?.m3u8Url,
+    movieName: item.movieName || existing?.movieName || item.movieSlug,
+  };
+
   const list = getContinueWatching().filter(
     (entry) => !(entry.movieSlug === item.movieSlug && entry.episodeName === item.episodeName)
   );
 
-  const nearEnd = item.duration > 0 && item.duration - item.currentTime <= 15;
-  if (!options?.forceKeep && (item.currentTime < 5 || nearEnd)) {
+  const nearEnd = normalizedItem.duration > 0 && normalizedItem.duration - normalizedItem.currentTime <= 15;
+  if (!options?.forceKeep && (normalizedItem.currentTime < 5 || nearEnd)) {
     writeJson(CONTINUE_KEY, list.slice(0, 60));
     return;
   }
 
-  writeJson(CONTINUE_KEY, [item, ...list].slice(0, 60));
+  writeJson(CONTINUE_KEY, [normalizedItem, ...list].slice(0, 60));
 }
 
 export function removeContinueWatching(movieSlug: string, episodeName: string) {

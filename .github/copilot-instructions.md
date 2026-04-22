@@ -93,6 +93,12 @@ Unique constraint: `(user_id, movie_slug, episode_name)` — dùng upsert.
 7. **Error resilience**: tất cả cloud/API call phải có `.catch()` — không để lỗi cloud chặn UX.
 8. **Taxonomy cache**: genres & countries được cache 12h trong localStorage — không fetch lại không cần thiết.
 
+## UI system & anti-hardcode
+- Ưu tiên tái sử dụng semantic class trong `src/index.css` và shared constant trong `src/lib/ui-config.ts` trước khi thêm style mới.
+- Không hardcode trực tiếp trong page/component các giá trị arbitrary dùng cho màu, surface, border, radius, shadow, spacing nếu pattern đó có thể tái sử dụng; hãy đưa chúng vào design system tập trung trước.
+- Các mảng UI lặp lại như quick links, tabs, chips, menu items, section presets phải được đặt trong shared config/module thay vì nhúng rải rác trong component.
+- Chỉ giữ one-off local value khi việc tập trung hóa thực sự làm code khó hiểu hơn; nếu một pattern xuất hiện từ 2 nơi trở lên thì phải được trích ra dùng chung.
+
 ## Patterns & conventions
 - **API nguồn**: OPhim (`https://ophim1.com/v1/api/…`) là primary; nguonc (`VITE_API_BASE_URL`) là fallback tự động trong mọi hàm fetch.
 - **Image URL OPhim**: relative path (e.g. `movie-thumb.jpg`) → prefix `https://img.ophim.live/uploads/movies/`; hàm `ophimImageUrl()` trong `api.ts` xử lý việc này.

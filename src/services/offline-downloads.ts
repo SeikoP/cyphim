@@ -1,0 +1,149 @@
+import { addAppNotification } from "./app-notifications";
+
+const OFFLINE_DOWNLOADS_KEY = "cyphim_offline_downloads_v1";
+const OFFLINE_DOWNLOADS_EVENT = "cyphim:offline-downloads-updated";
+
+export type OfflineDownloadKind = "hls" | "media";
+export type OfflineDownloadStatus = "downloading" | "completed" | "failed";
+
+export interface OfflineDownloadItem {
+    id: string;
+    movieSlug: string;
+    movieName: string;
+    episodeName: string;
+    posterUrl?: string;
+    sourceUrl: string;
+    filePath?: string;
+    kind: OfflineDownloadKind;
+    status: OfflineDownloadStatus;
+    progressLabel: string;
+    errorMessage?: string;
+    createdAt: number;
+    updatedAt: number;
+}
+
+function readOfflineDownloads(): OfflineDownloadItem[] {
+    try {
+        const raw = localStorage.getItem(OFFLINE_DOWNLOADS_KEY);
+        if (!raw) return [];
+        return JSON.parse(raw) as OfflineDownloadItem[];
+    } catch {
+        return [];
+    }
+}
+
+function writeOfflineDownloads(items: OfflineDownloadItem[]) {
+    localStorage.setItem(OFFLINE_DOWNLOADS_KEY, JSON.stringify(items.slice(0, 120)));
+    window.dispatchEvent(new CustomEvent(OFFLINE_DOWNLOADS_EVENT));
+}
+
+export function getOfflineDownloads(): OfflineDownloadItem[] {
+    return readOfflineDownloads().sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function beginOfflineDownload(input: {
+    movieSlug: string;
+    movieName: string;
+    episodeName: string;
+    posterUrl?: string;
+    sourceUrl: string;
+    kind: OfflineDownloadKind;
+}) {
+    const items = getOfflineDownloads().filter(
+        (item) => !(item.movieSlug === input.movieSlug && item.episodeName === input.episodeName)
+    );
+    const next: OfflineDownloadItem = {
+        id: `${input.movieSlug}_${input.episodeName}`,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        filePath: "",
+        errorMessage: "",
+        progressLabel: "Đang chuẩn bị tải...",
+        status: "downloading",
+        ...input,
+    };
+    writeOfflineDownloads([next, ...items]);
+    return next;
+}
+
+export function updateOfflineDownload(id: string, patch: Partial<OfflineDownloadItem>) {
+    writeOfflineDownloads(
+        getOfflineDownloads().map((item) =>
+            item.id === id ? { ...item, ...patch, updatedAt: Date.now() } : item
+        )
+    );
+}
+
+export function completeOfflineDownload(id: string, filePath: string) {
+    const items = getOfflineDownloads();
+    const target = items.find((item) => item.id === id);
+    writeOfflineDownloads(
+        items.map((item) =>
+            item.id === id
+                ? {
+                    ...item,
+                    filePath,
+                    status: "completed",
+                    progressLabel: "Đã tải xong",
+                    errorMessage: "",
+                    updatedAt: Date.now(),
+                }
+                : item
+        )
+    );
+    if (target) {
+        addAppNotification({
+            type: "download",
+            title: "Tải phim hoàn tất",
+            message: `${target.movieName} - ${target.episodeName} đã sẵn sàng để xem offline.`,
+            movieSlug: target.movieSlug,
+            episodeName: target.episodeName,
+        });
+    }
+}
+
+export function failOfflineDownload(id: string, errorMessage: string) {
+    const items = getOfflineDownloads();
+    const target = items.find((item) => item.id === id);
+    writeOfflineDownloads(
+        items.map((item) =>
+            item.id === id
+                ? {
+                    ...item,
+                    status: "failed",
+                    progressLabel: "Tải thất bại",
+                    errorMessage,
+                    updatedAt: Date.now(),
+                }
+                : item
+        )
+    );
+    if (target) {
+        addAppNotification({
+            type: "download",
+            title: "Tải phim thất bại",
+            message: `${target.movieName} - ${target.episodeName}: ${errorMessage}`,
+            movieSlug: target.movieSlug,
+            episodeName: target.episodeName,
+        });
+    }
+}
+
+export function removeOfflineDownload(id: string) {
+    writeOfflineDownloads(getOfflineDownloads().filter((item) => item.id !== id));
+}
+
+export function onOfflineDownloadsUpdated(listener: () => void): () => void {
+    const onStorage = (event: StorageEvent) => {
+        if (!event.key || event.key === OFFLINE_DOWNLOADS_KEY) {
+            listener();
+        }
+    };
+
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(OFFLINE_DOWNLOADS_EVENT, listener);
+    return () => {
+        window.removeEventListener("storage", onStorage);
+        window.removeEventListener(OFFLINE_DOWNLOADS_EVENT, listener);
+    };
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { UI_CLASSNAMES } from "../lib/ui-config";
 import { decodeUnicode } from "../services/api";
 import { cloudCreateWatchlist, cloudDeleteWatchlist, getLocalWatchlistsState, removeMovieFromWatchlist, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { Watchlist, WatchlistItem } from "../types/movie";
@@ -70,7 +71,7 @@ export function WatchlistPage() {
 
     return (
         <section className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-8">
-            <div className="cp-reveal rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
+            <div className={`cp-reveal p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="cp-title-page">Danh sách xem</h1>
@@ -132,7 +133,7 @@ export function WatchlistPage() {
                             ) : (
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                     {items.map((item, itemIndex) => (
-                                        <div key={item.id} className="cp-reveal rounded-xl border border-white/10 bg-[#121212] p-3" style={{ animationDelay: `${160 + itemIndex * 35}ms` }}>
+                                        <div key={item.id} className={`cp-reveal rounded-xl p-3 ${UI_CLASSNAMES.card}`} style={{ animationDelay: `${160 + itemIndex * 35}ms` }}>
                                             <p className="line-clamp-2 text-sm font-medium text-white">{decodeUnicode(item.movie_name)}</p>
                                             {item.origin_name && <p className="mt-1 text-xs text-slate-400">{decodeUnicode(item.origin_name)}</p>}
                                             <div className="mt-3 flex items-center justify-between gap-2">

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { HOME_LOCAL_RANKING_LIMIT, HOME_PREMIUM_FEATURES, HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { decodeUnicode, getPosterUrl, getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMovie } from "../services/api";
-import { getFavorites, onLibraryUpdated, toggleFavorite } from "../services/library";
+import { getContinueWatching, getFavorites, onLibraryUpdated, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { getTopViewedMovies, onTrendingUpdated, type TrendingMovie } from "../services/trending";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -10,21 +12,6 @@ const TRENDING_CACHE_PREFIX = "home_trending_v1";
 const TRENDING_CACHE_TTL = 30 * 60 * 1000;
 
 const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "JP"].includes(region.code));
-
-const premiumFeatures = [
-  {
-    title: "Danh sách xem cloud",
-    description: "Lưu và truy cập danh sách phim mọi lúc trên tài khoản của bạn."
-  },
-  {
-    title: "Đồng bộ thiết bị",
-    description: "Chuyển từ desktop sang Android vẫn giữ nguyên trạng thái theo dõi."
-  },
-  {
-    title: "Lưu tiến trình xem",
-    description: "Mở lại đúng thời điểm đang xem dở chỉ với một lần chạm."
-  }
-] as const;
 
 function readTrendingCache(key: string): TmdbMovie[] | null {
   try {
@@ -48,16 +35,19 @@ function writeTrendingCache(key: string, items: TmdbMovie[]) {
 
 export function HomePage() {
   const [favorites, setFavorites] = useState<Movie[]>([]);
+  const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [trendingType, setTrendingType] = useState<TrendingType>("tv");
   const [region, setRegion] = useState("");
   const [trending, setTrending] = useState<TmdbMovie[]>([]);
+  const [localRanking, setLocalRanking] = useState<TrendingMovie[]>([]);
   const [isTrendingLoading, setIsTrendingLoading] = useState(false);
   const [trendingError, setTrendingError] = useState("");
   const navigate = useNavigate();
 
   const loadLibrary = () => {
     setFavorites(getFavorites().slice(0, 6));
+    setContinueItems(getContinueWatching().slice(0, 6));
   };
 
   const loadTrending = async (nextType: TrendingType, nextRegion: string) => {
@@ -91,6 +81,12 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
+    const syncRanking = () => setLocalRanking(getTopViewedMovies(HOME_LOCAL_RANKING_LIMIT));
+    syncRanking();
+    return onTrendingUpdated(syncRanking);
+  }, []);
+
+  useEffect(() => {
     loadTrending(trendingType, region).catch(() => {
       // Không chặn render nếu lỗi promise ngoài ý muốn
     });
@@ -103,25 +99,39 @@ export function HomePage() {
     navigate(`/tim-kiem?keyword=${encodeURIComponent(trimmed)}`);
   };
 
-  const trendingRows = useMemo(() => trending.slice(0, 10), [trending]);
+  const trendingRows = useMemo(() => trending.slice(0, HOME_TRENDING_PREVIEW_LIMIT), [trending]);
 
   const regionButtonClass = (value: string) =>
     `rounded-full border px-3 py-1.5 text-xs font-semibold transition ${region === value
-      ? "border-[rgba(229,9,20,0.58)] bg-[rgba(229,9,20,0.2)] text-white"
-      : "border-white/10 bg-[#121212] text-slate-300 hover:border-white/20 hover:text-white"
+      ? HOME_REGION_BUTTON_CLASS.active
+      : HOME_REGION_BUTTON_CLASS.idle
     }`;
+
+  const getContinuePoster = (item: ContinueWatchingItem): string => {
+    if (item.posterUrl) return item.posterUrl;
+    const fallbackMovie = getFavorites().find((movie) => movie.slug === item.movieSlug);
+    return fallbackMovie ? getPosterUrl(fallbackMovie) : "";
+  };
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
       <div className="space-y-4">
-        <header className="cp-reveal rounded-2xl border border-white/10 bg-[#0d0d0d] p-4">
+        <div className="cp-reveal flex flex-wrap gap-2">
+          {HOME_QUICK_LINKS.map((chip) => (
+            <Link key={chip.href} to={chip.href} className="cp-chip text-xs font-semibold transition hover:border-[#ff6a6a]/60 hover:text-white">
+              {chip.label}
+            </Link>
+          ))}
+        </div>
+
+        <header className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`}>
           <div className="grid gap-3 xl:grid-cols-[1fr_auto] xl:items-center">
             <form onSubmit={onSearch} className="relative">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">🔍</span>
               <input
                 value={searchKeyword}
                 onChange={(event) => setSearchKeyword(event.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#161616] py-3 pl-10 pr-4 text-sm text-slate-100 transition placeholder:text-slate-500 focus:border-[#ff6a6a]/75 focus:bg-[#1b1314]"
+                className="cp-input py-3 pl-10 pr-4"
                 placeholder="Tìm theo tên phim, diễn viên..."
                 aria-label="Tìm phim"
               />
@@ -136,14 +146,14 @@ export function HomePage() {
           </div>
         </header>
 
-        <div className="cp-reveal relative overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_85%_12%,rgba(229,9,20,0.2),transparent_30%),radial-gradient(circle_at_4%_70%,rgba(245,158,11,0.16),transparent_35%),#101010] p-5 lg:p-6" style={{ animationDelay: "40ms" }}>
+        <div className={`cp-reveal relative overflow-hidden p-5 lg:p-6 ${UI_CLASSNAMES.heroPanel}`} style={{ animationDelay: "40ms" }}>
           <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-amber-300">CYPHIM PREMIUM</p>
           <h1 className="mt-3 max-w-2xl text-2xl font-bold leading-tight text-slate-50 lg:text-4xl">Không gian điện ảnh sống động trong từng tập phim</h1>
           <div className="mt-5 grid gap-3 md:grid-cols-3">
-            {premiumFeatures.map((feature, index) => (
+            {HOME_PREMIUM_FEATURES.map((feature, index) => (
               <article
                 key={feature.title}
-                className="cp-reveal rounded-xl border border-white/10 bg-black/30 p-3 transition hover:border-[#ff6a6a]/45"
+                className={`cp-reveal rounded-xl p-3 transition hover:border-[#ff6a6a]/45 ${UI_CLASSNAMES.card}`}
                 style={{ animationDelay: `${80 + index * 60}ms` }}
               >
                 <p className="text-xs font-semibold text-amber-200">{feature.title}</p>
@@ -153,10 +163,13 @@ export function HomePage() {
           </div>
         </div>
 
-        <section className="cp-reveal rounded-2xl border border-white/10 bg-[#0d0d0d] p-4" style={{ animationDelay: "110ms" }}>
+        <section className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "110ms" }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg font-semibold text-slate-100">Phim xu hướng</h3>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#131313] p-1">
+            <div>
+              <h3 className="text-lg font-semibold text-slate-100">Xu hướng quốc tế</h3>
+              <p className="mt-1 text-xs text-slate-400">Dữ liệu từ TMDB, phù hợp để khám phá phim đang nổi bật theo khu vực và định dạng.</p>
+            </div>
+            <div className={`flex items-center gap-2 rounded-xl p-1 ${UI_CLASSNAMES.segmented}`}>
               <button
                 type="button"
                 onClick={() => setTrendingType("tv")}
@@ -191,34 +204,147 @@ export function HomePage() {
               ))}
             </div>
           ) : (
-            <div className="mt-4 grid gap-3 xl:grid-cols-2">
-              {trendingRows.map((movie, index) => (
-                <button
-                  key={movie.id}
-                  type="button"
-                  onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
-                  className="cp-reveal group flex items-center gap-3 rounded-xl border border-white/10 bg-[#121212] p-2.5 text-left transition hover:-translate-y-0.5 hover:border-[#ff6a6a]/45"
-                  style={{ animationDelay: `${140 + index * 35}ms` }}
-                >
-                  <div className="h-20 w-14 overflow-hidden rounded-lg bg-black">
-                    {movie.poster_path ? (
-                      <img src={getTmdbPosterUrl(movie.poster_path, "w300")} alt={getTmdbTitle(movie)} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                    ) : (
-                      <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-slate-500">Không có ảnh</div>
-                    )}
+            <>
+              <div className="mt-4 grid gap-3 xl:grid-cols-2">
+                {trendingRows.map((movie, index) => (
+                  <button
+                    key={movie.id}
+                    type="button"
+                    onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
+                    className={`cp-reveal group flex items-center gap-3 rounded-xl p-2.5 text-left transition hover:-translate-y-0.5 hover:border-[#ff6a6a]/45 ${UI_CLASSNAMES.card}`}
+                    style={{ animationDelay: `${140 + index * 35}ms` }}
+                  >
+                    <div className={`h-20 w-14 overflow-hidden rounded-lg ${UI_CLASSNAMES.mediaSurface}`}>
+                      {movie.poster_path ? (
+                        <img src={getTmdbPosterUrl(movie.poster_path, "w300")} alt={getTmdbTitle(movie)} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-slate-500">Không có ảnh</div>
+                      )}
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 text-sm font-semibold text-slate-100">{getTmdbTitle(movie)}</p>
+                      <p className="mt-1 text-xs text-slate-400">{movie.media_type === "tv" ? "Series đang nổi" : "Phim lẻ đang nổi"}</p>
+                      <p className="mt-1 text-xs font-semibold text-amber-300">★ IMDb {movie.vote_average.toFixed(1)}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-5 space-y-3 border-t border-white/10 pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Xếp hạng trên CyPhim</h4>
+                    <p className="mt-1 text-[11px] text-slate-500">Dựa trên lượt xem thực tế trong ứng dụng của bạn, không dùng lại danh sách TMDB ở trên.</p>
                   </div>
-                  <div className="min-w-0">
-                    <p className="line-clamp-2 text-sm font-semibold text-slate-100">{getTmdbTitle(movie)}</p>
-                    <p className="mt-1 text-xs text-slate-400">{movie.media_type === "tv" ? "Series" : "Phim lẻ"}</p>
-                    <p className="mt-1 text-xs font-semibold text-amber-300">★ IMDb {movie.vote_average.toFixed(1)}</p>
+                  <span className="text-[11px] text-slate-500">Top {localRanking.length}</span>
+                </div>
+                {localRanking.length === 0 ? (
+                  <div className={`rounded-xl p-4 text-sm text-slate-400 ${UI_CLASSNAMES.cardMuted}`}>
+                    Chưa có đủ lượt xem trong ứng dụng để lập bảng xếp hạng. Hãy mở vài phim để CyPhim tự xây xếp hạng riêng cho bạn.
                   </div>
-                </button>
-              ))}
-            </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {localRanking.map((movie, index) => (
+                      <button
+                        key={`ranking_${movie.slug}`}
+                        type="button"
+                        onClick={() => navigate(`/phim/${movie.slug}`)}
+                        className={`cp-reveal group flex items-center gap-3 rounded-xl p-3 text-left transition hover:border-white/20 hover:bg-white/[0.05] ${UI_CLASSNAMES.card}`}
+                        style={{ animationDelay: `${180 + index * 25}ms` }}
+                      >
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${index === 0
+                          ? "bg-yellow-500 text-black"
+                          : index === 1
+                            ? "bg-slate-300 text-black"
+                            : index === 2
+                              ? "bg-amber-600 text-white"
+                              : "bg-white/10 text-slate-300"
+                          }`}>
+                          {index + 1}
+                        </span>
+                        <div className={`h-16 w-11 shrink-0 overflow-hidden rounded-lg ${UI_CLASSNAMES.mediaSurface}`}>
+                          {movie.posterUrl ? (
+                            <img
+                              src={movie.posterUrl}
+                              alt={movie.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-full w-full bg-white/5" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-white transition group-hover:text-[#ff5a5a]">
+                            {movie.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-400">
+                            {movie.episode ? `Tập gần nhất: ${movie.episode}` : "Phim được xem nhiều"}
+                            {movie.year && <> • {movie.year}</>}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-bold text-yellow-400">{movie.totalViews} lượt</p>
+                          <p className="text-[10px] text-slate-500">{movie.viewCount} lượt gần đây</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </section>
 
-        <section className="cp-reveal rounded-2xl border border-white/10 bg-[#0d0d0d] p-4" style={{ animationDelay: "150ms" }}>
+        {continueItems.length > 0 && (
+          <section className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "145ms" }}>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-slate-100">▶ Xem tiếp</h3>
+              <Link to="/lich-su" className="text-xs font-medium text-slate-400 transition hover:text-[#ff8d8d]">Xem tất cả</Link>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {continueItems.map((item) => {
+                const progress = item.duration > 0 ? Math.round((item.currentTime / item.duration) * 100) : 0;
+                const poster = getContinuePoster(item);
+                const params = new URLSearchParams({
+                  embedUrl: item.embedUrl || "",
+                  m3u8Url: item.m3u8Url || "",
+                  movieSlug: item.movieSlug,
+                  movieName: item.movieName,
+                  episodeName: item.episodeName,
+                  episodeSlug: item.episodeSlug || "",
+                  posterUrl: poster,
+                  resumeAt: String(Math.floor(item.currentTime))
+                });
+                return (
+                  <Link
+                    key={`${item.movieSlug}_${item.episodeName}`}
+                    to={`/player?${params.toString()}`}
+                    className={`group flex-shrink-0 w-36 overflow-hidden rounded-xl transition hover:border-[#ff6a6a]/45 ${UI_CLASSNAMES.card}`}
+                  >
+                    <div className={`relative aspect-[2/3] overflow-hidden ${UI_CLASSNAMES.mediaSurface}`}>
+                      {poster ? (
+                        <img src={poster} alt={item.movieName} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-slate-500">Không có ảnh</div>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
+                        <div className="h-full bg-[#e50914] transition-all" style={{ width: `${progress}%` }} />
+                      </div>
+                    </div>
+                    <div className="p-2">
+                      <p className="line-clamp-2 text-xs font-semibold text-slate-100">{item.movieName}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{item.episodeName}</p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "150ms" }}>
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-lg font-semibold text-slate-100">Danh sách yêu thích</h3>
             <Link to="/danh-sach-xem" className="text-xs font-medium text-slate-400 transition hover:text-[#ff8d8d]">
@@ -227,7 +353,7 @@ export function HomePage() {
           </div>
 
           {favorites.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#111111] p-5 text-center">
+            <div className={`rounded-xl p-5 text-center ${UI_CLASSNAMES.cardMuted}`}>
               <p className="text-sm text-slate-300">Bạn chưa có phim yêu thích nào.</p>
               <Link to="/tim-kiem" className="cp-btn cp-btn-primary mt-3 inline-flex text-xs">
                 Đi tới trang tìm kiếm
@@ -238,8 +364,8 @@ export function HomePage() {
               {favorites.map((movie, index) => {
                 const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                 return (
-                  <article key={movie.slug} className="cp-reveal overflow-hidden rounded-xl border border-white/10 bg-[#121212] transition hover:border-white/20" style={{ animationDelay: `${180 + index * 55}ms` }}>
-                    <div className="aspect-[16/9] overflow-hidden bg-black">
+                  <article key={movie.slug} className={`cp-reveal overflow-hidden rounded-xl transition hover:border-white/20 ${UI_CLASSNAMES.card}`} style={{ animationDelay: `${180 + index * 55}ms` }}>
+                    <div className={`aspect-[16/9] overflow-hidden ${UI_CLASSNAMES.mediaSurface}`}>
                       <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-300 hover:scale-105" />
                     </div>
                     <div className="space-y-3 p-3">

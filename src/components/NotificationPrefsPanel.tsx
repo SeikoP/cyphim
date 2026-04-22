@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { UI_CLASSNAMES } from "../lib/ui-config";
 import { type NotificationPrefKey, getLocalNotificationPrefs, updateAndSyncNotificationPref } from "../services/notification-prefs";
 
 type PrefKey = NotificationPrefKey;
@@ -44,7 +45,7 @@ export function NotificationPrefsPanel() {
                 const key = k as PrefKey;
                 const active = prefs[key];
                 return (
-                    <div key={key} className="cp-reveal rounded-xl border border-white/10 bg-[#111111] p-3" style={{ animationDelay: `${40 + index * 45}ms` }}>
+                    <div key={key} className={`cp-reveal rounded-xl p-3 ${UI_CLASSNAMES.card}`} style={{ animationDelay: `${40 + index * 45}ms` }}>
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <p className="text-sm font-semibold text-white">{PREF_LABELS[key].title}</p>

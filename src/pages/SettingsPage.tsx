@@ -1,10 +1,11 @@
 import { NotificationPrefsPanel } from "../components/NotificationPrefsPanel";
 import { SettingsPanel } from "../components/SettingsPanel";
+import { UI_CLASSNAMES } from "../lib/ui-config";
 
 export function SettingsPage() {
     return (
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-            <div className="cp-reveal rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
+            <div className={`cp-reveal p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
                 <h1 className="cp-title-page">Cài đặt</h1>
                 <p className="cp-subtitle mt-1">Quản lý tuỳ chọn phát video và thông báo đồng bộ trên nhiều thiết bị.</p>
             </div>
