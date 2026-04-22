@@ -203,6 +203,10 @@ export function MovieDetailPage() {
     let success = 0;
     let failed = 0;
 
+    // Setup progress listener
+    const { listen } = await import("@tauri-apps/api/event");
+    const progressListeners = new Map<string, () => void>();
+
     try {
       for (let index = 0; index < selected.length; index += 1) {
         const episode = selected[index];
@@ -215,11 +219,24 @@ export function MovieDetailPage() {
           sourceUrl: episode.url,
           kind: episode.url.toLowerCase().includes(".m3u8") ? "hls" : "media",
         });
+
+        // Listen for this specific download's progress
+        const unlisten = await listen<{ id: string; percent: number }>("download-progress", (event) => {
+          if (event.payload.id === task.id) {
+            updateOfflineDownload(task.id, {
+              progressPercent: event.payload.percent,
+              progressLabel: `Đang tải ${index + 1}/${selected.length}... ${event.payload.percent}%`,
+            });
+          }
+        });
+        progressListeners.set(task.id, unlisten);
+
         try {
-          updateOfflineDownload(task.id, { progressLabel: `Đang tải ${index + 1}/${selected.length} từ trang chi tiết...` });
+          updateOfflineDownload(task.id, { progressLabel: `Đang tải ${index + 1}/${selected.length} từ trang chi tiết...`, progressPercent: 0 });
           await invoke<string>("download_video_offline", {
             url: episode.url,
             fileName: episode.fileName,
+            downloadId: task.id,
           }).then((savedPath) => {
             completeOfflineDownload(task.id, savedPath);
           });
@@ -227,11 +244,21 @@ export function MovieDetailPage() {
         } catch (error) {
           failOfflineDownload(task.id, error instanceof Error ? error.message : "Tải offline thất bại.");
           failed += 1;
+        } finally {
+          // Cleanup listener for this download
+          const unlistenFn = progressListeners.get(task.id);
+          if (unlistenFn) {
+            unlistenFn();
+            progressListeners.delete(task.id);
+          }
         }
       }
 
       setDownloadMessage(`Hoàn tất tải offline: thành công ${success}, lỗi ${failed}.`);
     } finally {
+      // Cleanup any remaining listeners
+      progressListeners.forEach((unlisten) => unlisten());
+      progressListeners.clear();
       setIsBatchDownloading(false);
     }
   };

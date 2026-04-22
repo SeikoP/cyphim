@@ -1,3 +1,4 @@
+import type { Session, User } from "@supabase/supabase-js";
 import {
   createContext,
   useContext,
@@ -5,7 +6,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { syncCloudLibrary } from "../services/cloud";
 
@@ -41,9 +41,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session?.user?.id) return;
+
+    // Sync ngay khi đăng nhập
     syncCloudLibrary().catch(() => {
       // Không chặn trải nghiệm nếu sync cloud thất bại.
     });
+
+    // Setup auto-sync mỗi 30 giây
+    const intervalId = setInterval(() => {
+      syncCloudLibrary().catch(() => { });
+    }, 30000); // 30 giây
+
+    return () => clearInterval(intervalId);
   }, [session?.user?.id]);
 
   async function signInWithEmail(email: string, password: string): Promise<string | null> {

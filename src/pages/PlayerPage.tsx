@@ -272,9 +272,18 @@ export function PlayerPage() {
   useEffect(() => {
     if (!resolvedEmbedUrl && !resolvedM3u8Url) return;
 
-    const saved = Number(localStorage.getItem(storageKey) || "0");
-    // Không dùng minimum cứng 5s — dùng đúng thời gian đã lưu hoặc resumeAt.
-    const baseTime = Math.max(saved, resumeAt, 0);
+    // Đọc từ continue watching (đã được sync với cloud) thay vì localStorage trực tiếp
+    const continueWatchingItems = getContinueWatching();
+    const savedItem = continueWatchingItems.find(
+      (item) => item.movieSlug === movieSlug && item.episodeName === episodeName
+    );
+
+    // Fallback to localStorage if not found in continue watching
+    const localStorageSaved = Number(localStorage.getItem(storageKey) || "0");
+    const cloudTime = savedItem?.currentTime || 0;
+
+    // Ưu tiên thời gian từ cloud nếu lớn hơn localStorage
+    const baseTime = Math.max(cloudTime, localStorageSaved, resumeAt, 0);
 
     currentTimeRef.current = baseTime;
     setInitialResumeSeconds(baseTime);
@@ -286,6 +295,29 @@ export function PlayerPage() {
     hasDirectSignalRef.current = false;
     lastDirectSignalAtRef.current = 0;
     estimatedStartedRef.current = false;
+
+    // Lắng nghe library updates (khi cloud sync xong) để cập nhật resume time
+    const unsubscribe = onLibraryUpdated(() => {
+      const updatedItems = getContinueWatching();
+      const updatedItem = updatedItems.find(
+        (item) => item.movieSlug === movieSlug && item.episodeName === episodeName
+      );
+
+      if (updatedItem && updatedItem.currentTime > currentTimeRef.current) {
+        // Chỉ cập nhật nếu thời gian từ cloud lớn hơn thời gian hiện tại
+        // và video chưa phát quá 30 giây (tránh nhảy khi đang xem)
+        const timeSinceStart = Date.now() - sessionStartedAtRef.current;
+        if (timeSinceStart < 30000) {
+          currentTimeRef.current = updatedItem.currentTime;
+          setInitialResumeSeconds(updatedItem.currentTime);
+          authoritativeStartRef.current = updatedItem.currentTime;
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
 
     const persist = () => {
       const currentTime = Math.max(0, Math.floor(currentTimeRef.current));
@@ -571,13 +603,25 @@ export function PlayerPage() {
       kind: sourceUrl.toLowerCase().includes(".m3u8") ? "hls" : "media",
     });
 
+    // Listen for progress events
+    const { listen } = await import("@tauri-apps/api/event");
+    const unlisten = await listen<{ id: string; percent: number }>("download-progress", (event) => {
+      if (event.payload.id === downloadTask.id) {
+        updateOfflineDownload(downloadTask.id, {
+          progressPercent: event.payload.percent,
+          progressLabel: `Đang tải... ${event.payload.percent}%`,
+        });
+      }
+    });
+
     try {
       setIsDownloadingOffline(true);
       setOfflineMessage("Đang tải phim về thiết bị (có thể mất vài phút với phim dài)...");
-      updateOfflineDownload(downloadTask.id, { progressLabel: "Đang tải từ trang xem phim..." });
+      updateOfflineDownload(downloadTask.id, { progressLabel: "Đang tải từ trang xem phim...", progressPercent: 0 });
       const savedPath = await invoke<string>("download_video_offline", {
         url: sourceUrl,
         fileName: `${movieSlug}_${episodeName}`,
+        downloadId: downloadTask.id,
       });
       completeOfflineDownload(downloadTask.id, savedPath);
       setOfflineMessage(`Đã tải xong: ${savedPath}`);
@@ -587,6 +631,7 @@ export function PlayerPage() {
       setOfflineMessage(message);
     } finally {
       setIsDownloadingOffline(false);
+      unlisten();
     }
   };
 

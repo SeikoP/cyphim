@@ -17,6 +17,7 @@ export interface OfflineDownloadItem {
     kind: OfflineDownloadKind;
     status: OfflineDownloadStatus;
     progressLabel: string;
+    progressPercent?: number; // 0-100
     errorMessage?: string;
     createdAt: number;
     updatedAt: number;
@@ -59,6 +60,7 @@ export function beginOfflineDownload(input: {
         filePath: "",
         errorMessage: "",
         progressLabel: "Đang chuẩn bị tải...",
+        progressPercent: 0,
         status: "downloading",
         ...input,
     };
@@ -85,6 +87,7 @@ export function completeOfflineDownload(id: string, filePath: string) {
                     filePath,
                     status: "completed",
                     progressLabel: "Đã tải xong",
+                    progressPercent: 100,
                     errorMessage: "",
                     updatedAt: Date.now(),
                 }
