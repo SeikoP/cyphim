@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
-import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMediaType, type TmdbMovie } from "../services/api";
+import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, TMDB_YEARS, type TmdbMediaType, type TmdbMovie } from "../services/api";
 
 type Tab = { label: string; mediaType: TmdbMediaType };
 
