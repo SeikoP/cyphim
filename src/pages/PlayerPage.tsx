@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { decodeUnicode, getMovieDetail } from "../services/api";
 import { cloudUpsertWatchHistory } from "../services/cloud";
-import { getContinueWatching, upsertContinueWatching } from "../services/library";
+import { getContinueWatching, onLibraryUpdated, upsertContinueWatching } from "../services/library";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, updateOfflineDownload } from "../services/offline-downloads";
 import type { EpisodeItem } from "../types/movie";
 
