@@ -315,10 +315,6 @@ export function PlayerPage() {
       }
     });
 
-    return () => {
-      unsubscribe();
-    };
-
     const persist = () => {
       const currentTime = Math.max(0, Math.floor(currentTimeRef.current));
       localStorage.setItem(storageKey, String(currentTime));
@@ -384,6 +380,7 @@ export function PlayerPage() {
     }, 5000);
 
     return () => {
+      unsubscribe();
       window.clearInterval(timer);
       const finalWatchItem = {
         movieSlug,
