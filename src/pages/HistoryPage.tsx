@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { decodeUnicode } from "../services/api";
+import { cloudRemoveWatchHistory } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 
 function formatTime(seconds: number): string {
@@ -26,6 +27,13 @@ function formatDate(timestamp: number): string {
 export function HistoryPage() {
   const [items, setItems] = useState<ContinueWatchingItem[]>([]);
 
+  const onRemoveHistory = (movieSlug: string, episodeName: string) => {
+    removeContinueWatching(movieSlug, episodeName);
+    cloudRemoveWatchHistory(movieSlug, episodeName).catch(() => {
+      // Không chặn UX nếu cloud lỗi.
+    });
+  };
+
   const load = () => {
     setItems(getContinueWatching());
   };
@@ -36,70 +44,85 @@ export function HistoryPage() {
   }, []);
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
-      <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">Lịch sử xem</h1>
-          <p className="mt-1 text-sm text-slate-300">Chạm vào một mục để tiếp tục xem đúng tập và vị trí bạn đã dừng.</p>
+    <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
+      <div className="cp-reveal mb-6 rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 className="cp-title-page">Lịch sử xem</h1>
+            <p className="cp-subtitle mt-1">Chạm vào một mục để tiếp tục xem đúng tập và vị trí bạn đã dừng.</p>
+          </div>
+          <span className="cp-chip">
+            {items.length} mục
+          </span>
         </div>
-        <span className="cp-kbd-chip">
-          {items.length} mục
-        </span>
       </div>
 
-      {items.length === 0 && (
-        <div className="cp-panel px-5 py-8 text-sm text-slate-300">
-          Bạn chưa có lịch sử xem. Hãy mở một tập phim để bắt đầu lưu tiến trình.
+      <div className="space-y-4">
+        <div>
+          {items.length === 0 && (
+            <div className="cp-panel cp-reveal flex flex-col items-center gap-3 px-5 py-14 text-center" style={{ animationDelay: "80ms" }}>
+              <span className="text-4xl" aria-hidden="true">📭</span>
+              <p className="text-sm font-semibold text-white">Chưa có lịch sử xem</p>
+              <p className="cp-subtitle max-w-xs">Hãy mở một tập phim để bắt đầu lưu tiến trình tự động.</p>
+            </div>
+          )}
         </div>
-      )}
 
-      {items.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => {
-            const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
+        {items.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {items.map((item, index) => {
+              const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
 
-            return (
-              <article key={`${item.movieSlug}-${item.episodeName}`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#151b29] shadow-panel">
-                <Link
-                  to={`/player?embedUrl=${encodeURIComponent(item.embedUrl || "")}&movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
-                  className="block transition hover:-translate-y-0.5"
-                >
-                  <div className="aspect-video bg-black">
-                    {item.posterUrl ? (
-                      <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-slate-500">Không có ảnh</div>
-                    )}
-                  </div>
-                  <div className="space-y-2 p-4">
-                    <p className="line-clamp-2 text-sm font-semibold text-white">{decodeUnicode(item.movieName)}</p>
-                    <p className="text-xs text-slate-300">Tập: {decodeUnicode(item.episodeName)}</p>
-                    <p className="text-xs text-slate-400">Đã xem: {formatDate(item.updatedAt)}</p>
-                    <div>
-                      <div className="h-1.5 w-full rounded bg-white/10">
-                        <div className="h-1.5 rounded bg-[#e50914]" style={{ width: `${progress}%` }} />
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-400">
-                        {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
-                      </p>
-                    </div>
-                  </div>
-                </Link>
-                <div className="border-t border-white/10 px-4 py-3">
-                  <button
-                    type="button"
-                    aria-label={`Xóa ${item.movieName} – ${item.episodeName} khỏi lịch sử`}
-                    onClick={() => removeContinueWatching(item.movieSlug, item.episodeName)}
-                    className="cp-btn cp-btn-ghost text-xs"
+              return (
+                <article key={`${item.movieSlug}-${item.episodeName}`} className="cp-panel cp-reveal overflow-hidden" style={{ animationDelay: `${70 + index * 55}ms` }}>
+                  <Link
+                    to={`/player?embedUrl=${encodeURIComponent(item.embedUrl || "")}&movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
+                    className="block transition hover:-translate-y-0.5"
                   >
-                    Xóa khỏi lịch sử
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                    <div className="aspect-video bg-black">
+                      {item.posterUrl ? (
+                        <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-slate-500">Không có ảnh</div>
+                      )}
+                    </div>
+                    <div className="space-y-2 p-4">
+                      <p className="line-clamp-2 text-sm font-semibold text-white">{decodeUnicode(item.movieName)}</p>
+                      <p className="text-xs text-slate-300">Tập: {decodeUnicode(item.episodeName)}</p>
+                      {(item.qualityWatched || item.subtitleLangUsed || item.deviceName) && (
+                        <p className="text-xs text-slate-400">
+                          {item.qualityWatched ? `Chất lượng: ${item.qualityWatched}` : ""}
+                          {item.subtitleLangUsed ? ` · Phụ đề: ${item.subtitleLangUsed}` : ""}
+                          {item.deviceName ? ` · Thiết bị: ${item.deviceName}` : ""}
+                        </p>
+                      )}
+                      <p className="cp-subtitle">Đã xem: {formatDate(item.updatedAt)}</p>
+                      <div>
+                        <div className="h-1.5 w-full rounded bg-white/10">
+                          <div className="h-1.5 rounded bg-[--cp-accent]" style={{ width: `${progress}%` }} />
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                  <div className="border-t border-[var(--cp-border)] px-4 py-3">
+                    <button
+                      type="button"
+                      aria-label={`Xóa ${item.movieName} – ${item.episodeName} khỏi lịch sử`}
+                      onClick={() => onRemoveHistory(item.movieSlug, item.episodeName)}
+                      className="cp-btn cp-btn-ghost text-xs"
+                    >
+                      Xóa khỏi lịch sử
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

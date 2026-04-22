@@ -1,15 +1,15 @@
 param(
-  [switch]$Dev   # Truyen -Dev de chay hot-reload dev mode thay vi release binary
+  [switch]$Release   # Truyen -Release de build/chay binary release
 )
 
 $ErrorActionPreference = "Stop"
 
-$projectRoot  = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$vsDevCmd     = "C:\BuildTools\Common7\Tools\VsDevCmd.bat"
-$nodeScripts  = Join-Path $projectRoot ".nodeenv\Scripts"
-$cargoBin     = Join-Path $env:USERPROFILE ".cargo\bin"
-$releaseBin   = Join-Path $projectRoot "src-tauri\target\release\CyPhim.exe"
-$nodeModules  = Join-Path $projectRoot "node_modules"
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$vsDevCmd = "C:\BuildTools\Common7\Tools\VsDevCmd.bat"
+$nodeScripts = Join-Path $projectRoot ".nodeenv\Scripts"
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+$releaseBin = Join-Path $projectRoot "src-tauri\target\release\CyPhim.exe"
+$nodeModules = Join-Path $projectRoot "node_modules"
 
 # ── Kiem tra prerequisite ────────────────────────────────────────────────────
 if (-not (Test-Path $vsDevCmd)) {
@@ -38,8 +38,8 @@ if (-not (Test-Path $nodeModules)) {
   Invoke-Step @("npm install")
 }
 
-# ── Dev mode: hot-reload (truyen -Dev) ───────────────────────────────────────
-if ($Dev) {
+# ── Mac dinh Dev mode: hot-reload ───────────────────────────────────────────
+if (-not $Release) {
   Write-Host "[run] Dev mode (hot-reload)..." -ForegroundColor Cyan
   Invoke-Step @("npm run desktop:dev")
   return
@@ -49,7 +49,8 @@ if ($Dev) {
 if (-not (Test-Path $releaseBin)) {
   Write-Host "[2/2] Chua co release binary, dang build..." -ForegroundColor Yellow
   Invoke-Step @("npm run desktop:build")
-} else {
+}
+else {
   Write-Host "[2/2] Release binary da ton tai, bo qua build." -ForegroundColor DarkGray
 }
 

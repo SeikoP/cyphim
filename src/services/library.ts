@@ -15,6 +15,9 @@ export interface ContinueWatchingItem {
   currentTime: number;
   duration: number;
   progressSource?: "direct" | "estimated";
+  subtitleLangUsed?: string;
+  qualityWatched?: string;
+  deviceName?: string;
   updatedAt: number;
 }
 
@@ -35,6 +38,32 @@ function writeJson<T>(key: string, value: T) {
 
 export function getFavorites(): Movie[] {
   return readJson<Movie[]>(FAVORITES_KEY, []);
+}
+
+export function setFavorites(items: Movie[]) {
+  writeJson(FAVORITES_KEY, items.slice(0, 80));
+}
+
+export function mergeFavorites(localItems: Movie[], cloudItems: Movie[]): Movie[] {
+  const map = new Map<string, Movie>();
+
+  for (const movie of cloudItems) {
+    if (movie?.slug) map.set(movie.slug, movie);
+  }
+
+  for (const movie of localItems) {
+    if (!movie?.slug) continue;
+    const existing = map.get(movie.slug);
+    map.set(movie.slug, {
+      ...existing,
+      ...movie,
+      // Giữ poster/thumb nào có dữ liệu đầy đủ hơn.
+      poster_url: movie.poster_url || existing?.poster_url,
+      thumb_url: movie.thumb_url || existing?.thumb_url,
+    });
+  }
+
+  return Array.from(map.values()).slice(0, 80);
 }
 
 export function isFavorite(slug: string): boolean {
@@ -96,7 +125,10 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
         ...item,
         embedUrl: item.embedUrl || existing.embedUrl,
         m3u8Url: item.m3u8Url || existing.m3u8Url,
-        progressSource: item.progressSource || existing.progressSource
+        progressSource: item.progressSource || existing.progressSource,
+        subtitleLangUsed: item.subtitleLangUsed || existing.subtitleLangUsed,
+        qualityWatched: item.qualityWatched || existing.qualityWatched,
+        deviceName: item.deviceName || existing.deviceName
       });
     }
   };

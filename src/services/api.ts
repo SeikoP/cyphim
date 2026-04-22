@@ -1,6 +1,6 @@
-import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
 import { getRequiredEnv } from "../lib/env";
-import { normalizeText, calculateWordMatchPercentage, matchAbbreviation, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
+import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
+import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
 
 const API_BASE = getRequiredEnv("VITE_API_BASE_URL").replace(/\/+$/, "");
 
@@ -324,15 +324,15 @@ function generateSearchVariants(keyword: string): string[] {
   const variants: string[] = [];
   const normalized = normalizeText(keyword);
   const words = keyword.trim().split(/\s+/).filter(Boolean);
-  
+
   // 1. Keyword gốc (ưu tiên cao nhất)
   variants.push(keyword);
-  
+
   // 2. Keyword không dấu (nếu khác với gốc)
   if (normalized !== keyword.toLowerCase() && normalized.length >= 2) {
     variants.push(normalized);
   }
-  
+
   // 3. Thử từ đồng nghĩa (chỉ nếu có nhiều từ)
   if (words.length >= 2) {
     const normalizedLower = normalized.toLowerCase();
@@ -350,7 +350,7 @@ function generateSearchVariants(keyword: string): string[] {
       }
     }
   }
-  
+
   // 4. Từng từ riêng lẻ (chỉ nếu có >= 3 từ và không tìm thấy kết quả)
   if (words.length >= 3) {
     // Thử từ dài nhất
@@ -359,7 +359,7 @@ function generateSearchVariants(keyword: string): string[] {
       variants.push(longestWord);
     }
   }
-  
+
   // 5. Loại bỏ các từ phổ biến không cần thiết (chỉ nếu có >= 3 từ)
   if (words.length >= 3) {
     const stopWords = ["phim", "tap", "full", "vietsub", "thuyet", "minh", "bo", "le"];
@@ -368,12 +368,12 @@ function generateSearchVariants(keyword: string): string[] {
       variants.push(filtered.join(" "));
     }
   }
-  
+
   // Loại bỏ trùng lặp, giữ thứ tự, lọc các biến thể hợp lệ
   const unique = [...new Set(variants)]
     .map(v => v.trim())
     .filter(v => v.length >= 2); // Chỉ giữ biến thể >= 2 ký tự
-  
+
   // Giới hạn tối đa 5 biến thể để tối ưu performance
   return unique.slice(0, 5);
 }
@@ -424,7 +424,7 @@ export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
     for (const part of kwParts) {
       if (title.includes(part)) s += 15;
       if (origin.includes(part)) s += 10;
-      
+
       // Tìm trong diễn viên và đạo diễn
       if (actor.includes(part)) s += 12;
       if (director.includes(part)) s += 12;
@@ -442,10 +442,6 @@ export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
   }
 
   return [...movies].sort((a, b) => score(b) - score(a));
-}
-
-function normalizeSearchText(text: string): string {
-  return normalizeText(text);
 }
 
 export async function getCategoryMovies(
@@ -646,7 +642,7 @@ export async function getTmdbTrending(
 ): Promise<TmdbMovie[]> {
   // Khi có lọc quốc gia hoặc năm: dùng /discover
   if (region || year) {
-    return getTmdbByOriginCountry(mediaType, region);
+    return getTmdbByDiscover(mediaType, region, year);
   }
 
   const data = await tmdbRequest<{ results: TmdbMovie[] }>(
@@ -702,7 +698,7 @@ async function getTmdbByDiscover(
   // mediaType === "all": gọi song song cả hai
   const movieParams = new URLSearchParams(baseParams);
   const tvParams = new URLSearchParams(baseParams);
-  
+
   if (year) {
     movieParams.set("primary_release_year", String(year));
     tvParams.set("first_air_date_year", String(year));
@@ -720,49 +716,6 @@ async function getTmdbByDiscover(
     ? (tvRes.value.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }))
     : [];
 
-  return [...movies, ...tvShows].sort((a, b) => b.popularity - a.popularity);
-}
-
-/**
- * Dùng TMDB /discover để lọc phim theo quốc gia sản xuất (with_origin_country).
- * Khi mediaType="all" thì gọi cả movie lẫn tv rồi ghép lại, sắp xếp theo popularity.
- * @deprecated Sử dụng getTmdbByDiscover thay thế
- */
-async function getTmdbByOriginCountry(
-  mediaType: TmdbMediaType,
-  countryCode: string
-): Promise<TmdbMovie[]> {
-  const country = encodeURIComponent(countryCode);
-  const baseParams = `language=vi-VN&sort_by=popularity.desc&with_origin_country=${country}&page=1`;
-
-  if (mediaType === "movie") {
-    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
-      `/discover/movie?${baseParams}`
-    );
-    return (data.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }));
-  }
-
-  if (mediaType === "tv") {
-    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
-      `/discover/tv?${baseParams}`
-    );
-    return (data.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }));
-  }
-
-  // mediaType === "all": gọi song song cả hai
-  const [moviesRes, tvRes] = await Promise.allSettled([
-    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/movie?${baseParams}`),
-    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/tv?${baseParams}`),
-  ]);
-
-  const movies = moviesRes.status === "fulfilled"
-    ? (moviesRes.value.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }))
-    : [];
-  const tvShows = tvRes.status === "fulfilled"
-    ? (tvRes.value.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }))
-    : [];
-
-  // Xen kẽ movie + tv rồi sắp xếp theo popularity
   return [...movies, ...tvShows].sort((a, b) => b.popularity - a.popularity);
 }
 

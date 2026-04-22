@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
-import { decodeUnicode, getPosterUrl, searchMovies } from "../services/api";
+import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
 import type { Movie } from "../types/movie";
 
 // ─── Helpers phân loại ────────────────────────────────────────────────────────
@@ -35,6 +35,11 @@ export function SearchPage() {
   const [inputKeyword, setInputKeyword] = useState(keyword);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([{ name: "Hành Động", slug: "hanh-dong" }]);
+  const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([{ name: "Việt Nam", slug: "viet-nam" }]);
+  const [selectedCategory, setSelectedCategory] = useState("hanh-dong");
+  const [selectedCountry, setSelectedCountry] = useState("viet-nam");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const navigate = useNavigate();
 
   // Bộ lọc
@@ -76,6 +81,34 @@ export function SearchPage() {
     return () => { cancelled = true; };
   }, [keyword]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTaxonomy() {
+      try {
+        const { categories, countries } = await getTaxonomyOptions();
+        if (cancelled) return;
+
+        if (categories.length > 0) {
+          setCategoryOptions(categories);
+          setSelectedCategory((prev) => (categories.some((item) => item.slug === prev) ? prev : categories[0].slug));
+        }
+
+        if (countries.length > 0) {
+          setCountryOptions(countries);
+          setSelectedCountry((prev) => (countries.some((item) => item.slug === prev) ? prev : countries[0].slug));
+        }
+      } catch {
+        // Giữ fallback local nếu lấy taxonomy thất bại.
+      }
+    }
+
+    loadTaxonomy();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const next = inputKeyword.trim();
@@ -115,7 +148,7 @@ export function SearchPage() {
 
     if (activeType !== "tat-ca") result = result.filter((m) => detectMovieType(m) === activeType);
     if (filterLang) result = result.filter((m) => decodeUnicode(m.lang || "").trim() === filterLang);
-    
+
     // Lọc theo năm cụ thể hoặc khoảng năm
     if (filterYear) {
       result = result.filter((m) => String(m.year) === filterYear);
@@ -127,7 +160,7 @@ export function SearchPage() {
         return year >= from && year <= to;
       });
     }
-    
+
     if (filterCountry) result = result.filter((m) => (m.country || []).some((c) => c.name === filterCountry));
 
     if (sortBy === "moi-nhat") result = [...result].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
@@ -136,11 +169,21 @@ export function SearchPage() {
     return result;
   }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, sortBy]);
 
+  const hasExtraFilter = filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry;
+
+  const clearExtraFilters = () => {
+    setFilterLang("");
+    setFilterYear("");
+    setFilterYearFrom("");
+    setFilterYearTo("");
+    setFilterCountry("");
+  };
+
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
       {/* Search bar */}
-      <div className="cp-panel mb-5 p-4 sm:p-5">
-        <h1 className="text-xl font-extrabold text-white sm:text-2xl">Tìm kiếm phim</h1>
+      <div className="cp-panel cp-reveal mb-5 p-4 sm:p-5">
+        <h1 className="cp-title-page">Tìm kiếm phim</h1>
         <form onSubmit={onSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row">
           <input
             value={inputKeyword}
@@ -154,7 +197,7 @@ export function SearchPage() {
           </button>
         </form>
         {keyword.trim() && !loading && (
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="cp-subtitle mt-2">
             {`"${keyword}" — `}
             <span className="text-white font-medium">{movies.length} kết quả</span>
             {filtered.length !== movies.length && (
@@ -164,199 +207,249 @@ export function SearchPage() {
         )}
       </div>
 
+      <div className="mb-3 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedFilters((prev) => !prev)}
+          aria-expanded={showAdvancedFilters}
+          className="cp-btn cp-btn-secondary w-full"
+        >
+          {showAdvancedFilters ? "Ẩn bộ lọc nâng cao" : "Mở bộ lọc nâng cao"}
+        </button>
+      </div>
+
       {loading && <LoadingSkeleton rows={5} className="mb-4" />}
 
       {!loading && keyword.trim() && movies.length > 0 && (
-        <>
-          {/* Tabs phân loại */}
-          <div
-            className="mb-4 flex flex-wrap gap-2"
-            role="tablist"
-            aria-label="Lọc theo loại phim"
-          >
-            {TYPE_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={activeType === tab.key}
-                onClick={() => setActiveType(tab.key)}
-                className={`cp-btn transition ${
-                  activeType === tab.key
+        <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
+          <aside className={`${showAdvancedFilters ? "space-y-4" : "hidden"} lg:sticky lg:top-24 lg:block lg:space-y-4`}>
+            <div className="cp-panel cp-reveal grid gap-2 p-3" style={{ animationDelay: "45ms" }}>
+              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2">
+                <span className="cp-chip">Thể loại</span>
+                <select
+                  value={selectedCategory}
+                  onChange={(event) => setSelectedCategory(event.target.value)}
+                  className="cp-select"
+                >
+                  {categoryOptions.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/the-loai/${selectedCategory}`)}
+                  className="cp-btn cp-btn-ghost"
+                >
+                  Đi
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2">
+                <span className="cp-chip">Quốc gia</span>
+                <select
+                  value={selectedCountry}
+                  onChange={(event) => setSelectedCountry(event.target.value)}
+                  className="cp-select"
+                >
+                  {countryOptions.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/quoc-gia/${selectedCountry}`)}
+                  className="cp-btn cp-btn-ghost"
+                >
+                  Đi
+                </button>
+              </div>
+            </div>
+
+            <div className={`cp-panel cp-reveal p-3 ${showAdvancedFilters ? "" : "hidden lg:block"}`} style={{ animationDelay: "85ms" }}>
+              <p className="cp-chip mb-2">Lọc nâng cao</p>
+              <div className="space-y-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortBy)}
+                  className="cp-select"
+                  aria-label="Sắp xếp kết quả"
+                >
+                  <option value="lien-quan">Liên quan nhất</option>
+                  <option value="moi-nhat">Mới nhất</option>
+                  <option value="ten-az">Tên A→Z</option>
+                </select>
+
+                {availableLangs.length > 1 && (
+                  <select
+                    value={filterLang}
+                    onChange={(e) => setFilterLang(e.target.value)}
+                    className="cp-select"
+                    aria-label="Lọc theo ngôn ngữ"
+                  >
+                    <option value="">Tất cả ngôn ngữ</option>
+                    {availableLangs.map((l) => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                )}
+
+                {availableCountries.length > 1 && (
+                  <select
+                    value={filterCountry}
+                    onChange={(e) => setFilterCountry(e.target.value)}
+                    className="cp-select"
+                    aria-label="Lọc theo quốc gia"
+                  >
+                    <option value="">Tất cả quốc gia</option>
+                    {availableCountries.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                )}
+
+                {availableYears.length > 1 && (
+                  <>
+                    <select
+                      value={filterYear}
+                      onChange={(e) => {
+                        setFilterYear(e.target.value);
+                        if (e.target.value) {
+                          setFilterYearFrom("");
+                          setFilterYearTo("");
+                        }
+                      }}
+                      className="cp-select"
+                      aria-label="Lọc theo năm"
+                    >
+                      <option value="">Tất cả năm</option>
+                      {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+                    </select>
+
+                    {!filterYear && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          placeholder="Từ năm"
+                          value={filterYearFrom}
+                          onChange={(e) => setFilterYearFrom(e.target.value)}
+                          className="cp-input text-sm"
+                          aria-label="Từ năm"
+                          min="1900"
+                          max="2100"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Đến năm"
+                          value={filterYearTo}
+                          onChange={(e) => setFilterYearTo(e.target.value)}
+                          className="cp-input text-sm"
+                          aria-label="Đến năm"
+                          min="1900"
+                          max="2100"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {hasExtraFilter && (
+                  <button
+                    type="button"
+                    onClick={clearExtraFilters}
+                    className="cp-btn cp-btn-ghost w-full text-xs"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          <div>
+            <div
+              className="mb-4 flex flex-wrap gap-2"
+              role="tablist"
+              aria-label="Lọc theo loại phim"
+            >
+              {TYPE_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeType === tab.key}
+                  onClick={() => setActiveType(tab.key)}
+                  className={`cp-btn transition ${activeType === tab.key
                     ? "cp-btn-primary"
                     : "border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
-                }`}
-              >
-                {tab.label}
-                <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeType === tab.key ? "bg-white/20" : "bg-white/10 text-slate-400"}`}>
-                  {typeCounts[tab.key]}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {/* Bộ lọc phụ */}
-          <div className="cp-panel mb-5 flex flex-wrap items-center gap-2 p-3">
-            {/* Sắp xếp */}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="cp-input max-w-[160px] text-sm"
-              aria-label="Sắp xếp kết quả"
-            >
-              <option value="lien-quan">Liên quan nhất</option>
-              <option value="moi-nhat">Mới nhất</option>
-              <option value="ten-az">Tên A→Z</option>
-            </select>
-
-            {availableLangs.length > 1 && (
-              <select
-                value={filterLang}
-                onChange={(e) => setFilterLang(e.target.value)}
-                className="cp-input max-w-[160px] text-sm"
-                aria-label="Lọc theo ngôn ngữ"
-              >
-                <option value="">Tất cả ngôn ngữ</option>
-                {availableLangs.map((l) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            )}
-
-            {availableCountries.length > 1 && (
-              <select
-                value={filterCountry}
-                onChange={(e) => setFilterCountry(e.target.value)}
-                className="cp-input max-w-[160px] text-sm"
-                aria-label="Lọc theo quốc gia"
-              >
-                <option value="">Tất cả quốc gia</option>
-                {availableCountries.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            )}
-
-            {availableYears.length > 1 && (
-              <>
-                <select
-                  value={filterYear}
-                  onChange={(e) => {
-                    setFilterYear(e.target.value);
-                    if (e.target.value) {
-                      setFilterYearFrom("");
-                      setFilterYearTo("");
-                    }
-                  }}
-                  className="cp-input max-w-[130px] text-sm"
-                  aria-label="Lọc theo năm"
+                    }`}
                 >
-                  <option value="">Tất cả năm</option>
-                  {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
-                </select>
-                
-                {!filterYear && (
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      placeholder="Từ năm"
-                      value={filterYearFrom}
-                      onChange={(e) => setFilterYearFrom(e.target.value)}
-                      className="cp-input w-[90px] text-sm"
-                      aria-label="Từ năm"
-                      min="1900"
-                      max="2100"
-                    />
-                    <span className="text-slate-400 text-xs">-</span>
-                    <input
-                      type="number"
-                      placeholder="Đến năm"
-                      value={filterYearTo}
-                      onChange={(e) => setFilterYearTo(e.target.value)}
-                      className="cp-input w-[90px] text-sm"
-                      aria-label="Đến năm"
-                      min="1900"
-                      max="2100"
-                    />
-                  </div>
-                )}
-              </>
-            )}
+                  {tab.label}
+                  <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeType === tab.key ? "bg-white/20" : "bg-white/10 text-slate-400"}`}>
+                    {typeCounts[tab.key]}
+                  </span>
+                </button>
+              ))}
+            </div>
 
-            {(filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry) && (
-              <button
-                type="button"
-                onClick={() => { 
-                  setFilterLang(""); 
-                  setFilterYear(""); 
-                  setFilterYearFrom("");
-                  setFilterYearTo("");
-                  setFilterCountry(""); 
-                }}
-                className="cp-btn cp-btn-ghost text-xs"
-              >
-                Xóa bộ lọc
-              </button>
+            {filtered.length === 0 ? (
+              <div className="cp-panel px-4 py-5 text-sm text-slate-300">
+                Không có phim nào khớp với bộ lọc hiện tại.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                {filtered.map((movie) => {
+                  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
+                  const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
+                  const episode = decodeUnicode(movie.current_episode || movie.episode_current || "");
+                  const type = detectMovieType(movie);
+                  const typeLabel = type === "phim-le" ? "Phim lẻ" : type === "hoat-hinh" ? "Hoạt hình" : "Phim bộ";
+                  const typeColor = type === "phim-le" ? "bg-blue-500/20 text-blue-300" : type === "hoat-hinh" ? "bg-purple-500/20 text-purple-300" : "bg-green-500/20 text-green-300";
+
+                  return (
+                    <button
+                      key={`${movie.slug}-${movie._id ?? ""}`}
+                      type="button"
+                      onClick={() => navigate(`/phim/${movie.slug}`)}
+                      className="cp-panel group flex items-start gap-3 p-3 text-left transition hover:-translate-y-0.5 hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+                    >
+                      <div className="relative h-28 w-20 shrink-0">
+                        <img
+                          src={getPosterUrl(movie)}
+                          alt={title}
+                          className="h-full w-full rounded-lg object-cover"
+                          loading="lazy"
+                        />
+                        <span className={`absolute bottom-0.5 left-0.5 rounded px-1 py-0.5 text-[9px] font-semibold ${typeColor}`}>
+                          {typeLabel}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-semibold text-white transition group-hover:text-[#ff5a5a]">{title}</p>
+                        {origin && <p className="mt-0.5 truncate text-xs text-slate-400">{origin}</p>}
+                        {episode && <p className="mt-1 text-xs text-slate-400">{episode}</p>}
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {movie.year && (
+                            <span className="cp-chip">{movie.year}</span>
+                          )}
+                          {movie.quality && (
+                            <span className="cp-chip">{decodeUnicode(movie.quality)}</span>
+                          )}
+                          {movie.lang && (
+                            <span className="cp-chip">{decodeUnicode(movie.lang)}</span>
+                          )}
+                          {(movie.country || []).slice(0, 1).map((c) => (
+                            <span key={c.slug} className="cp-chip">{c.name}</span>
+                          ))}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
-
-          {/* Kết quả */}
-          {filtered.length === 0 ? (
-            <div className="cp-panel px-4 py-5 text-sm text-slate-300">
-              Không có phim nào khớp với bộ lọc hiện tại.
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((movie) => {
-                const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
-                const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
-                const episode = decodeUnicode(movie.current_episode || movie.episode_current || "");
-                const type = detectMovieType(movie);
-                const typeLabel = type === "phim-le" ? "Phim lẻ" : type === "hoat-hinh" ? "Hoạt hình" : "Phim bộ";
-                const typeColor = type === "phim-le" ? "bg-blue-500/20 text-blue-300" : type === "hoat-hinh" ? "bg-purple-500/20 text-purple-300" : "bg-green-500/20 text-green-300";
-
-                return (
-                  <button
-                    key={`${movie.slug}-${movie._id ?? ""}`}
-                    type="button"
-                    onClick={() => navigate(`/phim/${movie.slug}`)}
-                    className="cp-panel group flex items-start gap-3 p-3 text-left transition hover:-translate-y-0.5 hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
-                  >
-                    {/* Poster */}
-                    <div className="relative h-24 w-16 shrink-0">
-                      <img
-                        src={getPosterUrl(movie)}
-                        alt={title}
-                        className="h-full w-full rounded-lg object-cover"
-                        loading="lazy"
-                      />
-                      <span className={`absolute bottom-0.5 left-0.5 rounded px-1 py-0.5 text-[9px] font-semibold ${typeColor}`}>
-                        {typeLabel}
-                      </span>
-                    </div>
-
-                    {/* Info */}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-white group-hover:text-[#ff5a5a] transition">{title}</p>
-                      {origin && <p className="mt-0.5 truncate text-xs text-slate-400">{origin}</p>}
-                      {episode && <p className="mt-1 text-xs text-slate-400">{episode}</p>}
-                      <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
-                        {movie.year && (
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{movie.year}</span>
-                        )}
-                        {movie.quality && (
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{decodeUnicode(movie.quality)}</span>
-                        )}
-                        {movie.lang && (
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{decodeUnicode(movie.lang)}</span>
-                        )}
-                        {(movie.country || []).slice(0, 1).map((c) => (
-                          <span key={c.slug} className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">{c.name}</span>
-                        ))}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </>
+        </div>
       )}
 
       {!loading && keyword.trim() && movies.length === 0 && (

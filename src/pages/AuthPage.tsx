@@ -74,7 +74,7 @@ export function AuthPage() {
 
   return (
     <div className="flex min-h-[80vh] items-center justify-center px-4">
-      <div className="cp-panel w-full max-w-sm p-8">
+      <div className="cp-panel cp-reveal w-full max-w-sm p-8">
         <h1 className="mb-6 text-center text-2xl font-bold text-white">
           {mode === "login" ? "Đăng nhập" : "Đăng ký"}
         </h1>

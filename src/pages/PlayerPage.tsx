@@ -1,9 +1,10 @@
-import Hls from "hls.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import Hls, { type ErrorData } from "hls.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useSettings } from "../contexts/SettingsContext";
 import { decodeUnicode, getMovieDetail } from "../services/api";
-import { upsertContinueWatching } from "../services/library";
 import { cloudUpsertWatchHistory } from "../services/cloud";
+import { upsertContinueWatching } from "../services/library";
 import type { EpisodeItem } from "../types/movie";
 
 const STARTUP_GUARD_MS = 30000;
@@ -81,8 +82,24 @@ function buildEmbedSrc(url: string, seconds: number): string {
   }
 }
 
+function getDeviceName(): string {
+  try {
+    const ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) return "Android";
+    if (/Windows/i.test(ua)) return "Windows";
+    if (/Macintosh|Mac OS X/i.test(ua)) return "macOS";
+    if (/Linux/i.test(ua)) return "Linux";
+    return "Unknown";
+  }
+  catch {
+    return "Unknown";
+  }
+}
+
 export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { settings, updateVolume } = useSettings();
+
   const embedUrl = searchParams.get("embedUrl") || "";
   const m3u8Url = searchParams.get("m3u8Url") || "";
   const resumeAt = Number(searchParams.get("resumeAt") || "0");
@@ -98,9 +115,15 @@ export function PlayerPage() {
   const [resolvedM3u8Url, setResolvedM3u8Url] = useState(m3u8Url);
   const [initialResumeSeconds, setInitialResumeSeconds] = useState(0);
   const [isResolvingSource, setIsResolvingSource] = useState(false);
-  const [availableServers, setAvailableServers] = useState<Array<{ name: string; items: EpisodeItem[] }>>([]); 
+  const [availableServers, setAvailableServers] = useState<Array<{ name: string; items: EpisodeItem[] }>>([]);
   const [resolvedServerName, setResolvedServerName] = useState(serverName);
+  const [autoplayCountdown, setAutoplayCountdown] = useState(0);
+  const [hlsQualities, setHlsQualities] = useState<{ height: number; bitrate?: number }[]>([]);
+  const [selectedQualityLevel, setSelectedQualityLevel] = useState(-1);
+  const deviceName = useMemo(() => getDeviceName(), []);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsInstanceRef = useRef<Hls | null>(null);
+  const [nextEpisode, setNextEpisode] = useState<EpisodeItem | null>(null);
 
   const storageKey = useMemo(() => `progress_${movieSlug}_${episodeName}`, [movieSlug, episodeName]);
   const currentTimeRef = useRef(0);
@@ -203,7 +226,14 @@ export function PlayerPage() {
     return availableServers.find((server) => server.name === resolvedServerName) || availableServers[0];
   }, [availableServers, resolvedServerName]);
 
-  const jumpToEpisode = (targetEpisode: EpisodeItem, targetServerName: string) => {
+  const currentQualityLabel = useMemo(() => {
+    if (selectedQualityLevel >= 0 && hlsQualities[selectedQualityLevel]?.height) {
+      return `${hlsQualities[selectedQualityLevel].height}p`;
+    }
+    return settings.quality || "auto";
+  }, [hlsQualities, selectedQualityLevel, settings.quality]);
+
+  const jumpToEpisode = useCallback((targetEpisode: EpisodeItem, targetServerName: string) => {
     if (!targetEpisode.link_embed && !targetEpisode.link_m3u8) return;
     const next = new URLSearchParams(searchParams);
     next.set("embedUrl", targetEpisode.link_embed || "");
@@ -216,7 +246,7 @@ export function PlayerPage() {
     const saved = Number(localStorage.getItem(nextStorageKey) || "0");
     next.set("resumeAt", String(saved > 0 ? saved : 0));
     setSearchParams(next);
-  };
+  }, [movieSlug, searchParams, setSearchParams]);
 
   const onChangeServer = (targetName: string) => {
     const targetServer = availableServers.find((server) => server.name === targetName);
@@ -259,6 +289,9 @@ export function PlayerPage() {
         currentTime,
         duration: 0,
         progressSource: progressSourceRef.current,
+        subtitleLangUsed: settings.subtitle_lang,
+        qualityWatched: currentQualityLabel,
+        deviceName,
         updatedAt: Date.now()
       };
 
@@ -318,6 +351,9 @@ export function PlayerPage() {
         currentTime: Math.floor(currentTimeRef.current),
         duration: 0,
         progressSource: progressSourceRef.current,
+        subtitleLangUsed: settings.subtitle_lang,
+        qualityWatched: currentQualityLabel,
+        deviceName,
         updatedAt: Date.now()
       };
       upsertContinueWatching(finalWatchItem, { forceKeep: true });
@@ -325,7 +361,7 @@ export function PlayerPage() {
         // Không chặn trải nghiệm nếu cloud lỗi.
       });
     };
-  }, [episodeName, episodeSlug, movieName, movieSlug, posterUrl, resolvedEmbedUrl, resolvedM3u8Url, resumeAt, storageKey]);
+  }, [currentQualityLabel, deviceName, episodeName, episodeSlug, movieName, movieSlug, posterUrl, resolvedEmbedUrl, resolvedM3u8Url, resumeAt, settings.subtitle_lang, storageKey]);
 
   // HLS player cho m3u8 trực tiếp
   useEffect(() => {
@@ -338,12 +374,21 @@ export function PlayerPage() {
     const setupHls = () => {
       if (Hls.isSupported()) {
         hls = new Hls({ startPosition: initialResumeSeconds || resumeAt });
+        hlsInstanceRef.current = hls;
         hls.loadSource(resolvedM3u8Url);
         hls.attachMedia(video);
+
+        // Extract available quality levels when manifest loads
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          const qualityLevels = hls
+            ?.levels.map((level) => ({ height: level.height, bitrate: level.bitrate }))
+            .filter((q) => q.height) || [];
+          setHlsQualities(qualityLevels);
+          setSelectedQualityLevel(-1); // -1 means auto
           void video.play();
         });
-        hls.on(Hls.Events.ERROR, (_event, data) => {
+
+        hls.on(Hls.Events.ERROR, (_event: string, data: ErrorData) => {
           if (data.fatal) {
             setPlayerError(`Lỗi phát video: ${data.details}`);
           }
@@ -362,6 +407,7 @@ export function PlayerPage() {
 
     return () => {
       hls?.destroy();
+      hlsInstanceRef.current = null;
     };
   }, [resolvedM3u8Url, resolvedEmbedUrl, initialResumeSeconds, resumeAt]);
 
@@ -414,14 +460,83 @@ export function PlayerPage() {
     return () => window.removeEventListener("message", handler);
   }, []);
 
+  // Autoplay countdown for m3u8 (HLS video)
+  useEffect(() => {
+    if (!resolvedM3u8Url || resolvedEmbedUrl) return;
+    const video = videoRef.current;
+    if (!video || !currentServer) return;
+
+    const handleVideoEnd = () => {
+      if (!settings.autoplay) return;
+
+      // Find next episode
+      const currentIndex = currentServer.items.findIndex(
+        (ep) => ep.name === episodeName || ep.slug === episodeSlug
+      );
+      const nextEp =
+        currentIndex >= 0 ? currentServer.items[currentIndex + 1] : null;
+
+      if (!nextEp || (!nextEp.link_embed && !nextEp.link_m3u8)) return;
+
+      setNextEpisode(nextEp);
+      setAutoplayCountdown(15);
+    };
+
+    video.addEventListener("ended", handleVideoEnd);
+    return () => video.removeEventListener("ended", handleVideoEnd);
+  }, [resolvedM3u8Url, resolvedEmbedUrl, episodeName, episodeSlug, currentServer, settings.autoplay]);
+
+  // Autoplay countdown timer
+  useEffect(() => {
+    if (autoplayCountdown <= 0 || !nextEpisode || !currentServer) return;
+
+    const timer = setTimeout(() => {
+      const nextCountdown = autoplayCountdown - 1;
+      setAutoplayCountdown(nextCountdown);
+
+      if (nextCountdown === 0) {
+        jumpToEpisode(nextEpisode, currentServer.name);
+        setAutoplayCountdown(0);
+        setNextEpisode(null);
+      }
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [autoplayCountdown, currentServer, jumpToEpisode, nextEpisode]);
+
+  // Apply volume from settings to video element
+  useEffect(() => {
+    if (!videoRef.current) return;
+    videoRef.current.volume = settings.volume / 100;
+  }, [settings.volume]);
+
+  // Handle HLS quality selection
+  const handleQualityChange = (levelIndex: number) => {
+    if (!hlsInstanceRef.current) return;
+    if (levelIndex === -1) {
+      // Auto quality
+      hlsInstanceRef.current.currentLevel = -1;
+    } else {
+      hlsInstanceRef.current.currentLevel = levelIndex;
+    }
+    setSelectedQualityLevel(levelIndex);
+  };
+
+  const autoplayProgressPercent = Math.max(0, Math.min(100, (autoplayCountdown / 15) * 100));
+
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-8">
-      <div>
-        <h1 className="mb-2 text-2xl font-bold text-white">Đang xem: {decodeUnicode(episodeName)}</h1>
-        <p className="text-sm text-slate-300">Đang phát bằng embed mặc định. Tiến trình ưu tiên theo vị trí phát thực từ player và sẽ fallback ước lượng khi player không gửi dữ liệu.</p>
+    <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
+      <div className="cp-panel cp-reveal p-4 sm:p-5">
+        <h1 className="cp-title-page mb-2">Đang xem: {decodeUnicode(episodeName)}</h1>
+        <p className="cp-subtitle">Tiến trình ưu tiên theo vị trí phát thực từ player và sẽ fallback ước lượng khi player không gửi dữ liệu.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
+          <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
+          <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="cp-reveal flex flex-wrap items-center gap-2 text-xs" style={{ animationDelay: "45ms" }}>
         <Link to={movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/"} className="cp-btn cp-btn-ghost">
           Quay lại chi tiết phim
         </Link>
@@ -489,6 +604,105 @@ export function PlayerPage() {
                   </span>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Quality & Playback Settings */}
+      {resolvedM3u8Url && hlsQualities.length > 0 && (
+        <div className="cp-panel space-y-3 p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Chất lượng
+              </label>
+              <div className="flex flex-wrap gap-1">
+                <button
+                  onClick={() => handleQualityChange(-1)}
+                  className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"
+                    }`}
+                >
+                  Tự động
+                </button>
+                {hlsQualities.map((quality, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleQualityChange(idx)}
+                    className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"
+                      }`}
+                    title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
+                  >
+                    {quality.height}p
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Âm lượng: {settings.volume}%
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={settings.volume}
+                onChange={(e) => updateVolume(parseInt(e.target.value))}
+                className="cp-range"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Autoplay Countdown */}
+      {autoplayCountdown > 0 && (
+        <div className="cp-panel p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex-1">
+              <p className="text-sm font-medium text-white">
+                Phát tập tiếp theo trong{" "}
+                <span className="font-bold text-amber-300">{autoplayCountdown}</span>{" "}
+                giây
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                {nextEpisode
+                  ? decodeUnicode(nextEpisode.name || "Tập tiếp theo")
+                  : "Tập tiếp theo"}
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setAutoplayCountdown(0);
+                setNextEpisode(null);
+              }}
+              className="cp-btn cp-btn-ghost text-sm"
+            >
+              Hủy
+            </button>
+          </div>
+
+          <div className="mt-3 h-2 overflow-hidden rounded-full border border-white/15 bg-white/10">
+            <div
+              className="h-full rounded-full bg-[linear-gradient(90deg,#f59e0b,#e50914)] transition-all duration-1000"
+              style={{ width: `${autoplayProgressPercent}%` }}
+            />
+          </div>
+
+          {nextEpisode && currentServer && (
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  jumpToEpisode(nextEpisode, currentServer.name);
+                  setAutoplayCountdown(0);
+                  setNextEpisode(null);
+                }}
+                className="cp-btn cp-btn-secondary"
+              >
+                Phát ngay tập tiếp theo
+              </button>
             </div>
           )}
         </div>
