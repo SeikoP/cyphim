@@ -72,14 +72,24 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cyphim-windows-dev
-          path: src-tauri/target/release/CyPhim.exe
+          name: cyphim-windows-dev-nsis
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyphim-windows-dev-msi
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: warn
           retention-days: 7
 
   # ─── Build Android APK (dev) ──────────────────────────────────────────────
   build-android-dev:
     runs-on: ubuntu-22.04
     needs: test
+    timeout-minutes: 45
     
     steps:
       - name: Checkout code
@@ -124,17 +134,38 @@ jobs:
       - name: Initialize Android project
         run: npm run android:init
 
-      - name: Build Android APK (debug)
-        run: npm run android:build
+      - name: Build Android APK (arm64-v8a)
+        run: npm run tauri -- android build --apk --target aarch64-linux-android
         env:
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_TMDB_TOKEN: ${{ secrets.VITE_TMDB_TOKEN }}
 
+      - name: Build Android APK (armeabi-v7a)
+        run: npm run tauri -- android build --apk --target armv7-linux-androideabi
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_TMDB_TOKEN: ${{ secrets.VITE_TMDB_TOKEN }}
+
+      - name: Verify APK signature
+        run: |
+          BUILD_TOOLS_VER=$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VER/apksigner"
+          for apk in src-tauri/gen/android/app/build/outputs/apk/arm64-v8a/release/*.apk src-tauri/gen/android/app/build/outputs/apk/armeabi-v7a/release/*.apk; do
+            if [ -f "$apk" ]; then
+              echo "Verifying $apk"
+              "$APKSIGNER" verify --verbose "$apk"
+            fi
+          done
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: cyphim-android-dev
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/arm64-v8a/release/*.apk
+            src-tauri/gen/android/app/build/outputs/apk/armeabi-v7a/release/*.apk
           retention-days: 7
