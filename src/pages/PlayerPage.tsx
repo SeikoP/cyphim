@@ -1,10 +1,12 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import Hls, { type ErrorData } from "hls.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { decodeUnicode, getMovieDetail } from "../services/api";
 import { cloudUpsertWatchHistory } from "../services/cloud";
-import { upsertContinueWatching } from "../services/library";
+import { getContinueWatching, upsertContinueWatching } from "../services/library";
+import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, updateOfflineDownload } from "../services/offline-downloads";
 import type { EpisodeItem } from "../types/movie";
 
 const STARTUP_GUARD_MS = 30000;
@@ -102,6 +104,7 @@ export function PlayerPage() {
 
   const embedUrl = searchParams.get("embedUrl") || "";
   const m3u8Url = searchParams.get("m3u8Url") || "";
+  const mediaUrl = searchParams.get("mediaUrl") || "";
   const resumeAt = Number(searchParams.get("resumeAt") || "0");
   const movieSlug = searchParams.get("movieSlug") || "unknown";
   const episodeName = searchParams.get("episodeName") || "tap-1";
@@ -113,6 +116,7 @@ export function PlayerPage() {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [resolvedEmbedUrl, setResolvedEmbedUrl] = useState(embedUrl);
   const [resolvedM3u8Url, setResolvedM3u8Url] = useState(m3u8Url);
+  const [resolvedMediaUrl, setResolvedMediaUrl] = useState(mediaUrl);
   const [initialResumeSeconds, setInitialResumeSeconds] = useState(0);
   const [isResolvingSource, setIsResolvingSource] = useState(false);
   const [availableServers, setAvailableServers] = useState<Array<{ name: string; items: EpisodeItem[] }>>([]);
@@ -120,12 +124,19 @@ export function PlayerPage() {
   const [autoplayCountdown, setAutoplayCountdown] = useState(0);
   const [hlsQualities, setHlsQualities] = useState<{ height: number; bitrate?: number }[]>([]);
   const [selectedQualityLevel, setSelectedQualityLevel] = useState(-1);
+  const [isDownloadingOffline, setIsDownloadingOffline] = useState(false);
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const deviceName = useMemo(() => getDeviceName(), []);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsInstanceRef = useRef<Hls | null>(null);
   const [nextEpisode, setNextEpisode] = useState<EpisodeItem | null>(null);
 
   const storageKey = useMemo(() => `progress_${movieSlug}_${episodeName}`, [movieSlug, episodeName]);
+  const effectivePosterUrl = useMemo(() => {
+    if (posterUrl) return posterUrl;
+    const existing = getContinueWatching().find((item) => item.movieSlug === movieSlug && item.posterUrl);
+    return existing?.posterUrl || "";
+  }, [movieSlug, posterUrl]);
   const currentTimeRef = useRef(0);
   const lastTickRef = useRef(0);
   const lastSyncedSecondRef = useRef(0);
@@ -140,14 +151,16 @@ export function PlayerPage() {
   useEffect(() => {
     setResolvedEmbedUrl(embedUrl);
     setResolvedM3u8Url(m3u8Url);
+    setResolvedMediaUrl(mediaUrl);
     setResolvedServerName(serverName);
     setPlayerError(null);
-  }, [embedUrl, m3u8Url, serverName]);
+  }, [embedUrl, m3u8Url, mediaUrl, serverName]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function resolveLatestEpisodeSource() {
+      if (mediaUrl) return;
       if (!movieSlug || movieSlug === "unknown") return;
       setIsResolvingSource(true);
 
@@ -219,7 +232,7 @@ export function PlayerPage() {
     return () => {
       cancelled = true;
     };
-  }, [episodeName, episodeSlug, movieSlug, serverName]);
+  }, [episodeName, episodeSlug, mediaUrl, movieSlug, serverName]);
 
   const currentServer = useMemo(() => {
     if (!availableServers.length) return undefined;
@@ -281,11 +294,11 @@ export function PlayerPage() {
       const watchItem = {
         movieSlug,
         movieName,
-        posterUrl,
+        posterUrl: effectivePosterUrl,
         episodeName,
         episodeSlug,
-        embedUrl: resolvedEmbedUrl,
-        m3u8Url: "",
+        embedUrl: resolvedEmbedUrl || resolvedMediaUrl,
+        m3u8Url: resolvedM3u8Url || "",
         currentTime,
         duration: 0,
         progressSource: progressSourceRef.current,
@@ -343,11 +356,11 @@ export function PlayerPage() {
       const finalWatchItem = {
         movieSlug,
         movieName,
-        posterUrl,
+        posterUrl: effectivePosterUrl,
         episodeName,
         episodeSlug,
-        embedUrl: resolvedEmbedUrl,
-        m3u8Url: "",
+        embedUrl: resolvedEmbedUrl || resolvedMediaUrl,
+        m3u8Url: resolvedM3u8Url || "",
         currentTime: Math.floor(currentTimeRef.current),
         duration: 0,
         progressSource: progressSourceRef.current,
@@ -361,7 +374,7 @@ export function PlayerPage() {
         // Không chặn trải nghiệm nếu cloud lỗi.
       });
     };
-  }, [currentQualityLabel, deviceName, episodeName, episodeSlug, movieName, movieSlug, posterUrl, resolvedEmbedUrl, resolvedM3u8Url, resumeAt, settings.subtitle_lang, storageKey]);
+  }, [currentQualityLabel, deviceName, effectivePosterUrl, episodeName, episodeSlug, movieName, movieSlug, resolvedEmbedUrl, resolvedM3u8Url, resolvedMediaUrl, resumeAt, settings.subtitle_lang, storageKey]);
 
   // HLS player cho m3u8 trực tiếp
   useEffect(() => {
@@ -411,9 +424,24 @@ export function PlayerPage() {
     };
   }, [resolvedM3u8Url, resolvedEmbedUrl, initialResumeSeconds, resumeAt]);
 
+  useEffect(() => {
+    if (!resolvedMediaUrl || resolvedEmbedUrl || resolvedM3u8Url) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.src = resolvedMediaUrl;
+    video.currentTime = initialResumeSeconds || resumeAt;
+    void video.play();
+
+    return () => {
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [resolvedEmbedUrl, resolvedM3u8Url, resolvedMediaUrl, initialResumeSeconds, resumeAt]);
+
   // Tracking thời gian từ video tag (m3u8)
   useEffect(() => {
-    if (!resolvedM3u8Url || resolvedEmbedUrl) return;
+    if ((!resolvedM3u8Url && !resolvedMediaUrl) || resolvedEmbedUrl) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -430,7 +458,7 @@ export function PlayerPage() {
 
     video.addEventListener("timeupdate", onTimeUpdate);
     return () => video.removeEventListener("timeupdate", onTimeUpdate);
-  }, [resolvedM3u8Url, resolvedEmbedUrl]);
+  }, [resolvedM3u8Url, resolvedEmbedUrl, resolvedMediaUrl]);
 
   useEffect(() => {
     const handler = (event: MessageEvent) => {
@@ -522,6 +550,46 @@ export function PlayerPage() {
     setSelectedQualityLevel(levelIndex);
   };
 
+  const handleDownloadOffline = async () => {
+    const sourceUrl = resolvedM3u8Url || resolvedEmbedUrl;
+    if (!sourceUrl) {
+      setOfflineMessage("Không có nguồn để tải offline.");
+      return;
+    }
+
+    if (!isTauri()) {
+      setOfflineMessage("Tính năng tải offline chỉ hoạt động trong ứng dụng Tauri Desktop/Android.");
+      return;
+    }
+
+    const downloadTask = beginOfflineDownload({
+      movieSlug,
+      movieName,
+      episodeName,
+      posterUrl: effectivePosterUrl,
+      sourceUrl,
+      kind: sourceUrl.toLowerCase().includes(".m3u8") ? "hls" : "media",
+    });
+
+    try {
+      setIsDownloadingOffline(true);
+      setOfflineMessage("Đang tải phim về thiết bị (có thể mất vài phút với phim dài)...");
+      updateOfflineDownload(downloadTask.id, { progressLabel: "Đang tải từ trang xem phim..." });
+      const savedPath = await invoke<string>("download_video_offline", {
+        url: sourceUrl,
+        fileName: `${movieSlug}_${episodeName}`,
+      });
+      completeOfflineDownload(downloadTask.id, savedPath);
+      setOfflineMessage(`Đã tải xong: ${savedPath}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Tải offline thất bại.";
+      failOfflineDownload(downloadTask.id, message);
+      setOfflineMessage(message);
+    } finally {
+      setIsDownloadingOffline(false);
+    }
+  };
+
   const autoplayProgressPercent = Math.max(0, Math.min(100, (autoplayCountdown / 15) * 100));
 
   return (
@@ -543,7 +611,25 @@ export function PlayerPage() {
         <Link to="/" className="cp-btn cp-btn-ghost">
           Về trang chủ
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            handleDownloadOffline().catch(() => {
+              setOfflineMessage("Tải offline thất bại.");
+            });
+          }}
+          disabled={isDownloadingOffline}
+          className="cp-btn cp-btn-secondary"
+        >
+          {isDownloadingOffline ? "Đang tải..." : "Tải về offline"}
+        </button>
       </div>
+
+      {offlineMessage && (
+        <div className="cp-panel px-4 py-3 text-sm text-slate-200">
+          {offlineMessage}
+        </div>
+      )}
 
       {playerError && (
         <div className="cp-error">
@@ -551,13 +637,13 @@ export function PlayerPage() {
         </div>
       )}
 
-      {isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && (
+      {isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && !resolvedMediaUrl && (
         <div className="cp-panel px-4 py-5 text-sm text-slate-300">
           Đang tải nguồn phát cho tập này...
         </div>
       )}
 
-      {!isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && (
+      {!isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && !resolvedMediaUrl && (
         <div className="cp-error">
           Không tìm thấy nguồn phát cho tập này. Bạn có thể quay lại trang chi tiết để đổi server hoặc tập khác.
         </div>
@@ -709,7 +795,7 @@ export function PlayerPage() {
       )}
 
       {resolvedEmbedUrl ? (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-black p-2 shadow-panel">
+        <div className="cp-media-frame overflow-hidden rounded-2xl p-2">
           <iframe
             src={buildEmbedSrc(resolvedEmbedUrl, initialResumeSeconds || resumeAt)}
             className="aspect-video w-full rounded-xl"
@@ -720,8 +806,8 @@ export function PlayerPage() {
             title={`Trình phát ${decodeUnicode(episodeName)}`}
           />
         </div>
-      ) : resolvedM3u8Url ? (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-black p-2 shadow-panel">
+      ) : resolvedM3u8Url || resolvedMediaUrl ? (
+        <div className="cp-media-frame overflow-hidden rounded-2xl p-2">
           <video
             ref={videoRef}
             className="aspect-video w-full rounded-xl"

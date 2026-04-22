@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
@@ -5,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, toggleFavorite } from "../services/library";
+import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, updateOfflineDownload } from "../services/offline-downloads";
 import { recordView } from "../services/trending";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, MovieDetail, Watchlist } from "../types/movie";
@@ -19,6 +21,9 @@ export function MovieDetailPage() {
   const [watchlists, setWatchlists] = useState<Watchlist[]>([]);
   const [selectedWatchlistId, setSelectedWatchlistId] = useState("");
   const [watchlistMessage, setWatchlistMessage] = useState("");
+  const [selectedEpisodeKeys, setSelectedEpisodeKeys] = useState<string[]>([]);
+  const [isBatchDownloading, setIsBatchDownloading] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState("");
 
   useEffect(() => {
     if (!slug) return;
@@ -92,6 +97,29 @@ export function MovieDetailPage() {
       .filter((server) => server.items.length > 0);
   }, [detail]);
 
+  const movieSlugForDownload = detail?.movie?.slug || slug;
+
+  const episodeOptions = useMemo(() => {
+    const options: Array<{ key: string; label: string; url: string; fileName: string }> = [];
+    servers.forEach((server, serverIndex) => {
+      server.items.forEach((episode, episodeIndex) => {
+        const sourceUrl = episode.link_m3u8 || episode.link_embed || "";
+        if (!sourceUrl) return;
+        const label = decodeUnicode(episode.name || `Tập ${episodeIndex + 1}`);
+        const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
+        options.push({
+          key,
+          label,
+          url: sourceUrl,
+          fileName: `${movieSlugForDownload}_${label}`,
+        });
+      });
+    });
+    return options;
+  }, [movieSlugForDownload, servers]);
+
+  const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
+
   if (loading) {
     return (
       <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
@@ -135,6 +163,77 @@ export function MovieDetailPage() {
 
     await addMovieToWatchlist(selectedWatchlistId, movie);
     setWatchlistMessage("Đã thêm phim vào danh sách.");
+  };
+
+  const onToggleEpisodeSelection = (key: string) => {
+    setSelectedEpisodeKeys((prev) => {
+      if (prev.includes(key)) {
+        return prev.filter((item) => item !== key);
+      }
+      return [...prev, key];
+    });
+  };
+
+  const onSelectAllEpisodes = () => {
+    setSelectedEpisodeKeys(episodeOptions.map((option) => option.key));
+  };
+
+  const onClearEpisodeSelection = () => {
+    setSelectedEpisodeKeys([]);
+  };
+
+  const onBatchDownloadEpisodes = async () => {
+    if (selectedEpisodeKeys.length === 0) {
+      setDownloadMessage("Bạn chưa chọn tập để tải.");
+      return;
+    }
+
+    if (!isTauri()) {
+      setDownloadMessage("Tải offline chỉ hoạt động trong ứng dụng Tauri Desktop/Android.");
+      return;
+    }
+
+    const selected = episodeOptions.filter((option) => selectedEpisodeSet.has(option.key));
+    if (selected.length === 0) {
+      setDownloadMessage("Không tìm thấy tập hợp lệ để tải.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    let success = 0;
+    let failed = 0;
+
+    try {
+      for (let index = 0; index < selected.length; index += 1) {
+        const episode = selected[index];
+        setDownloadMessage(`Đang tải ${index + 1}/${selected.length}: ${episode.label}`);
+        const task = beginOfflineDownload({
+          movieSlug: movie.slug,
+          movieName: movie.name || movie.origin_name || movie.original_name || slug,
+          episodeName: episode.label,
+          posterUrl: poster || "",
+          sourceUrl: episode.url,
+          kind: episode.url.toLowerCase().includes(".m3u8") ? "hls" : "media",
+        });
+        try {
+          updateOfflineDownload(task.id, { progressLabel: `Đang tải ${index + 1}/${selected.length} từ trang chi tiết...` });
+          await invoke<string>("download_video_offline", {
+            url: episode.url,
+            fileName: episode.fileName,
+          }).then((savedPath) => {
+            completeOfflineDownload(task.id, savedPath);
+          });
+          success += 1;
+        } catch (error) {
+          failOfflineDownload(task.id, error instanceof Error ? error.message : "Tải offline thất bại.");
+          failed += 1;
+        }
+      }
+
+      setDownloadMessage(`Hoàn tất tải offline: thành công ${success}, lỗi ${failed}.`);
+    } finally {
+      setIsBatchDownloading(false);
+    }
   };
 
   return (
@@ -237,6 +336,42 @@ export function MovieDetailPage() {
           Tổng số tập khả dụng: {servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0)}
         </p>
 
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onSelectAllEpisodes}
+            className="cp-btn cp-btn-ghost text-xs"
+          >
+            Chọn tất cả tập có nguồn
+          </button>
+          <button
+            type="button"
+            onClick={onClearEpisodeSelection}
+            className="cp-btn cp-btn-ghost text-xs"
+          >
+            Bỏ chọn
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onBatchDownloadEpisodes().catch(() => {
+                setDownloadMessage("Tải offline hàng loạt thất bại.");
+                setIsBatchDownloading(false);
+              });
+            }}
+            disabled={isBatchDownloading || selectedEpisodeKeys.length === 0}
+            className="cp-btn cp-btn-secondary text-xs"
+          >
+            {isBatchDownloading ? "Đang tải..." : `Tải các tập đã chọn (${selectedEpisodeKeys.length})`}
+          </button>
+        </div>
+
+        {downloadMessage && (
+          <p className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
+            {downloadMessage}
+          </p>
+        )}
+
         {servers.length === 0 && <p className="text-sm text-slate-400">Chưa có tập phim</p>}
 
         <div className="space-y-4">
@@ -246,13 +381,15 @@ export function MovieDetailPage() {
               <div className="flex flex-wrap gap-2">
                 {server.items.map((episode, index) => {
                   const canPlay = episode.link_embed || episode.link_m3u8;
+                  const episodeLabel = decodeUnicode(episode.name || `Tập ${index + 1}`);
+                  const episodeKey = `${server.name}__${episode.slug || episodeLabel}__${index}`;
                   if (!canPlay) {
                     return (
                       <span
                         key={`${server.name}-${episode.name}-${index}`}
                         className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm"
                       >
-                        {decodeUnicode(episode.name || `Tập ${index + 1}`)} (Không có nguồn phát)
+                        {episodeLabel} (Không có nguồn phát)
                       </span>
                     );
                   }
@@ -267,13 +404,23 @@ export function MovieDetailPage() {
                     serverName: server.name,
                   });
                   return (
-                    <Link
-                      key={`${server.name}-${episode.name}-${index}`}
-                      className="cp-btn cp-btn-primary text-xs sm:text-sm"
-                      to={`/player?${params.toString()}`}
-                    >
-                      {decodeUnicode(episode.name || `Tập ${index + 1}`)}
-                    </Link>
+                    <div key={`${server.name}-${episode.name}-${index}`} className="flex items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={selectedEpisodeSet.has(episodeKey)}
+                          onChange={() => onToggleEpisodeSelection(episodeKey)}
+                          className="h-3.5 w-3.5 accent-[#e50914]"
+                        />
+                        Chọn
+                      </label>
+                      <Link
+                        className="cp-btn cp-btn-primary text-xs sm:text-sm"
+                        to={`/player?${params.toString()}`}
+                      >
+                        {episodeLabel}
+                      </Link>
+                    </div>
                   );
                 })}
               </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { UI_CLASSNAMES } from "../lib/ui-config";
 import { decodeUnicode } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
@@ -45,7 +46,7 @@ export function HistoryPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
-      <div className="cp-reveal mb-6 rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
+      <div className={`cp-reveal mb-6 p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="cp-title-page">Lịch sử xem</h1>
@@ -79,7 +80,7 @@ export function HistoryPage() {
                     to={`/player?embedUrl=${encodeURIComponent(item.embedUrl || "")}&movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
                     className="block transition hover:-translate-y-0.5"
                   >
-                    <div className="aspect-video bg-black">
+                    <div className={`aspect-video ${UI_CLASSNAMES.mediaFrame}`}>
                       {item.posterUrl ? (
                         <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" />
                       ) : (
@@ -98,8 +99,8 @@ export function HistoryPage() {
                       )}
                       <p className="cp-subtitle">Đã xem: {formatDate(item.updatedAt)}</p>
                       <div>
-                        <div className="h-1.5 w-full rounded bg-white/10">
-                          <div className="h-1.5 rounded bg-[--cp-accent]" style={{ width: `${progress}%` }} />
+                        <div className={`h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
+                          <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress}%` }} />
                         </div>
                         <p className="mt-1 text-[11px] text-slate-400">
                           {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
