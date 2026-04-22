@@ -17,8 +17,20 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function formatTimeAgo(timestamp: number): string {
+  const now = Date.now();
+  const diff = Math.floor((now - timestamp) / 1000); // seconds
+
+  if (diff < 60) return "Vừa xem";
+  if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`;
+  if (diff < 604800) return `${Math.floor(diff / 86400)} ngày trước`;
+  return `${Math.floor(diff / 604800)} tuần trước`;
+}
+
 export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
   const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
+  const timeAgo = item.updatedAt ? formatTimeAgo(item.updatedAt) : "";
 
   return (
     <Link
@@ -41,16 +53,52 @@ export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-slate-400">Không có ảnh</div>
         )}
+
+        {/* Progress overlay */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+
+        {/* Play icon overlay */}
+        <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-cinema-accent/90 backdrop-blur-sm">
+            <svg className="h-6 w-6 translate-x-0.5 text-white" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-2 p-3.5">
         <p className="line-clamp-2 text-sm font-semibold text-white">{decodeUnicode(item.movieName)}</p>
-        <p className="text-xs text-slate-300">Tập: {decodeUnicode(item.episodeName)}</p>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="rounded bg-cinema-accent/20 px-2 py-0.5 font-medium text-cinema-accent">
+            {decodeUnicode(item.episodeName)}
+          </span>
+          {timeAgo && (
+            <span className="text-slate-400">• {timeAgo}</span>
+          )}
+        </div>
+
+        {item.deviceName && (
+          <p className="text-[11px] text-slate-400">
+            Từ {item.deviceName}
+            {item.qualityWatched && item.qualityWatched !== "auto" && ` • ${item.qualityWatched}`}
+          </p>
+        )}
+
         <div>
+          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span>{formatTime(item.currentTime)}</span>
+            <span>{item.duration > 0 ? formatTime(item.duration) : "--:--"}</span>
+          </div>
           <div className={`h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
             <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress}%` }} />
           </div>
-          <p className="mt-1 text-[11px] text-slate-400">{formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}</p>
+          {progress > 0 && (
+            <p className="mt-1 text-[11px] text-slate-400">
+              {progress >= 95 ? "Đã xem xong" : `Đã xem ${Math.floor(progress)}%`}
+            </p>
+          )}
         </div>
       </div>
     </Link>

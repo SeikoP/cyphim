@@ -89,23 +89,39 @@ export function HistoryPage() {
                     </div>
                     <div className="space-y-2 p-4">
                       <p className="line-clamp-2 text-sm font-semibold text-white">{decodeUnicode(item.movieName)}</p>
-                      <p className="text-xs text-slate-300">Tập: {decodeUnicode(item.episodeName)}</p>
-                      {(item.qualityWatched || item.subtitleLangUsed || item.deviceName) && (
-                        <p className="text-xs text-slate-400">
-                          {item.qualityWatched ? `Chất lượng: ${item.qualityWatched}` : ""}
-                          {item.subtitleLangUsed ? ` · Phụ đề: ${item.subtitleLangUsed}` : ""}
-                          {item.deviceName ? ` · Thiết bị: ${item.deviceName}` : ""}
-                        </p>
-                      )}
-                      <p className="cp-subtitle">Đã xem: {formatDate(item.updatedAt)}</p>
+
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-cinema-accent/20 px-2 py-0.5 text-xs font-medium text-cinema-accent">
+                          {decodeUnicode(item.episodeName)}
+                        </span>
+                        {progress >= 95 && (
+                          <span className="rounded bg-green-500/20 px-2 py-0.5 text-xs font-medium text-green-400">
+                            ✓ Đã xem xong
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[11px] text-slate-400">
+                        {formatDate(item.updatedAt)}
+                        {item.deviceName && ` • Từ ${item.deviceName}`}
+                      </p>
+
                       <div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                          <span>{formatTime(item.currentTime)}</span>
+                          <span className="font-medium">{Math.floor(progress)}%</span>
+                          <span>{item.duration > 0 ? formatTime(item.duration) : "--:--"}</span>
+                        </div>
                         <div className={`h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
                           <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress}%` }} />
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
-                        </p>
                       </div>
+
+                      {(item.qualityWatched && item.qualityWatched !== "auto") && (
+                        <p className="text-[11px] text-slate-500">
+                          Chất lượng: {item.qualityWatched}
+                        </p>
+                      )}
                     </div>
                   </Link>
                   <div className="border-t border-[var(--cp-border)] px-4 py-3">
