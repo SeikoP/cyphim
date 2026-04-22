@@ -142,6 +142,9 @@ export function Header() {
                 </button>
                 {accountOpen && (
                   <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-56 space-y-2 p-2">
+                    <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                      Xếp hạng & Xu hướng
+                    </Link>
                     <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Phim đã tải
                     </Link>
@@ -187,6 +190,9 @@ export function Header() {
               </NavLink>
               <NavLink to="/danh-sach-xem" className={navClassName}>
                 Danh sách xem
+              </NavLink>
+              <NavLink to="/xep-hang" className={navClassName}>
+                Xếp hạng
               </NavLink>
               <NavLink to="/tai-xuong" className={navClassName}>
                 Phim đã tải
