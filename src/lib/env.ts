@@ -6,12 +6,29 @@ function getEnv(name: string): string {
   return value.trim();
 }
 
+export const REQUIRED_APP_ENV_KEYS = [
+  "VITE_API_BASE_URL",
+  "VITE_SUPABASE_URL",
+  "VITE_SUPABASE_ANON_KEY"
+] as const;
+
 export function getRequiredEnv(name: string): string {
   return getEnv(name);
 }
 
 export function validateAppEnv(): void {
-  getEnv("VITE_API_BASE_URL");
-  getEnv("VITE_SUPABASE_URL");
-  getEnv("VITE_SUPABASE_ANON_KEY");
+  const missing: string[] = [];
+  for (const key of REQUIRED_APP_ENV_KEYS) {
+    const value = import.meta.env[key as keyof ImportMetaEnv];
+    if (typeof value !== "string" || !value.trim()) {
+      missing.push(key);
+    }
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Thiếu biến môi trường bắt buộc: ${missing.join(", ")}. ` +
+      "Hãy cấu hình các biến này trong .env hoặc GitHub Secrets trước khi build."
+    );
+  }
 }
