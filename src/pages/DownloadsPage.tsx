@@ -60,7 +60,25 @@ export function DownloadsPage() {
             <div className="min-w-0 flex-1">
                 <h2 className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</h2>
                 <p className="mt-1 text-xs text-slate-400">{item.episodeName}</p>
-                <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>
+
+                {/* Progress bar cho downloading */}
+                {item.status === "downloading" && typeof item.progressPercent === "number" && (
+                    <div className="mt-2">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-amber-200">{item.progressLabel}</span>
+                            <span className="font-mono text-amber-300">{item.progressPercent}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                                className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300"
+                                style={{ width: `${item.progressPercent}%` }}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                {item.status !== "downloading" && <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>}
+
                 {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
                 {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use async_recursion::async_recursion;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 fn short_hash(input: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -69,6 +69,8 @@ async fn download_binary_to_file(
     client: &reqwest::Client,
     source_url: &str,
     output_path: &Path,
+    app: Option<&tauri::AppHandle>,
+    download_id: Option<&str>,
 ) -> Result<(), String> {
     let response = client
         .get(source_url)
@@ -80,12 +82,32 @@ async fn download_binary_to_file(
         return Err(format!("Tải file thất bại (HTTP {}).", response.status()));
     }
 
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| format!("Đọc dữ liệu tải về thất bại: {e}"))?;
+    let total_size = response.content_length().unwrap_or(0);
+    let mut downloaded: u64 = 0;
+    let mut stream = response.bytes_stream();
+    let mut buffer = Vec::new();
 
-    fs::write(output_path, &bytes).map_err(|e| format!("Không ghi được file xuống đĩa: {e}"))
+    use futures_util::StreamExt;
+    while let Some(chunk_result) = stream.next().await {
+        let chunk = chunk_result.map_err(|e| format!("Đọc dữ liệu tải về thất bại: {e}"))?;
+        buffer.extend_from_slice(&chunk);
+        downloaded += chunk.len() as u64;
+
+        // Emit progress event
+        if let (Some(app_handle), Some(id)) = (app, download_id) {
+            if total_size > 0 {
+                let percent = ((downloaded as f64 / total_size as f64) * 100.0) as u8;
+                let _ = app_handle.emit("download-progress", serde_json::json!({
+                    "id": id,
+                    "percent": percent,
+                    "downloaded": downloaded,
+                    "total": total_size,
+                }));
+            }
+        }
+    }
+
+    fs::write(output_path, &buffer).map_err(|e| format!("Không ghi được file xuống đĩa: {e}"))
 }
 
 #[async_recursion]
@@ -94,6 +116,8 @@ async fn download_playlist_tree(
     playlist_url: &str,
     output_dir: &Path,
     level: usize,
+    app: Option<&tauri::AppHandle>,
+    download_id: Option<&str>,
 ) -> Result<String, String> {
     if level > 5 {
         return Err("Playlist lồng quá sâu, đã dừng để đảm bảo an toàn.".to_string());
@@ -131,7 +155,7 @@ async fn download_playlist_tree(
                     let ext = file_ext_from_url(&abs, "key");
                     let local_name = format!("key_{idx:04}_{}.{}", short_hash(&abs), ext);
                     let local_path = output_dir.join(&local_name);
-                    download_binary_to_file(client, &abs, &local_path).await?;
+                    download_binary_to_file(client, &abs, &local_path, app, download_id).await?;
                     rewritten_lines.push(replace_quoted_uri(line, &local_name));
                     idx += 1;
                     continue;
@@ -150,7 +174,7 @@ async fn download_playlist_tree(
             fs::create_dir_all(&child_dir)
                 .map_err(|e| format!("Không tạo được thư mục playlist con: {e}"))?;
 
-            let child_manifest_name = download_playlist_tree(client, &abs, &child_dir, level + 1).await?;
+            let child_manifest_name = download_playlist_tree(client, &abs, &child_dir, level + 1, app, download_id).await?;
             rewritten_lines.push(format!("{child_dir_name}/{child_manifest_name}"));
             idx += 1;
             continue;
@@ -159,7 +183,7 @@ async fn download_playlist_tree(
         let ext = file_ext_from_url(&abs, "ts");
         let segment_name = format!("seg_{idx:05}_{}.{}", short_hash(&abs), ext);
         let segment_path = output_dir.join(&segment_name);
-        download_binary_to_file(client, &abs, &segment_path).await?;
+        download_binary_to_file(client, &abs, &segment_path, app, download_id).await?;
         rewritten_lines.push(segment_name);
         idx += 1;
     }
@@ -177,7 +201,7 @@ async fn download_playlist_tree(
 }
 
 #[tauri::command]
-async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: String) -> Result<String, String> {
+async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: String, download_id: String) -> Result<String, String> {
     let trimmed_url = url.trim();
     if trimmed_url.is_empty() {
         return Err("URL tải không hợp lệ.".to_string());
@@ -219,7 +243,7 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
         fs::create_dir_all(&hls_dir)
             .map_err(|e| format!("Không tạo được thư mục HLS offline: {e}"))?;
 
-        let manifest_name = download_playlist_tree(&client, trimmed_url, &hls_dir, 0).await?;
+        let manifest_name = download_playlist_tree(&client, trimmed_url, &hls_dir, 0, Some(&app), Some(&download_id)).await?;
         let manifest_path = hls_dir.join(manifest_name);
         return Ok(manifest_path.to_string_lossy().to_string());
     }
@@ -231,7 +255,7 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
     };
 
     let output_path = output_dir.join(final_name);
-    download_binary_to_file(&client, trimmed_url, &output_path).await?;
+    download_binary_to_file(&client, trimmed_url, &output_path, Some(&app), Some(&download_id)).await?;
 
     Ok(output_path.to_string_lossy().to_string())
 }

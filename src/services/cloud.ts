@@ -13,8 +13,11 @@ export interface CloudWatchRecord {
   poster_url: string;
   episode_name: string;
   m3u8_url?: string;
-  current_time: number;
-  duration: number;
+  current_time_seconds?: number;
+  duration_seconds?: number;
+  // Backward compatibility
+  current_time?: number;
+  duration?: number;
   progress_source?: "direct" | "estimated";
   subtitle_lang_used?: string;
   quality_watched?: string;
@@ -69,8 +72,8 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
       poster_url: item.posterUrl,
       episode_name: item.episodeName,
       m3u8_url: item.m3u8Url || "",
-      current_time: item.currentTime,
-      duration: item.duration,
+      current_time_seconds: item.currentTime,
+      duration_seconds: item.duration,
     };
 
     const withSourcePayload = {
@@ -128,8 +131,8 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
     posterUrl: r.poster_url,
     episodeName: r.episode_name,
     m3u8Url: r.m3u8_url || "",
-    currentTime: r.current_time,
-    duration: r.duration,
+    currentTime: r.current_time_seconds || r.current_time || 0,
+    duration: r.duration_seconds || r.duration || 0,
     progressSource: r.progress_source || "estimated",
     subtitleLangUsed: r.subtitle_lang_used || "",
     qualityWatched: r.quality_watched || "",

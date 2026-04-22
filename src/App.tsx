@@ -10,6 +10,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { HomePage } from "./pages/HomePage";
 import { MovieDetailPage } from "./pages/MovieDetailPage";
 import { PlayerPage } from "./pages/PlayerPage";
+import { RankingPage } from "./pages/RankingPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { WatchlistPage } from "./pages/WatchlistPage";
@@ -18,7 +19,11 @@ import { startEpisodeNotifier, stopEpisodeNotifier } from "./services/episode-no
 function AppShell() {
   useEffect(() => {
     startEpisodeNotifier();
-    return () => stopEpisodeNotifier();
+    // startAutoSync(); // Tạm tắt để debug
+    return () => {
+      stopEpisodeNotifier();
+      // stopAutoSync();
+    };
   }, []);
 
   return (
@@ -36,7 +41,7 @@ function AppShell() {
         <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
         <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
         <Route path="/auth" element={<AuthPage />} />
-        <Route path="/xep-hang" element={<Navigate to="/" replace />} />
+        <Route path="/xep-hang" element={<RankingPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
