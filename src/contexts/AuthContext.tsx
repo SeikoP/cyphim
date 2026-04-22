@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { supabase } from "../lib/supabase";
-import { syncCloudLibrary } from "../services/cloud";
+import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary } from "../services/cloud";
 
 interface AuthContextValue {
   user: User | null;
@@ -40,11 +40,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!session?.user?.id) return;
+    if (!session?.user?.id) {
+      stopWatchHistoryRealtimeSync();
+      return;
+    }
 
     // Sync ngay khi đăng nhập
     syncCloudLibrary().catch(() => {
       // Không chặn trải nghiệm nếu sync cloud thất bại.
+    });
+
+    // Bật kênh realtime để đồng bộ progress giữa nhiều thiết bị gần như tức thì.
+    startWatchHistoryRealtimeSync().catch(() => {
+      // Không chặn UX nếu realtime setup lỗi.
     });
 
     // Setup auto-sync mỗi 30 giây
@@ -52,7 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncCloudLibrary().catch(() => { });
     }, 30000); // 30 giây
 
-    return () => clearInterval(intervalId);
+    return () => {
+      clearInterval(intervalId);
+      stopWatchHistoryRealtimeSync();
+    };
   }, [session?.user?.id]);
 
   async function signInWithEmail(email: string, password: string): Promise<string | null> {

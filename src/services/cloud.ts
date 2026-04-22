@@ -5,6 +5,22 @@ import { syncNotificationPrefsWithCloud } from "./notification-prefs";
 import { syncUserSettings } from "./user-settings";
 import { syncWatchlistsWithCloud } from "./watchlists";
 
+let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
+let watchHistoryRealtimeUserId = "";
+let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleRealtimeWatchHistoryPull(delayMs = 180) {
+  if (watchHistoryRealtimeDebounceTimer) {
+    clearTimeout(watchHistoryRealtimeDebounceTimer);
+  }
+
+  watchHistoryRealtimeDebounceTimer = setTimeout(() => {
+    syncWatchHistoryWithCloud().catch(() => {
+      // Không chặn UX nếu pull realtime lỗi tạm thời.
+    });
+  }, delayMs);
+}
+
 export interface CloudWatchRecord {
   id?: string;
   user_id?: string;
@@ -74,6 +90,7 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
       m3u8_url: item.m3u8Url || "",
       current_time_seconds: item.currentTime,
       duration_seconds: item.duration,
+      updated_at: new Date(item.updatedAt || Date.now()).toISOString(),
     };
 
     const withSourcePayload = {
@@ -151,10 +168,67 @@ export async function syncWatchHistoryWithCloud(): Promise<void> {
   const cloudMap = new Map(cloudItems.map((item) => [`${item.movieSlug}__${item.episodeName}`, item]));
   const pendingPush = merged.filter((item) => {
     const cloudItem = cloudMap.get(`${item.movieSlug}__${item.episodeName}`);
-    return !cloudItem || item.updatedAt > cloudItem.updatedAt;
+    return (
+      !cloudItem ||
+      item.updatedAt > cloudItem.updatedAt ||
+      item.currentTime > cloudItem.currentTime + 5
+    );
   });
 
   await Promise.allSettled(pendingPush.map((item) => cloudUpsertWatchHistory(item)));
+}
+
+export async function startWatchHistoryRealtimeSync(): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.id) {
+    stopWatchHistoryRealtimeSync();
+    return;
+  }
+
+  if (watchHistoryRealtimeChannel && watchHistoryRealtimeUserId === user.id) {
+    return;
+  }
+
+  stopWatchHistoryRealtimeSync();
+  watchHistoryRealtimeUserId = user.id;
+
+  const channel = supabase
+    .channel(`watch_history_realtime_${user.id}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "watch_history",
+        filter: `user_id=eq.${user.id}`,
+      },
+      () => {
+        scheduleRealtimeWatchHistoryPull();
+      }
+    )
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        scheduleRealtimeWatchHistoryPull(40);
+      }
+    });
+
+  watchHistoryRealtimeChannel = channel;
+}
+
+export function stopWatchHistoryRealtimeSync(): void {
+  if (watchHistoryRealtimeDebounceTimer) {
+    clearTimeout(watchHistoryRealtimeDebounceTimer);
+    watchHistoryRealtimeDebounceTimer = null;
+  }
+
+  if (watchHistoryRealtimeChannel) {
+    supabase.removeChannel(watchHistoryRealtimeChannel).catch(() => {
+      // Không chặn UX nếu remove channel lỗi.
+    });
+  }
+
+  watchHistoryRealtimeChannel = null;
+  watchHistoryRealtimeUserId = "";
 }
 
 /** Remove a specific watch-history entry */

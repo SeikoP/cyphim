@@ -1,3 +1,4 @@
+import { syncFavoritesWithCloud, syncWatchHistoryWithCloud } from "./cloud";
 import { onLibraryUpdated } from "./library";
 
 let syncTimer: ReturnType<typeof setTimeout> | null = null;

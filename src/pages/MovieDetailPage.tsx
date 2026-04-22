@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
@@ -13,6 +13,7 @@ import type { EpisodeItem, MovieDetail, Watchlist } from "../types/movie";
 
 export function MovieDetailPage() {
   const { slug = "" } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [detail, setDetail] = useState<MovieDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -136,6 +137,13 @@ export function MovieDetailPage() {
   const movie = detail.movie;
   const poster = getPosterUrl(movie);
   const directors = Array.isArray(movie.director) ? movie.director : movie.director ? [movie.director] : [];
+  const normalizePeople = (value?: string[] | string): string[] => {
+    if (!value) return [];
+    return Array.isArray(value) ? value : [value];
+  };
+  const actorListRaw = normalizePeople(movie.actor);
+  const castListRaw = normalizePeople(movie.casts);
+  const actorList = Array.from(new Set([...actorListRaw, ...castListRaw].map((item) => decodeUnicode(item || "").trim()).filter(Boolean)));
   const originTitle = decodeUnicode(movie.origin_name || movie.original_name || "");
 
   const onToggleFavorite = () => {
@@ -322,7 +330,22 @@ export function MovieDetailPage() {
 
           <div className="mt-4 grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
             <p><span className="font-semibold">Đạo diễn:</span> {decodeUnicode(directors.join(", ") || "Đang cập nhật")}</p>
-            <p><span className="font-semibold">Diễn viên:</span> {decodeUnicode((movie.actor || []).join(", ") || "Đang cập nhật")}</p>
+            <div>
+              <p className="font-semibold">Diễn viên:</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {actorList.length === 0 && <span>Đang cập nhật</span>}
+                {actorList.map((actor) => (
+                  <button
+                    key={actor}
+                    type="button"
+                    onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(actor)}&actor=${encodeURIComponent(actor)}`)}
+                    className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                  >
+                    {actor}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div>
               <p className="font-semibold">Thể loại:</p>
               <div className="mt-1 flex flex-wrap gap-2">
