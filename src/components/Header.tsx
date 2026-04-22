@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getAppNotifications, getUnreadAppNotificationsCount, markAllAppNotificationsRead, onAppNotificationsUpdated, type AppNotificationItem } from "../services/app-notifications";
+import { getContinueWatching, getFavorites, onLibraryUpdated } from "../services/library";
 import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 
 export function Header() {
@@ -12,6 +13,8 @@ export function Header() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotificationItem[]>(getAppNotifications());
   const [downloads, setDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
+  const [continueCount, setContinueCount] = useState(getContinueWatching().length);
+  const [favoriteCount, setFavoriteCount] = useState(getFavorites().length);
   const location = useLocation();
 
   useEffect(() => {
@@ -32,15 +35,21 @@ export function Header() {
     };
   }, []);
 
+  useEffect(() => {
+    const syncLibrary = () => {
+      setContinueCount(getContinueWatching().length);
+      setFavoriteCount(getFavorites().length);
+    };
+    syncLibrary();
+    return onLibraryUpdated(syncLibrary);
+  }, []);
+
   const unreadCount = useMemo(() => getUnreadAppNotificationsCount(), [notifications]);
   const activeDownloads = useMemo(() => downloads.filter((item) => item.status === "downloading"), [downloads]);
   const latestNotifications = useMemo(() => notifications.slice(0, 5), [notifications]);
 
   const navClassName = ({ isActive }: { isActive: boolean }) =>
-    `cp-btn border ${isActive
-      ? "border-[#ff6a6a66] bg-[linear-gradient(135deg,#b90d16,#e50914_52%,#ff5252)] text-white"
-      : "border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
-    }`;
+    isActive ? "cp-btn cp-btn-primary" : "cp-btn cp-btn-ghost";
 
   return (
     <header className={`sticky top-0 z-40 border-b border-white/10 ${UI_CLASSNAMES.headerShell}`}>
@@ -141,9 +150,24 @@ export function Header() {
                   <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
                 </button>
                 {accountOpen && (
-                  <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-56 space-y-2 p-2">
+                  <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-72 space-y-3 p-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      <article className="cp-compact-info-card p-2 text-center">
+                        <p className="text-xs font-semibold text-amber-200">Xu hướng</p>
+                        <p className="mt-1 text-sm font-bold text-white">Top 10</p>
+                      </article>
+                      <article className="cp-compact-info-card p-2 text-center">
+                        <p className="text-xs font-semibold text-emerald-200">Xem tiếp</p>
+                        <p className="mt-1 text-sm font-bold text-white">{continueCount}</p>
+                      </article>
+                      <article className="cp-compact-info-card p-2 text-center">
+                        <p className="text-xs font-semibold text-sky-200">Yêu thích</p>
+                        <p className="mt-1 text-sm font-bold text-white">{favoriteCount}</p>
+                      </article>
+                    </div>
+
                     <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Xếp hạng & Xu hướng
+                      Bảng xếp hạng quốc tế
                     </Link>
                     <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Phim đã tải

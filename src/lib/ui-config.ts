@@ -11,6 +11,10 @@ export const UI_CLASSNAMES = {
     progressTrack: "cp-progress-track",
     progressFill: "cp-progress-fill",
     segmented: "cp-surface-segmented",
+    segmentedOptionIdle: "cp-segmented-option-idle",
+    segmentedOptionActive: "cp-segmented-option-active",
+    compactInfoCard: "cp-compact-info-card",
+    subtleMetaText: "cp-meta-subtle",
 };
 
 export const HOME_QUICK_LINKS = [
@@ -44,5 +48,5 @@ export const HOME_REGION_BUTTON_CLASS = {
     idle: "border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
 } as const;
 
-export const HOME_TRENDING_PREVIEW_LIMIT = 6;
+export const HOME_TRENDING_PREVIEW_LIMIT = 10;
 export const HOME_LOCAL_RANKING_LIMIT = 8;

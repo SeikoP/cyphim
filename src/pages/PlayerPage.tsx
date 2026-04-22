@@ -138,8 +138,10 @@ export function PlayerPage() {
     return existing?.posterUrl || "";
   }, [movieSlug, posterUrl]);
   const currentTimeRef = useRef(0);
+  const prevPersistedTimeRef = useRef(0);
   const lastTickRef = useRef(0);
   const lastSyncedSecondRef = useRef(0);
+  const [cloudSyncedAt, setCloudSyncedAt] = useState<number | null>(null);
   const hasDirectSignalRef = useRef(false);
   const lastDirectSignalAtRef = useRef(0);
   const sessionStartedAtRef = useRef(0);
@@ -147,6 +149,13 @@ export function PlayerPage() {
   const progressSourceRef = useRef<"direct" | "estimated">("estimated");
   // Chỉ bắt đầu ước lượng wall-clock sau ESTIMATED_DELAY_MS để bỏ qua thời gian loading embed.
   const estimatedStartedRef = useRef(false);
+
+  // Tự tắt nhãn "Đã đồng bộ cloud" sau 4 giây.
+  useEffect(() => {
+    if (!cloudSyncedAt) return;
+    const timer = window.setTimeout(() => setCloudSyncedAt(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [cloudSyncedAt]);
 
   useEffect(() => {
     setResolvedEmbedUrl(embedUrl);
@@ -303,15 +312,11 @@ export function PlayerPage() {
         (item) => item.movieSlug === movieSlug && item.episodeName === episodeName
       );
 
-      if (updatedItem && updatedItem.currentTime > currentTimeRef.current) {
-        // Chỉ cập nhật nếu thời gian từ cloud lớn hơn thời gian hiện tại
-        // và video chưa phát quá 30 giây (tránh nhảy khi đang xem)
-        const timeSinceStart = Date.now() - sessionStartedAtRef.current;
-        if (timeSinceStart < 30000) {
-          currentTimeRef.current = updatedItem.currentTime;
-          setInitialResumeSeconds(updatedItem.currentTime);
-          authoritativeStartRef.current = updatedItem.currentTime;
-        }
+      if (updatedItem && updatedItem.currentTime > currentTimeRef.current + 5) {
+        // Đồng bộ tiến độ mới hơn từ cloud để thiết bị khác bắt kịp gần realtime.
+        currentTimeRef.current = updatedItem.currentTime;
+        authoritativeStartRef.current = updatedItem.currentTime;
+        lastTickRef.current = Date.now();
       }
     });
 
@@ -339,13 +344,18 @@ export function PlayerPage() {
       // Luôn cập nhật localStorage continue watching mỗi 5s để không mất dữ liệu khi đóng app đột ngột.
       upsertContinueWatching(watchItem, { forceKeep: true });
 
-      // Chỉ sync cloud khi có thay đổi đáng kể để tránh gọi API quá nhiều.
-      if (Math.abs(currentTime - lastSyncedSecondRef.current) >= 10) {
-        cloudUpsertWatchHistory(watchItem).catch(() => {
+      // Sync cloud sớm hơn để các thiết bị khác nhận timestamp mới gần realtime.
+      const seekJump = Math.abs(currentTime - prevPersistedTimeRef.current) >= 15;
+      const normalTick = Math.abs(currentTime - lastSyncedSecondRef.current) >= 5;
+      if (seekJump || normalTick) {
+        cloudUpsertWatchHistory(watchItem).then(() => {
+          setCloudSyncedAt(Date.now());
+        }).catch(() => {
           // Không chặn trải nghiệm nếu cloud lỗi.
         });
         lastSyncedSecondRef.current = currentTime;
       }
+      prevPersistedTimeRef.current = currentTime;
     };
 
     persist();
@@ -639,10 +649,15 @@ export function PlayerPage() {
       <div className="cp-panel cp-reveal p-4 sm:p-5">
         <h1 className="cp-title-page mb-2">Đang xem: {decodeUnicode(episodeName)}</h1>
         <p className="cp-subtitle">Tiến trình ưu tiên theo vị trí phát thực từ player và sẽ fallback ước lượng khi player không gửi dữ liệu.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
           <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
           <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>
+          {cloudSyncedAt && (
+            <span key={cloudSyncedAt} className="rounded-full bg-green-500/20 px-2 py-0.5 text-xs text-green-400">
+              ✓ Đã đồng bộ cloud
+            </span>
+          )}
         </div>
       </div>
 

@@ -32,6 +32,7 @@ const TYPE_TABS: { key: FilterType; label: string }[] = [
 export function SearchPage() {
   const [params] = useSearchParams();
   const keyword = params.get("keyword") || "";
+  const actorKeyword = params.get("actor") || "";
   const [inputKeyword, setInputKeyword] = useState(keyword);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
@@ -49,6 +50,7 @@ export function SearchPage() {
   const [filterYearFrom, setFilterYearFrom] = useState("");
   const [filterYearTo, setFilterYearTo] = useState("");
   const [filterCountry, setFilterCountry] = useState("");
+  const [filterActor, setFilterActor] = useState(actorKeyword);
   const [sortBy, setSortBy] = useState<SortBy>("lien-quan");
 
   useEffect(() => {
@@ -60,17 +62,19 @@ export function SearchPage() {
     setFilterYearFrom("");
     setFilterYearTo("");
     setFilterCountry("");
+    setFilterActor(actorKeyword);
     setSortBy("lien-quan");
-  }, [keyword]);
+  }, [keyword, actorKeyword]);
 
   useEffect(() => {
     let cancelled = false;
+    const effectiveKeyword = keyword.trim() || actorKeyword.trim();
 
     async function load() {
-      if (!keyword.trim()) { setMovies([]); return; }
+      if (!effectiveKeyword) { setMovies([]); return; }
       setLoading(true);
       try {
-        const items = await searchMovies(keyword);
+        const items = await searchMovies(effectiveKeyword);
         if (!cancelled) setMovies(items);
       } finally {
         if (!cancelled) setLoading(false);
@@ -79,7 +83,7 @@ export function SearchPage() {
 
     load();
     return () => { cancelled = true; };
-  }, [keyword]);
+  }, [keyword, actorKeyword]);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,6 +139,27 @@ export function SearchPage() {
     return Array.from(set).sort();
   }, [movies]);
 
+  const getPeopleTags = (movie: Movie): string[] => {
+    const actorValues = Array.isArray(movie.actor) ? movie.actor : [];
+    const castValues = Array.isArray(movie.casts)
+      ? movie.casts
+      : movie.casts
+        ? [movie.casts]
+        : [];
+
+    return Array.from(new Set([...actorValues, ...castValues]
+      .map((name) => decodeUnicode(name || "").trim())
+      .filter(Boolean)));
+  };
+
+  const availableActors = useMemo(() => {
+    const set = new Set<string>();
+    movies.forEach((movie) => {
+      getPeopleTags(movie).forEach((name) => set.add(name));
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
+  }, [movies]);
+
   // ─── Đếm số lượng mỗi loại ────────────────────────────────────────────────────
   const typeCounts = useMemo(() => {
     const counts: Record<FilterType, number> = { "tat-ca": movies.length, "phim-le": 0, "phim-bo": 0, "hoat-hinh": 0 };
@@ -162,14 +187,25 @@ export function SearchPage() {
     }
 
     if (filterCountry) result = result.filter((m) => (m.country || []).some((c) => c.name === filterCountry));
+    if (filterActor) {
+      const actorNeedle = filterActor.toLocaleLowerCase("vi");
+      result = result.filter((movie) => {
+        const peopleTags = getPeopleTags(movie).map((item) => item.toLocaleLowerCase("vi"));
+        if (peopleTags.length > 0) {
+          return peopleTags.some((name) => name.includes(actorNeedle));
+        }
+        const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "").toLocaleLowerCase("vi");
+        return title.includes(actorNeedle);
+      });
+    }
 
     if (sortBy === "moi-nhat") result = [...result].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     else if (sortBy === "ten-az") result = [...result].sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
 
     return result;
-  }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, sortBy]);
+  }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, filterActor, sortBy]);
 
-  const hasExtraFilter = filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry;
+  const hasExtraFilter = filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry || filterActor;
 
   const clearExtraFilters = () => {
     setFilterLang("");
@@ -177,6 +213,7 @@ export function SearchPage() {
     setFilterYearFrom("");
     setFilterYearTo("");
     setFilterCountry("");
+    setFilterActor("");
   };
 
   return (
@@ -196,13 +233,19 @@ export function SearchPage() {
             Tìm phim
           </button>
         </form>
-        {keyword.trim() && !loading && (
+        {(keyword.trim() || actorKeyword.trim()) && !loading && (
           <p className="cp-subtitle mt-2">
-            {`"${keyword}" — `}
+            {`"${keyword || actorKeyword}" — `}
             <span className="text-white font-medium">{movies.length} kết quả</span>
             {filtered.length !== movies.length && (
               <span className="text-slate-500">{` (đang lọc: ${filtered.length})`}</span>
             )}
+          </p>
+        )}
+        {filterActor && (
+          <p className="mt-2 text-xs text-amber-200">
+            Đang lọc theo diễn viên: <span className="font-semibold">{filterActor}</span>
+            {availableActors.length === 0 && <span className="text-slate-400"> (Nguồn dữ liệu hiện tại chưa trả đầy đủ metadata diễn viên cho mọi kết quả)</span>}
           </p>
         )}
       </div>
@@ -220,7 +263,7 @@ export function SearchPage() {
 
       {loading && <LoadingSkeleton rows={5} className="mb-4" />}
 
-      {!loading && keyword.trim() && movies.length > 0 && (
+      {!loading && (keyword.trim() || actorKeyword.trim()) && movies.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
           <aside className={`${showAdvancedFilters ? "space-y-4" : "hidden"} lg:sticky lg:top-24 lg:block lg:space-y-4`}>
             <div className="cp-panel cp-reveal grid gap-2 p-3" style={{ animationDelay: "45ms" }}>
@@ -304,6 +347,18 @@ export function SearchPage() {
                   >
                     <option value="">Tất cả quốc gia</option>
                     {availableCountries.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                )}
+
+                {(availableActors.length > 0 || filterActor) && (
+                  <select
+                    value={filterActor}
+                    onChange={(e) => setFilterActor(e.target.value)}
+                    className="cp-select"
+                    aria-label="Lọc theo diễn viên"
+                  >
+                    <option value="">Tất cả diễn viên</option>
+                    {availableActors.map((actor) => <option key={actor} value={actor}>{actor}</option>)}
                   </select>
                 )}
 

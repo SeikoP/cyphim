@@ -291,6 +291,44 @@ a:focus-visible {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
+  .cp-segmented-option-idle {
+    color: #94a3b8;
+  }
+
+  .cp-segmented-option-idle:hover {
+    color: #e2e8f0;
+  }
+
+  .cp-segmented-option-active {
+    background: linear-gradient(135deg, #b90d16, #e50914 52%, #ff5252);
+    color: #fff;
+    box-shadow: 0 10px 24px -20px rgba(229, 9, 20, 0.95);
+  }
+
+  .cp-compact-info-card {
+    border: 1px solid var(--cp-border);
+    background: var(--cp-surface-soft-2);
+    border-radius: 0.9rem;
+  }
+
+  .cp-meta-subtle {
+    color: #94a3b8;
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  :root[data-theme="light"] .cp-segmented-option-idle {
+    color: #475569;
+  }
+
+  :root[data-theme="light"] .cp-segmented-option-idle:hover {
+    color: #1e293b;
+  }
+
+  :root[data-theme="light"] .cp-meta-subtle {
+    color: #64748b;
+  }
+
   /* Nút tối thiểu 44×44 px để đạt touch target WCAG AA */
   .cp-btn {
     display: inline-flex;

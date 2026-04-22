@@ -120,7 +120,10 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       return;
     }
 
-    if (item.updatedAt > existing.updatedAt) {
+    const hasNewerTimestamp = item.updatedAt > existing.updatedAt;
+    const hasMeaningfulProgress = item.currentTime > existing.currentTime + 5;
+
+    if (hasNewerTimestamp || hasMeaningfulProgress) {
       map.set(key, {
         ...item,
         embedUrl: item.embedUrl || existing.embedUrl,
