@@ -1,5 +1,6 @@
 import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
 import { getRequiredEnv } from "../lib/env";
+import { normalizeText, calculateWordMatchPercentage, matchAbbreviation, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
 
 const API_BASE = getRequiredEnv("VITE_API_BASE_URL").replace(/\/+$/, "");
 
@@ -261,69 +262,177 @@ export async function getMovieDetail(slug: string): Promise<MovieDetail> {
 
 export async function searchMovies(keyword: string): Promise<Movie[]> {
   const trimmed = keyword.trim();
-  const encoded = encodeURIComponent(trimmed);
-  if (!encoded) return [];
+  if (!trimmed) return [];
+  // Tạo các biến thể của keyword để tìm kiếm
+  const variants = generateSearchVariants(trimmed);
 
-  // Thử OPhim trước (fetch 2 trang song song)
-  try {
-    const [p1, p2] = await Promise.allSettled([
-      requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`),
-      requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=2`),
-    ]);
-    const items1 = p1.status === "fulfilled" ? parseOphimList(p1.value, 1).items ?? [] : [];
-    const items2 = p2.status === "fulfilled" ? parseOphimList(p2.value, 2).items ?? [] : [];
-    if (items1.length === 0 && items2.length === 0) throw new Error("OPhim không có kết quả");
-    const seen = new Set<string>();
-    const combined: Movie[] = [];
-    for (const m of [...items1, ...items2]) {
-      if (m.slug && !seen.has(m.slug)) { seen.add(m.slug); combined.push(m); }
-    }
-    return rankSearchResults(combined, trimmed);
-  } catch {
-    // Fallback: nguonc
-  }
-
-  const [page1, page2] = await Promise.allSettled([
-    requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=1`),
-    requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=2`),
-  ]);
-  const items1 = page1.status === "fulfilled" ? pickItems(page1.value) : [];
-  const items2 = page2.status === "fulfilled" ? pickItems(page2.value) : [];
+  // Thử tìm với từng biến thể cho đến khi có đủ kết quả
+  const allResults: Movie[] = [];
   const seen = new Set<string>();
-  const combined: Movie[] = [];
-  for (const m of [...items1, ...items2]) {
-    if (!seen.has(m.slug)) { seen.add(m.slug); combined.push(m); }
+
+  for (const variant of variants) {
+    if (!variant || variant.length < 2) continue;
+
+    const encoded = encodeURIComponent(variant);
+
+    const variantResults: Movie[] = [];
+
+    try {
+      // Ưu tiên OPhim trước
+      const [ophim1, ophim2] = await Promise.allSettled([
+        requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`),
+        requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=2`),
+      ]);
+
+      const ophimItems1 = ophim1.status === "fulfilled" ? parseOphimList(ophim1.value, 1).items ?? [] : [];
+      const ophimItems2 = ophim2.status === "fulfilled" ? parseOphimList(ophim2.value, 2).items ?? [] : [];
+      variantResults.push(...ophimItems1, ...ophimItems2);
+
+      // Nếu OPhim không có kết quả thì fallback sang nguonc
+      if (variantResults.length === 0) {
+        const [page1, page2] = await Promise.allSettled([
+          requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=1`),
+          requestJson<PaginatedResponse<Movie>>(`/films/search?keyword=${encoded}&page=2`),
+        ]);
+
+        const items1 = page1.status === "fulfilled" ? pickItems(page1.value) : [];
+        const items2 = page2.status === "fulfilled" ? pickItems(page2.value) : [];
+        variantResults.push(...items1, ...items2);
+      }
+
+      for (const movie of variantResults) {
+        if (movie?.slug && !seen.has(movie.slug)) {
+          seen.add(movie.slug);
+          allResults.push(movie);
+        }
+      }
+
+      // Nếu đã có đủ kết quả (>= 15), dừng lại
+      if (allResults.length >= 15) break;
+    } catch {
+      // Bỏ qua lỗi của biến thể hiện tại để không chặn UX
+    }
   }
-  return rankSearchResults(combined, trimmed);
+
+  return rankSearchResults(allResults, trimmed);
+}
+
+/**
+ * Tạo các biến thể của keyword để tăng khả năng tìm thấy kết quả
+ */
+function generateSearchVariants(keyword: string): string[] {
+  const variants: string[] = [];
+  const normalized = normalizeText(keyword);
+  const words = keyword.trim().split(/\s+/).filter(Boolean);
+  
+  // 1. Keyword gốc (ưu tiên cao nhất)
+  variants.push(keyword);
+  
+  // 2. Keyword không dấu (nếu khác với gốc)
+  if (normalized !== keyword.toLowerCase() && normalized.length >= 2) {
+    variants.push(normalized);
+  }
+  
+  // 3. Thử từ đồng nghĩa (chỉ nếu có nhiều từ)
+  if (words.length >= 2) {
+    const normalizedLower = normalized.toLowerCase();
+    for (const [viet, engs] of Object.entries(VIETNAMESE_SYNONYMS)) {
+      if (normalizedLower.includes(viet)) {
+        // Chỉ thử từ đồng nghĩa đầu tiên
+        const eng = engs[0];
+        if (eng) {
+          const replaced = normalizedLower.replace(viet, eng);
+          if (replaced !== normalizedLower && replaced.length >= 3) {
+            variants.push(replaced);
+          }
+        }
+        break; // Chỉ thử 1 từ đồng nghĩa để tránh quá nhiều biến thể
+      }
+    }
+  }
+  
+  // 4. Từng từ riêng lẻ (chỉ nếu có >= 3 từ và không tìm thấy kết quả)
+  if (words.length >= 3) {
+    // Thử từ dài nhất
+    const longestWord = words.reduce((a, b) => a.length > b.length ? a : b);
+    if (longestWord.length >= 4) {
+      variants.push(longestWord);
+    }
+  }
+  
+  // 5. Loại bỏ các từ phổ biến không cần thiết (chỉ nếu có >= 3 từ)
+  if (words.length >= 3) {
+    const stopWords = ["phim", "tap", "full", "vietsub", "thuyet", "minh", "bo", "le"];
+    const filtered = words.filter(w => !stopWords.includes(normalizeText(w).toLowerCase()));
+    if (filtered.length > 0 && filtered.length < words.length && filtered.length >= 2) {
+      variants.push(filtered.join(" "));
+    }
+  }
+  
+  // Loại bỏ trùng lặp, giữ thứ tự, lọc các biến thể hợp lệ
+  const unique = [...new Set(variants)]
+    .map(v => v.trim())
+    .filter(v => v.length >= 2); // Chỉ giữ biến thể >= 2 ký tự
+  
+  // Giới hạn tối đa 5 biến thể để tối ưu performance
+  return unique.slice(0, 5);
 }
 
 /**
  * Re-rank kết quả tìm kiếm client-side theo độ khớp với keyword.
  * Score cao = hiển thị trước.
+ * Hỗ trợ tìm kiếm mờ (fuzzy) cho tiếng Việt không chính xác.
  */
 export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
-  const kw = normalizeSearchText(keyword);
+  const kw = normalizeText(keyword);
   const kwParts = kw.split(/\s+/).filter(Boolean);
 
   function score(m: Movie): number {
-    const title = normalizeSearchText(decodeUnicode(m.name || ""));
-    const origin = normalizeSearchText(decodeUnicode(m.origin_name || m.original_name || ""));
+    const title = normalizeText(decodeUnicode(m.name || ""));
+    const origin = normalizeText(decodeUnicode(m.origin_name || m.original_name || ""));
+    const actorArray = Array.isArray(m.actor) ? m.actor : (m.actor ? [m.actor] : []);
+    const directorArray = Array.isArray(m.director) ? m.director : (m.director ? [m.director] : []);
+    const actor = normalizeText(actorArray.join(" "));
+    const director = normalizeText(directorArray.join(" "));
     let s = 0;
 
     // Khớp hoàn toàn tên tiếng Việt
     if (title === kw) s += 100;
     else if (title.startsWith(kw)) s += 70;
     else if (title.includes(kw)) s += 40;
+    else {
+      // Fuzzy match: tính % từ khớp
+      const matchPercent = calculateWordMatchPercentage(keyword, m.name || "");
+      if (matchPercent > 0) {
+        s += matchPercent * 35;
+      }
+    }
 
     // Khớp hoàn toàn tên gốc
     if (origin === kw) s += 80;
     else if (origin.startsWith(kw)) s += 55;
     else if (origin.includes(kw)) s += 30;
+    else {
+      // Fuzzy match cho tên gốc
+      const matchPercent = calculateWordMatchPercentage(keyword, m.origin_name || m.original_name || "");
+      if (matchPercent > 0) {
+        s += matchPercent * 25;
+      }
+    }
 
     // Khớp từng từ (mỗi từ khớp trong title +15, trong origin +10)
     for (const part of kwParts) {
       if (title.includes(part)) s += 15;
       if (origin.includes(part)) s += 10;
+      
+      // Tìm trong diễn viên và đạo diễn
+      if (actor.includes(part)) s += 12;
+      if (director.includes(part)) s += 12;
+    }
+
+    // Xử lý các từ viết tắt phổ biến
+    if (matchAbbreviation(keyword, title) || matchAbbreviation(keyword, origin)) {
+      s += 90;
     }
 
     // Ưu tiên phim mới hơn
@@ -336,14 +445,7 @@ export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
 }
 
 function normalizeSearchText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeText(text);
 }
 
 export async function getCategoryMovies(
@@ -554,8 +656,77 @@ export async function getTmdbTrending(
 }
 
 /**
+ * Dùng TMDB /discover để lọc phim theo quốc gia và/hoặc năm.
+ * Khi mediaType="all" thì gọi cả movie lẫn tv rồi ghép lại, sắp xếp theo popularity.
+ */
+async function getTmdbByDiscover(
+  mediaType: TmdbMediaType,
+  region = "",
+  year = 0
+): Promise<TmdbMovie[]> {
+  const params = new URLSearchParams({
+    language: "vi-VN",
+    sort_by: "popularity.desc",
+    page: "1",
+  });
+
+  if (region) {
+    params.append("with_origin_country", region);
+  }
+
+  if (year) {
+    if (mediaType === "movie" || mediaType === "all") {
+      params.append("primary_release_year", String(year));
+    }
+    if (mediaType === "tv" || mediaType === "all") {
+      params.append("first_air_date_year", String(year));
+    }
+  }
+
+  const baseParams = params.toString();
+
+  if (mediaType === "movie") {
+    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
+      `/discover/movie?${baseParams}`
+    );
+    return (data.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }));
+  }
+
+  if (mediaType === "tv") {
+    const data = await tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(
+      `/discover/tv?${baseParams}`
+    );
+    return (data.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }));
+  }
+
+  // mediaType === "all": gọi song song cả hai
+  const movieParams = new URLSearchParams(baseParams);
+  const tvParams = new URLSearchParams(baseParams);
+  
+  if (year) {
+    movieParams.set("primary_release_year", String(year));
+    tvParams.set("first_air_date_year", String(year));
+  }
+
+  const [moviesRes, tvRes] = await Promise.allSettled([
+    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/movie?${movieParams.toString()}`),
+    tmdbRequest<{ results: Array<Omit<TmdbMovie, "media_type">> }>(`/discover/tv?${tvParams.toString()}`),
+  ]);
+
+  const movies = moviesRes.status === "fulfilled"
+    ? (moviesRes.value.results ?? []).map((m) => ({ ...m, media_type: "movie" as const }))
+    : [];
+  const tvShows = tvRes.status === "fulfilled"
+    ? (tvRes.value.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }))
+    : [];
+
+  return [...movies, ...tvShows].sort((a, b) => b.popularity - a.popularity);
+}
+
+/**
  * Dùng TMDB /discover để lọc phim theo quốc gia sản xuất (with_origin_country).
  * Khi mediaType="all" thì gọi cả movie lẫn tv rồi ghép lại, sắp xếp theo popularity.
+ * @deprecated Sử dụng getTmdbByDiscover thay thế
  */
 async function getTmdbByOriginCountry(
   mediaType: TmdbMediaType,

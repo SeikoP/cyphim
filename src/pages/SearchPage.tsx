@@ -41,6 +41,8 @@ export function SearchPage() {
   const [activeType, setActiveType] = useState<FilterType>("tat-ca");
   const [filterLang, setFilterLang] = useState("");
   const [filterYear, setFilterYear] = useState("");
+  const [filterYearFrom, setFilterYearFrom] = useState("");
+  const [filterYearTo, setFilterYearTo] = useState("");
   const [filterCountry, setFilterCountry] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("lien-quan");
 
@@ -50,6 +52,8 @@ export function SearchPage() {
     setActiveType("tat-ca");
     setFilterLang("");
     setFilterYear("");
+    setFilterYearFrom("");
+    setFilterYearTo("");
     setFilterCountry("");
     setSortBy("lien-quan");
   }, [keyword]);
@@ -111,14 +115,26 @@ export function SearchPage() {
 
     if (activeType !== "tat-ca") result = result.filter((m) => detectMovieType(m) === activeType);
     if (filterLang) result = result.filter((m) => decodeUnicode(m.lang || "").trim() === filterLang);
-    if (filterYear) result = result.filter((m) => String(m.year) === filterYear);
+    
+    // Lọc theo năm cụ thể hoặc khoảng năm
+    if (filterYear) {
+      result = result.filter((m) => String(m.year) === filterYear);
+    } else if (filterYearFrom || filterYearTo) {
+      const from = filterYearFrom ? parseInt(filterYearFrom) : 0;
+      const to = filterYearTo ? parseInt(filterYearTo) : 9999;
+      result = result.filter((m) => {
+        const year = m.year ?? 0;
+        return year >= from && year <= to;
+      });
+    }
+    
     if (filterCountry) result = result.filter((m) => (m.country || []).some((c) => c.name === filterCountry));
 
     if (sortBy === "moi-nhat") result = [...result].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     else if (sortBy === "ten-az") result = [...result].sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
 
     return result;
-  }, [movies, activeType, filterLang, filterYear, filterCountry, sortBy]);
+  }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, sortBy]);
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
@@ -218,21 +234,61 @@ export function SearchPage() {
             )}
 
             {availableYears.length > 1 && (
-              <select
-                value={filterYear}
-                onChange={(e) => setFilterYear(e.target.value)}
-                className="cp-input max-w-[130px] text-sm"
-                aria-label="Lọc theo năm"
-              >
-                <option value="">Tất cả năm</option>
-                {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
-              </select>
+              <>
+                <select
+                  value={filterYear}
+                  onChange={(e) => {
+                    setFilterYear(e.target.value);
+                    if (e.target.value) {
+                      setFilterYearFrom("");
+                      setFilterYearTo("");
+                    }
+                  }}
+                  className="cp-input max-w-[130px] text-sm"
+                  aria-label="Lọc theo năm"
+                >
+                  <option value="">Tất cả năm</option>
+                  {availableYears.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+                </select>
+                
+                {!filterYear && (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      placeholder="Từ năm"
+                      value={filterYearFrom}
+                      onChange={(e) => setFilterYearFrom(e.target.value)}
+                      className="cp-input w-[90px] text-sm"
+                      aria-label="Từ năm"
+                      min="1900"
+                      max="2100"
+                    />
+                    <span className="text-slate-400 text-xs">-</span>
+                    <input
+                      type="number"
+                      placeholder="Đến năm"
+                      value={filterYearTo}
+                      onChange={(e) => setFilterYearTo(e.target.value)}
+                      className="cp-input w-[90px] text-sm"
+                      aria-label="Đến năm"
+                      min="1900"
+                      max="2100"
+                    />
+                  </div>
+                )}
+              </>
             )}
 
-            {(filterLang || filterYear || filterCountry) && (
+            {(filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry) && (
               <button
                 type="button"
-                onClick={() => { setFilterLang(""); setFilterYear(""); setFilterCountry(""); }}
+                onClick={() => { 
+                  setFilterLang(""); 
+                  setFilterYear(""); 
+                  setFilterYearFrom("");
+                  setFilterYearTo("");
+                  setFilterCountry(""); 
+                }}
                 className="cp-btn cp-btn-ghost text-xs"
               >
                 Xóa bộ lọc
@@ -305,7 +361,19 @@ export function SearchPage() {
 
       {!loading && keyword.trim() && movies.length === 0 && (
         <div className="cp-panel px-4 py-5 text-sm text-slate-300">
-          Không tìm thấy phim nào cho <span className="font-semibold text-white">"{keyword}"</span>. Thử rút gọn từ khóa hoặc dùng tên gốc tiếng Anh.
+          <p className="mb-3">
+            Không tìm thấy phim nào cho <span className="font-semibold text-white">"{keyword}"</span>.
+          </p>
+          <div className="space-y-2 text-xs">
+            <p className="font-semibold text-white">💡 Gợi ý tìm kiếm:</p>
+            <ul className="list-disc list-inside space-y-1 text-slate-400">
+              <li>Thử rút gọn từ khóa (VD: "Anh Hùng Yếu Ớt" → "Anh Hùng" hoặc "Yếu Ớt")</li>
+              <li>Dùng tên tiếng Anh (VD: "One Punch Man")</li>
+              <li>Thử bỏ dấu (VD: "anh hung yeu ot")</li>
+              <li>Tìm theo tên diễn viên hoặc đạo diễn</li>
+              <li>Kiểm tra chính tả</li>
+            </ul>
+          </div>
         </div>
       )}
 
