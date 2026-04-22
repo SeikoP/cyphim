@@ -108,13 +108,18 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android NDK
+      - name: Chọn NDK có sẵn trên runner
         run: |
-          sdkmanager "ndk;26.1.10909125"
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
+          NDK_VER=$(ls "$ANDROID_SDK_ROOT/ndk" | sort -V | tail -1)
+          echo "NDK version: $NDK_VER"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VER" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VER" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify tauri npm script
+        run: npm run tauri -- --version
 
       - name: Initialize Android project
         run: npm run android:init
