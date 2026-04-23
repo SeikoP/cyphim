@@ -1,8 +1,8 @@
-import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
-import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, removeOfflineDownload, type OfflineDownloadItem } from "../services/offline-downloads";
+import { mediaRuntime } from "../runtime";
+import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 
 export function DownloadsPage() {
     const navigate = useNavigate();
@@ -20,22 +20,17 @@ export function DownloadsPage() {
     const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
 
     const openOfflineItem = async (item: OfflineDownloadItem) => {
-        if (!item.filePath || !isTauri()) return;
-        const resolvedKind = inferOfflineDownloadKind(item);
-        const playbackPath = resolvedKind === "hls"
-            ? await invoke<string>("resolve_offline_playback_path", { path: item.filePath })
-            : item.filePath;
-        const localUrl = convertFileSrc(playbackPath);
+        const playable = await mediaRuntime.openOfflineItemById(item.id);
         const params = new URLSearchParams({
             movieSlug: item.movieSlug,
             movieName: item.movieName,
             episodeName: item.episodeName,
             posterUrl: item.posterUrl || "",
         });
-        if (resolvedKind === "hls") {
-            params.set("m3u8Url", localUrl);
+        if (playable.streamKind === "hls") {
+            params.set("m3u8Url", playable.streamUrl);
         } else {
-            params.set("mediaUrl", localUrl);
+            params.set("mediaUrl", playable.streamUrl);
         }
         navigate(`/player?${params.toString()}`);
     };
@@ -60,10 +55,7 @@ export function DownloadsPage() {
     const deleteOfflineItem = async (item: OfflineDownloadItem) => {
         setBusyId(item.id);
         try {
-            if (item.filePath && isTauri()) {
-                await invoke("delete_offline_download", { path: item.filePath });
-            }
-            removeOfflineDownload(item.id);
+            await mediaRuntime.deleteOfflineItemById(item.id);
         } finally {
             setBusyId("");
         }

@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { getRequiredEnv } from "./env";
+import { getOptionalEnv } from "./env";
 
-const SUPABASE_URL = getRequiredEnv("VITE_SUPABASE_URL");
-const SUPABASE_ANON_KEY = getRequiredEnv("VITE_SUPABASE_ANON_KEY");
+const SUPABASE_URL = getOptionalEnv("VITE_SUPABASE_URL") || "https://cyphim.invalid";
+const SUPABASE_ANON_KEY = getOptionalEnv("VITE_SUPABASE_ANON_KEY") || "cyphim-missing-supabase-anon-key";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

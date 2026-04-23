@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { REQUIRED_APP_ENV_KEYS, validateAppEnv } from "./lib/env";
+import { getMissingEnvKeys, REQUIRED_APP_ENV_KEYS } from "./lib/env";
 
 function showBootstrapError(message: string): void {
   const root = document.getElementById("root");
@@ -20,13 +20,36 @@ function showBootstrapError(message: string): void {
   `;
 }
 
-try {
-  validateAppEnv();
-} catch (error) {
-  const message = error instanceof Error ? error.message : "Lỗi khởi động không xác định.";
-  console.error("[bootstrap]", message, error);
-  showBootstrapError(message);
-  throw error;
+function installGlobalRuntimeDiagnostics(): void {
+  window.addEventListener("error", (event) => {
+    const message = event.error instanceof Error
+      ? `${event.error.message}${event.filename ? ` @ ${event.filename}:${event.lineno}:${event.colno}` : ""}`
+      : event.message || "Lỗi runtime không xác định.";
+    console.error("[window.error]", event.error ?? event.message);
+    showBootstrapError(message);
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    const message = reason instanceof Error
+      ? reason.message
+      : typeof reason === "string"
+        ? reason
+        : "Promise bị reject nhưng không được xử lý.";
+    console.error("[window.unhandledrejection]", reason);
+    showBootstrapError(message);
+  });
+}
+
+installGlobalRuntimeDiagnostics();
+
+const missingEnvKeys = getMissingEnvKeys();
+if (missingEnvKeys.length > 0) {
+  const message =
+    `Thiếu biến môi trường bắt buộc: ${missingEnvKeys.join(", ")}. ` +
+    "Ứng dụng vẫn khởi động nhưng các tính năng cloud/API có thể không hoạt động.";
+  console.warn("[bootstrap]", message);
+  window.__CYPHIM_BOOTSTRAP_WARNING__ = message;
 }
 
 // Xóa cache TMDB cũ (v1, v2) để tránh phục vụ dữ liệu stale

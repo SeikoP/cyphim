@@ -1,12 +1,11 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
+import { mediaRuntime } from "../runtime";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, toggleFavorite } from "../services/library";
-import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, updateOfflineDownload } from "../services/offline-downloads";
 import { recordView } from "../services/trending";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, MovieDetail, Watchlist } from "../types/movie";
@@ -196,11 +195,6 @@ export function MovieDetailPage() {
       return;
     }
 
-    if (!isTauri()) {
-      setDownloadMessage("Tải offline chỉ hoạt động trong ứng dụng Tauri Desktop/Android.");
-      return;
-    }
-
     const selected = episodeOptions.filter((option) => selectedEpisodeSet.has(option.key));
     if (selected.length === 0) {
       setDownloadMessage("Không tìm thấy tập hợp lệ để tải.");
@@ -211,62 +205,30 @@ export function MovieDetailPage() {
     let success = 0;
     let failed = 0;
 
-    // Setup progress listener
-    const { listen } = await import("@tauri-apps/api/event");
-    const progressListeners = new Map<string, () => void>();
-
     try {
       for (let index = 0; index < selected.length; index += 1) {
         const episode = selected[index];
         setDownloadMessage(`Đang tải ${index + 1}/${selected.length}: ${episode.label}`);
-        const task = beginOfflineDownload({
-          movieSlug: movie.slug,
-          movieName: movie.name || movie.origin_name || movie.original_name || slug,
-          episodeName: episode.label,
-          posterUrl: poster || "",
-          sourceUrl: episode.url,
-          kind: episode.url.toLowerCase().includes(".m3u8") ? "hls" : "media",
-        });
-
-        // Listen for this specific download's progress
-        const unlisten = await listen<{ id: string; percent: number }>("download-progress", (event) => {
-          if (event.payload.id === task.id) {
-            updateOfflineDownload(task.id, {
-              progressPercent: event.payload.percent,
-              progressLabel: `Đang tải ${index + 1}/${selected.length}... ${event.payload.percent}%`,
-            });
-          }
-        });
-        progressListeners.set(task.id, unlisten);
 
         try {
-          updateOfflineDownload(task.id, { progressLabel: `Đang tải ${index + 1}/${selected.length} từ trang chi tiết...`, progressPercent: 0 });
-          await invoke<string>("download_video_offline", {
-            url: episode.url,
-            fileName: episode.fileName,
-            downloadId: task.id,
-          }).then((savedPath) => {
-            completeOfflineDownload(task.id, savedPath);
+          await mediaRuntime.startOfflineDownload({
+            mediaId: `${movie.slug}__${episode.label}`,
+            movieSlug: movie.slug,
+            movieName: movie.name || movie.origin_name || movie.original_name || slug,
+            episodeName: episode.label,
+            posterUrl: poster || "",
+            sourceUrl: episode.url,
+            preferredKind: episode.url.toLowerCase().includes(".m3u8") ? "hls" : "media",
           });
           success += 1;
         } catch (error) {
-          failOfflineDownload(task.id, error instanceof Error ? error.message : "Tải offline thất bại.");
+          console.error("Runtime batch download failed", error);
           failed += 1;
-        } finally {
-          // Cleanup listener for this download
-          const unlistenFn = progressListeners.get(task.id);
-          if (unlistenFn) {
-            unlistenFn();
-            progressListeners.delete(task.id);
-          }
         }
       }
 
       setDownloadMessage(`Hoàn tất tải offline: thành công ${success}, lỗi ${failed}.`);
     } finally {
-      // Cleanup any remaining listeners
-      progressListeners.forEach((unlisten) => unlisten());
-      progressListeners.clear();
       setIsBatchDownloading(false);
     }
   };
