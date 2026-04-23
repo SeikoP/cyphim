@@ -28,9 +28,9 @@ export function MovieCard({ movie }: MovieCardProps) {
   return (
     <Link
       to={`/phim/${movie.slug}`}
-      className="group cp-panel overflow-hidden transition hover:-translate-y-0.5 hover:border-white/25"
+      className="group overflow-hidden rounded-xl transition duration-200 hover:-translate-y-1 hover:opacity-90"
     >
-      <div className={`relative aspect-[2/3] w-full overflow-hidden ${UI_CLASSNAMES.mediaFrame}`}>
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-slate-800/50">
         {poster ? (
           <img src={poster} alt={title} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.06]" loading="lazy" />
         ) : (
@@ -41,13 +41,12 @@ export function MovieCard({ movie }: MovieCardProps) {
         )}
         <div className={`absolute inset-x-0 bottom-0 h-24 ${UI_CLASSNAMES.mediaOverlay}`} />
       </div>
-      <div className="space-y-1 p-3.5">
+      <div className="space-y-1 px-0.5 pt-2.5 pb-1">
         <h3 className="line-clamp-2 text-sm font-semibold text-white">{title}</h3>
-        <p className="line-clamp-1 text-xs text-slate-300">Tập mới: {decodeUnicode(episode)}</p>
-        <div className="flex flex-wrap gap-1 pt-1">
+        <p className="line-clamp-1 text-xs text-slate-400">{decodeUnicode(episode)}</p>
+        <div className="flex flex-wrap gap-1 pt-0.5">
           <span className="cp-chip">{year}</span>
           <span className="cp-chip">{quality}</span>
-          <span className="cp-chip">{language}</span>
         </div>
       </div>
     </Link>

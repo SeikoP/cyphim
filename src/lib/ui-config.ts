@@ -44,8 +44,8 @@ export const HOME_PREMIUM_FEATURES = [
 ] as const;
 
 export const HOME_REGION_BUTTON_CLASS = {
-    active: "border-[rgba(229,9,20,0.5)] bg-[rgba(229,9,20,0.14)] text-white shadow-[0_10px_24px_-20px_rgba(229,9,20,0.95)]",
-    idle: "border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+    active: "bg-[rgba(229,9,20,0.22)] text-white",
+    idle: "bg-white/[0.05] text-slate-400 hover:bg-white/[0.09] hover:text-white"
 } as const;
 
 export const HOME_TRENDING_PREVIEW_LIMIT = 10;
