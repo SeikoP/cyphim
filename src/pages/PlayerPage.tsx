@@ -119,14 +119,14 @@ export function PlayerPage() {
         if (cancelled) return;
         setAvailableServers(normalizedServers);
 
-        if (selectedEpisode?.link_embed) {
-          setResolvedEmbedUrl(selectedEpisode.link_embed);
-          setResolvedM3u8Url(selectedEpisode.link_m3u8 || "");
-          setResolvedMediaUrl("");
-          setResolvedServerName(selectedServer?.name || "");
-        } else if (selectedEpisode?.link_m3u8) {
+        if (selectedEpisode?.link_m3u8) {
           setResolvedEmbedUrl("");
           setResolvedM3u8Url(selectedEpisode.link_m3u8);
+          setResolvedMediaUrl("");
+          setResolvedServerName(selectedServer?.name || "");
+        } else if (selectedEpisode?.link_embed) {
+          setResolvedEmbedUrl(selectedEpisode.link_embed);
+          setResolvedM3u8Url("");
           setResolvedMediaUrl("");
           setResolvedServerName(selectedServer?.name || "");
         }
@@ -151,16 +151,6 @@ export function PlayerPage() {
     setQualityOptions([]);
     setSelectedQualityLevel(-1);
     setPlayerError(null);
-
-    if (resolvedEmbedUrl) {
-      setPlayerKind("embed");
-      if (video) {
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-      }
-      return;
-    }
 
     if (!video) {
       setPlayerKind("none");
@@ -212,6 +202,16 @@ export function PlayerPage() {
       return;
     }
 
+    if (resolvedEmbedUrl) {
+      setPlayerKind("embed");
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
+      return;
+    }
+
     setPlayerKind("none");
     video.pause();
     video.removeAttribute("src");
@@ -238,8 +238,8 @@ export function PlayerPage() {
     if (!targetEpisode.link_embed && !targetEpisode.link_m3u8) return;
 
     const next = new URLSearchParams(searchParams);
-    next.set("embedUrl", targetEpisode.link_embed || "");
     next.set("m3u8Url", targetEpisode.link_m3u8 || "");
+    next.set("embedUrl", targetEpisode.link_m3u8 ? "" : (targetEpisode.link_embed || ""));
     next.delete("mediaUrl");
     next.set("episodeName", targetEpisode.name);
     next.set("episodeSlug", targetEpisode.slug || "");
