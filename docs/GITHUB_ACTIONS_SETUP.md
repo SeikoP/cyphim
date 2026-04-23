@@ -7,23 +7,18 @@ Project có 2 workflows:
 1. **build-dev.yml** - Build tự động khi push code (dev builds)
 2. **build-release.yml** - Build release khi tạo tag version
 
-## Setup GitHub Secrets / Variables
+## Setup Build Env File
 
-Vào repository → `Settings` → `Secrets and variables` → `Actions`
+Workflow release hiện đọc trực tiếp file `.env.production` từ source code sau khi `checkout`.
 
-Repo hiện hỗ trợ đọc các giá trị này theo thứ tự:
-
-1. `Repository secrets`
-2. `Repository variables`
-
-Thêm **ít nhất một trong hai loại** cho các key sau:
+Đảm bảo file này có trong repo với các key:
 
 - `VITE_API_BASE_URL`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - `VITE_TMDB_TOKEN`
 
-Ví dụ giá trị:
+Ví dụ:
 
 ```
 VITE_API_BASE_URL=https://your-api-domain.com/api
@@ -32,26 +27,15 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_TMDB_TOKEN=your-tmdb-bearer-token
 ```
 
-## Lưu ý quan trọng về GitHub Environment
+## Lưu ý
 
-Nếu bạn lưu các giá trị ở `Settings` → `Environments` → `<environment name>` thì workflow **sẽ không tự nhìn thấy** chúng, trừ khi job có khai báo:
-
-```yaml
-environment: <environment name>
-```
-
-Workflow hiện tại đang đọc `repository secrets` hoặc `repository variables`. Nếu log hiển thị:
+Nếu workflow báo:
 
 ```text
-VITE_API_BASE_URL:
-VITE_SUPABASE_URL:
+Missing .env.production in repository
 ```
 
-thì thường là một trong các nguyên nhân sau:
-
-1. Bạn tạo ở `Variables` nhưng workflow chỉ đọc `secrets` cũ.
-2. Bạn tạo ở `Environment secrets`, không phải `Repository secrets`.
-3. Tên key bị lệch, ví dụ thừa dấu cách hoặc sai chính tả.
+thì branch trên GitHub chưa có file `.env.production`.
 
 ## Cách sử dụng
 
