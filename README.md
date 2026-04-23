@@ -43,7 +43,7 @@ Luu y: app desktop/android dung `HashRouter` de dieu huong on dinh voi static bu
 
 ### Cau hinh API cho Desktop/Android
 
-App khong dung server web rieng cho backend. Ban can tro API ve mot endpoint that qua bien moi truong:
+App mac dinh su dung OPhim API. Ban co the tuy chinh base URL qua bien moi truong:
 
 ```bash
 copy .env.example .env
@@ -52,10 +52,8 @@ copy .env.example .env
 Sau do sua `.env`:
 
 ```bash
-VITE_API_BASE_URL=https://your-domain.com/api
+VITE_OPHIM_BASE_URL=https://ophim19.cc
 ```
-
-Neu thay loi `Unexpected token '<'` hoac `<!DOCTYPE ...> is not valid JSON`, nghia la URL API hien tai dang tra ve HTML thay vi JSON.
 
 ### 1) Cai dat toolchain
 
