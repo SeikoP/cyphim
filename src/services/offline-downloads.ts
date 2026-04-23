@@ -23,6 +23,26 @@ export interface OfflineDownloadItem {
     updatedAt: number;
 }
 
+function looksLikeHlsPath(path: string): boolean {
+    const normalized = path.trim().toLowerCase();
+    return normalized.endsWith(".m3u8");
+}
+
+function looksLikeHlsSource(url: string): boolean {
+    const normalized = url.trim().toLowerCase();
+    return normalized.includes(".m3u8");
+}
+
+export function inferOfflineDownloadKind(item: Pick<OfflineDownloadItem, "kind" | "filePath" | "sourceUrl">): OfflineDownloadKind {
+    if (item.filePath && looksLikeHlsPath(item.filePath)) {
+        return "hls";
+    }
+    if (looksLikeHlsSource(item.sourceUrl)) {
+        return "hls";
+    }
+    return item.kind;
+}
+
 function readOfflineDownloads(): OfflineDownloadItem[] {
     try {
         const raw = localStorage.getItem(OFFLINE_DOWNLOADS_KEY);
@@ -85,6 +105,7 @@ export function completeOfflineDownload(id: string, filePath: string) {
                 ? {
                     ...item,
                     filePath,
+                    kind: looksLikeHlsPath(filePath) ? "hls" : "media",
                     status: "completed",
                     progressLabel: "Đã tải xong",
                     progressPercent: 100,

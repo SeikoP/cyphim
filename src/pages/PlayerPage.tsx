@@ -84,6 +84,56 @@ function buildEmbedSrc(url: string, seconds: number): string {
   }
 }
 
+function replaceOfflineUriAttribute(line: string, manifestUrl: string): string {
+  const marker = 'URI="';
+  const start = line.indexOf(marker);
+  if (start === -1) return line;
+  const valueStart = start + marker.length;
+  const valueEnd = line.indexOf('"', valueStart);
+  if (valueEnd === -1) return line;
+
+  const originalUri = line.slice(valueStart, valueEnd).trim();
+  if (!originalUri || originalUri.startsWith("http://") || originalUri.startsWith("https://") || originalUri.startsWith("blob:")) {
+    return line;
+  }
+
+  try {
+    const absoluteUri = new URL(originalUri, manifestUrl).toString();
+    return `${line.slice(0, valueStart)}${absoluteUri}${line.slice(valueEnd)}`;
+  } catch {
+    return line;
+  }
+}
+
+async function createOfflineHlsBlobUrl(manifestUrl: string): Promise<string> {
+  const response = await fetch(manifestUrl);
+  if (!response.ok) {
+    throw new Error(`Không tải được manifest offline (HTTP ${response.status}).`);
+  }
+
+  const content = await response.text();
+  const rewritten = content
+    .split(/\r?\n/)
+    .map((rawLine) => {
+      const line = rawLine.trim();
+      if (!line) return "";
+      if (line.startsWith("#")) {
+        return line.includes('URI="') ? replaceOfflineUriAttribute(line, manifestUrl) : line;
+      }
+      if (line.startsWith("http://") || line.startsWith("https://") || line.startsWith("blob:")) {
+        return line;
+      }
+      try {
+        return new URL(line, manifestUrl).toString();
+      } catch {
+        return line;
+      }
+    })
+    .join("\n");
+
+  return URL.createObjectURL(new Blob([rewritten], { type: "application/vnd.apple.mpegurl" }));
+}
+
 function getDeviceName(): string {
   try {
     const ua = navigator.userAgent || "";
@@ -428,12 +478,19 @@ export function PlayerPage() {
     if (!video) return;
 
     let hls: Hls | null = null;
+    let blobManifestUrl = "";
 
-    const setupHls = () => {
+    const setupHls = async () => {
       if (Hls.isSupported()) {
+        const sourceUrl = resolvedM3u8Url.startsWith("http://asset.localhost")
+          ? await createOfflineHlsBlobUrl(resolvedM3u8Url)
+          : resolvedM3u8Url;
+        if (sourceUrl.startsWith("blob:")) {
+          blobManifestUrl = sourceUrl;
+        }
         hls = new Hls({ startPosition: initialResumeSeconds || resumeAt });
         hlsInstanceRef.current = hls;
-        hls.loadSource(resolvedM3u8Url);
+        hls.loadSource(sourceUrl);
         hls.attachMedia(video);
 
         // Extract available quality levels when manifest loads
@@ -449,34 +506,15 @@ export function PlayerPage() {
         hls.on(Hls.Events.ERROR, (_event: string, data: ErrorData) => {
           if (data.fatal) {
             if (data.details === "manifestLoadError" && resolvedM3u8Url.startsWith("http://asset.localhost")) {
-              // Log manifest offline content for debugging (async IIFE)
-              (async () => {
-                try {
-                  // resolvedM3u8Url dạng http://asset.localhost/xxx/yyy/index.m3u8
-                  // Lấy path thực tế trên máy
-                  const manifestPath = resolvedM3u8Url.replace("http://asset.localhost/", "");
-                  // Dùng Tauri fs để đọc file manifest
-                  const { readTextFile, BaseDirectory, writeTextFile } = await import("@tauri-apps/api/fs");
-                  let manifestContent = "";
-                  try {
-                    manifestContent = await readTextFile(manifestPath, { dir: BaseDirectory.AppData });
-                  } catch (e) {
-                    manifestContent = `Không đọc được file manifest offline: ${e}`;
-                  }
-                  // Ghi log ra file cyphim_manifest_debug.txt trong AppData
-                  try {
-                    await writeTextFile("cyphim_manifest_debug.txt", `Manifest path: ${manifestPath}\n---\n${manifestContent}\n---\n`, { dir: BaseDirectory.AppData, append: true });
-                  } catch (e) {
-                    // ignore
-                  }
-                } catch (e) {
-                  // ignore
-                }
-              })();
-              setPlayerError("Không đọc được manifest offline. Tệp tải về có thể chưa đầy đủ hoặc nguồn không hỗ trợ lưu HLS offline đúng chuẩn. Hãy xóa bản tải và tải lại.\n\nĐã ghi log manifest offline vào cyphim_manifest_debug.txt (thư mục AppData của ứng dụng). Vui lòng gửi file này cho dev để hỗ trợ chuẩn đoán.");
+              console.error("Offline manifest load error", {
+                manifestUrl: resolvedM3u8Url,
+                hlsError: data,
+              });
+              setPlayerError("Không đọc được manifest offline. Tệp tải về có thể chưa đầy đủ hoặc nguồn không hỗ trợ lưu HLS offline đúng chuẩn. Hãy xóa bản tải và tải lại.");
               return;
             }
-            setPlayerError(`Lỗi phát video: ${data.details}`);
+            const detailSuffix = data.error ? ` (${data.error})` : "";
+            setPlayerError(`Lỗi phát video: ${data.details}${detailSuffix}`);
           }
         });
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -489,11 +527,16 @@ export function PlayerPage() {
       }
     };
 
-    setupHls();
+    setupHls().catch((error) => {
+      setPlayerError(error instanceof Error ? error.message : "Không thể chuẩn bị manifest offline.");
+    });
 
     return () => {
       hls?.destroy();
       hlsInstanceRef.current = null;
+      if (blobManifestUrl) {
+        URL.revokeObjectURL(blobManifestUrl);
+      }
     };
   }, [resolvedM3u8Url, resolvedEmbedUrl, initialResumeSeconds, resumeAt]);
 
