@@ -1,8 +1,8 @@
-import { getRequiredEnv } from "../lib/env";
+import { getOptionalEnv } from "../lib/env";
 import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
 
-const API_BASE = getRequiredEnv("VITE_API_BASE_URL").replace(/\/+$/, "");
+const API_BASE = (getOptionalEnv("VITE_API_BASE_URL") || "").replace(/\/+$/, "");
 
 // OPhim — nguồn chính (mặc định https://ophim1.com, override qua VITE_OPHIM_BASE_URL)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,6 +29,9 @@ function normalizeSlug(value: string): string {
 }
 
 function toAbsoluteUrl(path: string) {
+  if (!API_BASE) {
+    throw new Error("Thiếu cấu hình VITE_API_BASE_URL trong bản build hiện tại.");
+  }
   if (!path) return "";
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
   return `${API_BASE}${path.startsWith("/") ? "" : "/"}${path}`;
