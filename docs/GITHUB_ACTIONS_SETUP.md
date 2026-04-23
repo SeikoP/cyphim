@@ -7,11 +7,23 @@ Project có 2 workflows:
 1. **build-dev.yml** - Build tự động khi push code (dev builds)
 2. **build-release.yml** - Build release khi tạo tag version
 
-## Setup GitHub Secrets
+## Setup GitHub Secrets / Variables
 
-Vào repository → Settings → Secrets and variables → Actions → New repository secret
+Vào repository → `Settings` → `Secrets and variables` → `Actions`
 
-Thêm các secrets sau:
+Repo hiện hỗ trợ đọc các giá trị này theo thứ tự:
+
+1. `Repository secrets`
+2. `Repository variables`
+
+Thêm **ít nhất một trong hai loại** cho các key sau:
+
+- `VITE_API_BASE_URL`
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `VITE_TMDB_TOKEN`
+
+Ví dụ giá trị:
 
 ```
 VITE_API_BASE_URL=https://your-api-domain.com/api
@@ -19,6 +31,27 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_TMDB_TOKEN=your-tmdb-bearer-token
 ```
+
+## Lưu ý quan trọng về GitHub Environment
+
+Nếu bạn lưu các giá trị ở `Settings` → `Environments` → `<environment name>` thì workflow **sẽ không tự nhìn thấy** chúng, trừ khi job có khai báo:
+
+```yaml
+environment: <environment name>
+```
+
+Workflow hiện tại đang đọc `repository secrets` hoặc `repository variables`. Nếu log hiển thị:
+
+```text
+VITE_API_BASE_URL:
+VITE_SUPABASE_URL:
+```
+
+thì thường là một trong các nguyên nhân sau:
+
+1. Bạn tạo ở `Variables` nhưng workflow chỉ đọc `secrets` cũ.
+2. Bạn tạo ở `Environment secrets`, không phải `Repository secrets`.
+3. Tên key bị lệch, ví dụ thừa dấu cách hoặc sai chính tả.
 
 ## Cách sử dụng
 
