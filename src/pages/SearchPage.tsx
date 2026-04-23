@@ -267,7 +267,7 @@ export function SearchPage() {
         <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
           <aside className={`${showAdvancedFilters ? "space-y-4" : "hidden"} lg:sticky lg:top-24 lg:block lg:space-y-4`}>
             <div className="cp-panel cp-reveal grid gap-2 p-3" style={{ animationDelay: "45ms" }}>
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2">
+              <div className="flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-2">
                 <span className="cp-chip">Thể loại</span>
                 <select
                   value={selectedCategory}
@@ -289,7 +289,7 @@ export function SearchPage() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2">
+              <div className="flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-2">
                 <span className="cp-chip">Quốc gia</span>
                 <select
                   value={selectedCountry}
@@ -435,7 +435,7 @@ export function SearchPage() {
                   onClick={() => setActiveType(tab.key)}
                   className={`cp-btn transition ${activeType === tab.key
                     ? "cp-btn-primary"
-                    : "border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
+                    : "bg-white/[0.06] text-slate-100 hover:bg-white/10"
                     }`}
                 >
                   {tab.label}
@@ -465,7 +465,7 @@ export function SearchPage() {
                       key={`${movie.slug}-${movie._id ?? ""}`}
                       type="button"
                       onClick={() => navigate(`/phim/${movie.slug}`)}
-                      className="cp-panel group flex items-start gap-3 p-3 text-left transition hover:-translate-y-0.5 hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+                      className="cp-panel group flex items-start gap-3 p-3 text-left transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
                     >
                       <div className="relative h-28 w-20 shrink-0">
                         <img

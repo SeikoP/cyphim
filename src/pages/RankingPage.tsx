@@ -41,7 +41,6 @@ export function RankingPage() {
   const [moviesByType, setMoviesByType] = useState<Record<TmdbMediaType, TmdbMovie[]>>({ all: [], movie: [], tv: [] });
   const [loadingTypes, setLoadingTypes] = useState<Set<TmdbMediaType>>(new Set<TmdbMediaType>(["all", "movie", "tv"]));
   const [error, setError] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -49,7 +48,6 @@ export function RankingPage() {
     setLoadingTypes(new Set<TmdbMediaType>(["all", "movie", "tv"]));
     setMoviesByType({ all: [], movie: [], tv: [] });
     setError(null);
-    setExpandedId(null);
 
     async function loadTab(mediaType: TmdbMediaType) {
       const cacheKeyStr = `${mediaType}_${region}_${year}`;
@@ -81,14 +79,6 @@ export function RankingPage() {
     return () => { cancelled = true; };
   }, [region, year]);
 
-  function handleClick(movie: TmdbMovie) {
-    if (expandedId === movie.id) {
-      setExpandedId(null);
-    } else {
-      setExpandedId(movie.id);
-    }
-  }
-
   function handleSearch(movie: TmdbMovie) {
     navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`);
   }
@@ -97,15 +87,18 @@ export function RankingPage() {
   const movies = moviesByType[activeTab];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
-      <div className="cp-reveal mb-4 rounded-2xl border border-white/10 bg-[#0d0d0d] p-4 sm:p-5">
-        <h1 className="cp-title-page">🏆 Xếp hạng phim</h1>
-        <p className="cp-subtitle mt-1">Phim được yêu thích nhất tuần này từ TMDB. Nhấp để tìm trong ứng dụng.</p>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+      {/* Header */}
+      <div className="cp-reveal mb-12 sm:mb-14">
+        <p className="cp-eyebrow mb-2">Xu hướng tuần này</p>
+        <h1 className="cp-title-page">Phim đang hot</h1>
+        <p className="cp-subtitle mt-1">Dữ liệu từ TMDB · Nhấp vào poster để tìm trong ứng dụng.</p>
       </div>
 
-      <div className="cp-reveal mb-4 rounded-2xl border border-white/10 bg-[#0d0d0d] p-3" style={{ animationDelay: "50ms" }}>
+      {/* Filter bar */}
+      <div className="cp-reveal cp-panel mb-8 p-4" style={{ animationDelay: "40ms" }}>
         {/* Tabs loại phim */}
-        <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
+        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
           {TABS.map((tab) => (
             <button
               key={tab.mediaType}
@@ -115,7 +108,7 @@ export function RankingPage() {
               onClick={() => setActiveTab(tab.mediaType)}
               className={`cp-btn transition ${activeTab === tab.mediaType
                 ? "cp-btn-primary"
-                : "border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
+                : "cp-btn-ghost"
                 }`}
             >
               {tab.label}
@@ -159,7 +152,7 @@ export function RankingPage() {
             >
               Tất cả
             </button>
-            {TMDB_YEARS.slice(0, 10).map((y) => (
+            {TMDB_YEARS.slice(0, 8).map((y) => (
               <button
                 key={y}
                 type="button"
@@ -178,139 +171,60 @@ export function RankingPage() {
       </div>
 
       {error && (
-        <p className="cp-error mb-4 cp-reveal" style={{ animationDelay: "70ms" }}>{error}</p>
+        <p className="cp-error mb-6 cp-reveal" style={{ animationDelay: "70ms" }}>{error}</p>
       )}
 
       {isLoading ? (
         <LoadingSkeleton rows={5} className="mb-3" />
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
           {movies.map((movie, index) => {
-            const isExpanded = expandedId === movie.id;
+            const title = getTmdbTitle(movie);
+            const releaseYear = (movie.release_date || movie.first_air_date || "").slice(0, 4);
             return (
-              <article
+              <button
                 key={movie.id}
-                className="cp-panel cp-reveal overflow-hidden transition"
-                style={{ animationDelay: `${90 + index * 40}ms` }}
+                type="button"
+                onClick={() => handleSearch(movie)}
+                className="cp-reveal group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914] rounded-xl"
+                style={{ animationDelay: `${60 + index * 30}ms` }}
+                aria-label={`Tìm phim ${title}`}
               >
-                <button
-                  type="button"
-                  onClick={() => handleClick(movie)}
-                  className="group flex w-full items-center gap-4 p-3 text-left transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
-                  aria-label={`${isExpanded ? "Thu gọn" : "Xem chi tiết"} ${getTmdbTitle(movie)}`}
-                  aria-expanded={isExpanded}
-                >
-                  {/* Rank */}
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${index === 0
-                      ? "bg-yellow-500 text-black"
-                      : index === 1
-                        ? "bg-slate-300 text-black"
-                        : index === 2
-                          ? "bg-amber-600 text-white"
-                          : "bg-white/10 text-slate-300"
-                      }`}
-                  >
-                    {index + 1}
-                  </span>
-
-                  {/* Poster */}
-                  <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-[#0c1321]">
-                    {movie.poster_path ? (
-                      <img
-                        src={getTmdbPosterUrl(movie.poster_path, "w300")}
-                        alt={getTmdbTitle(movie)}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="h-full w-full bg-white/5" />
+                {/* Poster */}
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-[var(--cp-layer-2)]">
+                  {movie.poster_path ? (
+                    <img
+                      src={getTmdbPosterUrl(movie.poster_path, "w300")}
+                      alt={title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="h-full w-full" />
+                  )}
+                  {/* Hover overlay */}
+                  <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/20 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    <p className="text-[10px] font-bold text-yellow-400">★ {movie.vote_average.toFixed(1)}</p>
+                    {movie.overview && (
+                      <p className="mt-1 line-clamp-3 text-[9px] leading-snug text-slate-200">{movie.overview}</p>
                     )}
+                    <span className="mt-2 block rounded-lg bg-[#e50914] py-1 text-center text-[9px] font-bold uppercase tracking-wide text-white">
+                      Tìm kiếm
+                    </span>
                   </div>
+                </div>
 
-                  {/* Info */}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-white group-hover:text-[#ff5a5a] transition">
-                      {getTmdbTitle(movie)}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      {movie.media_type === "movie" ? "Phim lẻ" : "Series"}{" "}
-                      {(movie.release_date || movie.first_air_date || "").slice(0, 4) && (
-                        <>• {(movie.release_date || movie.first_air_date || "").slice(0, 4)}</>
-                      )}
-                    </p>
-                  </div>
-
-                  {/* Score */}
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-bold text-yellow-400">★ {movie.vote_average.toFixed(1)}</p>
-                    <p className="text-[10px] text-slate-500">{movie.vote_count.toLocaleString()} lượt</p>
-                  </div>
-
-                  {/* Expand icon */}
-                  <span className="shrink-0 text-slate-400 transition group-hover:text-white">
-                    {isExpanded ? "▲" : "▼"}
-                  </span>
-                </button>
-
-                {/* Expanded details */}
-                {isExpanded && (
-                  <div className="border-t border-white/10 bg-white/[0.02] p-4">
-                    <div className="flex flex-col gap-4 sm:flex-row">
-                      {/* Large poster */}
-                      {movie.poster_path && (
-                        <div className="w-32 shrink-0 overflow-hidden rounded-lg">
-                          <img
-                            src={getTmdbPosterUrl(movie.poster_path, "w500")}
-                            alt={getTmdbTitle(movie)}
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                      )}
-
-                      {/* Details */}
-                      <div className="flex-1 space-y-3">
-                        <div>
-                          <h3 className="text-lg font-bold text-white">{getTmdbTitle(movie)}</h3>
-                          {movie.original_title && movie.original_title !== getTmdbTitle(movie) && (
-                            <p className="mt-1 text-sm text-slate-400">{movie.original_title}</p>
-                          )}
-                          {movie.original_name && movie.original_name !== getTmdbTitle(movie) && (
-                            <p className="mt-1 text-sm text-slate-400">{movie.original_name}</p>
-                          )}
-                        </div>
-
-                        {movie.overview && (
-                          <p className="text-sm leading-relaxed text-slate-300">{movie.overview}</p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-3 text-xs">
-                          <span className="rounded-full bg-yellow-500/20 px-2.5 py-1 font-semibold text-yellow-400">
-                            ★ {movie.vote_average.toFixed(1)} / 10
-                          </span>
-                          <span className="text-slate-400">
-                            {movie.vote_count.toLocaleString()} đánh giá
-                          </span>
-                          <span className="text-slate-400">
-                            Độ phổ biến: {movie.popularity.toFixed(0)}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSearch(movie);
-                          }}
-                          className="cp-btn cp-btn-primary text-sm"
-                        >
-                          🔍 Tìm trong ứng dụng
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </article>
+                {/* Title + meta */}
+                <div className="mt-2 px-0.5">
+                  <p className="line-clamp-2 text-[0.75rem] font-semibold leading-snug text-white transition group-hover:text-[#ff5a5a]">
+                    {title}
+                  </p>
+                  <p className="mt-0.5 text-[0.68rem] text-slate-500">
+                    {movie.media_type === "movie" ? "Phim lẻ" : "Series"}
+                    {releaseYear && ` · ${releaseYear}`}
+                  </p>
+                </div>
+              </button>
             );
           })}
         </div>

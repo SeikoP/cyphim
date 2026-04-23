@@ -52,7 +52,7 @@ export function Header() {
     isActive ? "cp-btn cp-btn-primary" : "cp-btn cp-btn-ghost";
 
   return (
-    <header className={`sticky top-0 z-40 border-b border-white/10 ${UI_CLASSNAMES.headerShell}`}>
+    <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
       <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -111,7 +111,7 @@ export function Header() {
                       <p className="text-xs text-slate-500">Không có tác vụ tải đang chạy.</p>
                     ) : (
                       activeDownloads.slice(0, 4).map((item) => (
-                        <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                        <div key={item.id} className="rounded-xl bg-white/[0.05] p-2">
                           <p className="line-clamp-1 text-xs font-semibold text-white">{item.movieName} - {item.episodeName}</p>
                           <p className="mt-1 text-[11px] text-amber-200">{item.progressLabel}</p>
                         </div>
@@ -125,7 +125,7 @@ export function Header() {
                       <p className="text-xs text-slate-500">Chưa có thông báo mới.</p>
                     ) : (
                       latestNotifications.map((item) => (
-                        <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                        <div key={item.id} className="rounded-xl bg-white/[0.05] p-2">
                           <p className="text-xs font-semibold text-white">{item.title}</p>
                           <p className="mt-1 text-[11px] text-slate-400">{item.message}</p>
                         </div>
@@ -145,7 +145,7 @@ export function Header() {
                 <button
                   type="button"
                   onClick={() => setAccountOpen((prev) => !prev)}
-                  className="cp-btn border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10"
+                  className="cp-btn cp-btn-ghost"
                 >
                   <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
                 </button>
@@ -229,13 +229,13 @@ export function Header() {
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Thông báo nhanh</p>
               {activeDownloads.length > 0 && activeDownloads.slice(0, 2).map((item) => (
-                <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-2 text-xs text-slate-300">
+                <div key={item.id} className="rounded-xl bg-white/[0.05] p-2 text-xs text-slate-300">
                   <p className="font-semibold text-white">{item.movieName} - {item.episodeName}</p>
                   <p className="mt-1 text-amber-200">{item.progressLabel}</p>
                 </div>
               ))}
               {latestNotifications.slice(0, 2).map((item) => (
-                <div key={item.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-2 text-xs text-slate-300">
+                <div key={item.id} className="rounded-xl bg-white/[0.05] p-2 text-xs text-slate-300">
                   <p className="font-semibold text-white">{item.title}</p>
                   <p className="mt-1 text-slate-400">{item.message}</p>
                 </div>
