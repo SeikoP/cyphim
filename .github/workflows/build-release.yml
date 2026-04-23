@@ -165,7 +165,7 @@ jobs:
         run: npm run android:init
 
       - name: Build Android APK (debug - installable from unknown source)
-        run: npm run tauri -- android build --apk --build-type debug --target aarch64 --target armv7
+        run: npm run tauri -- android build --apk --debug --target aarch64 --target armv7
         env:
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

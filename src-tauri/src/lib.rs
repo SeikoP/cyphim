@@ -1,8 +1,10 @@
 use std::{
+    io::{BufRead, BufReader},
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::{Arc, Mutex},
 };
 use async_recursion::async_recursion;
@@ -65,6 +67,237 @@ fn replace_quoted_uri(line: &str, new_uri: &str) -> String {
         return line.replacen(&format!("URI=\"{old_uri}\""), &format!("URI=\"{new_uri}\""), 1);
     }
     line.to_string()
+}
+
+fn resolve_preferred_offline_manifest_path(path: &Path) -> PathBuf {
+    let Ok(content) = fs::read_to_string(path) else {
+        return path.to_path_buf();
+    };
+
+    let playlist_entries = content
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect::<Vec<_>>();
+
+    if playlist_entries.len() != 1 {
+        return path.to_path_buf();
+    }
+
+    let only_entry = playlist_entries[0];
+    if !only_entry.to_ascii_lowercase().ends_with(".m3u8") {
+        return path.to_path_buf();
+    }
+
+    let Some(parent) = path.parent() else {
+        return path.to_path_buf();
+    };
+
+    let child_path = parent.join(only_entry);
+    if child_path.exists() {
+        child_path
+    } else {
+        path.to_path_buf()
+    }
+}
+
+fn offline_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let base_dir = app
+        .path()
+        .app_data_dir()
+        .or_else(|_| std::env::current_dir())
+        .map_err(|_| "Không tìm thấy thư mục lưu offline.".to_string())?;
+
+    let output_dir = base_dir.join("offline");
+    fs::create_dir_all(&output_dir)
+        .map_err(|e| format!("Không tạo được thư mục offline: {e}"))?;
+    Ok(output_dir)
+}
+
+fn tools_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .or_else(|_| std::env::current_dir())
+        .map_err(|_| "Không tìm thấy thư mục công cụ.".to_string())?
+        .join("tools");
+    fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục công cụ: {e}"))?;
+    Ok(dir)
+}
+
+fn parse_progress_percent(line: &str) -> Option<u8> {
+    let raw = line.strip_prefix("download:")?.trim();
+    let numeric = raw
+        .chars()
+        .filter(|ch| ch.is_ascii_digit() || *ch == '.')
+        .collect::<String>();
+    let value = numeric.parse::<f64>().ok()?;
+    Some(value.clamp(0.0, 100.0).round() as u8)
+}
+
+async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return Ok(None);
+    }
+
+    let tools = tools_dir(app)?;
+    let managed_binary = if cfg!(target_os = "windows") {
+        tools.join("yt-dlp.exe")
+    } else {
+        tools.join("yt-dlp")
+    };
+
+    if managed_binary.exists() {
+        return Ok(Some(managed_binary));
+    }
+
+    let path_candidates = if cfg!(target_os = "windows") {
+        vec!["yt-dlp.exe", "yt-dlp"]
+    } else {
+        vec!["yt-dlp"]
+    };
+
+    for candidate in path_candidates {
+        let output = if cfg!(target_os = "windows") {
+            Command::new("where")
+                .arg(candidate)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .output()
+        } else {
+            Command::new("which")
+                .arg(candidate)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .output()
+        };
+
+        if let Ok(result) = output {
+            if result.status.success() {
+                if let Some(first_line) = String::from_utf8_lossy(&result.stdout).lines().next() {
+                    let found = PathBuf::from(first_line.trim());
+                    if found.exists() {
+                        return Ok(Some(found));
+                    }
+                }
+            }
+        }
+    }
+
+    if cfg!(target_os = "windows") {
+        let binary_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+        let response = reqwest::get(binary_url)
+            .await
+            .map_err(|e| format!("Không tải được yt-dlp: {e}"))?;
+        if !response.status().is_success() {
+            return Err(format!("Không tải được yt-dlp (HTTP {}).", response.status()));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("Không đọc được yt-dlp: {e}"))?;
+        fs::write(&managed_binary, &bytes)
+            .map_err(|e| format!("Không lưu được yt-dlp vào máy: {e}"))?;
+        return Ok(Some(managed_binary));
+    }
+
+    Ok(None)
+}
+
+async fn try_download_with_yt_dlp(
+    app: &tauri::AppHandle,
+    url: &str,
+    file_name: &str,
+    download_id: &str,
+) -> Result<Option<String>, String> {
+    let Some(binary) = ensure_yt_dlp_binary(app).await? else {
+        return Ok(None);
+    };
+
+    let output_dir = offline_root_dir(app)?;
+    let safe_name = sanitize_filename(file_name.trim());
+    let base_name = if safe_name.is_empty() {
+        format!("cyphim_ytdlp_{}", short_hash(url))
+    } else {
+        safe_name
+    };
+    let output_template = output_dir.join(format!("{base_name}.%(ext)s"));
+
+    emit_progress_event(app, download_id, 2, 0, 100);
+
+    let mut child = Command::new(binary)
+        .arg("--no-playlist")
+        .arg("--newline")
+        .arg("--no-part")
+        .arg("--force-overwrites")
+        .arg("--progress-template")
+        .arg("download:%(progress._percent_str)s")
+        .arg("--print")
+        .arg("after_move:%(filepath)j")
+        .arg("-f")
+        .arg("best[ext=mp4]/best")
+        .arg("-o")
+        .arg(output_template.as_os_str())
+        .arg(url)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Không khởi chạy được yt-dlp: {e}"))?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Không đọc được stdout của yt-dlp.".to_string())?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Không đọc được stderr của yt-dlp.".to_string())?;
+
+    let stderr_handle = std::thread::spawn(move || {
+        let reader = BufReader::new(stderr);
+        reader
+            .lines()
+            .map_while(Result::ok)
+            .collect::<Vec<_>>()
+            .join("\n")
+    });
+
+    let mut final_path = None::<String>;
+    let reader = BufReader::new(stdout);
+    for line in reader.lines().map_while(Result::ok) {
+        if let Some(percent) = parse_progress_percent(&line) {
+            emit_progress_event(app, download_id, percent.min(99), 0, 100);
+            continue;
+        }
+
+        let trimmed = line.trim();
+        if trimmed.starts_with('"') {
+            if let Ok(path) = serde_json::from_str::<String>(trimmed) {
+                final_path = Some(path);
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("yt-dlp bị lỗi khi chờ tiến trình: {e}"))?;
+    let stderr_text = stderr_handle.join().unwrap_or_default();
+
+    if !status.success() {
+        let detail = stderr_text
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("yt-dlp tải thất bại.");
+        return Err(format!("yt-dlp tải thất bại: {detail}"));
+    }
+
+    let Some(path) = final_path else {
+        return Err("yt-dlp hoàn tất nhưng không trả về đường dẫn file.".to_string());
+    };
+
+    emit_progress_event(app, download_id, 100, 100, 100);
+    Ok(Some(path))
 }
 
 #[derive(Default)]
@@ -374,21 +607,20 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
         return Err("Chỉ hỗ trợ URL http/https.".to_string());
     }
 
+    match try_download_with_yt_dlp(&app, trimmed_url, &file_name, &download_id).await {
+        Ok(Some(path)) => return Ok(path),
+        Ok(None) => {},
+        Err(err) => {
+            eprintln!("yt-dlp fallback to native downloader: {err}");
+        }
+    }
+
     let client = reqwest::Client::builder()
         .user_agent("CyPhim/1.0")
         .build()
         .map_err(|e| format!("Không khởi tạo được client tải file: {e}"))?;
 
-    let base_dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| std::env::current_dir())
-        .map_err(|_| "Không tìm thấy thư mục lưu tải về.".to_string())?;
-
-    let mut output_dir: PathBuf = base_dir;
-    output_dir.push("CyPhim");
-    fs::create_dir_all(&output_dir)
-        .map_err(|e| format!("Không tạo được thư mục tải về: {e}"))?;
+    let output_dir = offline_root_dir(&app)?;
 
     let safe_name = sanitize_filename(file_name.trim());
     let is_hls_url = trimmed_url.to_lowercase().contains(".m3u8");
@@ -418,7 +650,7 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
             Some(&download_id),
             Some(progress_state.clone()),
         ).await?;
-        let manifest_path = hls_dir.join(manifest_name);
+        let manifest_path = resolve_preferred_offline_manifest_path(&hls_dir.join(manifest_name));
         emit_progress_event(&app, &download_id, 100, 100, 100);
         return Ok(manifest_path.to_string_lossy().to_string());
     }
@@ -444,12 +676,7 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
         return Err("Đường dẫn tải offline không hợp lệ.".to_string());
     }
 
-    let base_dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| std::env::current_dir())
-        .map_err(|_| "Không tìm thấy thư mục tải về.".to_string())?;
-    let allowed_root = base_dir.join("CyPhim");
+    let allowed_root = offline_root_dir(&app)?;
 
     let target = PathBuf::from(trimmed_path);
     if !target.exists() {
@@ -464,11 +691,23 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
         .unwrap_or(allowed_root.clone());
 
     if !canonical_target.starts_with(&canonical_root) {
-        return Err("Chỉ được xóa file trong thư mục CyPhim Downloads.".to_string());
+        return Err("Chỉ được xóa file trong thư mục offline của CyPhim.".to_string());
     }
+
+    let hls_parent_dir = canonical_target
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("m3u8"))
+        .unwrap_or(false)
+        .then(|| canonical_target.parent().map(PathBuf::from))
+        .flatten()
+        .filter(|parent| parent.starts_with(&canonical_root));
 
     if canonical_target.is_dir() {
         fs::remove_dir_all(&canonical_target)
+            .map_err(|e| format!("Không xóa được thư mục tải offline: {e}"))?;
+    } else if let Some(parent_dir) = hls_parent_dir {
+        fs::remove_dir_all(&parent_dir)
             .map_err(|e| format!("Không xóa được thư mục tải offline: {e}"))?;
     } else {
         fs::remove_file(&canonical_target)
@@ -478,12 +717,31 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
     Ok(())
 }
 
+#[tauri::command]
+async fn resolve_offline_playback_path(path: String) -> Result<String, String> {
+    let trimmed_path = path.trim();
+    if trimmed_path.is_empty() {
+        return Err("Đường dẫn offline không hợp lệ.".to_string());
+    }
+
+    let manifest_path = PathBuf::from(trimmed_path);
+    if !manifest_path.exists() {
+        return Ok(trimmed_path.to_string());
+    }
+
+    Ok(resolve_preferred_offline_manifest_path(&manifest_path).to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![download_video_offline, delete_offline_download])
+        .invoke_handler(tauri::generate_handler![
+            download_video_offline,
+            delete_offline_download,
+            resolve_offline_playback_path
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

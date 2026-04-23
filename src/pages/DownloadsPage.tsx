@@ -2,7 +2,7 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
-import { getOfflineDownloads, onOfflineDownloadsUpdated, removeOfflineDownload, type OfflineDownloadItem } from "../services/offline-downloads";
+import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, removeOfflineDownload, type OfflineDownloadItem } from "../services/offline-downloads";
 
 export function DownloadsPage() {
     const navigate = useNavigate();
@@ -19,16 +19,20 @@ export function DownloadsPage() {
     const readyItems = useMemo(() => items.filter((item) => item.status === "completed"), [items]);
     const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
 
-    const openOfflineItem = (item: OfflineDownloadItem) => {
+    const openOfflineItem = async (item: OfflineDownloadItem) => {
         if (!item.filePath || !isTauri()) return;
-        const localUrl = convertFileSrc(item.filePath);
+        const resolvedKind = inferOfflineDownloadKind(item);
+        const playbackPath = resolvedKind === "hls"
+            ? await invoke<string>("resolve_offline_playback_path", { path: item.filePath })
+            : item.filePath;
+        const localUrl = convertFileSrc(playbackPath);
         const params = new URLSearchParams({
             movieSlug: item.movieSlug,
             movieName: item.movieName,
             episodeName: item.episodeName,
             posterUrl: item.posterUrl || "",
         });
-        if (item.kind === "hls") {
+        if (resolvedKind === "hls") {
             params.set("m3u8Url", localUrl);
         } else {
             params.set("mediaUrl", localUrl);
@@ -37,6 +41,7 @@ export function DownloadsPage() {
     };
 
     const retryOfflineDownload = async (item: OfflineDownloadItem) => {
+        const resolvedKind = inferOfflineDownloadKind(item);
         const params = new URLSearchParams({
             movieSlug: item.movieSlug,
             movieName: item.movieName,
@@ -44,7 +49,7 @@ export function DownloadsPage() {
             posterUrl: item.posterUrl || "",
             autoDownload: "true",
         });
-        if (item.kind === "hls") {
+        if (resolvedKind === "hls") {
             params.set("m3u8Url", item.sourceUrl);
         } else {
             params.set("mediaUrl", item.sourceUrl);
@@ -99,7 +104,7 @@ export function DownloadsPage() {
                 {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                     {item.status === "completed" && (
-                        <button type="button" onClick={() => openOfflineItem(item)} className="cp-btn cp-btn-primary text-xs">
+                        <button type="button" onClick={() => { openOfflineItem(item).catch(() => setBusyId("")); }} className="cp-btn cp-btn-primary text-xs">
                             Xem offline
                         </button>
                     )}
