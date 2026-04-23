@@ -112,6 +112,7 @@ export function PlayerPage() {
   const serverName = searchParams.get("serverName") || "";
   const movieName = searchParams.get("movieName") || movieSlug;
   const posterUrl = searchParams.get("posterUrl") || "";
+  const autoDownload = searchParams.get("autoDownload") === "true";
 
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [resolvedEmbedUrl, setResolvedEmbedUrl] = useState(embedUrl);
@@ -589,10 +590,10 @@ export function PlayerPage() {
     setSelectedQualityLevel(levelIndex);
   };
 
-  const handleDownloadOffline = async () => {
-    const sourceUrl = resolvedM3u8Url || resolvedEmbedUrl;
+  const handleDownloadOffline = useCallback(async () => {
+    const sourceUrl = resolvedM3u8Url || resolvedMediaUrl;
     if (!sourceUrl) {
-      setOfflineMessage("Không có nguồn để tải offline.");
+      setOfflineMessage("Server hiện tại không hỗ trợ tải offline trực tiếp. Hãy đổi sang server có m3u8.");
       return;
     }
 
@@ -640,7 +641,21 @@ export function PlayerPage() {
       setIsDownloadingOffline(false);
       unlisten();
     }
-  };
+  }, [movieSlug, movieName, episodeName, resolvedM3u8Url, resolvedMediaUrl, effectivePosterUrl]);
+
+  // Auto-trigger download when opening from retry
+  useEffect(() => {
+    if (!autoDownload) return;
+
+    // Give UI time to render first
+    const timer = setTimeout(() => {
+      handleDownloadOffline().catch(() => {
+        setOfflineMessage("Không thể tải offline tự động.");
+      });
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [autoDownload, handleDownloadOffline]);
 
   const autoplayProgressPercent = Math.max(0, Math.min(100, (autoplayCountdown / 15) * 100));
 

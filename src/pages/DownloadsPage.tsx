@@ -36,6 +36,22 @@ export function DownloadsPage() {
         navigate(`/player?${params.toString()}`);
     };
 
+    const retryOfflineDownload = async (item: OfflineDownloadItem) => {
+        const params = new URLSearchParams({
+            movieSlug: item.movieSlug,
+            movieName: item.movieName,
+            episodeName: item.episodeName,
+            posterUrl: item.posterUrl || "",
+            autoDownload: "true",
+        });
+        if (item.kind === "hls") {
+            params.set("m3u8Url", item.sourceUrl);
+        } else {
+            params.set("mediaUrl", item.sourceUrl);
+        }
+        navigate(`/player?${params.toString()}`);
+    };
+
     const deleteOfflineItem = async (item: OfflineDownloadItem) => {
         setBusyId(item.id);
         try {
@@ -86,6 +102,22 @@ export function DownloadsPage() {
                         <button type="button" onClick={() => openOfflineItem(item)} className="cp-btn cp-btn-primary text-xs">
                             Xem offline
                         </button>
+                    )}
+                    {item.status === "failed" && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                retryOfflineDownload(item).catch(() => {
+                                    setBusyId("");
+                                });
+                            }}
+                            className="cp-btn cp-btn-secondary text-xs"
+                        >
+                            Thử lại
+                        </button>
+                    )}
+                    {item.status === "downloading" && (
+                        <span className="text-xs text-amber-200">Đang tải... (không đóng app)</span>
                     )}
                     <button
                         type="button"
