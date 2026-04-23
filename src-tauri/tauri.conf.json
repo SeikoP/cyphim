@@ -26,7 +26,7 @@
           "$APPDATA/**"
         ]
       },
-      "csp": "default-src 'self' tauri: asset: http://asset.localhost data: blob: https:; connect-src 'self' http://asset.localhost https: wss: data: blob: tauri: asset:; img-src 'self' http://asset.localhost asset: data: blob: https:; media-src 'self' http://asset.localhost blob: https: tauri: asset:; frame-src 'self' https://*.streamc.xyz https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; font-src 'self' data: https:"
+      "csp": "default-src 'self' tauri: asset: http://asset.localhost data: blob: https: http:; connect-src 'self' http://asset.localhost https: http: wss: ws: data: blob: tauri: asset:; img-src 'self' http://asset.localhost asset: data: blob: https: http:; media-src 'self' http://asset.localhost blob: https: http: tauri: asset:; frame-src 'self' https://*.streamc.xyz https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; font-src 'self' data: https: http:"
     }
   },
   "bundle": {

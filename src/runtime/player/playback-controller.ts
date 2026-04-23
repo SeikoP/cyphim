@@ -1,4 +1,5 @@
 import Hls, { type ErrorData } from "hls.js";
+import { isTauri } from "@tauri-apps/api/core";
 import { getContinueWatching, onLibraryUpdated } from "../../services/library";
 import type {
   MediaRuntimePlaybackRequest,
@@ -7,6 +8,7 @@ import type {
   RuntimeProgressPayload,
   RuntimeQualityOption,
 } from "../api/types";
+import { TauriHlsLoader } from "./tauri-hls-loader";
 
 interface RuntimeControllerBridge {
   openPlayback: (request: MediaRuntimePlaybackRequest) => Promise<Awaited<ReturnType<typeof import("../api/runtime-api").mediaRuntime.openPlayback>>>;
@@ -90,6 +92,32 @@ function buildEmbedUrl(url: string, seconds: number): string {
     const separator = url.includes("?") ? "&" : "?";
     return `${url}${separator}start=${safeSeconds}&t=${safeSeconds}&time=${safeSeconds}`;
   }
+}
+
+function isLikelyBlockedNetworkError(data: ErrorData, streamUrl: string): boolean {
+  const errorText = String(data.error ?? "").toLowerCase();
+  const responseCode = typeof data.response?.code === "number" ? data.response.code : undefined;
+
+  if (responseCode === 0) return true;
+  if (errorText.includes("status 0")) return true;
+  if (errorText.includes("network error")) return true;
+
+  return streamUrl.startsWith("http://");
+}
+
+function extractHlsErrorText(data: ErrorData): string {
+  const rawError = (data as { error?: unknown }).error;
+  if (typeof rawError === "string" && rawError.trim()) {
+    return rawError.trim();
+  }
+  const response = data.response as { text?: unknown; code?: unknown } | undefined;
+  if (response && typeof response.text === "string" && response.text.trim()) {
+    return response.text.trim();
+  }
+  if (response && typeof response.code === "number") {
+    return `HTTP ${response.code}`;
+  }
+  return "";
 }
 
 type SnapshotListener = (snapshot: RuntimePlayerSnapshot) => void;
@@ -294,7 +322,10 @@ export class RuntimePlaybackController {
     }
 
     if (Hls.isSupported()) {
-      const hls = new Hls({ startPosition: session.resumeAt });
+      const hls = new Hls({
+        startPosition: session.resumeAt,
+        ...(isTauri() ? { loader: TauriHlsLoader } : {}),
+      });
       this.hls = hls;
       hls.loadSource(session.streamUrl);
       hls.attachMedia(this.video);
@@ -307,13 +338,22 @@ export class RuntimePlaybackController {
       });
       hls.on(Hls.Events.ERROR, (_event: string, data: ErrorData) => {
         if (!data.fatal) return;
+        const cause = extractHlsErrorText(data);
         if (data.details === "manifestLoadError" && session.isOffline) {
           this.emit({
             error: "Không đọc được manifest offline. Tệp tải về có thể chưa đầy đủ hoặc nguồn không hỗ trợ lưu HLS offline đúng chuẩn. Hãy xóa bản tải và tải lại.",
           });
           return;
         }
-        const detailSuffix = data.error ? ` (${data.error})` : "";
+        if (data.details === "manifestLoadError" && isLikelyBlockedNetworkError(data, session.streamUrl)) {
+          this.emit({
+            error: cause
+              ? `Không tải được manifest HLS từ nguồn phát (${cause}). Server có thể chặn anti-hotlink (Origin/Referer/Cookie).`
+              : "Không tải được manifest HLS từ nguồn phát. Server có thể đang chặn request từ ứng dụng, không cho CORS, hoặc chỉ trả stream qua HTTP bị WebView chặn.",
+          });
+          return;
+        }
+        const detailSuffix = cause ? ` (${cause})` : "";
         this.emit({ error: `Lỗi phát video: ${data.details}${detailSuffix}` });
       });
       this.installVideoTimeTracking();
