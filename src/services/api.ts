@@ -4,6 +4,7 @@ import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAM
 
 // OPhim — nguồn chính (mặc định https://ophim1.com, override qua VITE_OPHIM_BASE_URL)
 const OPHIM_BASE = (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, "");
+const OPHIM_BASE_CANDIDATES = Array.from(new Set([OPHIM_BASE, "https://ophim1.com"]));
 const OPHIM_CDN = "https://img.ophim.live/uploads/movies/";
 
 export interface TaxonomyOption {
@@ -40,15 +41,25 @@ export function decodeUnicode(str: string): string {
 }
 
 async function requestOphim<T>(path: string): Promise<T> {
-  const url = `${OPHIM_BASE}${path}`;
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  const bodyText = await response.text();
-  if (!response.ok) throw new Error(`OPhim API lỗi ${response.status}`);
-  if (/^\s*</.test(bodyText)) throw new Error("OPhim trả về HTML");
-  const data = JSON.parse(bodyText) as Record<string, unknown>;
-  // Cả v1 ("success") lẫn old (true) đều hợp lệ
-  if (data.status === "error" || data.status === false) throw new Error("OPhim status error");
-  return data as T;
+  let lastError: Error | null = null;
+
+  for (const base of OPHIM_BASE_CANDIDATES) {
+    const url = `${base}${path}`;
+    try {
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      const bodyText = await response.text();
+      if (!response.ok) throw new Error(`OPhim API lỗi ${response.status}`);
+      if (/^\s*</.test(bodyText)) throw new Error("OPhim trả về HTML");
+      const data = JSON.parse(bodyText) as Record<string, unknown>;
+      // Cả v1 ("success") lẫn old (true) đều hợp lệ
+      if (data.status === "error" || data.status === false) throw new Error("OPhim status error");
+      return data as T;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+
+  throw lastError || new Error("Không thể gọi OPhim API.");
 }
 
 function pickItems<T>(payload: PaginatedResponse<T>): T[] {
