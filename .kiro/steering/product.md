@@ -12,7 +12,7 @@ CyPhim is a cross-platform movie streaming application that provides a unified U
 - Watch history with resume functionality
 - Offline downloads (desktop/Android)
 - Episode notifications for new releases
-- Multi-source API support (OPhim primary, fallback to nguonc)
+- Single-source API support (OPhim)
 - TMDB integration for trending content with region/year filtering
 
 ## Target Platforms

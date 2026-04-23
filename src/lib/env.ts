@@ -16,7 +16,6 @@ export function getOptionalEnv(name: string): string | undefined {
 }
 
 export const REQUIRED_APP_ENV_KEYS = [
-  "VITE_API_BASE_URL",
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_ANON_KEY"
 ] as const;

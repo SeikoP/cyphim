@@ -105,9 +105,9 @@ jobs:
       - name: Validate desktop build env
         shell: bash
         run: |
-          test -n "$VITE_API_BASE_URL" || { echo "Missing VITE_API_BASE_URL"; exit 1; }
           test -n "$VITE_SUPABASE_URL" || { echo "Missing VITE_SUPABASE_URL"; exit 1; }
           test -n "$VITE_SUPABASE_ANON_KEY" || { echo "Missing VITE_SUPABASE_ANON_KEY"; exit 1; }
+          test -n "$VITE_TMDB_TOKEN" || { echo "Missing VITE_TMDB_TOKEN"; exit 1; }
 
       - name: Build Tauri desktop (Windows)
         run: npm run desktop:build
@@ -188,9 +188,9 @@ jobs:
       - name: Validate Android build env
         shell: bash
         run: |
-          test -n "$VITE_API_BASE_URL" || { echo "Missing VITE_API_BASE_URL"; exit 1; }
           test -n "$VITE_SUPABASE_URL" || { echo "Missing VITE_SUPABASE_URL"; exit 1; }
           test -n "$VITE_SUPABASE_ANON_KEY" || { echo "Missing VITE_SUPABASE_ANON_KEY"; exit 1; }
+          test -n "$VITE_TMDB_TOKEN" || { echo "Missing VITE_TMDB_TOKEN"; exit 1; }
 
       - name: Init Tauri Android project
         run: npm run android:init

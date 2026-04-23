@@ -18,8 +18,7 @@
 
 ## Backend Services
 - Supabase for authentication and data persistence
-- OPhim API (primary movie data source)
-- Nguonc API (fallback)
+- OPhim API (movie data source)
 - TMDB API (trending content)
 
 ## Video Streaming
@@ -73,7 +72,6 @@ npm run android:init     # Initialize Android project
 ## Environment Variables
 
 Required in `.env`:
-- `VITE_API_BASE_URL` - Backend API endpoint
 - `VITE_SUPABASE_URL` - Supabase project URL
 - `VITE_SUPABASE_ANON_KEY` - Supabase anonymous key
 - `VITE_TMDB_TOKEN` - TMDB API bearer token

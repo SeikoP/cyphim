@@ -43,7 +43,7 @@ Reusable UI components:
 
 ### Services (`src/services/`)
 Business logic and API integration:
-- `api.ts` - Movie API client (OPhim, nguonc, TMDB)
+- `api.ts` - Movie API client (OPhim, TMDB)
 - `fuzzySearch.ts` - Vietnamese text search utilities
 - `library.ts` - Favorites and watch history management
 - `watchlists.ts` - Watchlist CRUD operations
