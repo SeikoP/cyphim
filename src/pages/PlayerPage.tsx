@@ -127,6 +127,7 @@ export function PlayerPage() {
   const [selectedQualityLevel, setSelectedQualityLevel] = useState(-1);
   const [isDownloadingOffline, setIsDownloadingOffline] = useState(false);
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
+  const autoDownloadTriggeredRef = useRef(false);
   const deviceName = useMemo(() => getDeviceName(), []);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsInstanceRef = useRef<Hls | null>(null);
@@ -170,7 +171,9 @@ export function PlayerPage() {
     let cancelled = false;
 
     async function resolveLatestEpisodeSource() {
-      if (mediaUrl) return;
+      // Nếu route đã có nguồn phát trực tiếp (embed/m3u8/media), giữ nguyên và không resolve lại.
+      // Điều này đặc biệt quan trọng cho playback offline với m3u8 local.
+      if (embedUrl || m3u8Url || mediaUrl) return;
       if (!movieSlug || movieSlug === "unknown") return;
       setIsResolvingSource(true);
 
@@ -197,10 +200,12 @@ export function PlayerPage() {
         let selectedEpisode: EpisodeItem | undefined;
 
         for (const server of searchOrder) {
-          const bySlug = episodeSlug ? server.items.find((ep) => ep.slug === episodeSlug && ep.link_embed) : undefined;
-          const byName = server.items.find((ep) => ep.name === episodeName && ep.link_embed);
+          const bySlug = episodeSlug
+            ? server.items.find((ep) => ep.slug === episodeSlug && (ep.link_embed || ep.link_m3u8))
+            : undefined;
+          const byName = server.items.find((ep) => ep.name === episodeName && (ep.link_embed || ep.link_m3u8));
           const found = bySlug || byName;
-          if (found?.link_embed) {
+          if (found && (found.link_embed || found.link_m3u8)) {
             selectedServer = server;
             selectedEpisode = found;
             break;
@@ -209,8 +214,8 @@ export function PlayerPage() {
 
         if (!selectedServer || !selectedEpisode) {
           for (const server of searchOrder) {
-            const firstPlayable = server.items.find((ep) => ep.link_embed);
-            if (firstPlayable?.link_embed) {
+            const firstPlayable = server.items.find((ep) => ep.link_embed || ep.link_m3u8);
+            if (firstPlayable && (firstPlayable.link_embed || firstPlayable.link_m3u8)) {
               selectedServer = server;
               selectedEpisode = firstPlayable;
               break;
@@ -242,7 +247,7 @@ export function PlayerPage() {
     return () => {
       cancelled = true;
     };
-  }, [episodeName, episodeSlug, mediaUrl, movieSlug, serverName]);
+  }, [embedUrl, episodeName, episodeSlug, m3u8Url, mediaUrl, movieSlug, serverName]);
 
   const currentServer = useMemo(() => {
     if (!availableServers.length) return undefined;
@@ -443,6 +448,34 @@ export function PlayerPage() {
 
         hls.on(Hls.Events.ERROR, (_event: string, data: ErrorData) => {
           if (data.fatal) {
+            if (data.details === "manifestLoadError" && resolvedM3u8Url.startsWith("http://asset.localhost")) {
+              // Log manifest offline content for debugging (async IIFE)
+              (async () => {
+                try {
+                  // resolvedM3u8Url dạng http://asset.localhost/xxx/yyy/index.m3u8
+                  // Lấy path thực tế trên máy
+                  const manifestPath = resolvedM3u8Url.replace("http://asset.localhost/", "");
+                  // Dùng Tauri fs để đọc file manifest
+                  const { readTextFile, BaseDirectory, writeTextFile } = await import("@tauri-apps/api/fs");
+                  let manifestContent = "";
+                  try {
+                    manifestContent = await readTextFile(manifestPath, { dir: BaseDirectory.AppData });
+                  } catch (e) {
+                    manifestContent = `Không đọc được file manifest offline: ${e}`;
+                  }
+                  // Ghi log ra file cyphim_manifest_debug.txt trong AppData
+                  try {
+                    await writeTextFile("cyphim_manifest_debug.txt", `Manifest path: ${manifestPath}\n---\n${manifestContent}\n---\n`, { dir: BaseDirectory.AppData, append: true });
+                  } catch (e) {
+                    // ignore
+                  }
+                } catch (e) {
+                  // ignore
+                }
+              })();
+              setPlayerError("Không đọc được manifest offline. Tệp tải về có thể chưa đầy đủ hoặc nguồn không hỗ trợ lưu HLS offline đúng chuẩn. Hãy xóa bản tải và tải lại.\n\nĐã ghi log manifest offline vào cyphim_manifest_debug.txt (thư mục AppData của ứng dụng). Vui lòng gửi file này cho dev để hỗ trợ chuẩn đoán.");
+              return;
+            }
             setPlayerError(`Lỗi phát video: ${data.details}`);
           }
         });
@@ -608,7 +641,7 @@ export function PlayerPage() {
       episodeName,
       posterUrl: effectivePosterUrl,
       sourceUrl,
-      kind: sourceUrl.toLowerCase().includes(".m3u8") ? "hls" : "media",
+      kind: resolvedM3u8Url ? "hls" : "media",
     });
 
     // Listen for progress events
@@ -643,9 +676,14 @@ export function PlayerPage() {
     }
   }, [movieSlug, movieName, episodeName, resolvedM3u8Url, resolvedMediaUrl, effectivePosterUrl]);
 
-  // Auto-trigger download when opening from retry
+  // Auto-trigger download when opening from retry (one-shot to avoid duplicate task)
   useEffect(() => {
-    if (!autoDownload) return;
+    if (!autoDownload || autoDownloadTriggeredRef.current) return;
+    autoDownloadTriggeredRef.current = true;
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("autoDownload");
+    setSearchParams(nextParams, { replace: true });
 
     // Give UI time to render first
     const timer = setTimeout(() => {
@@ -655,7 +693,7 @@ export function PlayerPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [autoDownload, handleDownloadOffline]);
+  }, [autoDownload, handleDownloadOffline, searchParams, setSearchParams]);
 
   const autoplayProgressPercent = Math.max(0, Math.min(100, (autoplayCountdown / 15) * 100));
 

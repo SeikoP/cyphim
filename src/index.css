@@ -6,64 +6,66 @@
 
 :root {
   color-scheme: dark;
-  --cp-bg-0: #090c14;
-  --cp-bg-1: #121a2b;
-  --cp-surface: #141d2dcc;
-  --cp-surface-2: #1b2538f2;
+  /* Base backgrounds — 3-step dark depth */
+  --cp-bg-0: #0f1115;
+  --cp-bg-1: #141a22;
+  --cp-layer-1: #151922;
+  --cp-layer-2: #1b2130;
+  --cp-layer-3: #212840;
+  /* Brand */
   --cp-accent: #e50914;
   --cp-accent-2: #f59e0b;
-  --cp-text: #f8fafc;
-  --cp-muted: #94a3b8;
-  --cp-border: rgba(214, 226, 255, 0.16);
-  --cp-radius-lg: 14px;
-  --cp-radius-xl: 18px;
-  --cp-space-1: 0.25rem;
-  --cp-space-2: 0.5rem;
-  --cp-space-3: 0.75rem;
-  --cp-space-4: 1rem;
-  --cp-space-5: 1.25rem;
-  --cp-space-6: 1.5rem;
-  --cp-space-8: 2rem;
-  --cp-shadow-panel: 0 24px 60px -36px rgba(2, 6, 23, 0.92);
-  --cp-shadow-soft: 0 14px 34px -22px rgba(2, 6, 23, 0.62);
-  --cp-surface-panel-top: rgba(20, 29, 45, 0.92);
-  --cp-surface-panel-bottom: rgba(20, 29, 45, 0.76);
-  --cp-surface-soft: rgba(255, 255, 255, 0.05);
-  --cp-surface-soft-2: rgba(255, 255, 255, 0.03);
-  --cp-surface-hero: radial-gradient(circle at 85% 12%, rgba(229, 9, 20, 0.18), transparent 30%), radial-gradient(circle at 4% 70%, rgba(245, 158, 11, 0.15), transparent 35%), linear-gradient(145deg, rgba(26, 34, 50, 0.95), rgba(18, 24, 37, 0.82));
-  --cp-surface-header: linear-gradient(180deg, rgba(10, 14, 23, 0.9), rgba(13, 18, 29, 0.74));
-  --cp-surface-media: rgba(7, 10, 17, 0.72);
+  --cp-text: #f1f5f9;
+  --cp-muted: #64748b;
+  /* Minimal border — used sparingly */
+  --cp-border: rgba(255, 255, 255, 0.08);
+  --cp-radius-lg: 12px;
+  --cp-radius-xl: 16px;
+  /* Surfaces */
+  --cp-surface: var(--cp-layer-1);
+  --cp-surface-2: var(--cp-layer-2);
+  --cp-surface-soft: rgba(255, 255, 255, 0.04);
+  --cp-surface-soft-2: rgba(255, 255, 255, 0.025);
+  --cp-surface-hero: #0f1115;
+  --cp-surface-header: rgba(12, 14, 18, 0.94);
+  --cp-surface-media: #0c0e13;
+  /* Shadows only for floating elements */
+  --cp-shadow-panel: 0 20px 48px -16px rgba(0, 0, 0, 0.7);
+  --cp-shadow-soft: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
+  /* Legacy aliases — keep for components not yet updated */
+  --cp-surface-panel-top: var(--cp-layer-1);
+  --cp-surface-panel-bottom: var(--cp-layer-1);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --cp-bg-0: #f3f6fb;
-  --cp-bg-1: #e7edf7;
-  --cp-surface: #ffffffcc;
-  --cp-surface-2: #f6f9ffea;
+  --cp-bg-0: #f0f2f7;
+  --cp-bg-1: #e8ecf4;
+  --cp-layer-1: #ffffff;
+  --cp-layer-2: #f4f6fc;
+  --cp-layer-3: #e8ecf5;
   --cp-accent: #cf1620;
   --cp-accent-2: #c68100;
   --cp-text: #0f172a;
-  --cp-muted: #475569;
-  --cp-border: rgba(15, 23, 42, 0.18);
-  --cp-shadow-panel: 0 18px 48px -34px rgba(15, 23, 42, 0.35);
-  --cp-shadow-soft: 0 12px 30px -20px rgba(15, 23, 42, 0.24);
-  --cp-surface-panel-top: rgba(255, 255, 255, 0.92);
-  --cp-surface-panel-bottom: rgba(243, 247, 255, 0.82);
-  --cp-surface-soft: rgba(15, 23, 42, 0.05);
-  --cp-surface-soft-2: rgba(15, 23, 42, 0.035);
-  --cp-surface-hero: radial-gradient(circle at 85% 12%, rgba(207, 22, 32, 0.12), transparent 30%), radial-gradient(circle at 4% 70%, rgba(198, 129, 0, 0.12), transparent 35%), linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(241, 246, 255, 0.88));
-  --cp-surface-header: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(244, 248, 255, 0.72));
-  --cp-surface-media: rgba(15, 23, 42, 0.08);
+  --cp-muted: #64748b;
+  --cp-border: rgba(15, 23, 42, 0.1);
+  --cp-surface: var(--cp-layer-1);
+  --cp-surface-2: var(--cp-layer-2);
+  --cp-surface-soft: rgba(15, 23, 42, 0.04);
+  --cp-surface-soft-2: rgba(15, 23, 42, 0.025);
+  --cp-surface-hero: #f0f2f7;
+  --cp-surface-header: rgba(245, 247, 252, 0.94);
+  --cp-surface-media: rgba(15, 23, 42, 0.06);
+  --cp-shadow-panel: 0 16px 40px -12px rgba(15, 23, 42, 0.14);
+  --cp-shadow-soft: 0 6px 20px -6px rgba(15, 23, 42, 0.1);
+  --cp-surface-panel-top: var(--cp-layer-1);
+  --cp-surface-panel-bottom: var(--cp-layer-1);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at 18% 10%, rgba(229, 9, 20, 0.2), transparent 40%),
-    radial-gradient(circle at 84% 2%, rgba(245, 158, 11, 0.14), transparent 34%),
-    linear-gradient(158deg, var(--cp-bg-0) 0%, var(--cp-bg-1) 54%, #121621 100%);
+  background: var(--cp-bg-0);
   color: var(--cp-text);
   font-family: "Inter", "SF Pro Display", "Segoe UI", sans-serif;
   padding-top: max(0px, env(safe-area-inset-top));
@@ -73,10 +75,7 @@ body {
 }
 
 :root[data-theme="light"] body {
-  background:
-    radial-gradient(circle at 16% 8%, rgba(207, 22, 32, 0.16), transparent 42%),
-    radial-gradient(circle at 85% 4%, rgba(198, 129, 0, 0.14), transparent 36%),
-    linear-gradient(160deg, var(--cp-bg-0) 0%, var(--cp-bg-1) 60%, #dde6f5 100%);
+  background: var(--cp-bg-0);
   color: var(--cp-text);
 }
 
@@ -143,49 +142,49 @@ a:focus-visible {
 @keyframes cp-rise-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.995);
+    transform: translateY(16px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .cp-reveal {
   opacity: 0;
-  animation: cp-rise-in 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: cp-rise-in 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @layer components {
   .cp-title-hero {
-    font-size: 2rem;
-    line-height: 1.12;
+    font-size: 2.4rem;
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #fff;
+  }
+
+  .cp-title-page {
+    font-size: 1.85rem;
+    line-height: 1.14;
     font-weight: 800;
     letter-spacing: -0.02em;
     color: #fff;
   }
 
-  .cp-title-page {
-    font-size: 1.7rem;
-    line-height: 1.2;
-    font-weight: 800;
-    letter-spacing: -0.014em;
-    color: #fff;
-  }
-
   .cp-title-section {
-    font-size: 1.28rem;
-    line-height: 1.25;
-    font-weight: 800;
-    letter-spacing: -0.012em;
+    font-size: 1.35rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.018em;
     color: #fff;
   }
 
   .cp-subtitle {
     font-size: 0.9rem;
-    line-height: 1.55;
-    color: #cbd5e1;
+    line-height: 1.65;
+    color: #94a3b8;
   }
 
   :root[data-theme="light"] .cp-title-hero,
@@ -200,34 +199,68 @@ a:focus-visible {
 
   @media (min-width: 640px) {
     .cp-title-hero {
-      font-size: 2.85rem;
+      font-size: 3.5rem;
     }
 
     .cp-title-page {
-      font-size: 2.05rem;
+      font-size: 2.25rem;
     }
 
     .cp-title-section {
-      font-size: 1.46rem;
+      font-size: 1.5rem;
     }
   }
 
+  @media (min-width: 1024px) {
+    .cp-title-hero {
+      font-size: 4rem;
+    }
+  }
+
+  /* cp-panel — solid surface layer, used for cards/panels */
   .cp-panel {
-    background: rgba(255, 255, 255, 0.035);
+    background: var(--cp-layer-1);
     border-radius: var(--cp-radius-xl);
   }
 
   :root[data-theme="light"] .cp-panel {
-    background: rgba(15, 23, 42, 0.04);
+    background: var(--cp-layer-1);
   }
 
   .cp-header-shell {
     background: var(--cp-surface-header);
-    backdrop-filter: blur(16px);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
   }
 
   .cp-surface-section {
-    /* ierarchie via spacing alone — no background panel */
+    /* Hierarchy via spacing — no background */
+  }
+
+  /* Hero section — full-bleed cinematic dark layer */
+  .cp-home-hero {
+    background: var(--cp-layer-1);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cp-home-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 80% -10%, rgba(229, 9, 20, 0.14), transparent),
+      radial-gradient(ellipse 40% 60% at -10% 100%, rgba(229, 9, 20, 0.07), transparent);
+    pointer-events: none;
+  }
+
+  :root[data-theme="light"] .cp-home-hero {
+    background: var(--cp-layer-1);
+  }
+
+  :root[data-theme="light"] .cp-home-hero::before {
+    background:
+      radial-gradient(ellipse 60% 50% at 80% -10%, rgba(207, 22, 32, 0.08), transparent);
   }
 
   .cp-surface-hero {
@@ -235,24 +268,16 @@ a:focus-visible {
   }
 
   .cp-surface-card {
-    background: rgba(255, 255, 255, 0.046);
+    background: var(--cp-layer-1);
     border-radius: 12px;
   }
 
   .cp-surface-card:hover {
-    background: rgba(255, 255, 255, 0.07);
-  }
-
-  :root[data-theme="light"] .cp-surface-card {
-    background: rgba(15, 23, 42, 0.05);
-  }
-
-  :root[data-theme="light"] .cp-surface-card:hover {
-    background: rgba(15, 23, 42, 0.09);
+    background: var(--cp-layer-2);
   }
 
   .cp-surface-card-muted {
-    background: var(--cp-surface-soft-2);
+    background: var(--cp-layer-1);
     border-radius: 12px;
   }
 
@@ -262,6 +287,38 @@ a:focus-visible {
 
   .cp-media-frame {
     background: var(--cp-surface-media);
+  }
+
+  /* Section eyebrow label */
+  .cp-eyebrow {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--cp-accent);
+    opacity: 0.6;
+  }
+
+  /* Section header row */
+  .cp-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .cp-section-link {
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--cp-muted);
+    transition: color 0.15s ease;
+    flex-shrink: 0;
+  }
+
+  .cp-section-link:hover {
+    color: var(--cp-text);
   }
 
   .cp-media-overlay {
@@ -315,9 +372,9 @@ a:focus-visible {
   }
 
   .cp-meta-subtle {
-    color: #94a3b8;
+    color: #64748b;
     font-size: 0.72rem;
-    line-height: 1.25;
+    line-height: 1.4;
   }
 
   :root[data-theme="light"] .cp-segmented-option-idle {
@@ -340,10 +397,11 @@ a:focus-visible {
     min-height: 2.75rem;
     min-width: 2.75rem;
     border-radius: 0.75rem;
-    padding: 0.6rem 0.95rem;
-    font-size: 0.8rem;
-    font-weight: 700;
-    transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+    padding: 0.65rem 1.1rem;
+    font-size: 0.825rem;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    transition: transform 0.16s ease, background-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
   }
 
   .cp-btn:hover {
@@ -408,16 +466,17 @@ a:focus-visible {
     align-items: center;
     justify-content: center;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.1);
-    padding: 0.2rem 0.65rem;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 0.28rem 0.78rem;
     font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: 500;
     color: #94a3b8;
+    letter-spacing: 0.01em;
     transition: background 0.15s ease, color 0.15s ease;
   }
 
   .cp-chip:hover {
-    background: rgba(148, 163, 184, 0.18);
+    background: rgba(255, 255, 255, 0.12);
     color: #e2e8f0;
   }
 
@@ -428,12 +487,13 @@ a:focus-visible {
 
   .cp-input {
     width: 100%;
-    border-radius: 0.9rem;
+    border-radius: 0.85rem;
     border: none;
     background: rgba(255, 255, 255, 0.07);
-    color: #f8fafc;
-    padding: 0.7rem 0.95rem;
-    font-size: 0.875rem;
+    color: #f1f5f9;
+    padding: 0.8rem 1.05rem;
+    font-size: 0.9rem;
+    line-height: 1.5;
     transition: background-color 0.2s ease;
   }
 
@@ -451,7 +511,8 @@ a:focus-visible {
   }
 
   .cp-input:focus {
-    background: rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.1);
+    outline: none;
   }
 
   .cp-select {

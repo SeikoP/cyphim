@@ -77,7 +77,7 @@ export function HistoryPage() {
               return (
                 <article key={`${item.movieSlug}-${item.episodeName}`} className="cp-panel cp-reveal overflow-hidden" style={{ animationDelay: `${70 + index * 55}ms` }}>
                   <Link
-                    to={`/player?embedUrl=${encodeURIComponent(item.embedUrl || "")}&movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
+                    to={`/player?embedUrl=${encodeURIComponent(item.embedUrl || "")}&m3u8Url=${encodeURIComponent(item.m3u8Url || "")}&movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
                     className="block transition hover:-translate-y-0.5"
                   >
                     <div className={`aspect-video ${UI_CLASSNAMES.mediaFrame}`}>
