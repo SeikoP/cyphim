@@ -1,6 +1,6 @@
 use std::{
     io::{BufRead, BufReader},
-    collections::hash_map::DefaultHasher,
+    collections::{HashMap, hash_map::DefaultHasher},
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -8,7 +8,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 use async_recursion::async_recursion;
-use reqwest::header::RANGE;
+use base64::Engine as _;
+use reqwest::header::{ACCEPT, HeaderName, HeaderValue, ORIGIN, RANGE, REFERER};
 use tauri::{Emitter, Manager};
 
 fn short_hash(input: &str) -> u64 {
@@ -732,6 +733,197 @@ async fn resolve_offline_playback_path(path: String) -> Result<String, String> {
     Ok(resolve_preferred_offline_manifest_path(&manifest_path).to_string_lossy().to_string())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeFetchHlsRequest {
+    url: String,
+    response_type: Option<String>,
+    headers: Option<HashMap<String, String>>,
+    range_start: Option<u64>,
+    range_end: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeFetchHlsResponse {
+    status: u16,
+    final_url: String,
+    content_type: String,
+    text: Option<String>,
+    base64_data: Option<String>,
+}
+
+fn build_runtime_hls_request(
+    client: &reqwest::Client,
+    request: &RuntimeFetchHlsRequest,
+    origin: &str,
+    referer: &str,
+) -> reqwest::RequestBuilder {
+    let mut req = client.get(request.url.trim());
+    let mut has_origin = false;
+    let mut has_referer = false;
+
+    if let Some(headers) = &request.headers {
+        for (key, value) in headers {
+            let Ok(name) = HeaderName::from_bytes(key.as_bytes()) else {
+                continue;
+            };
+            let Ok(header_value) = HeaderValue::from_str(value) else {
+                continue;
+            };
+            if name == ORIGIN {
+                has_origin = true;
+            }
+            if name == REFERER {
+                has_referer = true;
+            }
+            req = req.header(name, header_value);
+        }
+    }
+
+    req = req.header(ACCEPT, "*/*");
+    if !has_origin {
+        req = req.header(ORIGIN, origin);
+    }
+    if !has_referer {
+        req = req.header(REFERER, referer);
+    }
+
+    if request.range_start.is_some() || request.range_end.is_some() {
+        let start = request
+            .range_start
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        let end = request
+            .range_end
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        req = req.header(RANGE, format!("bytes={start}-{end}"));
+    }
+
+    req
+}
+
+#[tauri::command]
+async fn runtime_fetch_hls(request: RuntimeFetchHlsRequest) -> Result<RuntimeFetchHlsResponse, String> {
+    let url = request.url.trim();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Chỉ hỗ trợ URL http/https cho HLS runtime.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("CyPhim/1.0")
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("Không khởi tạo được client runtime HLS: {e}"))?;
+    let parsed_url = reqwest::Url::parse(url).map_err(|e| format!("URL HLS không hợp lệ: {e}"))?;
+    let origin = match parsed_url.port() {
+        Some(port) => format!(
+            "{}://{}:{}",
+            parsed_url.scheme(),
+            parsed_url.host_str().unwrap_or_default(),
+            port
+        ),
+        None => format!(
+            "{}://{}",
+            parsed_url.scheme(),
+            parsed_url.host_str().unwrap_or_default()
+        ),
+    };
+    let referer = format!("{origin}/");
+
+    let mut errors: Vec<String> = Vec::new();
+
+    let response = match build_runtime_hls_request(&client, &request, &origin, &referer).send().await {
+        Ok(resp) => resp,
+        Err(e1) => {
+            errors.push(format!("default: {e1:?}"));
+            let http1_client = reqwest::Client::builder()
+                .user_agent("CyPhim/1.0")
+                .http1_only()
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(25))
+                .build()
+                .map_err(|e| format!("Không khởi tạo được http1 client: {e}"))?;
+
+            match build_runtime_hls_request(&http1_client, &request, &origin, &referer)
+                .send()
+                .await
+            {
+                Ok(resp) => resp,
+                Err(e2) => {
+                    errors.push(format!("http1: {e2:?}"));
+                    let insecure_client = reqwest::Client::builder()
+                        .user_agent("CyPhim/1.0")
+                        .http1_only()
+                        .danger_accept_invalid_certs(true)
+                        .connect_timeout(std::time::Duration::from_secs(10))
+                        .timeout(std::time::Duration::from_secs(25))
+                        .build()
+                        .map_err(|e| format!("Không khởi tạo được insecure client: {e}"))?;
+                    match build_runtime_hls_request(&insecure_client, &request, &origin, &referer)
+                        .send()
+                        .await
+                    {
+                        Ok(resp) => resp,
+                        Err(e3) => {
+                            errors.push(format!("insecure-http1: {e3:?}"));
+                            return Err(format!(
+                                "Runtime HLS fetch thất bại cho {url}. Chi tiết: {}",
+                                errors.join(" | ")
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    let status = response.status().as_u16();
+    let final_url = response.url().to_string();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+
+    let expect_binary = request
+        .response_type
+        .as_deref()
+        .map(|v| v.eq_ignore_ascii_case("arraybuffer"))
+        .unwrap_or(false);
+
+    if expect_binary {
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("Không đọc được dữ liệu nhị phân HLS: {e}"))?;
+        let base64_data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        return Ok(RuntimeFetchHlsResponse {
+            status,
+            final_url,
+            content_type,
+            text: None,
+            base64_data: Some(base64_data),
+        });
+    }
+
+    let text = response
+        .text()
+        .await
+        .map_err(|e| format!("Không đọc được dữ liệu text HLS: {e}"))?;
+
+    Ok(RuntimeFetchHlsResponse {
+        status,
+        final_url,
+        content_type,
+        text: Some(text),
+        base64_data: None,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -740,7 +932,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             download_video_offline,
             delete_offline_download,
-            resolve_offline_playback_path
+            resolve_offline_playback_path,
+            runtime_fetch_hls
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
