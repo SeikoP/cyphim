@@ -317,6 +317,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Gửi Discord webhook
+        continue-on-error: true
         shell: bash
         env:
           TAG: ${{ needs.create-tag.outputs.new_tag }}
@@ -341,6 +342,7 @@ jobs:
           import json
           import os
           import urllib.request
+          import urllib.error
 
           def markdown_link(label: str, url: str) -> str:
               return f"[{label}]({url})"
@@ -392,7 +394,19 @@ jobs:
               headers={"Content-Type": "application/json"},
               method="POST",
           )
-          with urllib.request.urlopen(request) as response:
-              if response.status < 200 or response.status >= 300:
-                  raise RuntimeError(f"Discord webhook failed: {response.status}")
+          try:
+              with urllib.request.urlopen(request) as response:
+                  if response.status < 200 or response.status >= 300:
+                      raise RuntimeError(f"Discord webhook failed: {response.status}")
+                  print("Discord notification sent.")
+          except urllib.error.HTTPError as error:
+              body = ""
+              try:
+                  body = error.read().decode("utf-8", errors="replace")
+              except Exception:
+                  body = "<unable to read response body>"
+              print(f"Discord webhook HTTP error: {error.code} {error.reason}")
+              print(body)
+          except Exception as error:
+              print(f"Discord webhook request failed: {error}")
           PY
