@@ -1,5 +1,6 @@
 import type { Movie } from "../types/movie";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
+import { getScopedStorageKey } from "../runtime/storage/user-scope";
 
 const FAVORITES_KEY = "cyphim_favorites_v1";
 const CONTINUE_KEY = "cyphim_continue_v1";
@@ -65,11 +66,11 @@ function shouldReplaceContinueItem(
 }
 
 function readJson<T>(key: string, fallback: T): T {
-  return safeLocalStorageGet(key, fallback);
+  return safeLocalStorageGet(getScopedStorageKey(key), fallback);
 }
 
 function writeJson<T>(key: string, value: T) {
-  safeLocalStorageSet(key, value);
+  safeLocalStorageSet(getScopedStorageKey(key), value);
   window.dispatchEvent(new CustomEvent(LIBRARY_UPDATED_EVENT));
 }
 

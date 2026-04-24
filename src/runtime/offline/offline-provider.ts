@@ -15,6 +15,10 @@ export interface OfflineDownloadProvider {
   startDownload: (request: RuntimeDownloadRequest) => Promise<RuntimeDownloadResult>;
 }
 
+function isDirectMediaUrl(url: string): boolean {
+  return /\.(mp4|webm|mkv|mov)(\?|$)/i.test(url.trim());
+}
+
 async function startDesktopLocalDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
   if (!isTauri()) {
     throw new Error("Tải offline chỉ hoạt động trong ứng dụng Tauri.");
@@ -31,6 +35,10 @@ async function startDesktopLocalDownload(request: RuntimeDownloadRequest): Promi
 async function startAndroidDirectDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
   if (!isTauri()) {
     throw new Error("Tải video trên Android chỉ hoạt động trong ứng dụng Tauri.");
+  }
+
+  if (!isDirectMediaUrl(request.sourceUrl)) {
+    throw new Error("Android hiện chỉ tải trực tiếp được file media thật. Nguồn này vẫn là embed hoặc HLS/m3u8.");
   }
 
   const savedPath = await invokeNativeOfflineDownload(request, request.sourceUrl);

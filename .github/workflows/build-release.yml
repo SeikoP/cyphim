@@ -28,6 +28,7 @@ jobs:
     outputs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
       version: ${{ steps.bump.outputs.version }}
+      version_code: ${{ steps.bump.outputs.version_code }}
     steps:
       - name: Checkout (full history để đọc tags)
         uses: actions/checkout@v4
@@ -53,8 +54,10 @@ jobs:
 
           NEW_TAG="v${major}.${minor}.${patch}"
           echo "New tag: $NEW_TAG"
+          VERSION_CODE=$((major * 10000 + minor * 100 + patch))
           echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
           echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Tạo và push tag
         run: |
@@ -191,12 +194,27 @@ jobs:
           test -n "$VITE_SUPABASE_URL" || { echo "Missing VITE_SUPABASE_URL"; exit 1; }
           test -n "$VITE_SUPABASE_ANON_KEY" || { echo "Missing VITE_SUPABASE_ANON_KEY"; exit 1; }
           test -n "$VITE_TMDB_TOKEN" || { echo "Missing VITE_TMDB_TOKEN"; exit 1; }
+          test -n "${{ secrets.ANDROID_KEY_ALIAS }}" || { echo "Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "${{ secrets.ANDROID_KEY_PASSWORD }}" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+          test -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" || { echo "Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
 
       - name: Init Tauri Android project
         run: npm run android:init
 
-      - name: Build Android APK (debug - installable from unknown source)
-        run: npm run tauri -- android build --apk --debug --target aarch64 --target armv7
+      - name: Setup Android release signing
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_VERSION_CODE: ${{ needs.create-tag.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ needs.create-tag.outputs.version }}
+        run: npm run android:signing:setup
+
+      - name: Build Android APK (release - signed)
+        env:
+          ANDROID_VERSION_CODE: ${{ needs.create-tag.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ needs.create-tag.outputs.version }}
+        run: npm run android:build:release
 
       - name: Debug - Liệt kê tất cả outputs
         run: |
@@ -260,6 +278,7 @@ jobs:
             ### Cài đặt
             - Tải file `.apk` và cài đặt trực tiếp trên thiết bị Android.
             - Bật **Cho phép cài ứng dụng từ nguồn không rõ** trong Cài đặt > Bảo mật.
+            - Bản này là release APK đã ký, dùng để cài/cập nhật ổn định hơn debug APK.
 
             ### Yêu cầu
             - Android 7.0 (API 24) trở lên
