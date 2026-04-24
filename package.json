@@ -14,7 +14,7 @@
     "android:init": "tauri android init",
     "android:dev": "tauri android dev",
     "android:build": "tauri android build",
-    "android:build:release": "tauri android build --apk --release --target aarch64 --target armv7",
+    "android:build:release": "tauri android build --apk --ci --target aarch64 --target armv7",
     "android:signing:setup": "node ./scripts/setup-android-release-signing.mjs",
     "android:probe:download": "node ./scripts/probe-android-direct-download.mjs",
     "run:desktop": "powershell -ExecutionPolicy Bypass -File ./scripts/run-desktop.ps1",
