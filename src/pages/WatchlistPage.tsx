@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode } from "../services/api";
 import { cloudCreateWatchlist, cloudDeleteWatchlist, getLocalWatchlistsState, removeMovieFromWatchlist, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { Watchlist, WatchlistItem } from "../types/movie";
@@ -9,6 +10,7 @@ import type { Watchlist, WatchlistItem } from "../types/movie";
 type WatchlistMap = Record<string, WatchlistItem[]>;
 
 export function WatchlistPage() {
+    useEpisodeTrackerSnapshot();
     const { user } = useAuth();
     const [watchlists, setWatchlists] = useState<Watchlist[]>([]);
     const [itemsByList, setItemsByList] = useState<WatchlistMap>({});
@@ -134,8 +136,17 @@ export function WatchlistPage() {
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                     {items.map((item, itemIndex) => (
                                         <div key={item.id} className={`cp-reveal rounded-xl p-3 ${UI_CLASSNAMES.card}`} style={{ animationDelay: `${160 + itemIndex * 35}ms` }}>
+                                            {(() => {
+                                                const tracker = getEpisodeTrackerEntry(item.movie_slug);
+                                                return (
+                                                    <>
                                             <p className="line-clamp-2 text-sm font-medium text-white">{decodeUnicode(item.movie_name)}</p>
                                             {item.origin_name && <p className="mt-1 text-xs text-slate-400">{decodeUnicode(item.origin_name)}</p>}
+                                            {tracker?.hasNewEpisode && tracker.lastKnownEpisode && (
+                                                <p className="mt-2 text-xs text-amber-300">
+                                                    Có tập mới: {decodeUnicode(tracker.lastKnownEpisode)}
+                                                </p>
+                                            )}
                                             <div className="mt-3 flex items-center justify-between gap-2">
                                                 <Link to={`/phim/${item.movie_slug}`} className="cp-btn cp-btn-primary text-xs">Xem chi tiết</Link>
                                                 <button
@@ -146,6 +157,9 @@ export function WatchlistPage() {
                                                     Bỏ khỏi danh sách
                                                 </button>
                                             </div>
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     ))}
                                 </div>

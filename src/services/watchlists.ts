@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import type { Movie, Watchlist, WatchlistItem } from "../types/movie";
 import { withRetry } from "./cloud";
 import { getFavorites } from "./library";
@@ -13,22 +14,17 @@ type LocalWatchlistState = {
 };
 
 function readLocalState(): LocalWatchlistState {
-    try {
-        const watchlists = JSON.parse(localStorage.getItem(WATCHLISTS_KEY) || "[]") as Watchlist[];
-        const items = JSON.parse(localStorage.getItem(WATCHLIST_ITEMS_KEY) || "[]") as WatchlistItem[];
-        return {
-            watchlists: Array.isArray(watchlists) ? watchlists : [],
-            items: Array.isArray(items) ? items : [],
-        };
-    }
-    catch {
-        return { watchlists: [], items: [] };
-    }
+    const watchlists = safeLocalStorageGet<Watchlist[]>(WATCHLISTS_KEY, []);
+    const items = safeLocalStorageGet<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, []);
+    return {
+        watchlists: Array.isArray(watchlists) ? watchlists : [],
+        items: Array.isArray(items) ? items : [],
+    };
 }
 
 function writeLocalState(state: LocalWatchlistState): void {
-    localStorage.setItem(WATCHLISTS_KEY, JSON.stringify(state.watchlists));
-    localStorage.setItem(WATCHLIST_ITEMS_KEY, JSON.stringify(state.items));
+    safeLocalStorageSet(WATCHLISTS_KEY, state.watchlists);
+    safeLocalStorageSet(WATCHLIST_ITEMS_KEY, state.items);
 }
 
 function ensureDefaultWatchlist(state: LocalWatchlistState): LocalWatchlistState {

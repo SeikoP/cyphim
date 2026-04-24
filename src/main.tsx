@@ -2,68 +2,55 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { getMissingEnvKeys, REQUIRED_APP_ENV_KEYS } from "./lib/env";
+import type { BootstrapSnapshot } from "./runtime/bootstrap/app-bootstrap";
+import { getRequiredEnvSummary, initializeAppBootstrap } from "./runtime/bootstrap/app-bootstrap";
+
+let bootstrapSnapshot: BootstrapSnapshot | null = null;
+
+function getOrCreateBootstrapOverlay(): HTMLDivElement {
+  let overlay = document.getElementById("cyphim-bootstrap-overlay") as HTMLDivElement | null;
+  if (overlay) {
+    return overlay;
+  }
+
+  overlay = document.createElement("div");
+  overlay.id = "cyphim-bootstrap-overlay";
+  overlay.style.position = "fixed";
+  overlay.style.inset = "0";
+  overlay.style.zIndex = "99999";
+  overlay.style.display = "none";
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function showBootstrapError(message: string): void {
-  const root = document.getElementById("root");
-  if (!root) return;
+  const overlay = getOrCreateBootstrapOverlay();
+  const envWarning = bootstrapSnapshot?.warningMessage;
 
-  root.innerHTML = `
+  overlay.innerHTML = `
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070b14;color:#e5e7eb;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;">
-      <div style="max-width:680px;width:100%;background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.28);border-radius:14px;padding:22px;box-shadow:0 12px 30px rgba(2,6,23,.45);">
-        <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3;color:#f87171;">Không thể khởi động CyPhim</h1>
-        <p style="margin:0 0 8px;color:#cbd5e1;">Ứng dụng gặp lỗi cấu hình môi trường.</p>
-        <p style="margin:0 0 8px;color:#94a3b8;word-break:break-word;">${message}</p>
-        <p style="margin:0;color:#94a3b8;">Cần có đầy đủ các biến: ${REQUIRED_APP_ENV_KEYS.join(", ")}</p>
+      <div style="max-width:760px;width:100%;background:rgba(15,23,42,.9);border:1px solid rgba(148,163,184,.28);border-radius:14px;padding:22px;box-shadow:0 12px 30px rgba(2,6,23,.45);">
+        <h1 style="margin:0 0 10px;font-size:22px;line-height:1.3;color:#f87171;">CyPhim gặp lỗi runtime</h1>
+        <p style="margin:0 0 8px;color:#cbd5e1;">Bootstrap đã bắt được lỗi, nhưng nguyên nhân gốc không nhất thiết là cấu hình môi trường.</p>
+        <p style="margin:0 0 8px;color:#94a3b8;word-break:break-word;">${escapeHtml(message)}</p>
+        ${envWarning ? `<p style="margin:0 0 8px;color:#fbbf24;word-break:break-word;">${escapeHtml(envWarning)}</p>` : ""}
+        <p style="margin:0;color:#94a3b8;">Biến bắt buộc cho cloud: ${getRequiredEnvSummary()}</p>
       </div>
     </div>
   `;
+  overlay.style.display = "block";
 }
 
-function installGlobalRuntimeDiagnostics(): void {
-  window.addEventListener("error", (event) => {
-    const message = event.error instanceof Error
-      ? `${event.error.message}${event.filename ? ` @ ${event.filename}:${event.lineno}:${event.colno}` : ""}`
-      : event.message || "Lỗi runtime không xác định.";
-    console.error("[window.error]", event.error ?? event.message);
-    showBootstrapError(message);
-  });
-
-  window.addEventListener("unhandledrejection", (event) => {
-    const reason = event.reason;
-    const message = reason instanceof Error
-      ? reason.message
-      : typeof reason === "string"
-        ? reason
-        : "Promise bị reject nhưng không được xử lý.";
-    console.error("[window.unhandledrejection]", reason);
-    showBootstrapError(message);
-  });
-}
-
-installGlobalRuntimeDiagnostics();
-
-const missingEnvKeys = getMissingEnvKeys();
-if (missingEnvKeys.length > 0) {
-  const message =
-    `Thiếu biến môi trường bắt buộc: ${missingEnvKeys.join(", ")}. ` +
-    "Ứng dụng vẫn khởi động nhưng các tính năng cloud/API có thể không hoạt động.";
-  console.warn("[bootstrap]", message);
-  window.__CYPHIM_BOOTSTRAP_WARNING__ = message;
-}
-
-// Xóa cache TMDB cũ (v1, v2) để tránh phục vụ dữ liệu stale
-(function purgeStaleTmdbCache() {
-  try {
-    const stalePatterns = ["tmdb_trending_v1", "tmdb_trending_section_v2_", "tmdb_ranking_v1_", "tmdb_ranking_v2_"];
-    const toDelete: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && stalePatterns.some((p) => key.startsWith(p))) toDelete.push(key);
-    }
-    toDelete.forEach((k) => localStorage.removeItem(k));
-  } catch { /* bỏ qua nếu localStorage không khả dụng */ }
-})();
+bootstrapSnapshot = initializeAppBootstrap({ showFatalError: showBootstrapError });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

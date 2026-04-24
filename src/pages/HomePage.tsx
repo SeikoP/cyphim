@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
-import { decodeUnicode, getPosterUrl, getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMovie } from "../services/api";
+import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
+import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
+import {
+  decodeUnicode,
+  getPosterUrl,
+  getTmdbPosterUrl,
+  getTmdbTitle,
+  getTmdbTrending,
+  TMDB_REGIONS,
+  type TmdbMovie,
+} from "../services/api";
 import { getContinueWatching, getFavorites, onLibraryUpdated, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import type { Movie } from "../types/movie";
 
@@ -13,26 +23,15 @@ const TRENDING_CACHE_TTL = 30 * 60 * 1000;
 const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "JP"].includes(region.code));
 
 function readTrendingCache(key: string): TmdbMovie[] | null {
-  try {
-    const raw = localStorage.getItem(`${TRENDING_CACHE_PREFIX}_${key}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { updatedAt: number; items: TmdbMovie[] };
-    if (Date.now() - parsed.updatedAt > TRENDING_CACHE_TTL) return null;
-    return parsed.items;
-  } catch {
-    return null;
-  }
+  return readRuntimeCache<TmdbMovie[]>(`${TRENDING_CACHE_PREFIX}_${key}`, TRENDING_CACHE_TTL);
 }
 
 function writeTrendingCache(key: string, items: TmdbMovie[]) {
-  try {
-    localStorage.setItem(`${TRENDING_CACHE_PREFIX}_${key}`, JSON.stringify({ updatedAt: Date.now(), items }));
-  } catch {
-    // Không chặn UX nếu localStorage lỗi
-  }
+  writeRuntimeCache(`${TRENDING_CACHE_PREFIX}_${key}`, items);
 }
 
 export function HomePage() {
+  useEpisodeTrackerSnapshot();
   const [favorites, setFavorites] = useState<Movie[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -120,6 +119,15 @@ export function HomePage() {
     return `${elapsedDays} ngày trước`;
   };
 
+  const formatTime = (seconds: number): string => {
+    const safe = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
+    const s = safe % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  };
+
   return (
     <div className="w-full">
 
@@ -178,7 +186,6 @@ export function HomePage() {
           CONTENT — calm, air between sections does the work
       ═══════════════════════════════════════════════════════════ */}
       <div className="mx-auto w-full max-w-7xl space-y-20 px-6 py-20 sm:px-10">
-
         {/* ── XU HƯỚNG QUỐC TẾ ─────────────────────────────────── */}
         <section id="xu-huong-quoc-te" className="cp-reveal" style={{ animationDelay: "60ms" }}>
           <div className="cp-section-header">
@@ -263,9 +270,9 @@ export function HomePage() {
               {continueItems.map((item) => {
                 const progress = getWatchProgress(item);
                 const poster = getContinuePoster(item);
+                const tracker = getEpisodeTrackerEntry(item.movieSlug);
+                const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
                 const params = new URLSearchParams({
-                  embedUrl: item.embedUrl || "",
-                  m3u8Url: item.m3u8Url || "",
                   movieSlug: item.movieSlug,
                   movieName: item.movieName,
                   episodeName: item.episodeName,
@@ -292,8 +299,18 @@ export function HomePage() {
                     </div>
                     <div className="min-w-0 flex-1 py-0.5">
                       <p className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{item.movieName}</p>
-                      <p className="mt-1.5 text-xs text-slate-500">{item.episodeName}</p>
-                      <p className={`mt-1 ${UI_CLASSNAMES.subtleMetaText}`}>{formatUpdatedTime(item.updatedAt)}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <p className="text-xs text-slate-500">{item.episodeName}</p>
+                        {hasNewEpisode && tracker?.lastKnownEpisode && (
+                          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                            Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`mt-1 ${UI_CLASSNAMES.subtleMetaText}`}>
+                        {formatUpdatedTime(item.updatedAt)} • Dừng ở {formatTime(item.currentTime)}
+                        {item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}
+                      </p>
                     </div>
                   </Link>
                 );

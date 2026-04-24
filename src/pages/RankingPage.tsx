@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, TMDB_YEARS, type TmdbMediaType, type TmdbMovie } from "../services/api";
+import { normalizeDescription } from "../services/text";
+import { translateToVietnamese } from "../services/translation";
 
 type Tab = { label: string; mediaType: TmdbMediaType };
 
@@ -41,6 +43,7 @@ export function RankingPage() {
   const [moviesByType, setMoviesByType] = useState<Record<TmdbMediaType, TmdbMovie[]>>({ all: [], movie: [], tv: [] });
   const [loadingTypes, setLoadingTypes] = useState<Set<TmdbMediaType>>(new Set<TmdbMediaType>(["all", "movie", "tv"]));
   const [error, setError] = useState<string | null>(null);
+  const [translatedOverviews, setTranslatedOverviews] = useState<Record<number, string>>({});
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,6 +88,38 @@ export function RankingPage() {
 
   const isLoading = loadingTypes.has(activeTab);
   const movies = moviesByType[activeTab];
+
+  useEffect(() => {
+    let cancelled = false;
+    const candidates = movies.slice(0, 12).filter((movie) => movie.overview?.trim());
+    if (candidates.length === 0) return;
+
+    Promise.all(
+      candidates.map(async (movie) => {
+        const translated = await translateToVietnamese(normalizeDescription(movie.overview));
+        return [movie.id, translated] as const;
+      })
+    )
+      .then((entries) => {
+        if (cancelled) return;
+        setTranslatedOverviews((prev) => {
+          const next = { ...prev };
+          entries.forEach(([id, text]) => {
+            if (text) {
+              next[id] = text;
+            }
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        // Bỏ qua lỗi dịch để không chặn bảng xếp hạng.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [movies]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
@@ -203,10 +238,10 @@ export function RankingPage() {
                     <div className="h-full w-full" />
                   )}
                   {/* Hover overlay */}
-                  <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/20 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                    <p className="text-[10px] font-bold text-yellow-400">★ {movie.vote_average.toFixed(1)}</p>
-                    {movie.overview && (
-                      <p className="mt-1 line-clamp-3 text-[9px] leading-snug text-slate-200">{movie.overview}</p>
+                    <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/20 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                      <p className="text-[10px] font-bold text-yellow-400">★ {movie.vote_average.toFixed(1)}</p>
+                      {movie.overview && (
+                      <p className="mt-1 line-clamp-3 text-[9px] leading-snug text-slate-200">{translatedOverviews[movie.id] || normalizeDescription(movie.overview)}</p>
                     )}
                     <span className="mt-2 block rounded-lg bg-[#e50914] py-1 text-center text-[9px] font-bold uppercase tracking-wide text-white">
                       Tìm kiếm

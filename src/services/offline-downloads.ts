@@ -1,4 +1,5 @@
 import { addAppNotification } from "./app-notifications";
+import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 
 const OFFLINE_DOWNLOADS_KEY = "cyphim_offline_downloads_v1";
 const OFFLINE_DOWNLOADS_EVENT = "cyphim:offline-downloads-updated";
@@ -44,17 +45,11 @@ export function inferOfflineDownloadKind(item: Pick<OfflineDownloadItem, "kind" 
 }
 
 function readOfflineDownloads(): OfflineDownloadItem[] {
-    try {
-        const raw = localStorage.getItem(OFFLINE_DOWNLOADS_KEY);
-        if (!raw) return [];
-        return JSON.parse(raw) as OfflineDownloadItem[];
-    } catch {
-        return [];
-    }
+    return safeLocalStorageGet<OfflineDownloadItem[]>(OFFLINE_DOWNLOADS_KEY, []);
 }
 
 function writeOfflineDownloads(items: OfflineDownloadItem[]) {
-    localStorage.setItem(OFFLINE_DOWNLOADS_KEY, JSON.stringify(items.slice(0, 120)));
+    safeLocalStorageSet(OFFLINE_DOWNLOADS_KEY, items.slice(0, 120));
     window.dispatchEvent(new CustomEvent(OFFLINE_DOWNLOADS_EVENT));
 }
 
@@ -155,6 +150,29 @@ export function failOfflineDownload(id: string, errorMessage: string) {
 
 export function removeOfflineDownload(id: string) {
     writeOfflineDownloads(getOfflineDownloads().filter((item) => item.id !== id));
+}
+
+export function recoverStaleOfflineDownloads(maxAgeMs = 30 * 60 * 1000) {
+    const now = Date.now();
+    const items = getOfflineDownloads();
+    let changed = false;
+
+    const nextItems = items.map((item) => {
+        if (item.status !== "downloading") return item;
+        if (now - item.updatedAt < maxAgeMs) return item;
+        changed = true;
+        return {
+            ...item,
+            status: "failed" as const,
+            progressLabel: "Tác vụ tải bị gián đoạn. Hãy thử lại.",
+            errorMessage: item.errorMessage || "Ứng dụng đã khởi động lại hoặc tác vụ tải bị dừng giữa chừng.",
+            updatedAt: now,
+        };
+    });
+
+    if (changed) {
+        writeOfflineDownloads(nextItems);
+    }
 }
 
 export function onOfflineDownloadsUpdated(listener: () => void): () => void {

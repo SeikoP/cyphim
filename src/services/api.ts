@@ -1,6 +1,10 @@
 import { getOptionalEnv } from "../lib/env";
+import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
+import { decodeUnicode, normalizeDescription } from "./text";
+
+export { decodeUnicode } from "./text";
 
 // OPhim — nguồn chính (mặc định https://ophim1.com, override qua VITE_OPHIM_BASE_URL)
 const OPHIM_BASE = (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, "");
@@ -12,7 +16,27 @@ export interface TaxonomyOption {
   slug: string;
 }
 
+export type OPhimListType =
+  | "phim-moi-cap-nhat"
+  | "phim-bo"
+  | "phim-le"
+  | "hoat-hinh"
+  | "tv-shows"
+  | "subteam";
+
+export type OPhimSortField = "modified.time" | "_id" | "year";
+export type OPhimSortType = "asc" | "desc";
+
+export interface OPhimBrowseFilters {
+  sortField?: OPhimSortField;
+  sortType?: OPhimSortType;
+  year?: number | string;
+  country?: string;
+  category?: string;
+}
+
 const TAXONOMY_CACHE_KEY = "taxonomy_options_v2";
+const TMDB_IMAGE_GALLERY_CACHE_PREFIX = "tmdb_image_gallery_v1_";
 
 function normalizeSlug(value: string): string {
   return decodeUnicode(value || "")
@@ -33,11 +57,6 @@ function ophimImageUrl(path: string): string {
   const clean = path.replace(/^\/+/, "");
   if (clean.startsWith("uploads/")) return `https://img.ophim.live/${clean}`;
   return `${OPHIM_CDN}${clean}`;
-}
-
-export function decodeUnicode(str: string): string {
-  if (!str) return "";
-  return str.replace(/\\u([\dA-Fa-f]{4})/g, (_match, group: string) => String.fromCharCode(parseInt(group, 16)));
 }
 
 async function requestOphim<T>(path: string): Promise<T> {
@@ -139,13 +158,15 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
   const category = Array.isArray(raw.category) ? (raw.category as Movie["category"]) : [];
   const country = Array.isArray(raw.country) ? (raw.country as Movie["country"]) : [];
   const episodes = normalizeEpisodes(raw.episodes);
+  const rawTmdb = typeof raw.tmdb === "object" && raw.tmdb ? (raw.tmdb as Record<string, unknown>) : null;
+  const tmdbType = rawTmdb?.type === "movie" || rawTmdb?.type === "tv" ? rawTmdb.type : undefined;
 
   return {
     movie: {
       slug: String(raw.slug ?? ""),
       name: decodeUnicode(String(raw.name ?? "")),
       origin_name: String(raw.origin_name ?? ""),
-      content: decodeUnicode(String((raw.content ?? raw.description) ?? "")),
+      content: normalizeDescription(String((raw.content ?? raw.description) ?? "")),
       thumb_url: ophimImageUrl(String(raw.thumb_url ?? "")),
       poster_url: ophimImageUrl(String(raw.poster_url ?? "")),
       year: raw.year ? Number(raw.year) : undefined,
@@ -157,6 +178,21 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
       actor: normalizeStringList(raw.actor ?? raw.casts),
       category,
       country,
+      tmdb: rawTmdb
+        ? {
+            id: String(rawTmdb.id ?? ""),
+            type: tmdbType,
+            season: rawTmdb.season
+              ? Number(rawTmdb.season)
+              : undefined,
+            vote_average: rawTmdb.vote_average
+              ? Number(rawTmdb.vote_average)
+              : undefined,
+            vote_count: rawTmdb.vote_count
+              ? Number(rawTmdb.vote_count)
+              : undefined,
+          }
+        : undefined,
     },
     episodes,
   };
@@ -165,6 +201,61 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
 export async function getNewMovies(page: number): Promise<PaginatedResponse<Movie>> {
   const payload = await requestOphim<Record<string, unknown>>(`/v1/api/danh-sach/phim-moi-cap-nhat?page=${page}`);
   return parseOphimList(payload, page);
+}
+
+function appendBrowseFilters(params: URLSearchParams, filters?: OPhimBrowseFilters): URLSearchParams {
+  if (!filters) return params;
+
+  if (filters.sortField) {
+    params.set("sort_field", filters.sortField);
+  }
+  if (filters.sortType) {
+    params.set("sort_type", filters.sortType);
+  }
+  if (filters.year) {
+    params.set("year", String(filters.year));
+  }
+  if (filters.country) {
+    params.set("country", filters.country);
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
+  }
+
+  return params;
+}
+
+export async function getCatalogMovies(
+  listType: OPhimListType,
+  page: number,
+  filters?: OPhimBrowseFilters
+): Promise<PaginatedResponse<Movie>> {
+  const params = appendBrowseFilters(new URLSearchParams({ page: String(page) }), filters);
+  const payload = await requestOphim<Record<string, unknown>>(`/v1/api/danh-sach/${listType}?${params.toString()}`);
+  return parseOphimList(payload, page);
+}
+
+export async function getHomeLatestMovies(): Promise<Movie[]> {
+  const payload = await requestOphim<Record<string, unknown>>("/v1/api/home");
+  const data = (payload.data || payload) as Record<string, unknown>;
+  const items = Array.isArray(data.items) ? data.items as Record<string, unknown>[] : [];
+
+  return items.map((item) => ({
+    slug: String(item.slug ?? ""),
+    _id: String(item._id ?? ""),
+    name: decodeUnicode(String(item.name ?? "")),
+    origin_name: String(item.origin_name ?? ""),
+    thumb_url: ophimImageUrl(String(item.thumb_url ?? "")),
+    poster_url: ophimImageUrl(String(item.poster_url ?? item.thumb_url ?? "")),
+    year: item.year ? Number(item.year) : undefined,
+    quality: String(item.quality ?? ""),
+    lang: String(item.lang ?? ""),
+    time: String(item.time ?? ""),
+    episode_current: String(item.episode_current ?? ""),
+    category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
+    country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
+    content: normalizeDescription(String(item.content ?? item.description ?? "")),
+  }));
 }
 
 export async function getMovieDetail(slug: string): Promise<MovieDetail> {
@@ -423,34 +514,23 @@ function sortOptions(items: TaxonomyOption[]): TaxonomyOption[] {
 }
 
 function readCachedTaxonomy(): { categories: TaxonomyOption[]; countries: TaxonomyOption[] } | null {
-  try {
-    const raw = localStorage.getItem(TAXONOMY_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { categories?: TaxonomyOption[]; countries?: TaxonomyOption[]; updatedAt?: number };
-    if (!parsed.updatedAt || Date.now() - parsed.updatedAt > 12 * 60 * 60 * 1000) return null;
-    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.countries)) return null;
-    return {
-      categories: uniqueOptions(parsed.categories),
-      countries: uniqueOptions(parsed.countries)
-    };
-  } catch {
-    return null;
-  }
+  const parsed = readRuntimeCache<{ categories?: TaxonomyOption[]; countries?: TaxonomyOption[] }>(
+    TAXONOMY_CACHE_KEY,
+    12 * 60 * 60 * 1000
+  );
+  if (!parsed) return null;
+  if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.countries)) return null;
+  return {
+    categories: uniqueOptions(parsed.categories),
+    countries: uniqueOptions(parsed.countries)
+  };
 }
 
 function writeCachedTaxonomy(value: { categories: TaxonomyOption[]; countries: TaxonomyOption[] }) {
-  try {
-    localStorage.setItem(
-      TAXONOMY_CACHE_KEY,
-      JSON.stringify({
-        categories: value.categories,
-        countries: value.countries,
-        updatedAt: Date.now()
-      })
-    );
-  } catch {
-    // Không chặn luồng chính nếu localStorage lỗi.
-  }
+  writeRuntimeCache(TAXONOMY_CACHE_KEY, {
+    categories: value.categories,
+    countries: value.countries
+  });
 }
 
 export function getPosterUrl(movie: Movie): string {
@@ -613,6 +693,150 @@ export function getTmdbPosterUrl(posterPath: string | null, size: "w300" | "w500
   return `https://image.tmdb.org/t/p/${size}${posterPath}`;
 }
 
+function getTmdbImageUrl(
+  filePath: string | null,
+  size: "w300" | "w500" | "w780" | "original" = "w780"
+): string {
+  if (!filePath) return "";
+  return `https://image.tmdb.org/t/p/${size}${filePath}`;
+}
+
 export function getTmdbTitle(movie: TmdbMovie): string {
   return movie.title || movie.name || movie.original_title || movie.original_name || "Không có tên";
+}
+
+interface TmdbImageAsset {
+  file_path: string | null;
+  width?: number;
+  height?: number;
+  vote_average?: number;
+  vote_count?: number;
+}
+
+interface TmdbImageResponse {
+  backdrops?: TmdbImageAsset[];
+  posters?: TmdbImageAsset[];
+}
+
+export interface MovieGalleryImage {
+  url: string;
+  width?: number;
+  height?: number;
+  type: "backdrop" | "poster";
+  source: "tmdb" | "ophim";
+}
+
+export interface MovieGallery {
+  heroImage?: MovieGalleryImage;
+  backdrops: MovieGalleryImage[];
+  posters: MovieGalleryImage[];
+  images: MovieGalleryImage[];
+}
+
+function uniqueGalleryImages(images: MovieGalleryImage[]): MovieGalleryImage[] {
+  const seen = new Set<string>();
+  const result: MovieGalleryImage[] = [];
+
+  for (const image of images) {
+    if (!image.url || seen.has(image.url)) continue;
+    seen.add(image.url);
+    result.push(image);
+  }
+
+  return result;
+}
+
+function buildFallbackMovieGallery(movie: Movie): MovieGallery {
+  const posters = uniqueGalleryImages(
+    [movie.poster_url, movie.thumb_url]
+      .filter(Boolean)
+      .map((url, index) => ({
+        url: String(url),
+        type: "poster" as const,
+        source: "ophim" as const,
+        width: index === 0 ? 500 : 300,
+      }))
+  );
+
+  const backdrops = uniqueGalleryImages(
+    [movie.thumb_url, movie.poster_url]
+      .filter(Boolean)
+      .map((url, index) => ({
+        url: String(url),
+        type: "backdrop" as const,
+        source: "ophim" as const,
+        width: index === 0 ? 780 : 500,
+      }))
+  );
+
+  const images = uniqueGalleryImages([...backdrops, ...posters]);
+
+  return {
+    heroImage: backdrops[0] || posters[0],
+    backdrops,
+    posters,
+    images,
+  };
+}
+
+function cacheGalleryKey(mediaType: "movie" | "tv", tmdbId: string | number): string {
+  return `${TMDB_IMAGE_GALLERY_CACHE_PREFIX}${mediaType}_${tmdbId}`;
+}
+
+export async function getMovieGallery(movie: Movie): Promise<MovieGallery> {
+  const fallbackGallery = buildFallbackMovieGallery(movie);
+  const tmdbId = movie.tmdb?.id;
+  const mediaType = movie.tmdb?.type;
+
+  if (!tmdbId || (mediaType !== "movie" && mediaType !== "tv")) {
+    return fallbackGallery;
+  }
+
+  const cacheKey = cacheGalleryKey(mediaType, tmdbId);
+  const cached = readRuntimeCache<MovieGallery>(cacheKey, 24 * 60 * 60 * 1000);
+  if (cached) return cached;
+
+  try {
+    const payload = await tmdbRequest<TmdbImageResponse>(`/${mediaType}/${tmdbId}/images`);
+
+    const backdrops = uniqueGalleryImages(
+      [...(payload.backdrops ?? [])]
+        .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0) || (b.width ?? 0) - (a.width ?? 0))
+        .slice(0, 8)
+        .map((image) => ({
+          url: getTmdbImageUrl(image.file_path, "w780"),
+          width: image.width,
+          height: image.height,
+          type: "backdrop" as const,
+          source: "tmdb" as const,
+        }))
+    );
+
+    const posters = uniqueGalleryImages(
+      [...(payload.posters ?? [])]
+        .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0) || (b.height ?? 0) - (a.height ?? 0))
+        .slice(0, 6)
+        .map((image) => ({
+          url: getTmdbImageUrl(image.file_path, "w500"),
+          width: image.width,
+          height: image.height,
+          type: "poster" as const,
+          source: "tmdb" as const,
+        }))
+    );
+
+    const mergedBackdrops = uniqueGalleryImages([...backdrops, ...fallbackGallery.backdrops]);
+    const mergedPosters = uniqueGalleryImages([...posters, ...fallbackGallery.posters]);
+    const gallery: MovieGallery = {
+      heroImage: mergedBackdrops[0] || mergedPosters[0] || fallbackGallery.heroImage,
+      backdrops: mergedBackdrops,
+      posters: mergedPosters,
+      images: uniqueGalleryImages([...mergedBackdrops, ...mergedPosters]).slice(0, 12),
+    };
+
+    writeRuntimeCache(cacheKey, gallery);
+    return gallery;
+  } catch {
+    return fallbackGallery;
+  }
 }

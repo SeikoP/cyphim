@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMovie } from "../services/api";
 import { SectionTitle } from "./SectionTitle";
 
@@ -8,19 +9,11 @@ const CACHE_PREFIX = "tmdb_trending_section_v3_";
 const CACHE_TTL = 30 * 60 * 1000;
 
 function loadCache(region: string): TmdbMovie[] | null {
-  try {
-    const raw = localStorage.getItem(CACHE_PREFIX + region);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { updatedAt: number; items: TmdbMovie[] };
-    if (Date.now() - parsed.updatedAt > CACHE_TTL) return null;
-    return parsed.items;
-  } catch { return null; }
+  return readRuntimeCache<TmdbMovie[]>(CACHE_PREFIX + region, CACHE_TTL);
 }
 
 function saveCache(region: string, items: TmdbMovie[]) {
-  try {
-    localStorage.setItem(CACHE_PREFIX + region, JSON.stringify({ updatedAt: Date.now(), items }));
-  } catch { /* bỏ qua */ }
+  writeRuntimeCache(CACHE_PREFIX + region, items);
 }
 
 // Chỉ hiển thị một số quốc gia phổ biến trong section nhỏ

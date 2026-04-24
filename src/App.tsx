@@ -5,17 +5,20 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { AuthPage } from "./pages/AuthPage";
+import { ActorPage } from "./pages/ActorPage";
 import { CategoryPage } from "./pages/CategoryPage";
+import { CatalogPage } from "./pages/CatalogPage";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { HomePage } from "./pages/HomePage";
 import { MovieDetailPage } from "./pages/MovieDetailPage";
 import { PlayerPage } from "./pages/PlayerPage";
+import { KeywordPage } from "./pages/KeywordPage";
 import { RankingPage } from "./pages/RankingPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { WatchlistPage } from "./pages/WatchlistPage";
-import { startEpisodeNotifier, stopEpisodeNotifier } from "./services/episode-notifier";
+import { startAppRuntimeServices } from "./runtime/bootstrap/app-bootstrap";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
   constructor(props: { children: ReactNode }) {
@@ -54,12 +57,7 @@ function AppShell() {
     typeof window !== "undefined" ? window.__CYPHIM_BOOTSTRAP_WARNING__ : undefined;
 
   useEffect(() => {
-    startEpisodeNotifier();
-    // startAutoSync(); // Tạm tắt để debug
-    return () => {
-      stopEpisodeNotifier();
-      // stopAutoSync();
-    };
+    return startAppRuntimeServices();
   }, []);
 
   return (
@@ -72,12 +70,15 @@ function AppShell() {
       <Header />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        <Route path="/dien-vien/:name" element={<ActorPage />} />
         <Route path="/phim/:slug" element={<MovieDetailPage />} />
         <Route path="/player" element={<PlayerPage />} />
         <Route path="/tai-xuong" element={<DownloadsPage />} />
         <Route path="/lich-su" element={<HistoryPage />} />
         <Route path="/danh-sach-xem" element={<WatchlistPage />} />
         <Route path="/tim-kiem" element={<SearchPage />} />
+        <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
         <Route path="/cai-dat" element={<SettingsPage />} />
         <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
         <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />

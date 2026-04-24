@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { registerOperationFailure, registerOperationRecovery } from "../runtime/recovery/operation-recovery";
 import type { Movie } from "../types/movie";
 import { getContinueWatching, getFavorites, mergeContinueWatching, mergeFavorites, setContinueWatching, setFavorites, type ContinueWatchingItem } from "./library";
 import { syncNotificationPrefsWithCloud } from "./notification-prefs";
@@ -318,12 +319,20 @@ export async function syncFavoritesWithCloud(): Promise<void> {
 export async function syncCloudLibrary(): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
 
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     syncWatchHistoryWithCloud(),
     syncFavoritesWithCloud(),
     user ? syncUserSettings(user.id) : Promise.resolve(),
     syncNotificationPrefsWithCloud(),
     syncWatchlistsWithCloud(),
   ]);
+
+  const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+  if (rejected.length > 0) {
+    registerOperationFailure("cloud-sync", rejected[0].reason);
+    return;
+  }
+
+  registerOperationRecovery("cloud-sync");
 }
 
