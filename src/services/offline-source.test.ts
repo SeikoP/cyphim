@@ -37,6 +37,34 @@ describe("offline source selection", () => {
     });
   });
 
+  it("keeps android direct download on real media files only", () => {
+    const source = chooseOfflineDownloadSource(
+      {
+        link_embed: "https://embed.example/watch/123",
+        link_m3u8: "https://cdn.example/master.m3u8",
+      },
+      { androidDirectOnly: true }
+    );
+
+    expect(source).toBeNull();
+  });
+
+  it("accepts direct media url for android direct download", () => {
+    const source = chooseOfflineDownloadSource(
+      {
+        link_embed: "https://embed.example/watch/123",
+        link_m3u8: "https://cdn.example/video.mp4?download=1",
+      },
+      { androidDirectOnly: true }
+    );
+
+    expect(source).toEqual({
+      sourceUrl: "https://cdn.example/video.mp4?download=1",
+      kind: "media",
+      sourceType: "media",
+    });
+  });
+
   it("returns null when no playable offline source exists", () => {
     const source = chooseOfflineDownloadSource({
       link_embed: "",

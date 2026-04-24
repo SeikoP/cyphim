@@ -237,13 +237,15 @@ export function MovieDetailPage() {
 
   const movieSlugForDownload = detail?.movie?.slug || slug;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
-  const offlineProviderLabel = runtimeStatus?.config.offlineDownloadProvider ?? "unavailable";
+  const androidDirectOnly = runtimeStatus?.config.androidDirectDownloadOnly ?? false;
 
   const episodeOptions = useMemo(() => {
     const options: Array<{ key: string; label: string; url: string; fileName: string; preferredKind: "hls" | "media"; sourceType: "embed" | "hls" | "media" }> = [];
     servers.forEach((server, serverIndex) => {
       server.items.forEach((episode, episodeIndex) => {
-        const offlineSource = chooseOfflineDownloadSource(episode);
+        const offlineSource = chooseOfflineDownloadSource(episode, {
+          androidDirectOnly,
+        });
         if (!offlineSource) return;
         const label = decodeUnicode(episode.name || `Tập ${episodeIndex + 1}`);
         const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
@@ -258,7 +260,7 @@ export function MovieDetailPage() {
       });
     });
     return options;
-  }, [movieSlugForDownload, servers]);
+  }, [androidDirectOnly, movieSlugForDownload, servers]);
 
   const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
   const totalPlayableEpisodes = useMemo(
@@ -794,6 +796,12 @@ export function MovieDetailPage() {
         ) : (
           <p className="mb-3 text-xs text-slate-400">
             Bấm trực tiếp vào tập để xem. Chỉ bật chế độ tải khi bạn cần chọn nhiều tập để tải offline.
+          </p>
+        )}
+
+        {androidDirectOnly && totalOfflineEmbeds === 0 && (
+          <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            Android đang ở chế độ tải trực tiếp về máy, nên chỉ những tập có file media thật mới xuất hiện trong danh sách tải.
           </p>
         )}
 

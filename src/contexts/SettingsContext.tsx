@@ -12,7 +12,7 @@ import React, {
     useState,
 } from 'react';
 import {
-    DEFAULT_USER_SETTINGS,
+    getDefaultUserSettings,
     getLocalUserSettings,
     setLocalUserSettings,
     updateAndSyncSetting,
@@ -42,7 +42,10 @@ const SettingsContext = createContext<SettingsContextType | undefined>(
 
 function applyTheme(theme: Theme): void {
     const root = document.documentElement;
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const prefersDark = (
+        ('__TAURI_INTERNALS__' in window && /android/i.test(navigator.userAgent || ''))
+        || window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
     const resolvedTheme = theme === 'auto' ? (prefersDark ? 'dark' : 'light') : theme;
     root.setAttribute('data-theme', resolvedTheme);
     root.style.colorScheme = resolvedTheme;
@@ -52,8 +55,9 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
     children,
 }) => {
     const { user } = useAuth();
+    const defaultSettings = getDefaultUserSettings();
     const [settings, setSettings] = useState<Omit<UserSettings, 'user_id'>>(
-        DEFAULT_USER_SETTINGS
+        defaultSettings
     );
     const [loading, setLoading] = useState(true);
 
@@ -117,18 +121,19 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
     };
 
     const resetSettings = async (): Promise<void> => {
-        setSettings(DEFAULT_USER_SETTINGS);
-        setLocalUserSettings(DEFAULT_USER_SETTINGS);
-        applyTheme(DEFAULT_USER_SETTINGS.theme);
+        const nextDefaults = getDefaultUserSettings();
+        setSettings(nextDefaults);
+        setLocalUserSettings(nextDefaults);
+        applyTheme(nextDefaults.theme);
 
         if (user?.id) {
             await Promise.allSettled([
-                updateAndSyncSetting(user.id, 'quality', DEFAULT_USER_SETTINGS.quality),
-                updateAndSyncSetting(user.id, 'language', DEFAULT_USER_SETTINGS.language),
-                updateAndSyncSetting(user.id, 'subtitle_lang', DEFAULT_USER_SETTINGS.subtitle_lang),
-                updateAndSyncSetting(user.id, 'autoplay', DEFAULT_USER_SETTINGS.autoplay),
-                updateAndSyncSetting(user.id, 'theme', DEFAULT_USER_SETTINGS.theme),
-                updateAndSyncSetting(user.id, 'volume', DEFAULT_USER_SETTINGS.volume),
+                updateAndSyncSetting(user.id, 'quality', nextDefaults.quality),
+                updateAndSyncSetting(user.id, 'language', nextDefaults.language),
+                updateAndSyncSetting(user.id, 'subtitle_lang', nextDefaults.subtitle_lang),
+                updateAndSyncSetting(user.id, 'autoplay', nextDefaults.autoplay),
+                updateAndSyncSetting(user.id, 'theme', nextDefaults.theme),
+                updateAndSyncSetting(user.id, 'volume', nextDefaults.volume),
             ]);
         }
     };

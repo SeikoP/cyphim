@@ -1,5 +1,6 @@
 import { addAppNotification } from "./app-notifications";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
+import { getScopedStorageKey } from "../runtime/storage/user-scope";
 
 const OFFLINE_DOWNLOADS_KEY = "cyphim_offline_downloads_v1";
 const OFFLINE_DOWNLOADS_EVENT = "cyphim:offline-downloads-updated";
@@ -45,11 +46,11 @@ export function inferOfflineDownloadKind(item: Pick<OfflineDownloadItem, "kind" 
 }
 
 function readOfflineDownloads(): OfflineDownloadItem[] {
-    return safeLocalStorageGet<OfflineDownloadItem[]>(OFFLINE_DOWNLOADS_KEY, []);
+    return safeLocalStorageGet<OfflineDownloadItem[]>(getScopedStorageKey(OFFLINE_DOWNLOADS_KEY), []);
 }
 
 function writeOfflineDownloads(items: OfflineDownloadItem[]) {
-    safeLocalStorageSet(OFFLINE_DOWNLOADS_KEY, items.slice(0, 120));
+    safeLocalStorageSet(getScopedStorageKey(OFFLINE_DOWNLOADS_KEY), items.slice(0, 120));
     window.dispatchEvent(new CustomEvent(OFFLINE_DOWNLOADS_EVENT));
 }
 
@@ -177,7 +178,7 @@ export function recoverStaleOfflineDownloads(maxAgeMs = 30 * 60 * 1000) {
 
 export function onOfflineDownloadsUpdated(listener: () => void): () => void {
     const onStorage = (event: StorageEvent) => {
-        if (!event.key || event.key === OFFLINE_DOWNLOADS_KEY) {
+        if (!event.key || event.key === getScopedStorageKey(OFFLINE_DOWNLOADS_KEY)) {
             listener();
         }
     };

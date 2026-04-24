@@ -10,6 +10,7 @@
 
 import { supabase } from '../lib/supabase';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../runtime/storage/local-store';
+import { getScopedStorageKey } from '../runtime/storage/user-scope';
 import { UserSettings } from '../types/movie';
 import { withRetry } from './cloud';
 
@@ -27,6 +28,25 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
     volume: 100,
 };
 
+function isAndroidTauriRuntime(): boolean {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+        return false;
+    }
+
+    return '__TAURI_INTERNALS__' in window && /android/i.test(navigator.userAgent || '');
+}
+
+export function getDefaultUserSettings(): Omit<UserSettings, 'user_id'> {
+    if (isAndroidTauriRuntime()) {
+        return {
+            ...DEFAULT_USER_SETTINGS,
+            theme: 'dark',
+        };
+    }
+
+    return DEFAULT_USER_SETTINGS;
+}
+
 // ============================================================================
 // LOCAL STORAGE HELPERS
 // ============================================================================
@@ -35,9 +55,10 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
  * Get user settings from localStorage
  */
 export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
-    const parsed = safeLocalStorageGet<Partial<Omit<UserSettings, 'user_id'>> | null>(SETTINGS_STORAGE_KEY, null);
-    if (!parsed) return DEFAULT_USER_SETTINGS;
-    return { ...DEFAULT_USER_SETTINGS, ...parsed };
+    const defaults = getDefaultUserSettings();
+    const parsed = safeLocalStorageGet<Partial<Omit<UserSettings, 'user_id'>> | null>(getScopedStorageKey(SETTINGS_STORAGE_KEY), null);
+    if (!parsed) return defaults;
+    return { ...defaults, ...parsed };
 }
 
 /**
@@ -46,7 +67,7 @@ export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
 export function setLocalUserSettings(
     settings: Omit<UserSettings, 'user_id'>
 ): void {
-    const stored = safeLocalStorageSet(SETTINGS_STORAGE_KEY, settings);
+    const stored = safeLocalStorageSet(getScopedStorageKey(SETTINGS_STORAGE_KEY), settings);
     if (!stored) {
         console.error('Failed to save local user settings');
     }
