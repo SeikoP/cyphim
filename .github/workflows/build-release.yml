@@ -276,7 +276,6 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
-    if: ${{ success() && env.DISCORD_WEBHOOK != '' }}
 
     steps:
       - name: Download tất cả artifacts
@@ -332,6 +331,11 @@ jobs:
           APK_URL: ${{ steps.links.outputs.apk_url }}
         run: |
           set -euo pipefail
+
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            echo "DISCORD_RELEASE_WEBHOOK is empty. Skip Discord notification."
+            exit 0
+          fi
 
           python - <<'PY'
           import json
