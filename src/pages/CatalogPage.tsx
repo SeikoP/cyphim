@@ -164,7 +164,7 @@ export function CatalogPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
-      <div className="cp-panel cp-reveal mb-5 p-4 sm:p-5">
+      <div className="cp-detail-section cp-reveal mb-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="cp-eyebrow">Duyệt kho phim OPhim</p>
@@ -193,7 +193,7 @@ export function CatalogPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
-        <aside className="cp-panel cp-reveal p-4 lg:sticky lg:top-24" style={{ animationDelay: "40ms" }}>
+        <aside className="cp-studio-sidebar cp-reveal p-4 lg:sticky lg:top-24" style={{ animationDelay: "40ms" }}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="cp-title-section text-base">Bộ lọc</h2>
             {activeFilterCount > 0 && (
@@ -267,7 +267,7 @@ export function CatalogPage() {
         </aside>
 
         <div>
-          <div className="cp-panel cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
+          <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
             <p className="text-sm text-slate-300">
               Trang <span className="font-semibold text-white">{page}</span> / {totalPages}
               {movies.length > 0 && (
@@ -305,7 +305,7 @@ export function CatalogPage() {
           {error && <p className="cp-error mb-4">{error}</p>}
 
           {!loading && !error && movies.length === 0 && (
-            <div className="cp-panel p-4 text-sm text-slate-300">
+            <div className="cp-detail-section p-5 text-sm text-slate-300">
               Không có phim nào khớp với bộ lọc hiện tại.
             </div>
           )}

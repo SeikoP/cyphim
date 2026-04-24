@@ -2,7 +2,6 @@ import { useState } from "react";
 import { NotificationPrefsPanel } from "../components/NotificationPrefsPanel";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { useAuth } from "../contexts/AuthContext";
-import { UI_CLASSNAMES } from "../lib/ui-config";
 import { clearRuntimeCacheScope, type RuntimeCacheScope } from "../runtime/cache/cache-scopes";
 import { resetOperationRecoveryState, useOperationRecoveryStatus } from "../runtime/recovery/operation-recovery";
 import { getPlaybackRecoverySnapshot, resetPlaybackRecoveryState } from "../runtime/recovery/playback-recovery";
@@ -80,13 +79,29 @@ export function SettingsPage() {
 
     return (
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-            <div className={`cp-reveal p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
+            <div className="cp-detail-section cp-reveal p-5 sm:p-6">
                 <h1 className="cp-title-page">Cài đặt</h1>
                 <p className="cp-subtitle mt-1">Quản lý tuỳ chọn phát video và thông báo đồng bộ trên nhiều thiết bị.</p>
+                {runtimeStatus && (
+                    <div className="cp-stat-grid mt-5">
+                        <article className="cp-stat-card">
+                            <p className="cp-stat-label">Cloud</p>
+                            <p className="cp-stat-value">{runtimeStatus.config.cloudEnabled ? "On" : "Off"}</p>
+                        </article>
+                        <article className="cp-stat-card">
+                            <p className="cp-stat-label">Offline</p>
+                            <p className="cp-stat-value">{runtimeStatus.capabilities.offlineDownload ? "Ready" : "No"}</p>
+                        </article>
+                        <article className="cp-stat-card">
+                            <p className="cp-stat-label">Issues</p>
+                            <p className="cp-stat-value">{runtimeStatus.issues.length}</p>
+                        </article>
+                    </div>
+                )}
             </div>
 
             {runtimeStatus && (
-                <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "20ms" }}>
+                <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "20ms" }}>
                     <h2 className="cp-title-section mb-3">Runtime</h2>
                     <div className="flex flex-wrap gap-2 text-xs">
                         <span className="cp-chip">Mode: {runtimeStatus.config.mode}</span>
@@ -133,7 +148,7 @@ export function SettingsPage() {
 
             {/* Cloud Sync Panel */}
             {user && (
-                <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "30ms" }}>
+                <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "30ms" }}>
                     <h2 className="cp-title-section mb-3">Đồng bộ Cloud</h2>
                     <p className="text-sm text-slate-400 mb-3">
                         Đăng nhập: <span className="text-white">{user.email}</span>
@@ -154,7 +169,7 @@ export function SettingsPage() {
                 </div>
             )}
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "45ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "45ms" }}>
                 <h2 className="cp-title-section mb-3">Cache phát video</h2>
                 <p className="mb-3 text-sm text-slate-400">
                     Dùng khi mục xem tiếp hoặc lịch sử mở lại bằng nguồn cũ và phát lỗi. Tác vụ này sẽ xóa cache nguồn phát đã lưu và buộc app lấy link mới từ API.
@@ -173,7 +188,7 @@ export function SettingsPage() {
                 )}
             </div>
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "48ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "48ms" }}>
                 <h2 className="cp-title-section mb-3">Quản trị cache runtime</h2>
                 <p className="mb-3 text-sm text-slate-400">
                     Xóa cache theo từng vùng dữ liệu khi TMDB, OPhim hoặc dữ liệu tổng hợp bị stale. Phần này không đụng vào lịch sử xem tiếp trừ khi bạn dùng mục cache phát video ở trên.
@@ -196,7 +211,7 @@ export function SettingsPage() {
                 )}
             </div>
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "52ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "52ms" }}>
                 <h2 className="cp-title-section mb-3">Playback Recovery</h2>
                 <p className="mb-3 text-sm text-slate-400">
                     Runtime sẽ tự theo dõi các lỗi phát lặp lại theo từng tập/server. Khi vượt ngưỡng, app sẽ tự xóa cache phát video để ép lấy nguồn mới.
@@ -230,7 +245,7 @@ export function SettingsPage() {
                 )}
             </div>
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "55ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "55ms" }}>
                 <h2 className="cp-title-section mb-3">Operation Recovery</h2>
                 <div className="space-y-2">
                     {recoveryStates.map((entry) => (
@@ -264,7 +279,7 @@ export function SettingsPage() {
                 )}
             </div>
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "57ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "57ms" }}>
                 <h2 className="cp-title-section mb-3">Scheduler</h2>
                 <p className="mb-3 text-sm text-slate-400">
                     Các task nền đang được runtime scheduler quản lý theo namespace để tránh trùng timer và giúp quan sát vòng đời service.
@@ -292,7 +307,7 @@ export function SettingsPage() {
                 )}
             </div>
 
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "58ms" }}>
+            <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "58ms" }}>
                 <h2 className="cp-title-section mb-3">Storage Policy</h2>
                 <p className="mb-3 text-sm text-slate-400">
                     Các key local chính của app đã được phân loại theo phạm vi sử dụng để runtime quản lý cache, sync cloud và migration nhất quán hơn.
@@ -314,12 +329,12 @@ export function SettingsPage() {
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
-                <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
+                <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
                     <h2 className="cp-title-section mb-3">Tùy chọn phát video</h2>
                     <SettingsPanel compact={false} />
                 </div>
 
-                <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "110ms" }}>
+                <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "110ms" }}>
                     <h2 className="cp-title-section mb-3">Tùy chọn thông báo</h2>
                     <NotificationPrefsPanel />
                 </div>

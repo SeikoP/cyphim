@@ -63,6 +63,48 @@ function generateRelatedSearchQueries(input: { title: string; originTitle: strin
   return Array.from(new Set(pool)).slice(0, 4);
 }
 
+function scoreRelatedMovie(
+  currentMovie: MovieDetail["movie"],
+  candidate: Movie,
+  searchQueries: string[]
+): number {
+  const currentCategorySlugs = new Set((currentMovie.category || []).map((item) => item.slug).filter(Boolean));
+  const currentCountrySlugs = new Set((currentMovie.country || []).map((item) => item.slug).filter(Boolean));
+  const candidateCategorySlugs = new Set((candidate.category || []).map((item) => item.slug).filter(Boolean));
+  const candidateCountrySlugs = new Set((candidate.country || []).map((item) => item.slug).filter(Boolean));
+  const normalizedCandidateTitle = decodeUnicode(candidate.name || candidate.origin_name || "").toLocaleLowerCase("vi");
+  const normalizedOriginTitle = decodeUnicode(candidate.origin_name || "").toLocaleLowerCase("vi");
+
+  let score = 0;
+
+  currentCategorySlugs.forEach((slug) => {
+    if (candidateCategorySlugs.has(slug)) score += 4;
+  });
+
+  currentCountrySlugs.forEach((slug) => {
+    if (candidateCountrySlugs.has(slug)) score += 2;
+  });
+
+  if (currentMovie.year && candidate.year) {
+    const yearDistance = Math.abs(currentMovie.year - candidate.year);
+    if (yearDistance === 0) score += 2;
+    else if (yearDistance <= 1) score += 1;
+  }
+
+  searchQueries.forEach((query) => {
+    const normalizedQuery = decodeUnicode(query).toLocaleLowerCase("vi");
+    if (!normalizedQuery) return;
+    if (normalizedCandidateTitle.includes(normalizedQuery)) score += 2;
+    if (normalizedOriginTitle.includes(normalizedQuery)) score += 1;
+  });
+
+  if (candidate.quality && candidate.quality === currentMovie.quality) {
+    score += 0.5;
+  }
+
+  return score;
+}
+
 export function MovieDetailPage() {
   useEpisodeTrackerSnapshot();
   const runtimeStatus = useRuntimeStatus();
@@ -271,18 +313,20 @@ export function MovieDetailPage() {
           return;
         }
 
-        const categorySlugs = (currentMovie.category || [])
-          .map((item) => item.slug)
-          .filter(Boolean)
-          .slice(0, 2);
+        const categorySlugs = (currentMovie.category || []).map((item) => item.slug).filter(Boolean).slice(0, 3);
+        const countrySlugs = (currentMovie.country || []).map((item) => item.slug).filter(Boolean).slice(0, 2);
 
-        const categoryPromises = categorySlugs.map((categorySlug) =>
-          getCategoryMovies("the-loai", categorySlug, 1)
-        );
-        const searchPromises = relatedSearchQueries.map((query) => searchMovies(query));
-        const latestMoviesPromise = getNewMovies(1);
+        const categoryPromises = categorySlugs.map((categorySlug) => getCategoryMovies("the-loai", categorySlug, 1));
+        const countryPromises = countrySlugs.map((countrySlug) => getCategoryMovies("quoc-gia", countrySlug, 1));
+        const searchPromises = relatedSearchQueries.slice(0, 3).map((query) => searchMovies(query));
+        const latestMoviesPromises = [getNewMovies(1), getNewMovies(2)];
 
-        const settledResults = await Promise.allSettled([...categoryPromises, ...searchPromises, latestMoviesPromise]);
+        const settledResults = await Promise.allSettled([
+          ...categoryPromises,
+          ...countryPromises,
+          ...searchPromises,
+          ...latestMoviesPromises,
+        ]);
 
         if (cancelled) return;
 
@@ -303,22 +347,10 @@ export function MovieDetailPage() {
         });
 
         const prioritizedItems = Array.from(combined.values())
-          .map((item) => {
-            const itemCategories = (item.category || []).map((category) => category.slug);
-            const sharesCategory = categorySlugs.some((slug) => itemCategories.includes(slug));
-            const title = decodeUnicode(item.name || item.origin_name || "");
-            const sharesQuery = relatedSearchQueries.some((query) =>
-              title.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi"))
-            );
-            const sameCountry = (item.country || []).some((country) =>
-              (currentMovie.country || []).some((currentCountry) => currentCountry.slug === country.slug)
-            );
-
-            return {
-              item,
-              score: (sharesCategory ? 3 : 0) + (sharesQuery ? 2 : 0) + (sameCountry ? 1 : 0),
-            };
-          })
+          .map((item) => ({
+            item,
+            score: scoreRelatedMovie(currentMovie, item, relatedSearchQueries),
+          }))
           .sort((left, right) => right.score - left.score || (right.item.year ?? 0) - (left.item.year ?? 0))
           .map((entry) => entry.item)
           .slice(0, RELATED_MOVIES_LIMIT);
@@ -470,21 +502,26 @@ export function MovieDetailPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-      <div className="cp-panel relative overflow-hidden p-4 sm:p-6">
+    <section className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-8">
+      <div className="cp-detail-hero overflow-hidden p-4 sm:p-6">
         {heroBackdrop && (
           <>
             <div
-              className="absolute inset-0 bg-cover bg-center opacity-20"
+              className="absolute inset-0 bg-cover bg-center opacity-25"
               style={{ backgroundImage: `url(${heroBackdrop})` }}
               aria-hidden="true"
             />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.2),transparent_35%),linear-gradient(135deg,rgba(2,6,23,0.95),rgba(15,23,42,0.88),rgba(2,6,23,0.96))]" aria-hidden="true" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.22),transparent_35%),radial-gradient(circle_at_bottom_left,rgba(216,162,76,0.18),transparent_28%),linear-gradient(135deg,rgba(2,6,23,0.92),rgba(15,23,42,0.78),rgba(2,6,23,0.96))]" aria-hidden="true" />
           </>
         )}
+        {poster && (
+          <div className="cp-detail-poster-backdrop" aria-hidden="true">
+            <img src={poster} alt="" className="h-full w-full object-cover" />
+          </div>
+        )}
 
-        <div className="relative grid gap-6 sm:grid-cols-[260px_1fr]">
-        <div className="overflow-hidden rounded-[1.4rem] border border-white/10 bg-slate-950 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)] sm:sticky sm:top-24 sm:h-fit">
+        <div className="relative z-[1] grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="cp-detail-sidebar overflow-hidden sm:sticky sm:top-24 sm:h-fit">
           {poster ? (
             <img src={poster} alt={movie.name} className="h-full w-full object-cover" />
           ) : (
@@ -492,10 +529,13 @@ export function MovieDetailPage() {
           )}
         </div>
 
-        <div className="rounded-[1.4rem] border border-white/10 bg-black/20 p-4 backdrop-blur-sm sm:p-5">
+        <div className="cp-detail-content p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="cp-title-page">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
-            <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
+            <div>
+              <p className="cp-eyebrow">Hồ sơ phim</p>
+              <h1 className="cp-title-page mt-2">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
               <button
                 type="button"
                 aria-pressed={favorite}
@@ -545,63 +585,103 @@ export function MovieDetailPage() {
           </div>
 
           {watchlistMessage && <p className="mt-2 inline-flex rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">{watchlistMessage}</p>}
-          <div className="mt-2">
-            <p className="line-clamp-4 whitespace-pre-line text-sm leading-6 text-slate-300">
-              {movieDescription || "Đang cập nhật mô tả"}
-            </p>
-            {isTranslatingDescription && (
-              <p className="mt-2 text-xs text-amber-300">Đang dịch mô tả sang tiếng Việt...</p>
-            )}
-            {showTranslationBadge && (
-              <p className="mt-2 text-xs text-emerald-300">Bản dịch tự động từ mô tả gốc.</p>
-            )}
-          </div>
+          <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
+            <div>
+              <p className="whitespace-pre-line text-sm leading-7 text-slate-300">
+                {movieDescription || "Đang cập nhật mô tả"}
+              </p>
+              {isTranslatingDescription && (
+                <p className="mt-2 text-xs text-amber-300">Đang dịch mô tả sang tiếng Việt...</p>
+              )}
+              {showTranslationBadge && (
+                <p className="mt-2 text-xs text-emerald-300">Bản dịch tự động từ mô tả gốc.</p>
+              )}
 
-          <div className="mt-4 grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
-            <p><span className="font-semibold">Đạo diễn:</span> {decodeUnicode(directors.join(", ") || "Đang cập nhật")}</p>
-            <div>
-              <p className="font-semibold">Diễn viên:</p>
-              <div className="mt-1 flex flex-wrap gap-2">
-                {actorList.length === 0 && <span>Đang cập nhật</span>}
-                {actorList.map((actor) => (
-                  <Link
-                    key={actor}
-                    to={`/dien-vien/${encodeURIComponent(actor)}`}
-                    className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
-                  >
-                    {actor}
-                  </Link>
-                ))}
+              <div className="mt-6 grid gap-4 text-sm text-slate-300 sm:grid-cols-2">
+                <p><span className="font-semibold text-white">Đạo diễn:</span> {decodeUnicode(directors.join(", ") || "Đang cập nhật")}</p>
+                <p><span className="font-semibold text-white">Thời lượng:</span> {decodeUnicode(movie.time || "Đang cập nhật")}</p>
+                <div>
+                  <p className="font-semibold text-white">Thể loại</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {(movie.category || []).length === 0 && <span>Đang cập nhật</span>}
+                    {(movie.category || []).map((item) => (
+                      <Link
+                        key={item.slug}
+                        to={`/the-loai/${encodeURIComponent(item.slug)}`}
+                        className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                      >
+                        {decodeUnicode(item.name)}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="font-semibold text-white">Quốc gia</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {(movie.country || []).length === 0 && <span>Đang cập nhật</span>}
+                    {(movie.country || []).map((item) => (
+                      <Link
+                        key={item.slug}
+                        to={`/quoc-gia/${encodeURIComponent(item.slug)}`}
+                        className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                      >
+                        {decodeUnicode(item.name)}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
-            <div>
-              <p className="font-semibold">Thể loại:</p>
-              <div className="mt-1 flex flex-wrap gap-2">
-                {(movie.category || []).length === 0 && <span>Đang cập nhật</span>}
-                {(movie.category || []).map((item) => (
-                  <Link
-                    key={item.slug}
-                    to={`/the-loai/${encodeURIComponent(item.slug)}`}
-                    className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
-                  >
-                    {decodeUnicode(item.name)}
-                  </Link>
-                ))}
+
+            <div className="space-y-4">
+              <div className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
+                {heroBackdrop ? (
+                  <div className="relative">
+                    <img src={heroBackdrop} alt={movie.name} className="aspect-[16/10] w-full object-cover" />
+                    <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent,rgba(2,6,23,0.72))]" />
+                    <div className="absolute inset-x-0 bottom-0 p-4">
+                      <p className="text-xs uppercase tracking-[0.28em] text-amber-200/80">Spotlight</p>
+                      <p className="mt-2 text-sm font-semibold text-white">
+                        {statusMeta.statusLabel}{statusMeta.totalEpisodesLabel ? ` • ${statusMeta.totalEpisodesLabel}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex aspect-[16/10] items-center justify-center text-sm text-slate-500">Không có ảnh nền</div>
+                )}
               </div>
-            </div>
-            <div>
-              <p className="font-semibold">Quốc gia:</p>
-              <div className="mt-1 flex flex-wrap gap-2">
-                {(movie.country || []).length === 0 && <span>Đang cập nhật</span>}
-                {(movie.country || []).map((item) => (
-                  <Link
-                    key={item.slug}
-                    to={`/quoc-gia/${encodeURIComponent(item.slug)}`}
-                    className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
-                  >
-                    {decodeUnicode(item.name)}
-                  </Link>
-                ))}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
+                  <p className="mt-2 text-lg font-semibold text-white">
+                    {tracker?.lastSeenEpisode ? decodeUnicode(tracker.lastSeenEpisode) : "Chưa xem"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong ứng dụng.</p>
+                </div>
+                <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Cập nhật</p>
+                  <p className="mt-2 text-lg font-semibold text-white">
+                    {tracker?.lastKnownEpisode ? decodeUnicode(tracker.lastKnownEpisode) : decodeUnicode(movie.current_episode || "Đang cập nhật")}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">Snapshot tập mới nhất mà app đang biết.</p>
+                </div>
+              </div>
+
+              <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-4">
+                <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Diễn viên nổi bật</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {actorList.length === 0 && <span className="text-sm text-slate-400">Đang cập nhật</span>}
+                  {actorList.slice(0, 8).map((actor) => (
+                    <Link
+                      key={actor}
+                      to={`/dien-vien/${encodeURIComponent(actor)}`}
+                      className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                    >
+                      {actor}
+                    </Link>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -609,7 +689,7 @@ export function MovieDetailPage() {
         </div>
       </div>
 
-      <div className="cp-panel p-4 sm:p-6">
+      <div className="cp-detail-section p-4 sm:p-6">
         {relatedKeywords.length > 0 && (
           <div className="mb-5">
             <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
@@ -706,7 +786,7 @@ export function MovieDetailPage() {
 
         <div className="space-y-4">
           {servers.map((server, serverIndex) => (
-            <div key={`${server.name}-${serverIndex}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div key={`${server.name}-${serverIndex}`} className="rounded-[1.3rem] border border-white/10 bg-white/[0.03] p-3">
               {(() => {
                 const episodeGroups = chunkEpisodes(server.items, EPISODES_PER_GROUP);
                 const activeGroupIndex = Math.min(
@@ -797,11 +877,11 @@ export function MovieDetailPage() {
         </div>
       </div>
 
-      <div className="cp-panel p-4 sm:p-6">
+      <div className="cp-detail-section p-4 sm:p-6">
         <div className="cp-section-header">
           <div>
             <h2 className="cp-title-section">Có thể bạn cũng thích</h2>
-            <p className="mt-1 text-xs text-slate-500">Gợi ý từ cùng thể loại và kết quả tìm kiếm gần với phim hiện tại.</p>
+            <p className="mt-1 text-xs text-slate-500">Gợi ý được chấm điểm từ thể loại, quốc gia, năm phát hành và độ gần tên phim.</p>
           </div>
         </div>
 

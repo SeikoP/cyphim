@@ -63,7 +63,7 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-transparent">
       {bootstrapWarning ? (
-        <div style={{ padding: "10px 16px", background: "rgba(120,53,15,.82)", color: "#fde68a", borderBottom: "1px solid rgba(251,191,36,.25)", fontSize: 13 }}>
+        <div style={{ padding: "10px 16px", background: "rgba(92,51,24,.82)", color: "#f8ddb0", borderBottom: "1px solid rgba(216,162,76,.25)", fontSize: 13 }}>
           {bootstrapWarning} Cần có đầy đủ các biến: {REQUIRED_APP_ENV_KEYS.join(", ")}
         </div>
       ) : null}

@@ -610,15 +610,20 @@ export function PlayerPage() {
   }, [persistPlaybackProgress, playerKind]);
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
-      <div className="cp-panel cp-reveal p-4 sm:p-5">
-        <h1 className="cp-title-page mb-2">Đang xem: {decodeUnicode(episodeName)}</h1>
-        <p className="cp-subtitle">Player phát trực tiếp từ link API (embed/m3u8/media), không qua runtime trung gian.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
-          <span className="cp-chip">Nguồn phát: {currentSourceLabel}</span>
-          <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
-          <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>
+    <section className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-8">
+      <div className="cp-detail-section cp-reveal p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="cp-eyebrow">Player</p>
+            <h1 className="cp-title-page mt-2">Đang xem: {decodeUnicode(episodeName)}</h1>
+            <p className="cp-subtitle mt-2">Phát trực tiếp từ link API, ưu tiên M3U8 hoặc media trực tiếp trước khi fallback.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
+            <span className="cp-chip">Nguồn phát: {currentSourceLabel}</span>
+            <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
+            <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>
+          </div>
         </div>
       </div>
 
@@ -634,7 +639,7 @@ export function PlayerPage() {
       {playerError && <div className="cp-error">{playerError}</div>}
 
       {isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && !resolvedMpegtsUrl && !resolvedMediaUrl && (
-        <div className="cp-panel px-4 py-5 text-sm text-slate-300">
+        <div className="cp-control-slab text-sm text-slate-300">
           Đang tải nguồn phát cho tập này...
         </div>
       )}
@@ -645,78 +650,112 @@ export function PlayerPage() {
         </div>
       )}
 
-      {availableServers.length > 0 && (
-        <div className="cp-panel space-y-3 p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
-            {availableServers.map((server) => {
-              const active = server.name === (currentServer?.name || "");
-              return (
+      <div className="cp-player-layout">
+        <div className="space-y-4">
+          {autoplayCountdown > 0 && (
+            <div className="cp-detail-section p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-white">
+                    Phát tập tiếp theo trong <span className="font-bold text-amber-300">{autoplayCountdown}</span> giây
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {nextEpisode ? decodeUnicode(nextEpisode.name || "Tập tiếp theo") : "Tập tiếp theo"}
+                  </p>
+                </div>
                 <button
-                  key={server.name}
-                  type="button"
-                  onClick={() => onChangeServer(server.name)}
-                  aria-label={`Chọn ${server.name}`}
-                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                  onClick={() => {
+                    setAutoplayCountdown(0);
+                    setNextEpisode(null);
+                  }}
+                  className="cp-btn cp-btn-ghost text-sm"
                 >
-                  {server.name}
+                  Hủy
                 </button>
-              );
-            })}
-          </div>
+              </div>
 
-          {currentServer && (
-            <div className="flex flex-wrap gap-2">
-              {currentServer.items.map((ep, index) => {
-                const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
-                const canPlay = ep.link_embed || ep.link_m3u8;
-                return canPlay ? (
+              <div className="mt-3 h-2 overflow-hidden rounded-full border border-white/15 bg-white/10">
+                <div
+                  className="h-full rounded-full bg-[linear-gradient(90deg,#f59e0b,#e50914)] transition-all duration-1000"
+                  style={{ width: `${autoplayProgressPercent}%` }}
+                />
+              </div>
+
+              {nextEpisode && currentServer && (
+                <div className="mt-3 flex justify-end">
                   <button
-                    key={`${currentServer.name}-${ep.name}-${index}`}
                     type="button"
-                    onClick={() => jumpToEpisode(ep, currentServer.name)}
-                    aria-label={`Phát ${decodeUnicode(ep.name || `Tập ${index + 1}`)}`}
-                    className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                    onClick={() => {
+                      jumpToEpisode(nextEpisode, currentServer.name);
+                      setAutoplayCountdown(0);
+                      setNextEpisode(null);
+                    }}
+                    className="cp-btn cp-btn-secondary"
                   >
-                    {decodeUnicode(ep.name || `Tập ${index + 1}`)}
+                    Phát ngay tập tiếp theo
                   </button>
-                ) : (
-                  <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
-                    {decodeUnicode(ep.name || `Tập ${index + 1}`)}
-                  </span>
-                );
-              })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
+            <div className="cp-player-stage p-2">
+              <video
+                ref={videoRef}
+                className="aspect-video w-full rounded-[1.2rem]"
+                controls
+                autoPlay
+                playsInline
+                title={`Trình phát ${decodeUnicode(episodeName)}`}
+              />
+            </div>
+          ) : resolvedEmbedUrl ? (
+            <div className="cp-player-stage p-2">
+              <iframe
+                src={resolvedEmbedUrl}
+                className="aspect-video w-full rounded-[1.2rem]"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+                loading="eager"
+                referrerPolicy="no-referrer"
+                title={`Trình phát ${decodeUnicode(episodeName)}`}
+              />
+            </div>
+          ) : (
+            <div className="cp-detail-section p-5 text-sm text-slate-300">
+              Khu vực phát sẽ hiển thị tại đây khi có nguồn phát hợp lệ.
             </div>
           )}
         </div>
-      )}
 
-      {playerKind === "hls" && qualityOptions.length > 0 && (
-        <div className="cp-panel space-y-3 p-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
-              <div className="flex flex-wrap gap-1">
-                <button
-                  onClick={() => handleQualityChange(-1)}
-                  className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                >
-                  Tự động
-                </button>
-                {qualityOptions.map((quality, idx) => (
+        <aside className="cp-player-sidebar p-4">
+          <div className="cp-soft-list">
+            {playerKind === "hls" && qualityOptions.length > 0 && (
+              <div className="cp-control-slab space-y-3">
+                <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
+                <div className="flex flex-wrap gap-1.5">
                   <button
-                    key={idx}
-                    onClick={() => handleQualityChange(idx)}
-                    className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                    title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
+                    onClick={() => handleQualityChange(-1)}
+                    className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
                   >
-                    {quality.height}p
+                    Tự động
                   </button>
-                ))}
+                  {qualityOptions.map((quality, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handleQualityChange(idx)}
+                      className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                      title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
+                    >
+                      {quality.height}p
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="space-y-2">
+            <div className="cp-control-slab space-y-3">
               <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                 Âm lượng: {settings.volume}%
               </label>
@@ -729,85 +768,58 @@ export function PlayerPage() {
                 className="cp-range"
               />
             </div>
+
+            {availableServers.length > 0 && (
+              <div className="cp-control-slab space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
+                <div className="flex flex-wrap gap-2">
+                  {availableServers.map((server) => {
+                    const active = server.name === (currentServer?.name || "");
+                    return (
+                      <button
+                        key={server.name}
+                        type="button"
+                        onClick={() => onChangeServer(server.name)}
+                        aria-label={`Chọn ${server.name}`}
+                        className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                      >
+                        {server.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {currentServer && (
+              <div className="cp-control-slab space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
+                <div className="flex flex-wrap gap-2">
+                  {currentServer.items.map((ep, index) => {
+                    const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+                    const canPlay = ep.link_embed || ep.link_m3u8;
+                    return canPlay ? (
+                      <button
+                        key={`${currentServer.name}-${ep.name}-${index}`}
+                        type="button"
+                        onClick={() => jumpToEpisode(ep, currentServer.name)}
+                        aria-label={`Phát ${decodeUnicode(ep.name || `Tập ${index + 1}`)}`}
+                        className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                      >
+                        {decodeUnicode(ep.name || `Tập ${index + 1}`)}
+                      </button>
+                    ) : (
+                      <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
+                        {decodeUnicode(ep.name || `Tập ${index + 1}`)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
-
-      {autoplayCountdown > 0 && (
-        <div className="cp-panel p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex-1">
-              <p className="text-sm font-medium text-white">
-                Phát tập tiếp theo trong <span className="font-bold text-amber-300">{autoplayCountdown}</span> giây
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {nextEpisode ? decodeUnicode(nextEpisode.name || "Tập tiếp theo") : "Tập tiếp theo"}
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setAutoplayCountdown(0);
-                setNextEpisode(null);
-              }}
-              className="cp-btn cp-btn-ghost text-sm"
-            >
-              Hủy
-            </button>
-          </div>
-
-          <div className="mt-3 h-2 overflow-hidden rounded-full border border-white/15 bg-white/10">
-            <div
-              className="h-full rounded-full bg-[linear-gradient(90deg,#f59e0b,#e50914)] transition-all duration-1000"
-              style={{ width: `${autoplayProgressPercent}%` }}
-            />
-          </div>
-
-          {nextEpisode && currentServer && (
-            <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  jumpToEpisode(nextEpisode, currentServer.name);
-                  setAutoplayCountdown(0);
-                  setNextEpisode(null);
-                }}
-                className="cp-btn cp-btn-secondary"
-              >
-                Phát ngay tập tiếp theo
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl ? (
-        <div className="cp-media-frame overflow-hidden rounded-2xl p-2">
-          <video
-            ref={videoRef}
-            className="aspect-video w-full rounded-xl"
-            controls
-            autoPlay
-            playsInline
-            title={`Trình phát ${decodeUnicode(episodeName)}`}
-          />
-        </div>
-      ) : resolvedEmbedUrl ? (
-        <div className="cp-media-frame overflow-hidden rounded-2xl p-2">
-          <iframe
-            src={resolvedEmbedUrl}
-            className="aspect-video w-full rounded-xl"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            loading="eager"
-            referrerPolicy="no-referrer"
-            title={`Trình phát ${decodeUnicode(episodeName)}`}
-          />
-        </div>
-      ) : (
-        <div className="cp-panel p-5 text-sm text-slate-300">
-          Khu vực phát sẽ hiển thị tại đây khi có nguồn phát hợp lệ.
-        </div>
-      )}
+        </aside>
+      </div>
     </section>
   );
 }

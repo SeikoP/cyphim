@@ -106,19 +106,20 @@ export function Header() {
   }, [activeDownloads, latestNotifications, newEpisodeEntries, notificationFilter, resolveMovieLabel]);
 
   const navClassName = ({ isActive }: { isActive: boolean }) =>
-    isActive ? "cp-btn cp-btn-primary" : "cp-btn cp-btn-ghost";
+    isActive ? "cp-btn cp-nav-pill cp-nav-pill-active" : "cp-btn cp-nav-pill";
 
   return (
     <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
       <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link to="/" className="text-2xl font-extrabold uppercase tracking-[0.15em] text-[#ff5a5a]">
-              CyPhim
+            <Link to="/" className="cp-brand-mark">
+              <span className="cp-brand-seal" aria-hidden="true">C</span>
+              <span className="flex flex-col">
+                <span className="cp-brand-wordmark">CyPhim</span>
+                <span className="cp-brand-submark">Cinema Library</span>
+              </span>
             </Link>
-            <span className="cp-kbd-chip hidden sm:inline-flex">
-              Bản desktop
-            </span>
           </div>
 
           <nav className="hidden items-center gap-2 text-sm font-medium text-slate-100 md:flex">
@@ -141,7 +142,7 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setNotificationsOpen((prev) => !prev)}
-                className="cp-btn cp-btn-ghost relative px-3"
+                className="cp-btn cp-nav-pill relative px-3"
                 aria-label="Mở thông báo và tiến trình tải"
                 title="Thông báo"
               >
@@ -243,7 +244,7 @@ export function Header() {
                 <button
                   type="button"
                   onClick={() => setAccountOpen((prev) => !prev)}
-                  className="cp-btn cp-btn-ghost"
+                  className="cp-btn cp-nav-pill"
                 >
                   <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
                 </button>

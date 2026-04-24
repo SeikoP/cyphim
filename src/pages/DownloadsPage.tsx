@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UI_CLASSNAMES } from "../lib/ui-config";
 import { mediaRuntime } from "../runtime";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
@@ -82,8 +81,8 @@ export function DownloadsPage() {
     const sourceType = inferOfflineSourceType(item.sourceUrl, inferOfflineDownloadKind(item));
 
     return (
-      <article key={item.id} className="cp-panel flex gap-3 p-3">
-        <div className={`h-24 w-16 flex-shrink-0 overflow-hidden rounded-lg ${UI_CLASSNAMES.mediaFrame}`}>
+      <article key={item.id} className="cp-soft-row flex gap-3">
+        <div className="cp-movie-card-poster h-28 w-20 flex-shrink-0">
           {item.posterUrl ? (
             <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" loading="lazy" />
           ) : (
@@ -186,13 +185,27 @@ export function DownloadsPage() {
 
     return (
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-            <div className={`cp-reveal p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
+            <div className="cp-detail-section cp-reveal p-5 sm:p-6">
                 <h1 className="cp-title-page">Phim đã tải</h1>
                 <p className="cp-subtitle mt-1">{isAndroid ? "Theo dõi tiến trình tải và quản lý file đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
+                <div className="cp-stat-grid mt-5">
+                  <article className="cp-stat-card">
+                    <p className="cp-stat-label">Đang tải</p>
+                    <p className="cp-stat-value">{activeItems.length}</p>
+                  </article>
+                  <article className="cp-stat-card">
+                    <p className="cp-stat-label">Hoàn tất</p>
+                    <p className="cp-stat-value">{readyItems.length}</p>
+                  </article>
+                  <article className="cp-stat-card">
+                    <p className="cp-stat-label">Lỗi</p>
+                    <p className="cp-stat-value">{failedItems.length}</p>
+                  </article>
+                </div>
             </div>
 
             {items.length === 0 ? (
-                <div className="cp-panel p-5 text-center">
+                <div className="cp-detail-section p-6 text-center">
                     <p className="text-sm text-slate-300">Bạn chưa có phim nào được tải về.</p>
                     <Link to="/tim-kiem" className="cp-btn cp-btn-primary mt-3 inline-flex text-xs">
                         Đi tìm phim để tải
@@ -202,20 +215,20 @@ export function DownloadsPage() {
                 <div className="grid gap-6 lg:grid-cols-3">
                     <section className="space-y-3 lg:col-span-1">
                         <h2 className="cp-title-section">Đang tải</h2>
-                        {activeItems.length === 0 ? <p className="text-sm text-slate-400">Không có tác vụ tải đang chạy.</p> : activeItems.map(renderCard)}
+                        {activeItems.length === 0 ? <div className="cp-control-slab text-sm text-slate-400">Không có tác vụ tải đang chạy.</div> : <div className="cp-soft-list">{activeItems.map(renderCard)}</div>}
                     </section>
                     <section className="space-y-3 lg:col-span-1">
                         <h2 className="cp-title-section">Sẵn sàng xem</h2>
-                        {readyItems.length === 0 ? <p className="text-sm text-slate-400">Chưa có phim tải xong.</p> : readyItems.map(renderCard)}
+                        {readyItems.length === 0 ? <div className="cp-control-slab text-sm text-slate-400">Chưa có phim tải xong.</div> : <div className="cp-soft-list">{readyItems.map(renderCard)}</div>}
                     </section>
                     <section className="space-y-3 lg:col-span-1">
                         <h2 className="cp-title-section">Cần xử lý</h2>
                         {failedItems.length === 0 ? (
-                            <div className="cp-panel p-4 text-sm text-slate-400">
+                            <div className="cp-control-slab text-sm text-slate-400">
                                 Không có lỗi tải xuống. Khu vực này sẽ dùng cho khôi phục tải, nhóm thư mục và tính năng quản lý nâng cao ở các bản sau.
                             </div>
                         ) : (
-                            failedItems.map(renderCard)
+                            <div className="cp-soft-list">{failedItems.map(renderCard)}</div>
                         )}
                     </section>
                 </div>

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
@@ -213,15 +212,27 @@ export function HistoryPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
-      <div className={`cp-reveal mb-6 p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
-        <div className="flex items-end justify-between gap-4">
+      <div className="cp-detail-section cp-reveal mb-6 p-5 sm:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
+            <p className="cp-eyebrow">Theo dõi tiến trình</p>
             <h1 className="cp-title-page">Lịch sử xem</h1>
-            <p className="cp-subtitle mt-1">Lịch sử giờ được gom theo từng bộ phim để xem tiếp, mở tập tiếp theo hoặc chọn lại tập bạn muốn.</p>
+            <p className="cp-subtitle mt-1">Mỗi bộ phim là một hồ sơ riêng để xem tiếp, nhảy sang tập kế hoặc chọn lại đúng tập bạn muốn.</p>
           </div>
-          <span className="cp-chip">
-            {groups.length} bộ phim
-          </span>
+          <div className="cp-stat-grid w-full sm:w-auto sm:min-w-[360px]">
+            <article className="cp-stat-card">
+              <p className="cp-stat-label">Bộ phim</p>
+              <p className="cp-stat-value">{groups.length}</p>
+            </article>
+            <article className="cp-stat-card">
+              <p className="cp-stat-label">Tập đã lưu</p>
+              <p className="cp-stat-value">{items.length}</p>
+            </article>
+            <article className="cp-stat-card">
+              <p className="cp-stat-label">Đang theo dõi</p>
+              <p className="cp-stat-value">{groups.filter((group) => group.items.some((item) => item.currentTime > 0)).length}</p>
+            </article>
+          </div>
         </div>
       </div>
 
@@ -234,7 +245,7 @@ export function HistoryPage() {
       )}
 
       {groups.length > 0 && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {groups.map((group, index) => {
             const tracker = getEpisodeTrackerEntry(group.movieSlug);
             const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
@@ -276,80 +287,93 @@ export function HistoryPage() {
             return (
               <article
                 key={group.movieSlug}
-                className="cp-panel cp-reveal overflow-hidden"
+                className="cp-detail-section cp-reveal overflow-hidden"
                 style={{ animationDelay: `${70 + index * 45}ms` }}
               >
-                <div className="relative">
-                  <div className="pointer-events-none absolute inset-x-4 top-4 h-[calc(100%-1.5rem)] rounded-[1.6rem] border border-white/5 bg-white/[0.025]" aria-hidden="true" />
-                  <div className="pointer-events-none absolute inset-x-6 top-6 h-[calc(100%-2rem)] rounded-[1.4rem] border border-white/5 bg-white/[0.02]" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => setExpandedMovieSlug((current) => (current === group.movieSlug ? "" : group.movieSlug))}
+                  className="block w-full text-left transition hover:bg-white/[0.02]"
+                >
+                  <div className="grid gap-4 p-4 md:grid-cols-[120px_minmax(0,1fr)] xl:grid-cols-[120px_minmax(0,1fr)_280px] xl:items-center sm:p-5">
+                    <div className="cp-movie-card-poster aspect-[3/4] overflow-hidden">
+                      {posterUrl ? (
+                        <img src={posterUrl} alt={group.movieName} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full min-h-44 items-center justify-center text-xs text-slate-500">Không có ảnh</div>
+                      )}
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setExpandedMovieSlug((current) => (current === group.movieSlug ? "" : group.movieSlug))}
-                    className="relative z-[1] block w-full text-left transition hover:bg-white/[0.02]"
-                  >
-                    <div className="grid gap-4 p-4 sm:grid-cols-[140px_1fr] sm:p-5">
-                      <div className={`overflow-hidden rounded-[1.2rem] ${UI_CLASSNAMES.mediaFrame}`}>
-                        {posterUrl ? (
-                          <img src={posterUrl} alt={group.movieName} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full min-h-44 items-center justify-center text-xs text-slate-500">Không có ảnh</div>
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="line-clamp-2 text-xl font-semibold text-white">{decodeUnicode(group.movieName)}</p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Cập nhật gần nhất: {formatDate(group.latestUpdatedAt)}
+                          </p>
+                        </div>
+                        <span className="cp-chip">{group.items.length} tập đã xem</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="cp-chip border-[#ff5c45]/35 bg-[#ff5c45]/10 text-[var(--cp-text-strong)]">
+                          Đang dở: {decodeUnicode(latestItem.episodeName)}
+                        </span>
+                        {hasNewEpisode && tracker?.lastKnownEpisode && (
+                          <span className="cp-chip border-amber-400/35 bg-amber-500/10 text-amber-200">
+                            Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}
+                          </span>
+                        )}
+                        {latestProgress >= 95 && (
+                          <span className="cp-chip border-emerald-400/35 bg-emerald-500/10 text-emerald-200">
+                            Đã xem xong tập gần nhất
+                          </span>
                         )}
                       </div>
 
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <p className="line-clamp-2 text-lg font-semibold text-white">{decodeUnicode(group.movieName)}</p>
-                            <p className="mt-1 text-xs text-slate-400">
-                              Cập nhật gần nhất: {formatDate(group.latestUpdatedAt)}
-                            </p>
-                          </div>
-                          <span className="cp-chip">{group.items.length} tập đã xem</span>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                          <span>Dừng ở {formatTime(latestItem.currentTime)}</span>
+                          <span className="font-medium">{Math.floor(latestProgress)}%</span>
+                          <span>{latestItem.duration > 0 ? formatTime(latestItem.duration) : "--:--"}</span>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-cinema-accent/20 px-2 py-0.5 text-xs font-medium text-cinema-accent">
-                            Đang dở: {decodeUnicode(latestItem.episodeName)}
-                          </span>
-                          {hasNewEpisode && tracker?.lastKnownEpisode && (
-                            <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">
-                              Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}
-                            </span>
-                          )}
-                          {latestProgress >= 95 && (
-                            <span className="rounded bg-green-500/20 px-2 py-0.5 text-xs font-medium text-green-400">
-                              ✓ Đã xem xong tập gần nhất
-                            </span>
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>Dừng ở {formatTime(latestItem.currentTime)}</span>
-                            <span className="font-medium">{Math.floor(latestProgress)}%</span>
-                            <span>{latestItem.duration > 0 ? formatTime(latestItem.duration) : "--:--"}</span>
-                          </div>
-                          <div className={`h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
-                            <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${latestProgress}%` }} />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2 text-xs text-slate-400">
-                          {group.items.slice(0, 6).map((item) => (
-                            <span key={`${group.movieSlug}-${item.episodeName}`} className="cp-chip">
-                              {decodeUnicode(item.episodeName)}
-                            </span>
-                          ))}
-                          {group.items.length > 6 && <span className="cp-chip">+{group.items.length - 6} tập</span>}
+                        <div className="cp-progress-track h-1.5 w-full rounded-full">
+                          <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${latestProgress}%` }} />
                         </div>
                       </div>
+
+                      <div className="flex flex-wrap gap-2 text-xs text-slate-400">
+                        {group.items.slice(0, 5).map((item) => (
+                          <span key={`${group.movieSlug}-${item.episodeName}`} className="cp-chip">
+                            {decodeUnicode(item.episodeName)}
+                          </span>
+                        ))}
+                        {group.items.length > 5 && <span className="cp-chip">+{group.items.length - 5} tập</span>}
+                      </div>
                     </div>
-                  </button>
-                </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
+                      <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                        <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Resume</p>
+                        <p className="mt-2 text-lg font-semibold text-white">{formatTime(latestItem.currentTime)}</p>
+                        <p className="mt-1 text-xs text-slate-400">Mốc sẽ được dùng cho lần xem tiếp theo.</p>
+                      </div>
+                      <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                        <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
+                        <p className="mt-2 text-lg font-semibold text-white">{tracker?.lastSeenEpisode ? decodeUnicode(tracker.lastSeenEpisode) : "Chưa có"}</p>
+                        <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong app.</p>
+                      </div>
+                      <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                        <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Trạng thái</p>
+                        <p className="mt-2 text-lg font-semibold text-white">{isExpanded ? "Đang mở" : "Thu gọn"}</p>
+                        <p className="mt-1 text-xs text-slate-400">Nhấn để {isExpanded ? "thu gọn" : "xem chi tiết"} lịch sử phim này.</p>
+                      </div>
+                    </div>
+                  </div>
+                </button>
 
                 {isExpanded && (
-                  <div className="border-t border-[var(--cp-border)] px-4 py-4 sm:px-5">
+                  <div className="border-t border-[var(--cp-border)] px-4 py-5 sm:px-5">
                     <div className="flex flex-wrap gap-2">
                       <Link to={buildResumePlayerLink(latestItem)} className="cp-btn cp-btn-primary text-xs">
                         Xem tiếp {decodeUnicode(latestItem.episodeName)}
@@ -380,13 +404,14 @@ export function HistoryPage() {
                       </button>
                     </div>
 
-                    <div className="mt-4">
-                      <p className="text-sm font-semibold text-white">Các tập đã xem</p>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+                      <div>
+                        <p className="text-sm font-semibold text-white">Các tập đã xem</p>
+                        <div className="mt-3 space-y-3">
                         {group.items.map((item) => {
                           const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
                           return (
-                            <div key={`${group.movieSlug}-${item.episodeName}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                            <div key={`${group.movieSlug}-${item.episodeName}`} className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
                               <div className="flex items-center justify-between gap-2">
                                 <Link to={buildResumePlayerLink(item)} className="text-sm font-medium text-white hover:text-cinema-accent">
                                   {decodeUnicode(item.episodeName)}
@@ -403,24 +428,24 @@ export function HistoryPage() {
                               <p className="mt-2 text-[11px] text-slate-500">
                                 {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
                               </p>
-                              <div className={`mt-2 h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
-                                <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress}%` }} />
+                              <div className="cp-progress-track mt-2 h-1.5 w-full rounded-full">
+                                <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${progress}%` }} />
                               </div>
                             </div>
                           );
                         })}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="mt-5">
-                      <p className="text-sm font-semibold text-white">Chọn tập muốn xem</p>
-                      {detailLoading && <p className="mt-2 text-sm text-slate-400">Đang tải danh sách tập...</p>}
-                      {detailError && <p className="mt-2 text-sm text-rose-300">{detailError}</p>}
-                      {detail && detail.episodes.length === 0 && (
-                        <p className="mt-2 text-sm text-slate-400">Phim này hiện chưa có danh sách tập.</p>
-                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-white">Chọn tập muốn xem</p>
+                        {detailLoading && <p className="mt-2 text-sm text-slate-400">Đang tải danh sách tập...</p>}
+                        {detailError && <p className="mt-2 text-sm text-rose-300">{detailError}</p>}
+                        {detail && detail.episodes.length === 0 && (
+                          <p className="mt-2 text-sm text-slate-400">Phim này hiện chưa có danh sách tập.</p>
+                        )}
 
-                      {detail?.episodes.map((server, serverIndex) => {
+                        {detail?.episodes.map((server, serverIndex) => {
                         const serverItems = Array.isArray(server.items)
                           ? server.items
                           : Array.isArray(server.server_data)
@@ -440,7 +465,7 @@ export function HistoryPage() {
                         }
 
                         return (
-                          <div key={`${group.movieSlug}-${serverName}-${serverIndex}`} className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                          <div key={`${group.movieSlug}-${serverName}-${serverIndex}`} className="mt-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{serverName}</p>
                               {groupsByServer.length > 1 && (
@@ -511,6 +536,7 @@ export function HistoryPage() {
                           </div>
                         );
                       })}
+                      </div>
                     </div>
                   </div>
                 )}
