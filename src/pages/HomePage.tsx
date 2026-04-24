@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
   getPosterUrl,
@@ -32,6 +33,8 @@ function writeTrendingCache(key: string, items: TmdbMovie[]) {
 
 export function HomePage() {
   useEpisodeTrackerSnapshot();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const [favorites, setFavorites] = useState<Movie[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -40,11 +43,12 @@ export function HomePage() {
   const [trending, setTrending] = useState<TmdbMovie[]>([]);
   const [isTrendingLoading, setIsTrendingLoading] = useState(false);
   const [trendingError, setTrendingError] = useState("");
+  const [secondarySectionsReady, setSecondarySectionsReady] = useState(!isAndroidCompact);
   const navigate = useNavigate();
 
   const loadLibrary = () => {
-    setFavorites(getFavorites().slice(0, 6));
-    setContinueItems(getContinueWatching().slice(0, 6));
+    setFavorites(getFavorites().slice(0, isAndroidCompact ? 4 : 6));
+    setContinueItems(getContinueWatching().slice(0, isAndroidCompact ? 4 : 6));
   };
 
   const loadTrending = async (nextType: TrendingType, nextRegion: string) => {
@@ -75,13 +79,27 @@ export function HomePage() {
   useEffect(() => {
     loadLibrary();
     return onLibraryUpdated(loadLibrary);
-  }, []);
+  }, [isAndroidCompact]);
 
   useEffect(() => {
+    if (!isAndroidCompact) {
+      setSecondarySectionsReady(true);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSecondarySectionsReady(true);
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [isAndroidCompact]);
+
+  useEffect(() => {
+    if (!secondarySectionsReady) return;
     loadTrending(trendingType, region).catch(() => {
       // Không chặn render nếu lỗi promise ngoài ý muốn
     });
-  }, [trendingType, region]);
+  }, [secondarySectionsReady, trendingType, region]);
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,31 +107,6 @@ export function HomePage() {
     if (!trimmed) return;
     navigate(`/tim-kiem?keyword=${encodeURIComponent(trimmed)}`);
   };
-
-  const trendingRows = useMemo(() => trending.slice(0, HOME_TRENDING_PREVIEW_LIMIT), [trending]);
-  const heroContinueSpotlight = continueItems[0] ?? null;
-  const heroMovieSpotlight = heroContinueSpotlight ? null : favorites[0] ?? null;
-  const heroPosterWall = useMemo(() => {
-    const pool = [
-      ...continueItems.map((item) => ({
-        key: `continue-${item.movieSlug}-${item.episodeName}`,
-        title: item.movieName,
-        image: getContinuePoster(item),
-      })),
-      ...favorites.map((movie) => ({
-        key: `favorite-${movie.slug}`,
-        title: decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug),
-        image: getPosterUrl(movie),
-      })),
-      ...trendingRows.map((movie) => ({
-        key: `trending-${movie.id}`,
-        title: getTmdbTitle(movie),
-        image: movie.poster_path ? getTmdbPosterUrl(movie.poster_path, "w500") : "",
-      })),
-    ];
-
-    return pool.filter((entry) => entry.image).slice(0, 4);
-  }, [continueItems, favorites, trendingRows]);
 
   const regionButtonClass = (value: string) =>
     `rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${region === value
@@ -151,6 +144,44 @@ export function HomePage() {
     return `${m}:${String(s).padStart(2, "0")}`;
   };
 
+  const trendingRows = useMemo(
+    () => trending.slice(0, isAndroidCompact ? 4 : HOME_TRENDING_PREVIEW_LIMIT),
+    [isAndroidCompact, trending]
+  );
+  const heroContinueSpotlight = continueItems[0] ?? null;
+  const heroMovieSpotlight = heroContinueSpotlight ? null : favorites[0] ?? null;
+  const heroPosterWall = useMemo(() => {
+    const pool = [
+      ...continueItems.map((item) => ({
+        key: `continue-${item.movieSlug}-${item.episodeName}`,
+        title: item.movieName,
+        image: getContinuePoster(item),
+      })),
+      ...favorites.map((movie) => ({
+        key: `favorite-${movie.slug}`,
+        title: decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug),
+        image: getPosterUrl(movie),
+      })),
+      ...trendingRows.map((movie) => ({
+        key: `trending-${movie.id}`,
+        title: getTmdbTitle(movie),
+        image: movie.poster_path ? getTmdbPosterUrl(movie.poster_path, "w500") : "",
+      })),
+    ];
+
+    return pool.filter((entry) => entry.image).slice(0, 4);
+  }, [continueItems, favorites, trendingRows]);
+  const trendingSpotlight = trendingRows[0] ?? null;
+  const trendingSecondary = trendingRows.slice(1, 7);
+  const openTrendingSpotlightSearch = () => {
+    if (!trendingSpotlight) return;
+    navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(trendingSpotlight))}`);
+  };
+
+  const openInternationalRanking = () => {
+    navigate("/xep-hang");
+  };
+
   return (
     <div className="w-full">
 
@@ -158,7 +189,7 @@ export function HomePage() {
           HERO — full-bleed cinematic, dominates the page
       ═══════════════════════════════════════════════════════════ */}
       <div className="cp-home-hero cp-reveal">
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-20 sm:px-10 sm:py-28 lg:py-36">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-12 sm:px-10 sm:py-16 lg:py-18">
           <div className="cp-home-hero-shell">
             <div>
               <p className="cp-eyebrow">Dành cho bạn</p>
@@ -168,11 +199,11 @@ export function HomePage() {
                 theo nhịp xem của chính bạn.
               </h1>
 
-              <p className="cp-hero-kicker mt-6">
+              <p className="cp-hero-kicker mt-5">
                 Theo dõi series đang xem, mở lại đúng tập đang dở, tải video về máy và khám phá các bộ phim mới theo cách gọn gàng, đậm chất điện ảnh.
               </p>
 
-              <form onSubmit={onSearch} className="mt-10 max-w-lg">
+              <form onSubmit={onSearch} className="mt-7 max-w-lg">
                 <div className="flex items-center gap-3">
                   <div className="relative flex-1">
                     <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm">🔍</span>
@@ -194,7 +225,7 @@ export function HomePage() {
                 </div>
               </form>
 
-              <div className="mt-6 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 {HOME_QUICK_LINKS.map((chip) => (
                   <Link key={chip.href} to={chip.href} className="cp-chip">
                     {chip.label}
@@ -202,26 +233,9 @@ export function HomePage() {
                 ))}
               </div>
 
-              <div className="cp-feature-grid mt-10">
-                <article className="cp-feature-card">
-                  <p className="cp-eyebrow">Resume</p>
-                  <p className="mt-3 text-base font-semibold text-white">Tiếp tục xem chính xác hơn</p>
-                  <p className="mt-2 text-sm leading-7 text-slate-400">CyPhim lưu lại vị trí xem, nhóm lịch sử theo từng bộ phim và mở đúng tập đang dở.</p>
-                </article>
-                <article className="cp-feature-card">
-                  <p className="cp-eyebrow">Library</p>
-                  <p className="mt-3 text-base font-semibold text-white">Thư viện cá nhân rõ ràng</p>
-                  <p className="mt-2 text-sm leading-7 text-slate-400">Yêu thích, lịch sử, danh sách xem và tải xuống được gom lại trong cùng một nhịp giao diện.</p>
-                </article>
-                <article className="cp-feature-card">
-                  <p className="cp-eyebrow">Offline</p>
-                  <p className="mt-3 text-base font-semibold text-white">Tải về theo thiết bị</p>
-                  <p className="mt-2 text-sm leading-7 text-slate-400">Desktop và Android có luồng tải riêng để phù hợp hơn với cách bạn xem phim thực tế.</p>
-                </article>
-              </div>
             </div>
 
-            <div className="cp-home-hero-visual hidden lg:block">
+            <div className={`cp-home-hero-visual ${isAndroidCompact ? "hidden" : "hidden lg:block"}`}>
               <div className="cp-home-poster-wall px-8 pt-6">
                 {heroPosterWall.map((entry, index) => (
                   <div
@@ -235,7 +249,7 @@ export function HomePage() {
               </div>
 
               {(heroContinueSpotlight || heroMovieSpotlight) && (
-                <div className="cp-home-floating-card p-5">
+                <div className="cp-home-floating-card p-4">
                   <p className="cp-eyebrow">Đang xem gần đây</p>
                   <p className="mt-3 line-clamp-2 text-lg font-semibold text-white">
                     {heroContinueSpotlight
@@ -259,9 +273,9 @@ export function HomePage() {
       {/* ═══════════════════════════════════════════════════════════
           CONTENT — calm, air between sections does the work
       ═══════════════════════════════════════════════════════════ */}
-      <div className="mx-auto w-full max-w-7xl space-y-20 px-6 py-20 sm:px-10">
+      <div className="mx-auto w-full max-w-7xl space-y-14 px-6 py-14 sm:px-10">
         {(heroContinueSpotlight || heroMovieSpotlight) && (
-          <section className="cp-home-spotlight cp-reveal p-5 sm:p-7" style={{ animationDelay: "50ms" }}>
+          <section className="cp-home-spotlight cp-reveal p-4 sm:p-5" style={{ animationDelay: "50ms" }}>
             <div
               className="cp-home-spotlight-media"
               style={{ backgroundImage: `url(${heroContinueSpotlight ? getContinuePoster(heroContinueSpotlight) : heroMovieSpotlight ? getPosterUrl(heroMovieSpotlight) : ""})` }}
@@ -289,7 +303,7 @@ export function HomePage() {
                         episodeName: heroContinueSpotlight.episodeName,
                         episodeSlug: heroContinueSpotlight.episodeSlug || "",
                         posterUrl: getContinuePoster(heroContinueSpotlight),
-                        resumeAt: String(Math.floor(heroContinueSpotlight.currentTime)),
+                        resumeAt: String(Math.floor(heroContinueSpotlight.resumeTime ?? heroContinueSpotlight.currentTime)),
                         embedUrl: heroContinueSpotlight.embedUrl || "",
                         m3u8Url: heroContinueSpotlight.m3u8Url || "",
                       }).toString()}`}
@@ -308,6 +322,7 @@ export function HomePage() {
                 </div>
               </div>
 
+              {!isAndroidCompact && (
               <div className="grid gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-1">
                 <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
                   <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Xem tiếp</p>
@@ -325,6 +340,7 @@ export function HomePage() {
                   <p className="mt-1 text-xs text-slate-400">Tiêu đề đang nổi bật theo khu vực.</p>
                 </div>
               </div>
+              )}
             </div>
           </section>
         )}
@@ -334,7 +350,7 @@ export function HomePage() {
           <div className="cp-section-header">
             <div>
               <h2 className="cp-title-section">Xu hướng quốc tế</h2>
-              <p className="mt-1 text-xs text-slate-500">Phim đang nổi bật theo khu vực — dữ liệu TMDB</p>
+              <p className="mt-1 text-xs text-slate-500">Một tiêu điểm lớn và danh sách phim nổi bật theo khu vực từ TMDB.</p>
             </div>
             <div className={`flex items-center gap-1 rounded-lg p-1 ${UI_CLASSNAMES.segmented}`}>
               <button
@@ -370,34 +386,111 @@ export function HomePage() {
                 <div key={index} className="h-[76px] animate-pulse rounded-xl bg-white/[0.03]" />
               ))}
             </div>
+          ) : trendingSpotlight ? (
+            <div className={`grid gap-4 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)]"}`}>
+              <article className="cp-home-spotlight group p-5 sm:p-6 text-left">
+                <div
+                  className="cp-home-spotlight-media"
+                  style={{ backgroundImage: `url(${trendingSpotlight.poster_path ? getTmdbPosterUrl(trendingSpotlight.poster_path, "w500") : ""})` }}
+                  aria-hidden="true"
+                />
+                <div className="cp-home-spotlight-grid">
+                  <div>
+                    <p className="cp-eyebrow">Top 1 khu vực {region || "toàn cầu"}</p>
+                    <h3 className="cp-title-section mt-3 max-w-2xl">{getTmdbTitle(trendingSpotlight)}</h3>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="cp-chip">{trendingType === "tv" ? "Series" : "Phim lẻ"}</span>
+                      <span className="cp-chip">★ {trendingSpotlight.vote_average.toFixed(1)}</span>
+                      {trendingSpotlight.release_date && <span className="cp-chip">{trendingSpotlight.release_date.slice(0, 4)}</span>}
+                    </div>
+                    <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
+                      {trendingSpotlight.overview?.trim()
+                        ? trendingSpotlight.overview
+                        : "Tiêu đề đang có sức hút cao nhất trong danh sách xu hướng hiện tại. Mở tìm kiếm để xem thêm các lựa chọn cùng nhịp thịnh hành."}
+                    </p>
+                    <div className="mt-5 flex flex-wrap gap-2">
+                      <button type="button" onClick={openTrendingSpotlightSearch} className="cp-btn cp-btn-primary">
+                        Mở tìm kiếm theo phim này
+                      </button>
+                      <button type="button" onClick={openInternationalRanking} className="cp-btn cp-btn-ghost">
+                        Theo dõi thêm xu hướng
+                      </button>
+                    </div>
+                  </div>
+
+                  {!isAndroidCompact && (
+                  <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
+                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
+                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Vị trí</p>
+                      <p className="mt-2 text-2xl font-semibold text-white">#1</p>
+                      <p className="mt-1 text-xs text-slate-400">Nổi bật nhất trong cụm hiện tại.</p>
+                    </div>
+                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
+                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Điểm số</p>
+                      <p className="mt-2 text-2xl font-semibold text-white">{trendingSpotlight.vote_average.toFixed(1)}</p>
+                      <p className="mt-1 text-xs text-slate-400">Đánh giá trung bình từ TMDB.</p>
+                    </div>
+                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
+                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Loại</p>
+                      <p className="mt-2 text-2xl font-semibold text-white">{trendingSpotlight.media_type === "tv" ? "TV" : "Movie"}</p>
+                      <p className="mt-1 text-xs text-slate-400">Tách riêng để duyệt nhanh hơn.</p>
+                    </div>
+                  </div>
+                  )}
+                </div>
+              </article>
+
+              <div id="xu-huong-danh-sach" className="cp-detail-section p-3 sm:p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="cp-eyebrow">Danh sách nổi bật</p>
+                    <p className="mt-1 text-sm text-slate-400">Các tiêu đề đang lên cùng nhịp với mục tiêu điểm.</p>
+                  </div>
+                  <span className="cp-chip">{trendingSecondary.length} mục</span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {trendingSecondary.map((movie, index) => (
+                    <button
+                      key={movie.id}
+                      type="button"
+                      onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
+                      className="group flex w-full items-center gap-3 rounded-[1.1rem] px-3 py-3 text-left transition-colors hover:bg-white/[0.05]"
+                    >
+                      <span className="w-6 shrink-0 text-center text-[11px] font-bold tabular-nums text-slate-600">
+                        {index + 2}
+                      </span>
+                      <div className="h-[84px] w-[60px] shrink-0 overflow-hidden rounded-[0.95rem] bg-[#1b2130]">
+                        {movie.poster_path ? (
+                          <img
+                            src={getTmdbPosterUrl(movie.poster_path, "w300")}
+                            alt={getTmdbTitle(movie)}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-[9px] text-slate-600">N/A</div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-1 text-[0.92rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{getTmdbTitle(movie)}</p>
+                        <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-500">
+                          <span>{movie.media_type === "tv" ? "Series" : "Phim lẻ"}</span>
+                          <span>★ {movie.vote_average.toFixed(1)}</span>
+                          {movie.release_date && <span>{movie.release_date.slice(0, 4)}</span>}
+                        </div>
+                        <p className="mt-2 line-clamp-2 text-[11px] leading-5 text-slate-400">
+                          {movie.overview?.trim() || "Mở tìm kiếm để xem thêm nội dung liên quan tới phim này."}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : (
-            <div className="grid gap-0.5 xl:grid-cols-2">
-              {trendingRows.map((movie, index) => (
-                <button
-                  key={movie.id}
-                  type="button"
-                  onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
-                  className="cp-reveal group flex items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-white/[0.05]"
-                  style={{ animationDelay: `${80 + index * 22}ms` }}
-                >
-                  {/* Rank number */}
-                  <span className="w-6 shrink-0 text-center text-[11px] font-bold tabular-nums text-slate-600">
-                    {index + 1}
-                  </span>
-                  <div className="h-[72px] w-[52px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
-                    {movie.poster_path ? (
-                      <img src={getTmdbPosterUrl(movie.poster_path, "w300")} alt={getTmdbTitle(movie)} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-[9px] text-slate-600">N/A</div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-1 text-[0.875rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{getTmdbTitle(movie)}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">{movie.media_type === "tv" ? "Series" : "Phim lẻ"}</p>
-                    <p className="mt-0.5 text-[11px] font-medium text-amber-400/60">★ {movie.vote_average.toFixed(1)}</p>
-                  </div>
-                </button>
-              ))}
+            <div className="cp-detail-section p-5 text-sm text-slate-300">
+              Chưa có dữ liệu xu hướng để hiển thị.
             </div>
           )}
         </section>
@@ -409,7 +502,7 @@ export function HomePage() {
               <h2 className="cp-title-section">Xem tiếp</h2>
               <Link to="/lich-su" className="cp-section-link">Xem tất cả →</Link>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={`grid gap-3 ${isAndroidCompact ? "sm:grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
               {continueItems.map((item) => {
                 const progress = getWatchProgress(item);
                 const poster = getContinuePoster(item);
@@ -421,13 +514,13 @@ export function HomePage() {
                   episodeName: item.episodeName,
                   episodeSlug: item.episodeSlug || "",
                   posterUrl: poster,
-                  resumeAt: String(Math.floor(item.currentTime))
+                  resumeAt: String(Math.floor(item.resumeTime ?? item.currentTime))
                 });
                 return (
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
                     to={`/player?${params.toString()}`}
-                    className="cp-home-list-row group flex gap-4 p-3.5 transition-colors hover:bg-white/[0.06]"
+                    className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
                   >
                     <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
                       {poster ? (
@@ -454,6 +547,10 @@ export function HomePage() {
                         {formatUpdatedTime(item.updatedAt)} • Dừng ở {formatTime(item.currentTime)}
                         {item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}
                       </p>
+                      <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{progress}% tiến trình</span>
+                        <span>Mở lại</span>
+                      </div>
                     </div>
                   </Link>
                 );
@@ -477,16 +574,21 @@ export function HomePage() {
               </Link>
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={`grid gap-4 ${isAndroidCompact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
               {favorites.map((movie, index) => {
                 const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                 return (
-                  <article key={movie.slug} className="cp-reveal group cp-editorial-card p-3" style={{ animationDelay: `${120 + index * 40}ms` }}>
+                  <article key={movie.slug} className="cp-reveal group cp-editorial-card p-3.5" style={{ animationDelay: `${120 + index * 40}ms` }}>
                     <div className="cp-movie-card-poster aspect-[16/9]">
                       <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] group-hover:brightness-110" />
                     </div>
                     <div className="mt-3.5 space-y-2.5">
                       <p className="line-clamp-1 text-[0.875rem] font-semibold text-slate-100">{title}</p>
+                      <p className="text-[11px] leading-5 text-slate-500">
+                        {(movie.year ? `${movie.year}` : "Không rõ năm")}
+                        {movie.quality ? ` • ${decodeUnicode(movie.quality)}` : ""}
+                        {(movie.current_episode || movie.episode_current) ? ` • ${decodeUnicode(movie.current_episode || movie.episode_current || "")}` : ""}
+                      </p>
                       <div className="flex gap-2">
                         <Link to={`/phim/${movie.slug}`} className="cp-btn cp-btn-primary flex-1 text-xs">
                           Xem ngay

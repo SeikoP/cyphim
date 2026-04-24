@@ -1,7 +1,4 @@
 import { REQUIRED_APP_ENV_KEYS } from "../../lib/env";
-import { startAutoSync, stopAutoSync } from "../../services/auto-sync";
-import { startEpisodeNotifier, stopEpisodeNotifier } from "../../services/episode-notifier";
-import { recoverStaleOfflineDownloads } from "../../services/offline-downloads";
 import { detectAppRuntimeCapabilities } from "../capabilities/app-capabilities";
 import { getAppRuntimeConfig } from "../config/app-config";
 import { createRuntimeStatus, setRuntimeStatus } from "../status/runtime-status";
@@ -22,6 +19,12 @@ export interface BootstrapSnapshot {
   config: ReturnType<typeof getAppRuntimeConfig>;
   warningMessage: string | null;
 }
+
+type RuntimeServiceCleanup = () => void;
+
+let deferredStartupTimer: number | null = null;
+let runtimeServicesCleanup: RuntimeServiceCleanup | null = null;
+let deferredTasksStarted = false;
 
 function buildEnvWarning(config: ReturnType<typeof getAppRuntimeConfig>): string | null {
   if (config.missingEnvKeys.length === 0) {
@@ -49,8 +52,6 @@ function publishRuntimeStatus(config: ReturnType<typeof getAppRuntimeConfig>, wa
 export function initializeAppBootstrap(diagnostics: BootstrapDiagnostics): BootstrapSnapshot {
   installGlobalRuntimeDiagnostics(diagnostics);
   runStorageMigrations();
-  purgeStaleTmdbCache();
-  recoverStaleOfflineDownloads();
 
   const config = getAppRuntimeConfig();
   const warningMessage = buildEnvWarning(config);
@@ -58,17 +59,22 @@ export function initializeAppBootstrap(diagnostics: BootstrapDiagnostics): Boots
     clearBootstrapWarning();
   }
   publishRuntimeStatus(config, warningMessage);
+  scheduleDeferredBootstrapTasks(config);
 
   return { config, warningMessage };
 }
 
 export function startAppRuntimeServices(): () => void {
-  startEpisodeNotifier();
-  startAutoSync();
+  const config = getAppRuntimeConfig();
+  scheduleRuntimeServicesStart(config);
 
   return () => {
-    stopEpisodeNotifier();
-    stopAutoSync();
+    if (deferredStartupTimer !== null) {
+      window.clearTimeout(deferredStartupTimer);
+      deferredStartupTimer = null;
+    }
+    runtimeServicesCleanup?.();
+    runtimeServicesCleanup = null;
   };
 }
 
@@ -110,4 +116,63 @@ function purgeStaleTmdbCache(): void {
   } catch {
     // Ignore localStorage failures during bootstrap.
   }
+}
+
+function scheduleDeferredBootstrapTasks(config: ReturnType<typeof getAppRuntimeConfig>): void {
+  if (deferredTasksStarted) return;
+  deferredTasksStarted = true;
+
+  const run = async () => {
+    purgeStaleTmdbCache();
+    const { recoverStaleOfflineDownloads } = await import("../../services/offline-downloads");
+    recoverStaleOfflineDownloads();
+  };
+
+  if (config.deferredServices && "requestIdleCallback" in window) {
+    (window as Window & { requestIdleCallback: (callback: () => void, options?: { timeout: number }) => number })
+      .requestIdleCallback(() => {
+        void run();
+      }, { timeout: 1200 });
+    return;
+  }
+
+  window.setTimeout(() => {
+    void run();
+  }, config.deferredServices ? 600 : 50);
+}
+
+function scheduleRuntimeServicesStart(config: ReturnType<typeof getAppRuntimeConfig>): void {
+  if (runtimeServicesCleanup) return;
+
+  const start = async () => {
+    if (runtimeServicesCleanup) return;
+
+    const cleanups: RuntimeServiceCleanup[] = [];
+
+    if (config.device !== "android") {
+      const [{ startEpisodeNotifier, stopEpisodeNotifier }, { startAutoSync, stopAutoSync }] = await Promise.all([
+        import("../../services/episode-notifier"),
+        import("../../services/auto-sync"),
+      ]);
+      startEpisodeNotifier();
+      startAutoSync();
+      cleanups.push(stopEpisodeNotifier, stopAutoSync);
+    }
+
+    runtimeServicesCleanup = () => {
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  };
+
+  if (config.deferredServices && "requestIdleCallback" in window) {
+    (window as Window & { requestIdleCallback: (callback: () => void, options?: { timeout: number }) => number })
+      .requestIdleCallback(() => {
+        void start();
+      }, { timeout: 1800 });
+    return;
+  }
+
+  deferredStartupTimer = window.setTimeout(() => {
+    void start();
+  }, config.deferredServices ? 900 : 120);
 }

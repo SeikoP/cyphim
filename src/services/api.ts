@@ -147,6 +147,14 @@ function parseOphimList(payload: Record<string, unknown>, page: number): Paginat
     episode_current: String(item.episode_current ?? ""),
     category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
     country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
+    tmdb: parseExternalScore(item.tmdb),
+    imdb: parseExternalScore(item.imdb)
+      ? {
+          id: parseExternalScore(item.imdb)?.id,
+          vote_average: parseExternalScore(item.imdb)?.vote_average,
+          vote_count: parseExternalScore(item.imdb)?.vote_count,
+        }
+      : undefined,
   }));
 
   return { items: movies, pagination: { currentPage, totalPages } };
@@ -158,8 +166,8 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
   const category = Array.isArray(raw.category) ? (raw.category as Movie["category"]) : [];
   const country = Array.isArray(raw.country) ? (raw.country as Movie["country"]) : [];
   const episodes = normalizeEpisodes(raw.episodes);
-  const rawTmdb = typeof raw.tmdb === "object" && raw.tmdb ? (raw.tmdb as Record<string, unknown>) : null;
-  const tmdbType = rawTmdb?.type === "movie" || rawTmdb?.type === "tv" ? rawTmdb.type : undefined;
+  const parsedTmdb = parseExternalScore(raw.tmdb);
+  const parsedImdb = parseExternalScore(raw.imdb);
 
   return {
     movie: {
@@ -178,19 +186,12 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
       actor: normalizeStringList(raw.actor ?? raw.casts),
       category,
       country,
-      tmdb: rawTmdb
+      tmdb: parsedTmdb,
+      imdb: parsedImdb
         ? {
-            id: String(rawTmdb.id ?? ""),
-            type: tmdbType,
-            season: rawTmdb.season
-              ? Number(rawTmdb.season)
-              : undefined,
-            vote_average: rawTmdb.vote_average
-              ? Number(rawTmdb.vote_average)
-              : undefined,
-            vote_count: rawTmdb.vote_count
-              ? Number(rawTmdb.vote_count)
-              : undefined,
+            id: parsedImdb.id,
+            vote_average: parsedImdb.vote_average,
+            vote_count: parsedImdb.vote_count,
           }
         : undefined,
     },
@@ -531,6 +532,24 @@ function writeCachedTaxonomy(value: { categories: TaxonomyOption[]; countries: T
     categories: value.categories,
     countries: value.countries
   });
+}
+
+function parseExternalScore(rawValue: unknown): {
+  id?: string;
+  type?: "movie" | "tv";
+  season?: number;
+  vote_average?: number;
+  vote_count?: number;
+} | undefined {
+  if (!rawValue || typeof rawValue !== "object") return undefined;
+  const raw = rawValue as Record<string, unknown>;
+  return {
+    id: typeof raw.id === "string" || typeof raw.id === "number" ? String(raw.id) : undefined,
+    type: raw.type === "movie" || raw.type === "tv" ? raw.type : undefined,
+    season: raw.season ? Number(raw.season) : undefined,
+    vote_average: raw.vote_average ? Number(raw.vote_average) : undefined,
+    vote_count: raw.vote_count ? Number(raw.vote_count) : undefined,
+  };
 }
 
 export function getPosterUrl(movie: Movie): string {

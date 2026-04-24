@@ -1,8 +1,7 @@
-import Hls, { type ErrorData } from "hls.js";
-import mpegts from "mpegts.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { markEpisodeAsSeen } from "../runtime/content/episode-tracker";
 import { buildPlaybackRecoveryKey, clearPlaybackRecoveryRecord, registerPlaybackFailure } from "../runtime/recovery/playback-recovery";
 import { decodeUnicode, getMovieDetail } from "../services/api";
@@ -16,7 +15,16 @@ interface QualityOption {
   bitrate: number;
 }
 
-function getHlsErrorText(data: ErrorData): string {
+type HlsErrorDataLike = {
+  type?: unknown;
+  details?: string;
+  fatal?: boolean;
+  response?: { code?: unknown; text?: unknown };
+  error?: unknown;
+  reason?: unknown;
+};
+
+function getHlsErrorText(data: HlsErrorDataLike): string {
   const rawError = (data as { error?: unknown }).error;
   if (typeof rawError === "string" && rawError.trim()) return rawError.trim();
   const reason = (data as { reason?: unknown }).reason;
@@ -30,6 +38,8 @@ function getHlsErrorText(data: ErrorData): string {
 export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { settings, updateVolume } = useSettings();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   const embedUrl = searchParams.get("embedUrl") || "";
   const m3u8Url = searchParams.get("m3u8Url") || "";
@@ -56,19 +66,33 @@ export function PlayerPage() {
   const [playerKind, setPlayerKind] = useState<PlayerKind>("none");
   const [qualityOptions, setQualityOptions] = useState<QualityOption[]>([]);
   const [selectedQualityLevel, setSelectedQualityLevel] = useState(-1);
+  const [serverPanelOpen, setServerPanelOpen] = useState(!isAndroidCompact);
+  const [episodePanelOpen, setEpisodePanelOpen] = useState(!isAndroidCompact);
   const recoveryKey = useMemo(
     () => buildPlaybackRecoveryKey(movieSlug, episodeName, resolvedServerName || serverName),
     [episodeName, movieSlug, resolvedServerName, serverName]
   );
 
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<Hls | null>(null);
-  const mpegtsRef = useRef<mpegts.Player | null>(null);
+  const hlsRef = useRef<{
+    destroy: () => void;
+    startLoad: () => void;
+    recoverMediaError: () => void;
+    currentLevel: number;
+    levels: Array<{ height: number; bitrate: number }>;
+  } | null>(null);
+  const mpegtsRef = useRef<{
+    destroy: () => void;
+    attachMediaElement: (element: HTMLMediaElement) => void;
+    load: () => void;
+    play: () => Promise<void> | void;
+  } | null>(null);
   const switchedServerKeysRef = useRef<Set<string>>(new Set());
   const lastSavedTimeRef = useRef(0);
+  const lastPersistedResumeRef = useRef(0);
   const hlsRecoveryAttemptsRef = useRef({ network: 0, media: 0 });
   const pendingResumeAtRef = useRef(0);
-  const latestProgressRef = useRef({ currentTime: 0, duration: 0 });
+  const latestProgressRef = useRef({ currentTime: 0, duration: 0, resumeTime: 0 });
 
   const applyResumePosition = useCallback((video: HTMLVideoElement | null) => {
     if (!video) return;
@@ -101,7 +125,17 @@ export function PlayerPage() {
     setSelectedQualityLevel(-1);
     hlsRecoveryAttemptsRef.current = { network: 0, media: 0 };
     pendingResumeAtRef.current = resumeAt > 0 ? resumeAt : 0;
-  }, [embedUrl, m3u8Url, mpegtsUrl, mediaUrl, resumeAt, serverName]);
+    lastPersistedResumeRef.current = resumeAt > 0 ? resumeAt : 0;
+    latestProgressRef.current = {
+      currentTime: resumeAt > 0 ? resumeAt : 0,
+      duration: 0,
+      resumeTime: resumeAt > 0 ? resumeAt : 0,
+    };
+    if (isAndroidCompact) {
+      setServerPanelOpen(false);
+      setEpisodePanelOpen(false);
+    }
+  }, [embedUrl, isAndroidCompact, m3u8Url, mpegtsUrl, mediaUrl, resumeAt, serverName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,6 +290,7 @@ export function PlayerPage() {
 
   useEffect(() => {
     const video = videoRef.current;
+    let cancelled = false;
 
     mpegtsRef.current?.destroy();
     mpegtsRef.current = null;
@@ -265,123 +300,146 @@ export function PlayerPage() {
     setSelectedQualityLevel(-1);
     setPlayerError(null);
 
+    if (isAndroidCompact && resolvedMediaUrl) {
+      setPlayerKind("media");
+      if (!video) return;
+      video.src = resolvedMediaUrl;
+      clearPlaybackRecoveryRecord(recoveryKey);
+      video.addEventListener("loadedmetadata", () => applyResumePosition(video), { once: true });
+      video.addEventListener("canplay", () => applyResumePosition(video), { once: true });
+      void video.play().catch(() => {});
+      return;
+    }
+
     if (resolvedM3u8Url) {
       setPlayerKind("hls");
       if (!video) return;
 
-      if (Hls.isSupported()) {
-        let hlsStarted = false;
-        const hls = new Hls({
-          startPosition: resumeAt > 0 ? resumeAt : -1,
-        });
-        hlsRef.current = hls;
-        hls.loadSource(resolvedM3u8Url);
-        hls.attachMedia(video);
+      const attachHls = async () => {
+        const HlsModule = await import("hls.js");
+        const HlsCtor = HlsModule.default;
+        if (cancelled) return;
 
-        const startupTimer = window.setTimeout(() => {
-          if (hlsStarted) return;
-          if (switchToAlternativeHls("Nguồn HLS không phản hồi.")) {
-            return;
-          }
-          if (switchToEmbedFallback("Nguồn HLS không phản hồi.")) {
-            return;
-          }
-          setPlayerError("Nguồn HLS không phản hồi.");
-        }, 12000);
+        if (HlsCtor.isSupported()) {
+          let hlsStarted = false;
+          const hls = new HlsCtor({
+            startPosition: resumeAt > 0 ? resumeAt : -1,
+          });
+          hlsRef.current = hls;
+          hls.loadSource(resolvedM3u8Url);
+          hls.attachMedia(video);
 
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          hlsStarted = true;
-          window.clearTimeout(startupTimer);
-          clearPlaybackRecoveryRecord(recoveryKey);
-          const nextOptions = hls.levels
-            .map((level) => ({ height: level.height, bitrate: level.bitrate }))
-            .filter((option) => option.height > 0);
-          setQualityOptions(nextOptions);
-          setSelectedQualityLevel(-1);
-          applyResumePosition(video);
-          void video.play().catch(() => {});
-        });
-        hls.on(Hls.Events.ERROR, (_event: string, data: ErrorData) => {
-          const detailText = getHlsErrorText(data);
-          const errorType = String(data.type || "");
-
-          if (data.details === "fragParsingError") {
-            if (switchToAlternativeHls(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) {
+          const startupTimer = window.setTimeout(() => {
+            if (hlsStarted || cancelled) return;
+            if (switchToAlternativeHls("Nguồn HLS không phản hồi.")) {
               return;
             }
-            if (switchToEmbedFallback(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) {
+            if (switchToEmbedFallback("Nguồn HLS không phản hồi.")) {
+              return;
+            }
+            setPlayerError("Nguồn HLS không phản hồi.");
+          }, 12000);
+
+          hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            if (cancelled) return;
+            hlsStarted = true;
+            window.clearTimeout(startupTimer);
+            clearPlaybackRecoveryRecord(recoveryKey);
+            const nextOptions = hls.levels
+              .map((level) => ({ height: level.height, bitrate: level.bitrate }))
+              .filter((option) => option.height > 0);
+            setQualityOptions(nextOptions);
+            setSelectedQualityLevel(-1);
+            applyResumePosition(video);
+            void video.play().catch(() => {});
+          });
+          hls.on(HlsCtor.Events.ERROR, (_event: string, data: HlsErrorDataLike) => {
+            if (cancelled) return;
+            const detailText = getHlsErrorText(data);
+            const errorType = String(data.type || "");
+
+            if (data.details === "fragParsingError") {
+              if (switchToAlternativeHls(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) {
+                return;
+              }
+              if (switchToEmbedFallback(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) {
+                return;
+              }
+              handlePlaybackFailure(detailText);
+              return;
+            }
+
+            if (!data.fatal) return;
+            window.clearTimeout(startupTimer);
+
+            if (errorType === HlsCtor.ErrorTypes.NETWORK_ERROR) {
+              if (hlsRecoveryAttemptsRef.current.network < 2) {
+                hlsRecoveryAttemptsRef.current.network += 1;
+                setPlayerError(`Nguồn M3U8 bị gián đoạn mạng. Đang thử lại lần ${hlsRecoveryAttemptsRef.current.network}...`);
+                hls.startLoad();
+                return;
+              }
+              if (switchToAlternativeHls(`Nguồn M3U8 lỗi mạng: ${detailText}`)) {
+                return;
+              }
+            }
+
+            if (errorType === HlsCtor.ErrorTypes.MEDIA_ERROR) {
+              if (hlsRecoveryAttemptsRef.current.media < 1) {
+                hlsRecoveryAttemptsRef.current.media += 1;
+                setPlayerError("Nguồn M3U8 gặp lỗi giải mã. Đang thử khôi phục player...");
+                hls.recoverMediaError();
+                return;
+              }
+              if (switchToAlternativeHls(`Nguồn M3U8 lỗi giải mã: ${detailText}`)) {
+                return;
+              }
+            }
+
+            if (switchToAlternativeHls(`Nguồn M3U8 gặp lỗi: ${detailText}`)) {
+              return;
+            }
+            if (switchToEmbedFallback(`Nguồn M3U8 gặp lỗi: ${detailText}`)) {
               return;
             }
             handlePlaybackFailure(detailText);
-            return;
-          }
+          });
 
-          if (!data.fatal) return;
-          window.clearTimeout(startupTimer);
+          video.addEventListener("loadedmetadata", () => {
+            if (cancelled) return;
+            hlsStarted = true;
+            window.clearTimeout(startupTimer);
+            hlsRecoveryAttemptsRef.current = { network: 0, media: 0 };
+            clearPlaybackRecoveryRecord(recoveryKey);
+            applyResumePosition(video);
+          }, { once: true });
 
-          if (errorType === Hls.ErrorTypes.NETWORK_ERROR) {
-            if (hlsRecoveryAttemptsRef.current.network < 2) {
-              hlsRecoveryAttemptsRef.current.network += 1;
-              setPlayerError(`Nguồn M3U8 bị gián đoạn mạng. Đang thử lại lần ${hlsRecoveryAttemptsRef.current.network}...`);
-              hls.startLoad();
-              return;
-            }
-            if (switchToAlternativeHls(`Nguồn M3U8 lỗi mạng: ${detailText}`)) {
-              return;
-            }
-          }
+          video.addEventListener("canplay", () => {
+            if (cancelled) return;
+            applyResumePosition(video);
+          }, { once: true });
 
-          if (errorType === Hls.ErrorTypes.MEDIA_ERROR) {
-            if (hlsRecoveryAttemptsRef.current.media < 1) {
-              hlsRecoveryAttemptsRef.current.media += 1;
-              setPlayerError("Nguồn M3U8 gặp lỗi giải mã. Đang thử khôi phục player...");
-              hls.recoverMediaError();
-              return;
-            }
-            if (switchToAlternativeHls(`Nguồn M3U8 lỗi giải mã: ${detailText}`)) {
-              return;
-            }
-          }
+          return;
+        }
 
-          if (switchToAlternativeHls(`Nguồn M3U8 gặp lỗi: ${detailText}`)) {
-            return;
-          }
-          if (switchToEmbedFallback(`Nguồn M3U8 gặp lỗi: ${detailText}`)) {
-            return;
-          }
-          handlePlaybackFailure(detailText);
-        });
-
-        video.addEventListener("loadedmetadata", () => {
-          hlsStarted = true;
-          window.clearTimeout(startupTimer);
-          hlsRecoveryAttemptsRef.current = { network: 0, media: 0 };
+        if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = resolvedM3u8Url;
           clearPlaybackRecoveryRecord(recoveryKey);
-          applyResumePosition(video);
-        }, { once: true });
+          video.addEventListener("loadedmetadata", () => applyResumePosition(video), { once: true });
+          video.addEventListener("canplay", () => applyResumePosition(video), { once: true });
+          void video.play().catch(() => {});
+          return;
+        }
 
-        video.addEventListener("canplay", () => {
-          applyResumePosition(video);
-        }, { once: true });
+        setPlayerError("Thiết bị không hỗ trợ phát HLS.");
+      };
 
-        return () => {
-          window.clearTimeout(startupTimer);
-          hls.destroy();
-          hlsRef.current = null;
-        };
-      }
-
-      if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = resolvedM3u8Url;
-        clearPlaybackRecoveryRecord(recoveryKey);
-        video.addEventListener("loadedmetadata", () => applyResumePosition(video), { once: true });
-        video.addEventListener("canplay", () => applyResumePosition(video), { once: true });
-        void video.play().catch(() => {});
-        return;
-      }
-
-      setPlayerError("Thiết bị không hỗ trợ phát HLS.");
-      return;
+      void attachHls();
+      return () => {
+        cancelled = true;
+        hlsRef.current?.destroy();
+        hlsRef.current = null;
+      };
     }
 
     if (resolvedMediaUrl) {
@@ -398,29 +456,37 @@ export function PlayerPage() {
     if (resolvedMpegtsUrl) {
       setPlayerKind("mpegts");
       if (!video) return;
-      if (!mpegts.getFeatureList().msePlayback) {
-        setPlayerError("Thiết bị không hỗ trợ phát MPEG-TS offline.");
-        return;
-      }
 
-      const player = mpegts.createPlayer({
-        type: "mpegts",
-        isLive: false,
-        url: resolvedMpegtsUrl,
-      });
-      mpegtsRef.current = player;
-      player.attachMediaElement(video);
-      player.load();
-      clearPlaybackRecoveryRecord(recoveryKey);
-      video.addEventListener("loadedmetadata", () => applyResumePosition(video), { once: true });
-      video.addEventListener("canplay", () => applyResumePosition(video), { once: true });
-      const playAttempt = player.play();
-      if (playAttempt && typeof (playAttempt as Promise<void>).catch === "function") {
-        void (playAttempt as Promise<void>).catch(() => {});
-      }
+      const attachMpegTs = async () => {
+        const mpegtsModule = await import("mpegts.js");
+        if (cancelled) return;
+        const mpegts = mpegtsModule.default;
+        if (!mpegts.getFeatureList().msePlayback) {
+          setPlayerError("Thiết bị không hỗ trợ phát MPEG-TS offline.");
+          return;
+        }
 
+        const player = mpegts.createPlayer({
+          type: "mpegts",
+          isLive: false,
+          url: resolvedMpegtsUrl,
+        });
+        mpegtsRef.current = player;
+        player.attachMediaElement(video);
+        player.load();
+        clearPlaybackRecoveryRecord(recoveryKey);
+        video.addEventListener("loadedmetadata", () => applyResumePosition(video), { once: true });
+        video.addEventListener("canplay", () => applyResumePosition(video), { once: true });
+        const playAttempt = player.play();
+        if (playAttempt && typeof (playAttempt as Promise<void>).catch === "function") {
+          void (playAttempt as Promise<void>).catch(() => {});
+        }
+      };
+
+      void attachMpegTs();
       return () => {
-        player.destroy();
+        cancelled = true;
+        mpegtsRef.current?.destroy();
         mpegtsRef.current = null;
       };
     }
@@ -441,7 +507,10 @@ export function PlayerPage() {
       video.removeAttribute("src");
       video.load();
     }
-  }, [applyResumePosition, handlePlaybackFailure, recoveryKey, resumeAt, resolvedEmbedUrl, resolvedM3u8Url, resolvedMpegtsUrl, resolvedMediaUrl, switchToAlternativeHls, switchToEmbedFallback]);
+    return () => {
+      cancelled = true;
+    };
+  }, [applyResumePosition, handlePlaybackFailure, isAndroidCompact, recoveryKey, resumeAt, resolvedEmbedUrl, resolvedM3u8Url, resolvedMpegtsUrl, resolvedMediaUrl, switchToAlternativeHls, switchToEmbedFallback]);
 
   useEffect(() => {
     if (!videoRef.current) return;
@@ -474,13 +543,14 @@ export function PlayerPage() {
     if (!movieSlug || movieSlug === "unknown" || !episodeName) return;
 
     const currentTime = Math.max(
-      latestProgressRef.current.currentTime,
-      video && Number.isFinite(video.currentTime) ? video.currentTime : 0
+        latestProgressRef.current.currentTime,
+        video && Number.isFinite(video.currentTime) ? video.currentTime : 0
     );
     const duration = Math.max(
       latestProgressRef.current.duration,
       video && Number.isFinite(video.duration) ? video.duration : 0
     );
+    const resumeTime = Math.max(latestProgressRef.current.resumeTime, lastPersistedResumeRef.current);
 
     upsertContinueWatching(
       {
@@ -492,6 +562,7 @@ export function PlayerPage() {
         embedUrl: resolvedEmbedUrl || "",
         m3u8Url: resolvedM3u8Url || "",
         currentTime,
+        resumeTime,
         duration,
         progressSource: "direct",
         subtitleLangUsed: settings.subtitle_lang,
@@ -574,9 +645,17 @@ export function PlayerPage() {
     const saveIfNeeded = (force = false) => {
       const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
-      latestProgressRef.current = { currentTime, duration };
+      const nextResumeTime = force
+        ? Math.max(lastPersistedResumeRef.current, currentTime)
+        : currentTime >= lastPersistedResumeRef.current + 8
+          ? currentTime
+          : lastPersistedResumeRef.current;
+      latestProgressRef.current = { currentTime, duration, resumeTime: nextResumeTime };
       if (!force && currentTime - lastSavedTimeRef.current < 10) return;
       lastSavedTimeRef.current = currentTime;
+      if (nextResumeTime > lastPersistedResumeRef.current) {
+        lastPersistedResumeRef.current = nextResumeTime;
+      }
       persistPlaybackProgress({ forceKeep: force });
     };
 
@@ -585,8 +664,9 @@ export function PlayerPage() {
     const handleSeeked = () => saveIfNeeded(true);
     const handleEnded = () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
-      latestProgressRef.current = { currentTime: duration, duration };
+      latestProgressRef.current = { currentTime: duration, duration, resumeTime: duration };
       lastSavedTimeRef.current = duration;
+      lastPersistedResumeRef.current = duration;
       persistPlaybackProgress();
     };
     const handlePageHide = () => saveIfNeeded(true);
@@ -621,8 +701,8 @@ export function PlayerPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
             <span className="cp-chip">Nguồn phát: {currentSourceLabel}</span>
-            <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
-            <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>
+            {!isAndroidCompact && <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>}
+            {!isAndroidCompact && <span className="cp-chip">Tự phát: {settings.autoplay ? "Bật" : "Tắt"}</span>}
           </div>
         </div>
       </div>
@@ -731,7 +811,7 @@ export function PlayerPage() {
 
         <aside className="cp-player-sidebar p-4">
           <div className="cp-soft-list">
-            {playerKind === "hls" && qualityOptions.length > 0 && (
+            {playerKind === "hls" && qualityOptions.length > 1 && (
               <div className="cp-control-slab space-y-3">
                 <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
                 <div className="flex flex-wrap gap-1.5">
@@ -771,7 +851,15 @@ export function PlayerPage() {
 
             {availableServers.length > 0 && (
               <div className="cp-control-slab space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
+                  {isAndroidCompact && (
+                    <button type="button" onClick={() => setServerPanelOpen((prev) => !prev)} className="cp-btn cp-btn-ghost text-xs">
+                      {serverPanelOpen ? "Ẩn" : "Mở"}
+                    </button>
+                  )}
+                </div>
+                {(!isAndroidCompact || serverPanelOpen) && (
                 <div className="flex flex-wrap gap-2">
                   {availableServers.map((server) => {
                     const active = server.name === (currentServer?.name || "");
@@ -788,12 +876,21 @@ export function PlayerPage() {
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 
             {currentServer && (
               <div className="cp-control-slab space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
+                  {isAndroidCompact && (
+                    <button type="button" onClick={() => setEpisodePanelOpen((prev) => !prev)} className="cp-btn cp-btn-ghost text-xs">
+                      {episodePanelOpen ? "Ẩn" : "Mở"}
+                    </button>
+                  )}
+                </div>
+                {(!isAndroidCompact || episodePanelOpen) && (
                 <div className="flex flex-wrap gap-2">
                   {currentServer.items.map((ep, index) => {
                     const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
@@ -815,6 +912,7 @@ export function PlayerPage() {
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
           </div>

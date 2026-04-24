@@ -14,12 +14,17 @@ export interface ContinueWatchingItem {
   embedUrl?: string;
   m3u8Url?: string;
   currentTime: number;
+  resumeTime?: number;
   duration: number;
   progressSource?: "direct" | "estimated";
   subtitleLangUsed?: string;
   qualityWatched?: string;
   deviceName?: string;
   updatedAt: number;
+}
+
+function getResumeCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime">): number {
+  return Math.max(item.resumeTime ?? 0, item.currentTime);
 }
 
 function isNearEnd(item: Pick<ContinueWatchingItem, "currentTime" | "duration">): boolean {
@@ -32,11 +37,13 @@ function shouldReplaceContinueItem(
 ): boolean {
   if (!existing) return true;
 
-  const incomingIsMeaningfullyAhead = incoming.currentTime > existing.currentTime + 5;
-  const incomingIsMeaningfullyBehind = incoming.currentTime + 5 < existing.currentTime;
+  const incomingResume = getResumeCheckpoint(incoming);
+  const existingResume = getResumeCheckpoint(existing);
+  const incomingIsMeaningfullyAhead = incomingResume > existingResume + 5;
+  const incomingIsMeaningfullyBehind = incomingResume + 5 < existingResume;
   const incomingHasNewerTimestamp = incoming.updatedAt > existing.updatedAt;
-  const existingHasUsefulProgress = existing.currentTime >= 5 && !isNearEnd(existing);
-  const incomingHasUsefulProgress = incoming.currentTime >= 5 && !isNearEnd(incoming);
+  const existingHasUsefulProgress = existingResume >= 5 && !isNearEnd(existing);
+  const incomingHasUsefulProgress = incomingResume >= 5 && !isNearEnd(incoming);
 
   if (incomingIsMeaningfullyAhead) {
     return true;
@@ -154,6 +161,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       movieName: item.movieName || existing?.movieName || item.movieSlug,
       embedUrl: item.embedUrl || existing?.embedUrl,
       m3u8Url: item.m3u8Url || existing?.m3u8Url,
+      resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
       progressSource: item.progressSource || existing?.progressSource,
       subtitleLangUsed: item.subtitleLangUsed || existing?.subtitleLangUsed,
       qualityWatched: item.qualityWatched || existing?.qualityWatched,
@@ -179,6 +187,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     embedUrl: item.embedUrl || existing?.embedUrl,
     m3u8Url: item.m3u8Url || existing?.m3u8Url,
     movieName: item.movieName || existing?.movieName || item.movieSlug,
+    resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
   };
 
   const list = getContinueWatching().filter(

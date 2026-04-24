@@ -11,6 +11,7 @@ export function DownloadsPage() {
   const [items, setItems] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
   const [busyId, setBusyId] = useState("");
   const isAndroid = runtimeStatus?.config.device === "android";
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   useEffect(() => {
     const sync = () => setItems(getOfflineDownloads());
@@ -81,7 +82,7 @@ export function DownloadsPage() {
     const sourceType = inferOfflineSourceType(item.sourceUrl, inferOfflineDownloadKind(item));
 
     return (
-      <article key={item.id} className="cp-soft-row flex gap-3">
+      <article key={item.id} className={`cp-soft-row flex gap-3 ${isAndroidCompact ? "p-2.5" : ""}`}>
         <div className="cp-movie-card-poster h-28 w-20 flex-shrink-0">
           {item.posterUrl ? (
             <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" loading="lazy" />
@@ -163,7 +164,7 @@ export function DownloadsPage() {
               <span className="text-xs text-amber-200">Bản tải cũ dùng HLS, hãy xóa và tải lại từ nguồn embed.</span>
             )}
             {item.status === "downloading" && (
-              <span className="text-xs text-amber-200">Đang tải... (không đóng app)</span>
+              <span className="text-xs text-amber-200">{isAndroid ? "Đang tải... tránh để hệ thống dừng app." : "Đang tải... (không đóng app)"}</span>
             )}
             <button
               type="button"
@@ -212,7 +213,7 @@ export function DownloadsPage() {
                     </Link>
                 </div>
             ) : (
-                <div className="grid gap-6 lg:grid-cols-3">
+            <div className={`grid gap-6 ${isAndroidCompact ? "lg:grid-cols-1" : "lg:grid-cols-3"}`}>
                     <section className="space-y-3 lg:col-span-1">
                         <h2 className="cp-title-section">Đang tải</h2>
                         {activeItems.length === 0 ? <div className="cp-control-slab text-sm text-slate-400">Không có tác vụ tải đang chạy.</div> : <div className="cp-soft-list">{activeItems.map(renderCard)}</div>}

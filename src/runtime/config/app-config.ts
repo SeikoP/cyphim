@@ -3,10 +3,12 @@ import { getMissingEnvKeys, getOptionalEnv, REQUIRED_APP_ENV_KEYS } from "../../
 export type AppRuntimeMode = "tauri" | "web";
 export type AppRuntimeDevice = "desktop" | "android" | "ios" | "web";
 export type OfflineDownloadProviderMode = "desktop-local" | "android-direct" | "server-assisted" | "unavailable";
+export type AppRuntimeUiProfile = "default" | "android-compact";
 
 export interface AppRuntimeConfig {
   mode: AppRuntimeMode;
   device: AppRuntimeDevice;
+  uiProfile: AppRuntimeUiProfile;
   requiredEnvKeys: readonly string[];
   missingEnvKeys: string[];
   cloudEnabled: boolean;
@@ -14,6 +16,9 @@ export interface AppRuntimeConfig {
   ophimBaseUrl: string;
   offlineResolverUrl: string | null;
   offlineDownloadProvider: OfflineDownloadProviderMode;
+  deferredServices: boolean;
+  reducedMotionAndroid: boolean;
+  androidDirectDownloadOnly: boolean;
 }
 
 function detectRuntimeMode(): AppRuntimeMode {
@@ -32,6 +37,7 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
   const missingEnvKeys = getMissingEnvKeys();
   const mode = detectRuntimeMode();
   const device = detectRuntimeDevice(mode);
+  const uiProfile: AppRuntimeUiProfile = device === "android" ? "android-compact" : "default";
   const offlineResolverUrl = getOptionalEnv("VITE_OFFLINE_RESOLVER_URL") || null;
   const offlineDownloadProvider: OfflineDownloadProviderMode =
     device === "desktop"
@@ -45,6 +51,7 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
   return {
     mode,
     device,
+    uiProfile,
     requiredEnvKeys: REQUIRED_APP_ENV_KEYS,
     missingEnvKeys,
     cloudEnabled: missingEnvKeys.length === 0,
@@ -52,5 +59,8 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     ophimBaseUrl: (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, ""),
     offlineResolverUrl,
     offlineDownloadProvider,
+    deferredServices: device === "android",
+    reducedMotionAndroid: device === "android",
+    androidDirectDownloadOnly: device === "android",
   };
 }

@@ -32,6 +32,11 @@ export interface Movie {
     vote_average?: number;
     vote_count?: number;
   };
+  imdb?: {
+    id?: string;
+    vote_average?: number;
+    vote_count?: number;
+  };
 }
 
 export interface EpisodeItem {

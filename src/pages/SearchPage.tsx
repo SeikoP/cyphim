@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
 import type { Movie } from "../types/movie";
 
@@ -42,6 +43,8 @@ export function SearchPage() {
   const [selectedCountry, setSelectedCountry] = useState("viet-nam");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const navigate = useNavigate();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   // Bộ lọc
   const [activeType, setActiveType] = useState<FilterType>("tat-ca");
@@ -51,6 +54,8 @@ export function SearchPage() {
   const [filterYearTo, setFilterYearTo] = useState("");
   const [filterCountry, setFilterCountry] = useState("");
   const [filterActor, setFilterActor] = useState(actorKeyword);
+  const [filterTmdbScore, setFilterTmdbScore] = useState("");
+  const [filterImdbScore, setFilterImdbScore] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("lien-quan");
 
   useEffect(() => {
@@ -63,6 +68,8 @@ export function SearchPage() {
     setFilterYearTo("");
     setFilterCountry("");
     setFilterActor(actorKeyword);
+    setFilterTmdbScore("");
+    setFilterImdbScore("");
     setSortBy("lien-quan");
   }, [keyword, actorKeyword]);
 
@@ -199,13 +206,23 @@ export function SearchPage() {
       });
     }
 
+    if (filterTmdbScore) {
+      const minTmdb = Number(filterTmdbScore);
+      result = result.filter((m) => typeof m.tmdb?.vote_average === "number" && m.tmdb.vote_average >= minTmdb);
+    }
+
+    if (filterImdbScore) {
+      const minImdb = Number(filterImdbScore);
+      result = result.filter((m) => typeof m.imdb?.vote_average === "number" && m.imdb.vote_average >= minImdb);
+    }
+
     if (sortBy === "moi-nhat") result = [...result].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
     else if (sortBy === "ten-az") result = [...result].sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
 
     return result;
-  }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, filterActor, sortBy]);
+  }, [movies, activeType, filterLang, filterYear, filterYearFrom, filterYearTo, filterCountry, filterActor, filterTmdbScore, filterImdbScore, sortBy]);
 
-  const hasExtraFilter = filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry || filterActor;
+  const hasExtraFilter = filterLang || filterYear || filterYearFrom || filterYearTo || filterCountry || filterActor || filterTmdbScore || filterImdbScore;
 
   const clearExtraFilters = () => {
     setFilterLang("");
@@ -214,6 +231,8 @@ export function SearchPage() {
     setFilterYearTo("");
     setFilterCountry("");
     setFilterActor("");
+    setFilterTmdbScore("");
+    setFilterImdbScore("");
   };
 
   return (
@@ -242,6 +261,12 @@ export function SearchPage() {
             )}
           </p>
         )}
+        {(filterTmdbScore || filterImdbScore) && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {filterTmdbScore && <span className="cp-chip">TMDB từ {Number(filterTmdbScore).toFixed(1)}</span>}
+            {filterImdbScore && <span className="cp-chip">IMDb từ {Number(filterImdbScore).toFixed(1)}</span>}
+          </div>
+        )}
         {filterActor && (
           <p className="mt-2 text-xs text-amber-200">
             Đang lọc theo diễn viên: <span className="font-semibold">{filterActor}</span>
@@ -264,7 +289,7 @@ export function SearchPage() {
       {loading && <LoadingSkeleton rows={5} className="mb-4" />}
 
       {!loading && (keyword.trim() || actorKeyword.trim()) && movies.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
+        <div className={`grid gap-4 ${isAndroidCompact ? "lg:grid-cols-1" : "lg:grid-cols-[280px_1fr] lg:items-start"}`}>
           <aside className={`${showAdvancedFilters ? "space-y-4" : "hidden"} lg:sticky lg:top-24 lg:block lg:space-y-4`}>
             <div className="cp-panel cp-reveal grid gap-2 p-3" style={{ animationDelay: "45ms" }}>
               <div className="flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-2">
@@ -362,6 +387,37 @@ export function SearchPage() {
                   </select>
                 )}
 
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">Điểm số</p>
+                  <div className="space-y-2">
+                <select
+                  value={filterTmdbScore}
+                  onChange={(e) => setFilterTmdbScore(e.target.value)}
+                  className="cp-select"
+                  aria-label="Lọc theo điểm TMDB"
+                >
+                  <option value="">TMDB bất kỳ</option>
+                  <option value="6">TMDB từ 6.0</option>
+                  <option value="7">TMDB từ 7.0</option>
+                  <option value="8">TMDB từ 8.0</option>
+                  <option value="9">TMDB từ 9.0</option>
+                </select>
+
+                <select
+                  value={filterImdbScore}
+                  onChange={(e) => setFilterImdbScore(e.target.value)}
+                  className="cp-select"
+                  aria-label="Lọc theo điểm IMDb"
+                >
+                  <option value="">IMDb bất kỳ</option>
+                  <option value="6">IMDb từ 6.0</option>
+                  <option value="7">IMDb từ 7.0</option>
+                  <option value="8">IMDb từ 8.0</option>
+                  <option value="9">IMDb từ 9.0</option>
+                </select>
+                  </div>
+                </div>
+
                 {availableYears.length > 1 && (
                   <>
                     <select
@@ -451,7 +507,7 @@ export function SearchPage() {
                 Không có phim nào khớp với bộ lọc hiện tại.
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              <div className={`grid gap-3 ${isAndroidCompact ? "sm:grid-cols-1" : "sm:grid-cols-2 2xl:grid-cols-3"}`}>
                 {filtered.map((movie) => {
                   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                   const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
@@ -465,9 +521,9 @@ export function SearchPage() {
                       key={`${movie.slug}-${movie._id ?? ""}`}
                       type="button"
                       onClick={() => navigate(`/phim/${movie.slug}`)}
-                      className="cp-panel group flex items-start gap-3 p-3 text-left transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+                      className={`cp-panel group flex items-start gap-3 text-left transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914] ${isAndroidCompact ? "p-2.5" : "p-3"}`}
                     >
-                      <div className="relative h-28 w-20 shrink-0">
+                      <div className={`relative shrink-0 ${isAndroidCompact ? "h-24 w-[4.2rem]" : "h-28 w-20"}`}>
                         <img
                           src={getPosterUrl(movie)}
                           alt={title}
@@ -480,22 +536,28 @@ export function SearchPage() {
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-sm font-semibold text-white transition group-hover:text-[#ff5a5a]">{title}</p>
-                        {origin && <p className="mt-0.5 truncate text-xs text-slate-400">{origin}</p>}
-                        {episode && <p className="mt-1 text-xs text-slate-400">{episode}</p>}
+                        <p className={`font-semibold text-white transition group-hover:text-[#ff5a5a] ${isAndroidCompact ? "line-clamp-2 text-[0.84rem]" : "line-clamp-2 text-sm"}`}>{title}</p>
+                        {!isAndroidCompact && origin && <p className="mt-0.5 truncate text-xs text-slate-400">{origin}</p>}
+                        {episode && <p className={`text-slate-400 ${isAndroidCompact ? "mt-0.5 text-[11px]" : "mt-1 text-xs"}`}>{episode}</p>}
                         <div className="mt-2 flex flex-wrap gap-1">
                           {movie.year && (
                             <span className="cp-chip">{movie.year}</span>
                           )}
-                          {movie.quality && (
+                          {!isAndroidCompact && movie.quality && (
                             <span className="cp-chip">{decodeUnicode(movie.quality)}</span>
                           )}
-                          {movie.lang && (
+                          {!isAndroidCompact && movie.lang && (
                             <span className="cp-chip">{decodeUnicode(movie.lang)}</span>
                           )}
-                          {(movie.country || []).slice(0, 1).map((c) => (
+                          {!isAndroidCompact && (movie.country || []).slice(0, 1).map((c) => (
                             <span key={c.slug} className="cp-chip">{c.name}</span>
                           ))}
+                          {typeof movie.tmdb?.vote_average === "number" && (
+                            <span className="cp-chip">TMDB {movie.tmdb.vote_average.toFixed(1)}</span>
+                          )}
+                          {typeof movie.imdb?.vote_average === "number" && (
+                            <span className="cp-chip">IMDb {movie.imdb.vote_average.toFixed(1)}</span>
+                          )}
                         </div>
                       </div>
                     </button>
