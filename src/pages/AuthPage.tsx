@@ -42,12 +42,17 @@ export function AuthPage() {
           navigate("/");
         }
       } else {
-        const err = await signUpWithEmail(email, password);
-        if (err) {
-          setError(normalizeAuthError(err));
+        const result = await signUpWithEmail(email, password);
+        if (result.error) {
+          setError(normalizeAuthError(result.error));
         } else {
-          setInfo("Đăng ký thành công! Kiểm tra email để xác nhận tài khoản.");
-          setShowResendConfirm(true);
+          if (result.requiresConfirmation) {
+            setInfo("Đăng ký thành công! Kiểm tra email để xác nhận tài khoản.");
+            setShowResendConfirm(true);
+          } else {
+            setInfo("Đăng ký thành công. Bạn đã được đăng nhập ngay.");
+            navigate("/");
+          }
         }
       }
     } finally {

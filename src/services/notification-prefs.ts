@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import type { NotificationPrefs } from "../types/movie";
 import { withRetry } from "./cloud";
 
@@ -16,7 +17,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefState = {
 
 export function getLocalNotificationPrefs(): NotificationPrefState {
     try {
-        const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+        const raw = localStorage.getItem(getScopedStorageKey(PREFS_STORAGE_KEY));
         if (!raw) return DEFAULT_NOTIFICATION_PREFS;
         const parsed = JSON.parse(raw) as Partial<NotificationPrefState>;
         return { ...DEFAULT_NOTIFICATION_PREFS, ...parsed };
@@ -27,7 +28,7 @@ export function getLocalNotificationPrefs(): NotificationPrefState {
 }
 
 export function setLocalNotificationPrefs(value: NotificationPrefState): void {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(value));
+    localStorage.setItem(getScopedStorageKey(PREFS_STORAGE_KEY), JSON.stringify(value));
 }
 
 export function updateLocalNotificationPref(

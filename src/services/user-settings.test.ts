@@ -6,11 +6,15 @@ import {
   mergeUserSettings,
   DEFAULT_USER_SETTINGS,
 } from '../services/user-settings';
+import { getScopedStorageKey, setActiveStorageUserId } from '../runtime/storage/user-scope';
+
+const SETTINGS_STORAGE_KEY = 'cyphim_user_settings_v1';
 
 describe('User Settings Service - Local Storage', () => {
   beforeEach(() => {
     // Clear localStorage before each test
     localStorage.clear();
+    setActiveStorageUserId(null);
     vi.clearAllMocks();
   });
 
@@ -41,7 +45,7 @@ describe('User Settings Service - Local Storage', () => {
         volume: 80,
       };
 
-      localStorage.setItem('cyphim_user_settings_v1', JSON.stringify(customSettings));
+      localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify(customSettings));
       const settings = getLocalUserSettings();
 
       expect(settings.quality).toBe('720p');
@@ -59,7 +63,7 @@ describe('User Settings Service - Local Storage', () => {
         // Missing other properties - should fall back to defaults
       };
 
-      localStorage.setItem('cyphim_user_settings_v1', JSON.stringify(partialSettings));
+      localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify(partialSettings));
       const settings = getLocalUserSettings();
 
       expect(settings.quality).toBe('1080p');
@@ -69,7 +73,7 @@ describe('User Settings Service - Local Storage', () => {
     });
 
     it('should handle malformed JSON gracefully', () => {
-      localStorage.setItem('cyphim_user_settings_v1', 'invalid json {');
+      localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), 'invalid json {');
       const settings = getLocalUserSettings();
 
       expect(settings).toEqual(DEFAULT_USER_SETTINGS);
@@ -89,8 +93,27 @@ describe('User Settings Service - Local Storage', () => {
 
       setLocalUserSettings(customSettings);
 
-      const stored = JSON.parse(localStorage.getItem('cyphim_user_settings_v1') || '{}');
+      const stored = JSON.parse(localStorage.getItem(getScopedStorageKey(SETTINGS_STORAGE_KEY)) || '{}');
       expect(stored).toEqual(customSettings);
+    });
+
+    it('should isolate settings by active user scope', () => {
+      setActiveStorageUserId('user-a');
+      setLocalUserSettings({
+        ...DEFAULT_USER_SETTINGS,
+        quality: '720p',
+      });
+
+      setActiveStorageUserId('user-b');
+      setLocalUserSettings({
+        ...DEFAULT_USER_SETTINGS,
+        quality: '1080p',
+      });
+
+      expect(getLocalUserSettings().quality).toBe('1080p');
+
+      setActiveStorageUserId('user-a');
+      expect(getLocalUserSettings().quality).toBe('720p');
     });
 
     it('should overwrite existing settings', () => {

@@ -9,6 +9,10 @@ export interface OfflineDownloadSource {
   sourceType: OfflineSourceType;
 }
 
+export interface OfflineDownloadSourceOptions {
+  androidDirectOnly?: boolean;
+}
+
 function normalizeUrl(value?: string): string {
   return (value || "").trim();
 }
@@ -18,9 +22,32 @@ function looksLikeDirectMediaUrl(value: string): boolean {
   return /\.(mp4|webm|mkv|mov)(\?|$)/.test(normalized);
 }
 
-export function chooseOfflineDownloadSource(episode: Pick<EpisodeItem, "link_embed" | "link_m3u8">): OfflineDownloadSource | null {
+export function chooseOfflineDownloadSource(
+  episode: Pick<EpisodeItem, "link_embed" | "link_m3u8">,
+  options: OfflineDownloadSourceOptions = {}
+): OfflineDownloadSource | null {
   const embedUrl = normalizeUrl(episode.link_embed);
   const mediaUrl = normalizeUrl(episode.link_m3u8);
+
+  if (options.androidDirectOnly) {
+    if (looksLikeDirectMediaUrl(embedUrl)) {
+      return {
+        sourceUrl: embedUrl,
+        kind: "media",
+        sourceType: "media",
+      };
+    }
+
+    if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
+      return {
+        sourceUrl: mediaUrl,
+        kind: "media",
+        sourceType: "media",
+      };
+    }
+
+    return null;
+  }
 
   if (embedUrl) {
     return {

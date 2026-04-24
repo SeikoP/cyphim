@@ -7,14 +7,20 @@ import {
   type ReactNode,
 } from "react";
 import { supabase } from "../lib/supabase";
+import { setActiveStorageUserId } from "../runtime/storage/user-scope";
 import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary } from "../services/cloud";
+
+interface AuthResult {
+  error: string | null;
+  requiresConfirmation?: boolean;
+}
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
   signInWithEmail: (email: string, password: string) => Promise<string | null>;
-  signUpWithEmail: (email: string, password: string) => Promise<string | null>;
+  signUpWithEmail: (email: string, password: string) => Promise<AuthResult>;
   resendConfirmationEmail: (email: string) => Promise<string | null>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -29,11 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
+      setActiveStorageUserId(data.session?.user?.id || null);
       setLoading(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
+      setActiveStorageUserId(newSession?.user?.id || null);
     });
 
     return () => listener.subscription.unsubscribe();
@@ -71,13 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? error.message : null;
   }
 
-  async function signUpWithEmail(email: string, password: string): Promise<string | null> {
-    const { error } = await supabase.auth.signUp({
+  async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { emailRedirectTo: window.location.origin }
     });
-    return error ? error.message : null;
+    return {
+      error: error ? error.message : null,
+      requiresConfirmation: !data.session,
+    };
   }
 
   async function resendConfirmationEmail(email: string): Promise<string | null> {

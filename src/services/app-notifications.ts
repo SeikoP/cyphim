@@ -1,3 +1,5 @@
+import { getScopedStorageKey } from "../runtime/storage/user-scope";
+
 const APP_NOTIFICATIONS_KEY = "cyphim_app_notifications_v1";
 const APP_NOTIFICATIONS_EVENT = "cyphim:app-notifications-updated";
 
@@ -16,7 +18,7 @@ export interface AppNotificationItem {
 
 function readNotifications(): AppNotificationItem[] {
     try {
-        const raw = localStorage.getItem(APP_NOTIFICATIONS_KEY);
+        const raw = localStorage.getItem(getScopedStorageKey(APP_NOTIFICATIONS_KEY));
         if (!raw) return [];
         return JSON.parse(raw) as AppNotificationItem[];
     } catch {
@@ -25,7 +27,7 @@ function readNotifications(): AppNotificationItem[] {
 }
 
 function writeNotifications(items: AppNotificationItem[]) {
-    localStorage.setItem(APP_NOTIFICATIONS_KEY, JSON.stringify(items.slice(0, 80)));
+    localStorage.setItem(getScopedStorageKey(APP_NOTIFICATIONS_KEY), JSON.stringify(items.slice(0, 80)));
     window.dispatchEvent(new CustomEvent(APP_NOTIFICATIONS_EVENT));
 }
 
@@ -65,7 +67,7 @@ export function getUnreadAppNotificationsCount(): number {
 
 export function onAppNotificationsUpdated(listener: () => void): () => void {
     const onStorage = (event: StorageEvent) => {
-        if (!event.key || event.key === APP_NOTIFICATIONS_KEY) {
+        if (!event.key || event.key === getScopedStorageKey(APP_NOTIFICATIONS_KEY)) {
             listener();
         }
     };
