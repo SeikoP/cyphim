@@ -274,7 +274,9 @@ jobs:
   notify-discord:
     needs: [create-tag, create-releases]
     runs-on: ubuntu-22.04
-    if: ${{ success() && secrets.DISCORD_RELEASE_WEBHOOK != '' }}
+    env:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+    if: ${{ success() && env.DISCORD_WEBHOOK != '' }}
 
     steps:
       - name: Download tất cả artifacts
@@ -318,7 +320,6 @@ jobs:
       - name: Gửi Discord webhook
         shell: bash
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
           TAG: ${{ needs.create-tag.outputs.new_tag }}
           VERSION: ${{ needs.create-tag.outputs.version }}
           DESKTOP_RELEASE_URL: ${{ steps.links.outputs.desktop_release_url }}
