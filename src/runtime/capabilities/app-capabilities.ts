@@ -10,6 +10,9 @@ export interface AppRuntimeCapabilities {
   directHls: boolean;
   nativeHls: boolean;
   localStorage: boolean;
+  compactUi: boolean;
+  deferredServices: boolean;
+  reducedMotion: boolean;
 }
 
 function canUseLocalStorage(): boolean {
@@ -47,5 +50,8 @@ export function detectAppRuntimeCapabilities(config: AppRuntimeConfig): AppRunti
     directHls: typeof MediaSource !== "undefined",
     nativeHls: canUseNativeHls(),
     localStorage: canUseLocalStorage(),
+    compactUi: config.uiProfile === "android-compact",
+    deferredServices: config.deferredServices,
+    reducedMotion: config.reducedMotionAndroid,
   };
 }

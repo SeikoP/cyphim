@@ -21,7 +21,9 @@ export function SettingsPage() {
     const [cacheMessage, setCacheMessage] = useState("");
     const [recoveryMessage, setRecoveryMessage] = useState("");
     const [operationRecoveryMessage, setOperationRecoveryMessage] = useState("");
+    const [androidTab, setAndroidTab] = useState<"device" | "account">("device");
     const recoveryEntries = Object.entries(getPlaybackRecoverySnapshot());
+    const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
     const handleManualSync = async () => {
         if (!user) {
@@ -146,8 +148,29 @@ export function SettingsPage() {
                 </div>
             )}
 
+            {isAndroidCompact && (
+                <div className="cp-detail-section cp-reveal p-3 sm:p-4" style={{ animationDelay: "24ms" }}>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setAndroidTab("device")}
+                            className={`cp-btn flex-1 text-sm ${androidTab === "device" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                        >
+                            Thiết bị & tải xuống
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setAndroidTab("account")}
+                            className={`cp-btn flex-1 text-sm ${androidTab === "account" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                        >
+                            Tài khoản & dữ liệu
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Cloud Sync Panel */}
-            {user && (
+            {user && (!isAndroidCompact || androidTab === "account") && (
                 <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "30ms" }}>
                     <h2 className="cp-title-section mb-3">Đồng bộ Cloud</h2>
                     <p className="text-sm text-slate-400 mb-3">
@@ -169,6 +192,7 @@ export function SettingsPage() {
                 </div>
             )}
 
+            {(!isAndroidCompact || androidTab === "device") && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "45ms" }}>
                 <h2 className="cp-title-section mb-3">Cache phát video</h2>
                 <p className="mb-3 text-sm text-slate-400">
@@ -187,7 +211,9 @@ export function SettingsPage() {
                     </p>
                 )}
             </div>
+            )}
 
+            {(!isAndroidCompact || androidTab === "device") && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "48ms" }}>
                 <h2 className="cp-title-section mb-3">Quản trị cache runtime</h2>
                 <p className="mb-3 text-sm text-slate-400">
@@ -210,7 +236,9 @@ export function SettingsPage() {
                     </p>
                 )}
             </div>
+            )}
 
+            {!isAndroidCompact && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "52ms" }}>
                 <h2 className="cp-title-section mb-3">Playback Recovery</h2>
                 <p className="mb-3 text-sm text-slate-400">
@@ -244,7 +272,9 @@ export function SettingsPage() {
                     <p className="mt-2 text-sm text-emerald-400">{recoveryMessage}</p>
                 )}
             </div>
+            )}
 
+            {!isAndroidCompact && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "55ms" }}>
                 <h2 className="cp-title-section mb-3">Operation Recovery</h2>
                 <div className="space-y-2">
@@ -278,7 +308,9 @@ export function SettingsPage() {
                     <p className="mt-2 text-sm text-emerald-400">{operationRecoveryMessage}</p>
                 )}
             </div>
+            )}
 
+            {!isAndroidCompact && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "57ms" }}>
                 <h2 className="cp-title-section mb-3">Scheduler</h2>
                 <p className="mb-3 text-sm text-slate-400">
@@ -306,7 +338,9 @@ export function SettingsPage() {
                     <p className="mt-3 text-sm text-slate-400">Không có task nền nào đang chạy.</p>
                 )}
             </div>
+            )}
 
+            {!isAndroidCompact && (
             <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "58ms" }}>
                 <h2 className="cp-title-section mb-3">Storage Policy</h2>
                 <p className="mb-3 text-sm text-slate-400">
@@ -327,17 +361,20 @@ export function SettingsPage() {
                     ))}
                 </div>
             </div>
+            )}
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className={`grid gap-4 ${isAndroidCompact ? "lg:grid-cols-1" : "lg:grid-cols-2"}`}>
                 <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
                     <h2 className="cp-title-section mb-3">Tùy chọn phát video</h2>
-                    <SettingsPanel compact={false} />
+                    <SettingsPanel compact={Boolean(isAndroidCompact)} />
                 </div>
 
+                {(!isAndroidCompact || androidTab === "account") && (
                 <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "110ms" }}>
                     <h2 className="cp-title-section mb-3">Tùy chọn thông báo</h2>
                     <NotificationPrefsPanel />
                 </div>
+                )}
             </div>
         </section>
     );

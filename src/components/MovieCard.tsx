@@ -7,9 +7,10 @@ import type { Movie } from "../types/movie";
 
 interface MovieCardProps {
   movie: Movie;
+  compact?: boolean;
 }
 
-export function MovieCard({ movie }: MovieCardProps) {
+export function MovieCard({ movie, compact = false }: MovieCardProps) {
   useEpisodeTrackerSnapshot();
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "Không rõ tên");
   const poster = getPosterUrl(movie);
@@ -21,10 +22,10 @@ export function MovieCard({ movie }: MovieCardProps) {
   return (
     <Link
       to={`/phim/${movie.slug}`}
-      className="group block transition-transform duration-200 hover:-translate-y-1.5"
+      className={`group block transition-transform duration-200 ${compact ? "hover:-translate-y-0.5" : "hover:-translate-y-1"}`}
     >
-      <article className="cp-editorial-card p-3">
-      <div className="cp-movie-card-poster relative aspect-[2/3] w-full">
+      <article className={`cp-editorial-card ${compact ? "p-2" : "p-2.5"}`}>
+      <div className={`cp-movie-card-poster relative w-full ${compact ? "aspect-[11/15]" : "aspect-[2/3]"}`}>
         {poster ? (
           <img
             src={poster}
@@ -36,33 +37,33 @@ export function MovieCard({ movie }: MovieCardProps) {
           <div className="flex h-full items-center justify-center text-xs text-slate-600">Không có poster</div>
         )}
         {showNewBadge && (
-          <span className={`absolute right-3 top-3 z-10 rounded-full px-2 py-1 text-[10px] font-bold text-white ${UI_CLASSNAMES.accentBadge}`}>
+          <span className={`absolute z-10 rounded-full px-2 py-1 text-[10px] font-bold text-white ${UI_CLASSNAMES.accentBadge} ${compact ? "right-2 top-2" : "right-3 top-3"}`}>
             Mới
           </span>
         )}
-        <div className={`absolute inset-x-0 bottom-0 h-24 ${UI_CLASSNAMES.mediaOverlay}`} />
-        <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
-          <span className="rounded-full bg-black/40 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm">
+        <div className={`absolute inset-x-0 bottom-0 ${compact ? "h-20" : "h-28"} ${UI_CLASSNAMES.mediaOverlay}`} />
+        <div className={`absolute flex items-end justify-between gap-2 ${compact ? "inset-x-2 bottom-2" : "inset-x-3 bottom-3"}`}>
+          <span className={`rounded-full bg-black/30 font-semibold text-white/90 backdrop-blur-sm ${compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]"}`}>
             {statusMeta.statusLabel}
           </span>
           {year && (
-            <span className="rounded-full bg-black/30 px-2.5 py-1 text-[11px] font-semibold text-white/75 backdrop-blur-sm">
+            <span className={`rounded-full bg-black/20 font-semibold text-white/75 backdrop-blur-sm ${compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]"}`}>
               {year}
             </span>
           )}
         </div>
       </div>
 
-      <div className="mt-4 px-1">
-        <h3 className="line-clamp-2 text-[0.94rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{title}</h3>
+      <div className={`px-1 pb-1 ${compact ? "mt-2.5" : "mt-3"}`}>
+        <h3 className={`font-semibold leading-snug text-slate-100 group-hover:text-white ${compact ? "line-clamp-2 text-[0.83rem]" : "line-clamp-2 text-[0.94rem]"}`}>{title}</h3>
         {(episode || year) && (
-          <p className="mt-2 truncate text-[0.75rem] leading-relaxed text-slate-400">
+          <p className={`truncate leading-relaxed text-slate-500 ${compact ? "mt-1 text-[0.69rem]" : "mt-1.5 text-[0.75rem]"}`}>
             {[episode ? decodeUnicode(episode) : null, year].filter(Boolean).join(" · ")}
           </p>
         )}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {statusMeta.totalEpisodesLabel && <span className="cp-chip">{statusMeta.totalEpisodesLabel}</span>}
-          {movie.lang && <span className="cp-chip">{decodeUnicode(movie.lang)}</span>}
+        <div className={`flex flex-wrap gap-1.5 ${compact ? "mt-2" : "mt-2.5"}`}>
+          {statusMeta.totalEpisodesLabel && <span className="cp-chip border-white/10 bg-white/[0.03]">{statusMeta.totalEpisodesLabel}</span>}
+          {!compact && movie.lang && <span className="cp-chip border-white/10 bg-white/[0.03]">{decodeUnicode(movie.lang)}</span>}
         </div>
       </div>
       </article>

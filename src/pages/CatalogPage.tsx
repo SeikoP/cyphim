@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
   getCatalogMovies,
@@ -47,6 +48,8 @@ export function CatalogPage() {
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [totalPages, setTotalPages] = useState(1);
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   const listType: OPhimListType = isValidListType(slug) ? slug : "phim-moi-cap-nhat";
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
@@ -190,10 +193,19 @@ export function CatalogPage() {
             </button>
           ))}
         </div>
+
+        {(activeFilterCount > 0 || page > 1) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {page > 1 && <span className="cp-chip">Trang {page}</span>}
+            {year && <span className="cp-chip">Năm {year}</span>}
+            {category && <span className="cp-chip">Thể loại đã chọn</span>}
+            {country && <span className="cp-chip">Quốc gia đã chọn</span>}
+          </div>
+        )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
-        <aside className="cp-studio-sidebar cp-reveal p-4 lg:sticky lg:top-24" style={{ animationDelay: "40ms" }}>
+      <div className={`grid gap-5 ${isAndroidCompact ? "lg:grid-cols-1" : "lg:grid-cols-[260px_1fr] lg:items-start"}`}>
+        <aside className={`cp-studio-sidebar cp-reveal p-4 ${isAndroidCompact ? "" : "lg:sticky lg:top-24"}`} style={{ animationDelay: "40ms" }}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="cp-title-section text-base">Bộ lọc</h2>
             {activeFilterCount > 0 && (
@@ -311,9 +323,9 @@ export function CatalogPage() {
           )}
 
           {!loading && movies.length > 0 && (
-            <div className="cp-grid-movies">
+            <div className={isAndroidCompact ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : "cp-grid-movies"}>
               {movies.map((movie) => (
-                <MovieCard key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
+                <MovieCard key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} compact={isAndroidCompact} />
               ))}
             </div>
           )}

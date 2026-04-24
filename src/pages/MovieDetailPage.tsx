@@ -126,6 +126,7 @@ export function MovieDetailPage() {
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
   const [isRelatedLoading, setIsRelatedLoading] = useState(false);
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   useEffect(() => {
     if (!slug) return;
@@ -353,7 +354,7 @@ export function MovieDetailPage() {
           }))
           .sort((left, right) => right.score - left.score || (right.item.year ?? 0) - (left.item.year ?? 0))
           .map((entry) => entry.item)
-          .slice(0, RELATED_MOVIES_LIMIT);
+          .slice(0, isAndroidCompact ? 4 : RELATED_MOVIES_LIMIT);
 
         setRelatedMovies(prioritizedItems);
       } catch {
@@ -371,7 +372,7 @@ export function MovieDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentMovieSlug, detail, relatedSearchQueries]);
+  }, [currentMovieSlug, detail, isAndroidCompact, relatedSearchQueries]);
 
   if (loading) {
     return (
@@ -504,14 +505,20 @@ export function MovieDetailPage() {
   return (
     <section className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-8">
       <div className="cp-detail-hero overflow-hidden p-4 sm:p-6">
+        {poster && (
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-[0.2]"
+            style={{ backgroundImage: `url(${poster})` }}
+            aria-hidden="true"
+          />
+        )}
         {heroBackdrop && (
           <>
             <div
-              className="absolute inset-0 bg-cover bg-center opacity-25"
+              className="absolute inset-0 bg-cover bg-center opacity-[0.18]"
               style={{ backgroundImage: `url(${heroBackdrop})` }}
               aria-hidden="true"
             />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.22),transparent_35%),radial-gradient(circle_at_bottom_left,rgba(216,162,76,0.18),transparent_28%),linear-gradient(135deg,rgba(2,6,23,0.92),rgba(15,23,42,0.78),rgba(2,6,23,0.96))]" aria-hidden="true" />
           </>
         )}
         {poster && (
@@ -519,14 +526,49 @@ export function MovieDetailPage() {
             <img src={poster} alt="" className="h-full w-full object-cover" />
           </div>
         )}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.16),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(216,162,76,0.12),transparent_26%),linear-gradient(135deg,rgba(2,6,23,0.78),rgba(15,23,42,0.56),rgba(2,6,23,0.88))]" aria-hidden="true" />
 
-        <div className="relative z-[1] grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="cp-detail-sidebar overflow-hidden sm:sticky sm:top-24 sm:h-fit">
-          {poster ? (
-            <img src={poster} alt={movie.name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="p-4 text-sm text-slate-500">Không có poster</div>
-          )}
+        <div className={`relative z-[1] grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[300px_minmax(0,1fr)]"}`}>
+        <div className={`space-y-3 ${isAndroidCompact ? "" : "sm:sticky sm:top-24 sm:h-fit"}`}>
+          <div className="cp-detail-sidebar overflow-hidden">
+            {poster ? (
+              <img src={poster} alt={movie.name} className="h-full w-full object-cover" />
+            ) : (
+              <div className="p-4 text-sm text-slate-500">Không có poster</div>
+            )}
+          </div>
+          <div className="cp-detail-content space-y-3 p-3">
+            <button
+              type="button"
+              aria-pressed={favorite}
+              aria-label={favorite ? "Bỏ yêu thích phim này" : "Thêm phim này vào danh sách yêu thích"}
+              onClick={onToggleFavorite}
+              className={`cp-btn w-full ${favorite ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              {favorite ? "Đã yêu thích" : "Thêm vào yêu thích"}
+            </button>
+            {user && watchlists.length > 0 && (
+              <>
+                <select
+                  value={selectedWatchlistId}
+                  onChange={(event) => setSelectedWatchlistId(event.target.value)}
+                  className="cp-select w-full"
+                  aria-label="Chọn danh sách xem"
+                >
+                  {watchlists.map((watchlist) => (
+                    <option key={watchlist.id} value={watchlist.id}>{watchlist.name}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={onAddToWatchlist}
+                  className="cp-btn cp-btn-secondary w-full"
+                >
+                  Thêm vào danh sách
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="cp-detail-content p-5 sm:p-6">
@@ -535,39 +577,12 @@ export function MovieDetailPage() {
               <p className="cp-eyebrow">Hồ sơ phim</p>
               <h1 className="cp-title-page mt-2">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
             </div>
+            {!isAndroidCompact && (
             <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
-              <button
-                type="button"
-                aria-pressed={favorite}
-                aria-label={favorite ? "Bỏ yêu thích phim này" : "Thêm phim này vào danh sách yêu thích"}
-                onClick={onToggleFavorite}
-                className={`cp-btn w-full sm:w-auto ${favorite ? "cp-btn-primary" : "cp-btn-ghost"}`}
-              >
-                {favorite ? "Đã yêu thích" : "Thêm vào yêu thích"}
-              </button>
-
-              {user && watchlists.length > 0 && (
-                <>
-                  <select
-                    value={selectedWatchlistId}
-                    onChange={(event) => setSelectedWatchlistId(event.target.value)}
-                    className="cp-select min-w-36 flex-1 sm:flex-none"
-                    aria-label="Chọn danh sách xem"
-                  >
-                    {watchlists.map((watchlist) => (
-                      <option key={watchlist.id} value={watchlist.id}>{watchlist.name}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={onAddToWatchlist}
-                    className="cp-btn cp-btn-secondary w-full sm:w-auto"
-                  >
-                    Thêm vào danh sách
-                  </button>
-                </>
-              )}
+              <span className="cp-chip">Poster làm nền</span>
+              {heroBackdrop && <span className="cp-chip">Backdrop nổi bật</span>}
             </div>
+            )}
           </div>
 
           {originTitle && <p className="cp-subtitle mt-1">{originTitle}</p>}
@@ -579,13 +594,19 @@ export function MovieDetailPage() {
             {movie.current_episode && <span className="cp-chip">{decodeUnicode(movie.current_episode)}</span>}
             <span className="cp-chip">{statusMeta.statusLabel}</span>
             {statusMeta.totalEpisodesLabel && <span className="cp-chip">{statusMeta.totalEpisodesLabel}</span>}
+            {typeof movie.tmdb?.vote_average === "number" && (
+              <span className="cp-chip">TMDB {movie.tmdb.vote_average.toFixed(1)}</span>
+            )}
+            {typeof movie.imdb?.vote_average === "number" && (
+              <span className="cp-chip">IMDb {movie.imdb.vote_average.toFixed(1)}</span>
+            )}
             {tracker?.hasNewEpisode && tracker.lastKnownEpisode && (
               <span className="cp-chip">Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}</span>
             )}
           </div>
 
           {watchlistMessage && <p className="mt-2 inline-flex rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">{watchlistMessage}</p>}
-          <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
+          <div className={`mt-6 grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"}`}>
             <div>
               <p className="whitespace-pre-line text-sm leading-7 text-slate-300">
                 {movieDescription || "Đang cập nhật mô tả"}
@@ -600,6 +621,18 @@ export function MovieDetailPage() {
               <div className="mt-6 grid gap-4 text-sm text-slate-300 sm:grid-cols-2">
                 <p><span className="font-semibold text-white">Đạo diễn:</span> {decodeUnicode(directors.join(", ") || "Đang cập nhật")}</p>
                 <p><span className="font-semibold text-white">Thời lượng:</span> {decodeUnicode(movie.time || "Đang cập nhật")}</p>
+                <p>
+                  <span className="font-semibold text-white">TMDB:</span>{" "}
+                  {typeof movie.tmdb?.vote_average === "number"
+                    ? `${movie.tmdb.vote_average.toFixed(1)}${movie.tmdb.vote_count ? ` (${movie.tmdb.vote_count.toLocaleString("vi-VN")} lượt)` : ""}`
+                    : "Đang cập nhật"}
+                </p>
+                <p>
+                  <span className="font-semibold text-white">IMDb:</span>{" "}
+                  {typeof movie.imdb?.vote_average === "number"
+                    ? `${movie.imdb.vote_average.toFixed(1)}${movie.imdb.vote_count ? ` (${movie.imdb.vote_count.toLocaleString("vi-VN")} lượt)` : ""}`
+                    : "Đang cập nhật"}
+                </p>
                 <div>
                   <p className="font-semibold text-white">Thể loại</p>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -633,6 +666,7 @@ export function MovieDetailPage() {
               </div>
             </div>
 
+            {!isAndroidCompact && (
             <div className="space-y-4">
               <div className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
                 {heroBackdrop ? (
@@ -684,6 +718,7 @@ export function MovieDetailPage() {
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
         </div>
@@ -892,9 +927,9 @@ export function MovieDetailPage() {
             ))}
           </div>
         ) : relatedMovies.length > 0 ? (
-          <div className="cp-grid-movies">
+          <div className={isAndroidCompact ? "grid grid-cols-2 gap-3" : "cp-grid-movies"}>
             {relatedMovies.map((relatedMovie) => (
-              <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} />
+              <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} compact={isAndroidCompact} />
             ))}
           </div>
         ) : (

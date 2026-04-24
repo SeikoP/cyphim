@@ -34,7 +34,7 @@ export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
 
   return (
     <Link
-      to={`/player?movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.currentTime}`}
+      to={`/player?movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.resumeTime ?? item.currentTime}`}
       className={`group relative min-w-[220px] max-w-[220px] snap-start overflow-hidden rounded-2xl ${UI_CLASSNAMES.card}`}
     >
       {extraEpisodes > 0 && (

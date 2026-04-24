@@ -270,3 +270,124 @@ jobs:
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  notify-discord:
+    needs: [create-tag, create-releases]
+    runs-on: ubuntu-22.04
+    if: ${{ success() && secrets.DISCORD_RELEASE_WEBHOOK != '' }}
+
+    steps:
+      - name: Download tất cả artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Tạo link tải trực tiếp
+        id: links
+        shell: bash
+        env:
+          TAG: ${{ needs.create-tag.outputs.new_tag }}
+        run: |
+          set -euo pipefail
+
+          REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          DESKTOP_TAG="$TAG"
+          ANDROID_TAG="${TAG}-android"
+
+          NSIS_FILE=$(find artifacts/desktop-nsis -type f -name '*.exe' | head -1 | xargs -r basename || true)
+          MSI_FILE=$(find artifacts/desktop-msi -type f -name '*.msi' | head -1 | xargs -r basename || true)
+          APK_FILE=$(find artifacts/android-apk -type f -name '*.apk' | head -1 | xargs -r basename || true)
+
+          {
+            echo "desktop_release_url=${REPO_URL}/releases/tag/${DESKTOP_TAG}"
+            echo "android_release_url=${REPO_URL}/releases/tag/${ANDROID_TAG}"
+            echo "nsis_file=${NSIS_FILE}"
+            echo "msi_file=${MSI_FILE}"
+            echo "apk_file=${APK_FILE}"
+            if [ -n "$NSIS_FILE" ]; then
+              echo "nsis_url=${REPO_URL}/releases/download/${DESKTOP_TAG}/${NSIS_FILE}"
+            fi
+            if [ -n "$MSI_FILE" ]; then
+              echo "msi_url=${REPO_URL}/releases/download/${DESKTOP_TAG}/${MSI_FILE}"
+            fi
+            if [ -n "$APK_FILE" ]; then
+              echo "apk_url=${REPO_URL}/releases/download/${ANDROID_TAG}/${APK_FILE}"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Gửi Discord webhook
+        shell: bash
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          TAG: ${{ needs.create-tag.outputs.new_tag }}
+          VERSION: ${{ needs.create-tag.outputs.version }}
+          DESKTOP_RELEASE_URL: ${{ steps.links.outputs.desktop_release_url }}
+          ANDROID_RELEASE_URL: ${{ steps.links.outputs.android_release_url }}
+          NSIS_FILE: ${{ steps.links.outputs.nsis_file }}
+          NSIS_URL: ${{ steps.links.outputs.nsis_url }}
+          MSI_FILE: ${{ steps.links.outputs.msi_file }}
+          MSI_URL: ${{ steps.links.outputs.msi_url }}
+          APK_FILE: ${{ steps.links.outputs.apk_file }}
+          APK_URL: ${{ steps.links.outputs.apk_url }}
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          def markdown_link(label: str, url: str) -> str:
+              return f"[{label}]({url})"
+
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          desktop_release_url = os.environ["DESKTOP_RELEASE_URL"]
+          android_release_url = os.environ["ANDROID_RELEASE_URL"]
+          nsis_file = os.environ.get("NSIS_FILE", "").strip()
+          nsis_url = os.environ.get("NSIS_URL", "").strip()
+          msi_file = os.environ.get("MSI_FILE", "").strip()
+          msi_url = os.environ.get("MSI_URL", "").strip()
+          apk_file = os.environ.get("APK_FILE", "").strip()
+          apk_url = os.environ.get("APK_URL", "").strip()
+
+          desktop_lines = []
+          if nsis_file and nsis_url:
+              desktop_lines.append(f"- Windows EXE: {markdown_link(nsis_file, nsis_url)}")
+          if msi_file and msi_url:
+              desktop_lines.append(f"- Windows MSI: {markdown_link(msi_file, msi_url)}")
+          if not desktop_lines:
+              desktop_lines.append(f"- Xem release desktop: {markdown_link(tag, desktop_release_url)}")
+
+          android_lines = []
+          if apk_file and apk_url:
+              android_lines.append(f"- Android APK: {markdown_link(apk_file, apk_url)}")
+          if not android_lines:
+              android_lines.append(f"- Xem release Android: {markdown_link(f'{tag}-android', android_release_url)}")
+
+          content = "\n".join([
+              f"## CyPhim {tag}",
+              "",
+              f"Phiên bản mới `{version}` đã build xong. Link tải trực tiếp:",
+              "",
+              "### Desktop",
+              *desktop_lines,
+              "",
+              "### Android",
+              *android_lines,
+              "",
+              f"Release desktop: {desktop_release_url}",
+              f"Release Android: {android_release_url}",
+          ])
+
+          payload = json.dumps({"content": content}).encode("utf-8")
+          request = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK"],
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request) as response:
+              if response.status < 200 or response.status >= 300:
+                  raise RuntimeError(f"Discord webhook failed: {response.status}")
+          PY

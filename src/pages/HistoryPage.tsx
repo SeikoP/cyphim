@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
@@ -52,7 +53,7 @@ function buildResumePlayerLink(item: ContinueWatchingItem): string {
     episodeSlug: item.episodeSlug || "",
     movieName: item.movieName,
     posterUrl: item.posterUrl,
-    resumeAt: String(item.currentTime),
+    resumeAt: String(item.resumeTime ?? item.currentTime),
   });
 
   if (item.embedUrl) {
@@ -139,6 +140,8 @@ function groupHistoryItems(items: ContinueWatchingItem[]): HistoryMovieGroup[] {
 
 export function HistoryPage() {
   useEpisodeTrackerSnapshot();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const [items, setItems] = useState<ContinueWatchingItem[]>([]);
   const [expandedMovieSlug, setExpandedMovieSlug] = useState("");
   const [detailMap, setDetailMap] = useState<Record<string, MovieDetail | null>>({});
@@ -219,6 +222,7 @@ export function HistoryPage() {
             <h1 className="cp-title-page">Lịch sử xem</h1>
             <p className="cp-subtitle mt-1">Mỗi bộ phim là một hồ sơ riêng để xem tiếp, nhảy sang tập kế hoặc chọn lại đúng tập bạn muốn.</p>
           </div>
+          {!isAndroidCompact && (
           <div className="cp-stat-grid w-full sm:w-auto sm:min-w-[360px]">
             <article className="cp-stat-card">
               <p className="cp-stat-label">Bộ phim</p>
@@ -233,6 +237,7 @@ export function HistoryPage() {
               <p className="cp-stat-value">{groups.filter((group) => group.items.some((item) => item.currentTime > 0)).length}</p>
             </article>
           </div>
+          )}
         </div>
       </div>
 
@@ -295,7 +300,7 @@ export function HistoryPage() {
                   onClick={() => setExpandedMovieSlug((current) => (current === group.movieSlug ? "" : group.movieSlug))}
                   className="block w-full text-left transition hover:bg-white/[0.02]"
                 >
-                  <div className="grid gap-4 p-4 md:grid-cols-[120px_minmax(0,1fr)] xl:grid-cols-[120px_minmax(0,1fr)_280px] xl:items-center sm:p-5">
+                  <div className={`grid gap-4 p-4 sm:p-5 ${isAndroidCompact ? "md:grid-cols-[92px_minmax(0,1fr)]" : "md:grid-cols-[120px_minmax(0,1fr)] xl:grid-cols-[120px_minmax(0,1fr)_280px] xl:items-center"}`}>
                     <div className="cp-movie-card-poster aspect-[3/4] overflow-hidden">
                       {posterUrl ? (
                         <img src={posterUrl} alt={group.movieName} className="h-full w-full object-cover" />
@@ -352,6 +357,7 @@ export function HistoryPage() {
                       </div>
                     </div>
 
+                    {!isAndroidCompact && (
                     <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
                       <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
                         <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Resume</p>
@@ -369,6 +375,7 @@ export function HistoryPage() {
                         <p className="mt-1 text-xs text-slate-400">Nhấn để {isExpanded ? "thu gọn" : "xem chi tiết"} lịch sử phim này.</p>
                       </div>
                     </div>
+                    )}
                   </div>
                 </button>
 
@@ -404,7 +411,7 @@ export function HistoryPage() {
                       </button>
                     </div>
 
-                    <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+                    <div className={`mt-5 grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]"}`}>
                       <div>
                         <p className="text-sm font-semibold text-white">Các tập đã xem</p>
                         <div className="mt-3 space-y-3">
@@ -523,12 +530,12 @@ export function HistoryPage() {
                                       posterUrl,
                                       serverName,
                                       episode,
-                                      resumeAt: watchedItem?.currentTime,
+                                    resumeAt: watchedItem?.resumeTime ?? watchedItem?.currentTime,
                                     })}
                                     className={`cp-btn text-xs sm:text-sm ${watchedItem ? "cp-btn-primary" : "cp-btn-ghost"}`}
                                   >
                                     {decodeUnicode(episode.name)}
-                                    {watchedItem ? ` • ${formatTime(watchedItem.currentTime)}` : ""}
+                                    {watchedItem ? ` • ${formatTime(watchedItem.resumeTime ?? watchedItem.currentTime)}` : ""}
                                   </Link>
                                 );
                               })}

@@ -89,6 +89,14 @@ function buildIssues(config: AppRuntimeConfig, capabilities: AppRuntimeCapabilit
     });
   }
 
+  if (config.uiProfile === "android-compact") {
+    issues.push({
+      code: "android-compact-ui",
+      severity: "warning",
+      message: "Android đang dùng giao diện compact và deferred runtime để ưu tiên khởi động nhanh, cuộn mượt và RAM thấp hơn.",
+    });
+  }
+
   return issues;
 }
 
