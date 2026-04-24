@@ -1,4 +1,5 @@
 import type { Movie } from "../types/movie";
+import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 
 const FAVORITES_KEY = "cyphim_favorites_v1";
 const CONTINUE_KEY = "cyphim_continue_v1";
@@ -21,18 +22,47 @@ export interface ContinueWatchingItem {
   updatedAt: number;
 }
 
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
+function isNearEnd(item: Pick<ContinueWatchingItem, "currentTime" | "duration">): boolean {
+  return item.duration > 0 && item.duration - item.currentTime <= 15;
+}
+
+function shouldReplaceContinueItem(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem
+): boolean {
+  if (!existing) return true;
+
+  const incomingIsMeaningfullyAhead = incoming.currentTime > existing.currentTime + 5;
+  const incomingIsMeaningfullyBehind = incoming.currentTime + 5 < existing.currentTime;
+  const incomingHasNewerTimestamp = incoming.updatedAt > existing.updatedAt;
+  const existingHasUsefulProgress = existing.currentTime >= 5 && !isNearEnd(existing);
+  const incomingHasUsefulProgress = incoming.currentTime >= 5 && !isNearEnd(incoming);
+
+  if (incomingIsMeaningfullyAhead) {
+    return true;
   }
+
+  if (incomingIsMeaningfullyBehind && existingHasUsefulProgress) {
+    return false;
+  }
+
+  if (!incomingHasNewerTimestamp) {
+    return false;
+  }
+
+  if (incomingHasUsefulProgress) {
+    return true;
+  }
+
+  return !existingHasUsefulProgress;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  return safeLocalStorageGet(key, fallback);
 }
 
 function writeJson<T>(key: string, value: T) {
-  localStorage.setItem(key, JSON.stringify(value));
+  safeLocalStorageSet(key, value);
   window.dispatchEvent(new CustomEvent(LIBRARY_UPDATED_EVENT));
 }
 
@@ -115,25 +145,20 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
   const upsert = (item: ContinueWatchingItem) => {
     const key = `${item.movieSlug}__${item.episodeName}`;
     const existing = map.get(key);
-    if (!existing) {
-      map.set(key, item);
-      return;
-    }
+    if (!shouldReplaceContinueItem(existing, item)) return;
 
-    const hasNewerTimestamp = item.updatedAt > existing.updatedAt;
-    const hasMeaningfulProgress = item.currentTime > existing.currentTime + 5;
-
-    if (hasNewerTimestamp || hasMeaningfulProgress) {
-      map.set(key, {
-        ...item,
-        embedUrl: item.embedUrl || existing.embedUrl,
-        m3u8Url: item.m3u8Url || existing.m3u8Url,
-        progressSource: item.progressSource || existing.progressSource,
-        subtitleLangUsed: item.subtitleLangUsed || existing.subtitleLangUsed,
-        qualityWatched: item.qualityWatched || existing.qualityWatched,
-        deviceName: item.deviceName || existing.deviceName
-      });
-    }
+    map.set(key, {
+      ...existing,
+      ...item,
+      posterUrl: item.posterUrl || existing?.posterUrl || "",
+      movieName: item.movieName || existing?.movieName || item.movieSlug,
+      embedUrl: item.embedUrl || existing?.embedUrl,
+      m3u8Url: item.m3u8Url || existing?.m3u8Url,
+      progressSource: item.progressSource || existing?.progressSource,
+      subtitleLangUsed: item.subtitleLangUsed || existing?.subtitleLangUsed,
+      qualityWatched: item.qualityWatched || existing?.qualityWatched,
+      deviceName: item.deviceName || existing?.deviceName
+    });
   };
 
   localItems.forEach(upsert);
@@ -160,9 +185,13 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     (entry) => !(entry.movieSlug === item.movieSlug && entry.episodeName === item.episodeName)
   );
 
-  const nearEnd = normalizedItem.duration > 0 && normalizedItem.duration - normalizedItem.currentTime <= 15;
+  const nearEnd = isNearEnd(normalizedItem);
   if (!options?.forceKeep && (normalizedItem.currentTime < 5 || nearEnd)) {
     writeJson(CONTINUE_KEY, list.slice(0, 60));
+    return;
+  }
+
+  if (!shouldReplaceContinueItem(existing, normalizedItem)) {
     return;
   }
 
@@ -174,6 +203,15 @@ export function removeContinueWatching(movieSlug: string, episodeName: string) {
     (entry) => !(entry.movieSlug === movieSlug && entry.episodeName === episodeName)
   );
   writeJson(CONTINUE_KEY, list);
+}
+
+export function clearContinueWatchingSourceCache() {
+  const sanitized = getContinueWatching().map((item) => ({
+    ...item,
+    embedUrl: "",
+    m3u8Url: "",
+  }));
+  writeJson(CONTINUE_KEY, sanitized);
 }
 
 export function onLibraryUpdated(listener: () => void): () => void {

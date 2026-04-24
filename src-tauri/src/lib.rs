@@ -1,15 +1,14 @@
+use async_recursion::async_recursion;
+use reqwest::header::{CONTENT_TYPE, RANGE};
 use std::{
-    io::{BufRead, BufReader},
-    collections::{HashMap, hash_map::DefaultHasher},
+    collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, Mutex},
 };
-use async_recursion::async_recursion;
-use base64::Engine as _;
-use reqwest::header::{ACCEPT, HeaderName, HeaderValue, ORIGIN, RANGE, REFERER};
 use tauri::{Emitter, Manager};
 
 fn short_hash(input: &str) -> u64 {
@@ -48,6 +47,14 @@ fn file_ext_from_url(url: &str, fallback: &str) -> String {
     fallback.to_string()
 }
 
+fn looks_like_direct_media_url(url: &str) -> bool {
+    let normalized = url.trim().to_ascii_lowercase();
+    normalized.contains(".mp4")
+        || normalized.contains(".webm")
+        || normalized.contains(".mkv")
+        || normalized.contains(".mov")
+}
+
 fn resolve_url(base: &str, target: &str) -> Result<String, String> {
     let base_url = reqwest::Url::parse(base).map_err(|e| format!("URL nguồn không hợp lệ: {e}"))?;
     let joined = base_url
@@ -65,9 +72,43 @@ fn parse_quoted_uri(line: &str) -> Option<String> {
 
 fn replace_quoted_uri(line: &str, new_uri: &str) -> String {
     if let Some(old_uri) = parse_quoted_uri(line) {
-        return line.replacen(&format!("URI=\"{old_uri}\""), &format!("URI=\"{new_uri}\""), 1);
+        return line.replacen(
+            &format!("URI=\"{old_uri}\""),
+            &format!("URI=\"{new_uri}\""),
+            1,
+        );
     }
     line.to_string()
+}
+
+fn extract_assigned_string(source: &str, variable_name: &str) -> Option<String> {
+    let patterns = [
+        format!("const {variable_name} = "),
+        format!("let {variable_name} = "),
+        format!("var {variable_name} = "),
+        format!("{variable_name}: "),
+    ];
+
+    for pattern in patterns {
+        let Some(offset) = source.find(&pattern) else {
+            continue;
+        };
+        let start = offset + pattern.len();
+        let remainder = source[start..].trim_start();
+        let Some(quote) = remainder.chars().next() else {
+            continue;
+        };
+        if quote != '"' && quote != '\'' {
+            continue;
+        }
+        let Some(end_offset) = remainder[1..].find(quote) else {
+            continue;
+        };
+        let end = end_offset + 1;
+        return Some(remainder[1..end].to_string());
+    }
+
+    None
 }
 
 fn resolve_preferred_offline_manifest_path(path: &Path) -> PathBuf {
@@ -110,9 +151,59 @@ fn offline_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "Không tìm thấy thư mục lưu offline.".to_string())?;
 
     let output_dir = base_dir.join("offline");
-    fs::create_dir_all(&output_dir)
-        .map_err(|e| format!("Không tạo được thư mục offline: {e}"))?;
+    fs::create_dir_all(&output_dir).map_err(|e| format!("Không tạo được thư mục offline: {e}"))?;
     Ok(output_dir)
+}
+
+fn android_public_download_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let base_dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| std::env::current_dir())
+        .map_err(|_| "Không tìm thấy thư mục Downloads trên thiết bị.".to_string())?;
+
+    let output_dir = base_dir.join("CyPhim");
+    fs::create_dir_all(&output_dir)
+        .map_err(|e| format!("Không tạo được thư mục Downloads/CyPhim: {e}"))?;
+    Ok(output_dir)
+}
+
+fn resolve_download_output_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if cfg!(target_os = "android") {
+        return android_public_download_root_dir(app);
+    }
+
+    offline_root_dir(app)
+}
+
+fn ensure_unique_output_path(path: PathBuf) -> PathBuf {
+    if !path.exists() {
+        return path;
+    }
+
+    let parent = path.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let stem = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("cyphim_offline")
+        .to_string();
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_string());
+
+    for index in 1..5000 {
+        let candidate_name = match &ext {
+            Some(ext) => format!("{stem}_{index}.{ext}"),
+            None => format!("{stem}_{index}"),
+        };
+        let candidate = parent.join(candidate_name);
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+
+    path
 }
 
 fn tools_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -191,7 +282,10 @@ async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>,
             .await
             .map_err(|e| format!("Không tải được yt-dlp: {e}"))?;
         if !response.status().is_success() {
-            return Err(format!("Không tải được yt-dlp (HTTP {}).", response.status()));
+            return Err(format!(
+                "Không tải được yt-dlp (HTTP {}).",
+                response.status()
+            ));
         }
         let bytes = response
             .bytes()
@@ -199,6 +293,148 @@ async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>,
             .map_err(|e| format!("Không đọc được yt-dlp: {e}"))?;
         fs::write(&managed_binary, &bytes)
             .map_err(|e| format!("Không lưu được yt-dlp vào máy: {e}"))?;
+        return Ok(Some(managed_binary));
+    }
+
+    Ok(None)
+}
+
+async fn ensure_ffmpeg_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return Ok(None);
+    }
+
+    let tools = tools_dir(app)?;
+    let managed_binary = if cfg!(target_os = "windows") {
+        tools.join("ffmpeg.exe")
+    } else {
+        tools.join("ffmpeg")
+    };
+
+    if managed_binary.exists() {
+        return Ok(Some(managed_binary));
+    }
+
+    let path_candidates = if cfg!(target_os = "windows") {
+        vec!["ffmpeg.exe", "ffmpeg"]
+    } else {
+        vec!["ffmpeg"]
+    };
+
+    for candidate in path_candidates {
+        let output = if cfg!(target_os = "windows") {
+            Command::new("where")
+                .arg(candidate)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .output()
+        } else {
+            Command::new("which")
+                .arg(candidate)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .output()
+        };
+
+        if let Ok(result) = output {
+            if result.status.success() {
+                if let Some(first_line) = String::from_utf8_lossy(&result.stdout).lines().next() {
+                    let found = PathBuf::from(first_line.trim());
+                    if found.exists() {
+                        return Ok(Some(found));
+                    }
+                }
+            }
+        }
+    }
+
+    if cfg!(target_os = "windows") {
+        let archive_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+        let archive_path = tools.join("ffmpeg-release-essentials.zip");
+        let extract_dir = tools.join("ffmpeg-extract");
+
+        let response = reqwest::get(archive_url)
+            .await
+            .map_err(|e| format!("Không tải được ffmpeg: {e}"))?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "Không tải được ffmpeg (HTTP {}).",
+                response.status()
+            ));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("Không đọc được gói ffmpeg: {e}"))?;
+        fs::write(&archive_path, &bytes).map_err(|e| format!("Không lưu được gói ffmpeg: {e}"))?;
+
+        if extract_dir.exists() {
+            let _ = fs::remove_dir_all(&extract_dir);
+        }
+        fs::create_dir_all(&extract_dir)
+            .map_err(|e| format!("Không tạo được thư mục giải nén ffmpeg: {e}"))?;
+
+        let status = Command::new("powershell")
+            .arg("-NoProfile")
+            .arg("-ExecutionPolicy")
+            .arg("Bypass")
+            .arg("-Command")
+            .arg(format!(
+                "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                archive_path.display(),
+                extract_dir.display()
+            ))
+            .status()
+            .map_err(|e| format!("Không giải nén được ffmpeg: {e}"))?;
+
+        if !status.success() {
+            return Err("Giải nén ffmpeg thất bại.".to_string());
+        }
+
+        let extracted_binary = fs::read_dir(&extract_dir)
+            .map_err(|e| format!("Không duyệt được thư mục ffmpeg đã giải nén: {e}"))?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find_map(|path| {
+                if path.is_file()
+                    && path.file_name().and_then(|name| name.to_str()) == Some("ffmpeg.exe")
+                {
+                    return Some(path);
+                }
+
+                if path.is_dir() {
+                    return fs::read_dir(path).ok().and_then(|entries| {
+                        entries
+                            .filter_map(Result::ok)
+                            .map(|entry| entry.path())
+                            .find(|candidate| {
+                                candidate.is_dir()
+                                    && candidate.file_name().and_then(|name| name.to_str())
+                                        == Some("bin")
+                            })
+                            .and_then(|bin_dir| {
+                                fs::read_dir(bin_dir).ok().and_then(|entries| {
+                                    entries
+                                        .filter_map(Result::ok)
+                                        .map(|entry| entry.path())
+                                        .find(|candidate| {
+                                            candidate.is_file()
+                                                && candidate
+                                                    .file_name()
+                                                    .and_then(|name| name.to_str())
+                                                    == Some("ffmpeg.exe")
+                                        })
+                                })
+                            })
+                    });
+                }
+
+                None
+            })
+            .ok_or_else(|| "Không tìm thấy ffmpeg.exe trong gói đã tải.".to_string())?;
+
+        fs::copy(&extracted_binary, &managed_binary)
+            .map_err(|e| format!("Không lưu được ffmpeg.exe: {e}"))?;
         return Ok(Some(managed_binary));
     }
 
@@ -301,6 +537,63 @@ async fn try_download_with_yt_dlp(
     Ok(Some(path))
 }
 
+async fn remux_transport_stream_file(
+    app: &tauri::AppHandle,
+    input_path: &Path,
+    download_id: &str,
+) -> Result<Option<String>, String> {
+    let mut file =
+        fs::File::open(input_path).map_err(|e| format!("Không đọc được file sau khi tải: {e}"))?;
+    let mut sample = [0u8; 564];
+    let bytes_read = file
+        .read(&mut sample)
+        .map_err(|e| format!("Không đọc được header file sau khi tải: {e}"))?;
+    if !looks_like_transport_stream(&sample[..bytes_read]) {
+        return Ok(None);
+    }
+
+    let Some(ffmpeg_binary) = ensure_ffmpeg_binary(app).await? else {
+        return Err(
+            "Đã tải được file TS nhưng chưa có ffmpeg để remux sang MP4 chuẩn.".to_string(),
+        );
+    };
+
+    let parent = input_path
+        .parent()
+        .ok_or_else(|| "Không xác định được thư mục của file tải.".to_string())?;
+    let stem = input_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("cyphim_offline");
+    let remux_path = parent.join(format!("{stem}.remux.mp4"));
+
+    emit_progress_event(app, download_id, 96, 0, 100);
+
+    let status = Command::new(ffmpeg_binary)
+        .arg("-y")
+        .arg("-i")
+        .arg(input_path.as_os_str())
+        .arg("-c")
+        .arg("copy")
+        .arg("-movflags")
+        .arg("+faststart")
+        .arg(remux_path.as_os_str())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .status()
+        .map_err(|e| format!("Không khởi chạy được ffmpeg để remux file offline: {e}"))?;
+
+    if !status.success() {
+        return Err("ffmpeg remux file offline thất bại.".to_string());
+    }
+
+    fs::remove_file(input_path).map_err(|e| format!("Không dọn được file TS tạm: {e}"))?;
+    fs::rename(&remux_path, input_path)
+        .map_err(|e| format!("Không thay thế được file MP4 sau remux: {e}"))?;
+    emit_progress_event(app, download_id, 100, 100, 100);
+    Ok(Some(input_path.to_string_lossy().to_string()))
+}
+
 #[derive(Default)]
 struct DownloadProgressState {
     discovered: u64,
@@ -309,12 +602,15 @@ struct DownloadProgressState {
 }
 
 fn emit_progress_event(app: &tauri::AppHandle, id: &str, percent: u8, downloaded: u64, total: u64) {
-    let _ = app.emit("download-progress", serde_json::json!({
-        "id": id,
-        "percent": percent,
-        "downloaded": downloaded,
-        "total": total,
-    }));
+    let _ = app.emit(
+        "download-progress",
+        serde_json::json!({
+            "id": id,
+            "percent": percent,
+            "downloaded": downloaded,
+            "total": total,
+        }),
+    );
 }
 
 fn register_discovered_task(progress_state: &Option<Arc<Mutex<DownloadProgressState>>>) {
@@ -367,6 +663,78 @@ fn looks_like_hls_manifest(content: &str) -> bool {
     trimmed.contains("#EXTINF")
         || trimmed.contains("#EXT-X-STREAM-INF")
         || trimmed.contains("#EXT-X-TARGETDURATION")
+}
+
+fn looks_like_html_document(content_type: &str, bytes: &[u8]) -> bool {
+    let normalized_type = content_type.to_ascii_lowercase();
+    if normalized_type.contains("text/html") || normalized_type.contains("application/xhtml") {
+        return true;
+    }
+
+    let preview = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+    let trimmed = preview.trim_start();
+    trimmed.starts_with("<!doctype html")
+        || trimmed.starts_with("<html")
+        || trimmed.contains("<head")
+        || trimmed.contains("<body")
+}
+
+fn looks_like_transport_stream(bytes: &[u8]) -> bool {
+    if bytes.len() < 188 {
+        return false;
+    }
+
+    if bytes[0] != 0x47 {
+        return false;
+    }
+
+    let packet_offsets = [188usize, 376usize];
+    let mut matched_packets = 1usize;
+
+    for offset in packet_offsets {
+        if bytes.len() > offset && bytes[offset] == 0x47 {
+            matched_packets += 1;
+        }
+    }
+
+    matched_packets >= 2
+}
+
+async fn resolve_embed_download_source(
+    client: &reqwest::Client,
+    embed_url: &str,
+) -> Result<String, String> {
+    let response = client
+        .get(embed_url)
+        .send()
+        .await
+        .map_err(|e| format!("Không mở được trang embed: {e}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Trang embed trả HTTP {}.", response.status()));
+    }
+
+    let content_type = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let body = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Không đọc được nội dung embed: {e}"))?;
+
+    if !looks_like_html_document(&content_type, &body[..body.len().min(4096)]) {
+        return Ok(embed_url.to_string());
+    }
+
+    let html = String::from_utf8_lossy(&body);
+    let Some(candidate_url) = extract_assigned_string(&html, "url") else {
+        return Err("Trang embed không chứa URL media có thể resolve.".to_string());
+    };
+
+    resolve_url(embed_url, &candidate_url)
 }
 
 async fn detect_hls_source(client: &reqwest::Client, source_url: &str) -> Result<bool, String> {
@@ -431,6 +799,13 @@ async fn download_binary_to_file(
         return Err(format!("Tải file thất bại (HTTP {}).", response.status()));
     }
 
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+
     let total_size = response.content_length().unwrap_or(0);
     let mut downloaded: u64 = 0;
     let mut stream = response.bytes_stream();
@@ -454,6 +829,10 @@ async fn download_binary_to_file(
                 emit_progress_event(app_handle, id, percent, downloaded, total_size);
             }
         }
+    }
+
+    if looks_like_html_document(&content_type, &buffer[..buffer.len().min(4096)]) {
+        return Err("Nguồn embed trả về trang HTML, không thể tải trực tiếp. Hãy dùng luồng resolve embed trước khi tải offline.".to_string());
     }
 
     fs::write(output_path, &buffer).map_err(|e| format!("Không ghi được file xuống đĩa: {e}"))?;
@@ -484,18 +863,18 @@ async fn download_playlist_tree(
         .map_err(|e| format!("Không thể tải manifest: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("Tải manifest thất bại (HTTP {}).", response.status()));
+        return Err(format!(
+            "Tải manifest thất bại (HTTP {}).",
+            response.status()
+        ));
     }
 
-    let body = response
-        .text()
-        .await
-        .map_err(|e| {
-            // Log manifest download error
-            let log_path = output_dir.join("cyphim_manifest_debug.txt");
-            let _ = fs::write(&log_path, format!("Lỗi đọc manifest: {e}\n"));
-            format!("Đọc nội dung manifest thất bại: {e}")
-        })?;
+    let body = response.text().await.map_err(|e| {
+        // Log manifest download error
+        let log_path = output_dir.join("cyphim_manifest_debug.txt");
+        let _ = fs::write(&log_path, format!("Lỗi đọc manifest: {e}\n"));
+        format!("Đọc nội dung manifest thất bại: {e}")
+    })?;
 
     mark_task_completed(app, download_id, &progress_state);
 
@@ -517,7 +896,15 @@ async fn download_playlist_tree(
                     let local_name = format!("key_{idx:04}_{}.{}", short_hash(&abs), ext);
                     let local_path = output_dir.join(&local_name);
                     register_discovered_task(&progress_state);
-                    download_binary_to_file(client, &abs, &local_path, app, download_id, progress_state.clone()).await?;
+                    download_binary_to_file(
+                        client,
+                        &abs,
+                        &local_path,
+                        app,
+                        download_id,
+                        progress_state.clone(),
+                    )
+                    .await?;
                     rewritten_lines.push(replace_quoted_uri(line, &local_name));
                     idx += 1;
                     continue;
@@ -552,13 +939,26 @@ async fn download_playlist_tree(
             let child_dir = output_dir.join(&child_dir_name);
             if let Err(e) = fs::create_dir_all(&child_dir) {
                 let log_path = output_dir.join("cyphim_manifest_debug.txt");
-                let _ = fs::write(&log_path, format!("Không tạo được thư mục playlist con: {e}\n"));
+                let _ = fs::write(
+                    &log_path,
+                    format!("Không tạo được thư mục playlist con: {e}\n"),
+                );
                 return Err(format!("Không tạo được thư mục playlist con: {e}"));
             }
-            match download_playlist_tree(client, &abs, &child_dir, level + 1, app, download_id, progress_state.clone()).await {
+            match download_playlist_tree(
+                client,
+                &abs,
+                &child_dir,
+                level + 1,
+                app,
+                download_id,
+                progress_state.clone(),
+            )
+            .await
+            {
                 Ok(child_manifest_name) => {
                     rewritten_lines.push(format!("{child_dir_name}/{child_manifest_name}"));
-                },
+                }
                 Err(e) => {
                     let log_path = output_dir.join("cyphim_manifest_debug.txt");
                     let _ = fs::write(&log_path, format!("Lỗi tải child playlist: {e}\n"));
@@ -573,10 +973,19 @@ async fn download_playlist_tree(
         let segment_name = format!("seg_{idx:05}_{}.{}", short_hash(&abs), ext);
         let segment_path = output_dir.join(&segment_name);
         register_discovered_task(&progress_state);
-        match download_binary_to_file(client, &abs, &segment_path, app, download_id, progress_state.clone()).await {
+        match download_binary_to_file(
+            client,
+            &abs,
+            &segment_path,
+            app,
+            download_id,
+            progress_state.clone(),
+        )
+        .await
+        {
             Ok(_) => {
                 rewritten_lines.push(segment_name);
-            },
+            }
             Err(e) => {
                 let log_path = output_dir.join("cyphim_manifest_debug.txt");
                 let _ = fs::write(&log_path, format!("Lỗi tải segment: {e}\n"));
@@ -599,7 +1008,12 @@ async fn download_playlist_tree(
 }
 
 #[tauri::command]
-async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: String, download_id: String) -> Result<String, String> {
+async fn download_video_offline(
+    app: tauri::AppHandle,
+    url: String,
+    file_name: String,
+    download_id: String,
+) -> Result<String, String> {
     let trimmed_url = url.trim();
     if trimmed_url.is_empty() {
         return Err("URL tải không hợp lệ.".to_string());
@@ -608,33 +1022,88 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
         return Err("Chỉ hỗ trợ URL http/https.".to_string());
     }
 
-    match try_download_with_yt_dlp(&app, trimmed_url, &file_name, &download_id).await {
-        Ok(Some(path)) => return Ok(path),
-        Ok(None) => {},
-        Err(err) => {
-            eprintln!("yt-dlp fallback to native downloader: {err}");
-        }
-    }
-
     let client = reqwest::Client::builder()
-        .user_agent("CyPhim/1.0")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) CyPhim/1.0 Safari/537.36")
         .build()
         .map_err(|e| format!("Không khởi tạo được client tải file: {e}"))?;
 
-    let output_dir = offline_root_dir(&app)?;
+    let is_hls_url = trimmed_url.to_lowercase().contains(".m3u8");
+    let is_direct_media = looks_like_direct_media_url(trimmed_url);
+    let needs_embed_resolve = !is_hls_url && !is_direct_media;
+
+    let effective_url = if needs_embed_resolve {
+        emit_progress_event(&app, &download_id, 1, 0, 100);
+
+        match resolve_embed_download_source(&client, trimmed_url).await {
+            Ok(resolved) => resolved,
+            Err(embed_err) => {
+                match try_download_with_yt_dlp(&app, trimmed_url, &file_name, &download_id).await {
+                    Ok(Some(path)) => {
+                        let remuxed =
+                            remux_transport_stream_file(&app, Path::new(&path), &download_id)
+                                .await?;
+                        return Ok(remuxed.unwrap_or(path));
+                    }
+                    Ok(None) => {
+                        return Err(format!(
+                            "Không resolve được nguồn embed để tải offline: {embed_err}"
+                        ));
+                    }
+                    Err(ytdlp_err) => {
+                        return Err(format!(
+                            "Không resolve được nguồn embed để tải offline: {embed_err}. yt-dlp cũng thất bại: {ytdlp_err}"
+                        ));
+                    }
+                }
+            }
+        }
+    } else {
+        trimmed_url.to_string()
+    };
+
+    if needs_embed_resolve && effective_url.to_ascii_lowercase().contains(".m3u8") {
+        match try_download_with_yt_dlp(&app, &effective_url, &file_name, &download_id).await {
+            Ok(Some(path)) => {
+                let remuxed =
+                    remux_transport_stream_file(&app, Path::new(&path), &download_id).await?;
+                return Ok(remuxed.unwrap_or(path));
+            }
+            Ok(None) => {
+                return Err(
+                    "Nguồn embed đã resolve ra HLS, nhưng không thể chuyển sang file media để xem offline."
+                        .to_string(),
+                );
+            }
+            Err(err) => {
+                return Err(format!(
+                    "Nguồn embed đã resolve ra HLS nhưng không thể tải thành file media: {err}"
+                ));
+            }
+        }
+    }
+
+    let output_dir = resolve_download_output_dir(&app)?;
 
     let safe_name = sanitize_filename(file_name.trim());
-    let is_hls_url = trimmed_url.to_lowercase().contains(".m3u8");
     let is_hls_source = if is_hls_url {
         true
     } else {
-        detect_hls_source(&client, trimmed_url).await.unwrap_or(false)
+        detect_hls_source(&client, &effective_url)
+            .await
+            .unwrap_or(false)
     };
+
+    if cfg!(target_os = "android") && is_hls_source {
+        return Err(
+            "Android chỉ hỗ trợ tải file media trực tiếp về máy. Nguồn hiện tại vẫn là HLS/m3u8 nên không thể tải theo luồng Android tối giản."
+                .to_string(),
+        );
+    }
 
     if is_hls_source {
         let progress_state = Arc::new(Mutex::new(DownloadProgressState::default()));
         let folder_name = if safe_name.is_empty() {
-            format!("cyphim_hls_{}", short_hash(trimmed_url))
+            format!("cyphim_hls_{}", short_hash(&effective_url))
         } else {
             format!("{}_hls", safe_name)
         };
@@ -644,19 +1113,20 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
 
         let manifest_name = download_playlist_tree(
             &client,
-            trimmed_url,
+            &effective_url,
             &hls_dir,
             0,
             Some(&app),
             Some(&download_id),
             Some(progress_state.clone()),
-        ).await?;
+        )
+        .await?;
         let manifest_path = resolve_preferred_offline_manifest_path(&hls_dir.join(manifest_name));
         emit_progress_event(&app, &download_id, 100, 100, 100);
         return Ok(manifest_path.to_string_lossy().to_string());
     }
 
-    let ext = file_ext_from_url(trimmed_url, "mp4");
+    let ext = file_ext_from_url(&effective_url, "mp4");
 
     let final_name = if safe_name.is_empty() {
         format!("cyphim_offline.{ext}")
@@ -664,8 +1134,16 @@ async fn download_video_offline(app: tauri::AppHandle, url: String, file_name: S
         format!("{safe_name}.{ext}")
     };
 
-    let output_path = output_dir.join(final_name);
-    download_binary_to_file(&client, trimmed_url, &output_path, Some(&app), Some(&download_id), None).await?;
+    let output_path = ensure_unique_output_path(output_dir.join(final_name));
+    download_binary_to_file(
+        &client,
+        &effective_url,
+        &output_path,
+        Some(&app),
+        Some(&download_id),
+        None,
+    )
+    .await?;
 
     Ok(output_path.to_string_lossy().to_string())
 }
@@ -677,7 +1155,12 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
         return Err("Đường dẫn tải offline không hợp lệ.".to_string());
     }
 
-    let allowed_root = offline_root_dir(&app)?;
+    let mut allowed_roots = vec![offline_root_dir(&app)?];
+    if cfg!(target_os = "android") {
+        if let Ok(download_root) = android_public_download_root_dir(&app) {
+            allowed_roots.push(download_root);
+        }
+    }
 
     let target = PathBuf::from(trimmed_path);
     if !target.exists() {
@@ -687,11 +1170,12 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
     let canonical_target = target
         .canonicalize()
         .map_err(|e| format!("Không truy cập được file đã tải: {e}"))?;
-    let canonical_root = allowed_root
-        .canonicalize()
-        .unwrap_or(allowed_root.clone());
+    let is_allowed = allowed_roots.iter().any(|root| {
+        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        canonical_target.starts_with(&canonical_root)
+    });
 
-    if !canonical_target.starts_with(&canonical_root) {
+    if !is_allowed {
         return Err("Chỉ được xóa file trong thư mục offline của CyPhim.".to_string());
     }
 
@@ -701,8 +1185,7 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
         .map(|ext| ext.eq_ignore_ascii_case("m3u8"))
         .unwrap_or(false)
         .then(|| canonical_target.parent().map(PathBuf::from))
-        .flatten()
-        .filter(|parent| parent.starts_with(&canonical_root));
+        .flatten();
 
     if canonical_target.is_dir() {
         fs::remove_dir_all(&canonical_target)
@@ -730,198 +1213,34 @@ async fn resolve_offline_playback_path(path: String) -> Result<String, String> {
         return Ok(trimmed_path.to_string());
     }
 
-    Ok(resolve_preferred_offline_manifest_path(&manifest_path).to_string_lossy().to_string())
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RuntimeFetchHlsRequest {
-    url: String,
-    response_type: Option<String>,
-    headers: Option<HashMap<String, String>>,
-    range_start: Option<u64>,
-    range_end: Option<u64>,
-}
-
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RuntimeFetchHlsResponse {
-    status: u16,
-    final_url: String,
-    content_type: String,
-    text: Option<String>,
-    base64_data: Option<String>,
-}
-
-fn build_runtime_hls_request(
-    client: &reqwest::Client,
-    request: &RuntimeFetchHlsRequest,
-    origin: &str,
-    referer: &str,
-) -> reqwest::RequestBuilder {
-    let mut req = client.get(request.url.trim());
-    let mut has_origin = false;
-    let mut has_referer = false;
-
-    if let Some(headers) = &request.headers {
-        for (key, value) in headers {
-            let Ok(name) = HeaderName::from_bytes(key.as_bytes()) else {
-                continue;
-            };
-            let Ok(header_value) = HeaderValue::from_str(value) else {
-                continue;
-            };
-            if name == ORIGIN {
-                has_origin = true;
-            }
-            if name == REFERER {
-                has_referer = true;
-            }
-            req = req.header(name, header_value);
-        }
-    }
-
-    req = req.header(ACCEPT, "*/*");
-    if !has_origin {
-        req = req.header(ORIGIN, origin);
-    }
-    if !has_referer {
-        req = req.header(REFERER, referer);
-    }
-
-    if request.range_start.is_some() || request.range_end.is_some() {
-        let start = request
-            .range_start
-            .map(|v| v.to_string())
-            .unwrap_or_default();
-        let end = request
-            .range_end
-            .map(|v| v.to_string())
-            .unwrap_or_default();
-        req = req.header(RANGE, format!("bytes={start}-{end}"));
-    }
-
-    req
+    Ok(resolve_preferred_offline_manifest_path(&manifest_path)
+        .to_string_lossy()
+        .to_string())
 }
 
 #[tauri::command]
-async fn runtime_fetch_hls(request: RuntimeFetchHlsRequest) -> Result<RuntimeFetchHlsResponse, String> {
-    let url = request.url.trim();
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("Chỉ hỗ trợ URL http/https cho HLS runtime.".to_string());
+async fn inspect_offline_media_kind(path: String) -> Result<String, String> {
+    let trimmed_path = path.trim();
+    if trimmed_path.is_empty() {
+        return Err("Đường dẫn offline không hợp lệ.".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .user_agent("CyPhim/1.0")
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(25))
-        .build()
-        .map_err(|e| format!("Không khởi tạo được client runtime HLS: {e}"))?;
-    let parsed_url = reqwest::Url::parse(url).map_err(|e| format!("URL HLS không hợp lệ: {e}"))?;
-    let origin = match parsed_url.port() {
-        Some(port) => format!(
-            "{}://{}:{}",
-            parsed_url.scheme(),
-            parsed_url.host_str().unwrap_or_default(),
-            port
-        ),
-        None => format!(
-            "{}://{}",
-            parsed_url.scheme(),
-            parsed_url.host_str().unwrap_or_default()
-        ),
-    };
-    let referer = format!("{origin}/");
-
-    let mut errors: Vec<String> = Vec::new();
-
-    let response = match build_runtime_hls_request(&client, &request, &origin, &referer).send().await {
-        Ok(resp) => resp,
-        Err(e1) => {
-            errors.push(format!("default: {e1:?}"));
-            let http1_client = reqwest::Client::builder()
-                .user_agent("CyPhim/1.0")
-                .http1_only()
-                .connect_timeout(std::time::Duration::from_secs(10))
-                .timeout(std::time::Duration::from_secs(25))
-                .build()
-                .map_err(|e| format!("Không khởi tạo được http1 client: {e}"))?;
-
-            match build_runtime_hls_request(&http1_client, &request, &origin, &referer)
-                .send()
-                .await
-            {
-                Ok(resp) => resp,
-                Err(e2) => {
-                    errors.push(format!("http1: {e2:?}"));
-                    let insecure_client = reqwest::Client::builder()
-                        .user_agent("CyPhim/1.0")
-                        .http1_only()
-                        .danger_accept_invalid_certs(true)
-                        .connect_timeout(std::time::Duration::from_secs(10))
-                        .timeout(std::time::Duration::from_secs(25))
-                        .build()
-                        .map_err(|e| format!("Không khởi tạo được insecure client: {e}"))?;
-                    match build_runtime_hls_request(&insecure_client, &request, &origin, &referer)
-                        .send()
-                        .await
-                    {
-                        Ok(resp) => resp,
-                        Err(e3) => {
-                            errors.push(format!("insecure-http1: {e3:?}"));
-                            return Err(format!(
-                                "Runtime HLS fetch thất bại cho {url}. Chi tiết: {}",
-                                errors.join(" | ")
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-    };
-
-    let status = response.status().as_u16();
-    let final_url = response.url().to_string();
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_string();
-
-    let expect_binary = request
-        .response_type
-        .as_deref()
-        .map(|v| v.eq_ignore_ascii_case("arraybuffer"))
-        .unwrap_or(false);
-
-    if expect_binary {
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("Không đọc được dữ liệu nhị phân HLS: {e}"))?;
-        let base64_data = base64::engine::general_purpose::STANDARD.encode(bytes);
-        return Ok(RuntimeFetchHlsResponse {
-            status,
-            final_url,
-            content_type,
-            text: None,
-            base64_data: Some(base64_data),
-        });
+    let file_path = PathBuf::from(trimmed_path);
+    if !file_path.exists() {
+        return Err("Không tìm thấy file offline.".to_string());
     }
 
-    let text = response
-        .text()
-        .await
-        .map_err(|e| format!("Không đọc được dữ liệu text HLS: {e}"))?;
+    let lower = trimmed_path.to_ascii_lowercase();
+    if lower.ends_with(".m3u8") {
+        return Ok("hls".to_string());
+    }
 
-    Ok(RuntimeFetchHlsResponse {
-        status,
-        final_url,
-        content_type,
-        text: Some(text),
-        base64_data: None,
-    })
+    let bytes = fs::read(&file_path).map_err(|e| format!("Không đọc được file offline: {e}"))?;
+    if looks_like_transport_stream(&bytes[..bytes.len().min(564)]) {
+        return Ok("mpegts".to_string());
+    }
+
+    Ok("media".to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -929,12 +1248,85 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             download_video_offline,
             delete_offline_download,
             resolve_offline_playback_path,
-            runtime_fetch_hls
+            inspect_offline_media_kind
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        extract_assigned_string, looks_like_direct_media_url, looks_like_html_document,
+        looks_like_transport_stream, resolve_url,
+    };
+
+    #[test]
+    fn detects_html_by_content_type() {
+        assert!(looks_like_html_document(
+            "text/html; charset=utf-8",
+            b"binary"
+        ));
+    }
+
+    #[test]
+    fn detects_html_by_preview() {
+        assert!(looks_like_html_document(
+            "application/octet-stream",
+            br#"<!DOCTYPE html><html><head><title>embed</title></head><body></body></html>"#
+        ));
+    }
+
+    #[test]
+    fn ignores_transport_stream_bytes() {
+        assert!(!looks_like_html_document(
+            "video/mp2t",
+            &[71, 64, 17, 16, 0, 66, 240, 37, 0, 1, 193, 0, 0, 255, 1, 255]
+        ));
+    }
+
+    #[test]
+    fn extracts_embed_player_url_from_html() {
+        let html = r#"
+            <script>
+                const vid = "abc";
+                const url = "/20260418/29659_4a204e82/index.m3u8?sign=token";
+            </script>
+        "#;
+
+        let extracted = extract_assigned_string(html, "url").expect("expected embedded url");
+        let resolved = resolve_url("https://vip.opstream90.com/share/abc", &extracted)
+            .expect("expected absolute url");
+
+        assert_eq!(
+            resolved,
+            "https://vip.opstream90.com/20260418/29659_4a204e82/index.m3u8?sign=token"
+        );
+    }
+
+    #[test]
+    fn detects_direct_media_urls() {
+        assert!(looks_like_direct_media_url("https://cdn.example/video.mp4"));
+        assert!(looks_like_direct_media_url(
+            "https://cdn.example/video.webm?download=1"
+        ));
+        assert!(!looks_like_direct_media_url(
+            "https://vip.opstream90.com/share/abc"
+        ));
+    }
+
+    #[test]
+    fn detects_transport_stream_header() {
+        let mut sample = vec![0u8; 564];
+        sample[0] = 0x47;
+        sample[188] = 0x47;
+        sample[376] = 0x47;
+
+        assert!(looks_like_transport_stream(&sample));
+    }
 }

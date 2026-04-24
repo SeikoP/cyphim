@@ -9,6 +9,7 @@
  */
 
 import { supabase } from '../lib/supabase';
+import { safeLocalStorageGet, safeLocalStorageSet } from '../runtime/storage/local-store';
 import { UserSettings } from '../types/movie';
 import { withRetry } from './cloud';
 
@@ -34,18 +35,9 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
  * Get user settings from localStorage
  */
 export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
-    try {
-        const stored = localStorage.getItem(SETTINGS_STORAGE_KEY);
-        if (stored) {
-            const parsed = JSON.parse(stored);
-            // Merge with defaults to ensure all keys present (backward compatibility)
-            return { ...DEFAULT_USER_SETTINGS, ...parsed };
-        }
-        return DEFAULT_USER_SETTINGS;
-    } catch (error) {
-        console.warn('Failed to parse local user settings:', error);
-        return DEFAULT_USER_SETTINGS;
-    }
+    const parsed = safeLocalStorageGet<Partial<Omit<UserSettings, 'user_id'>> | null>(SETTINGS_STORAGE_KEY, null);
+    if (!parsed) return DEFAULT_USER_SETTINGS;
+    return { ...DEFAULT_USER_SETTINGS, ...parsed };
 }
 
 /**
@@ -54,10 +46,9 @@ export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
 export function setLocalUserSettings(
     settings: Omit<UserSettings, 'user_id'>
 ): void {
-    try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-    } catch (error) {
-        console.error('Failed to save local user settings:', error);
+    const stored = safeLocalStorageSet(SETTINGS_STORAGE_KEY, settings);
+    if (!stored) {
+        console.error('Failed to save local user settings');
     }
 }
 

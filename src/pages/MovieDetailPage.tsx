@@ -1,18 +1,72 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
 import { mediaRuntime } from "../runtime";
-import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
+import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
+import { decodeUnicode, getCategoryMovies, getMovieDetail, getNewMovies, getPosterUrl, searchMovies } from "../services/api";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, toggleFavorite } from "../services/library";
+import { getMovieStatusMeta } from "../services/movie-status";
+import { chooseOfflineDownloadSource } from "../services/offline-source";
+import { normalizeDescription } from "../services/text";
 import { recordView } from "../services/trending";
+import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
-import type { EpisodeItem, MovieDetail, Watchlist } from "../types/movie";
+import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
+
+const EPISODES_PER_GROUP = 24;
+const RELATED_MOVIES_LIMIT = 8;
+const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
+
+function chunkEpisodes<T>(items: T[], chunkSize: number): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < items.length; index += chunkSize) {
+    result.push(items.slice(index, index + chunkSize));
+  }
+  return result;
+}
+
+function generateMovieKeywords(input: {
+  title: string;
+  originTitle: string;
+  categories: string[];
+  countries: string[];
+}): string[] {
+  const pool = [
+    ...input.categories,
+    ...input.countries,
+    ...input.title.split(/\s+/),
+    ...input.originTitle.split(/\s+/),
+  ];
+
+  const normalized = pool
+    .map((item) => decodeUnicode(item).trim())
+    .map((item) => item.replace(/[()[\],.:;!?]/g, ""))
+    .filter((item) => item.length >= 3)
+    .filter((item) => !KEYWORD_STOP_WORDS.has(item.toLocaleLowerCase("vi")));
+
+  return Array.from(new Set(normalized)).slice(0, 8);
+}
+
+function generateRelatedSearchQueries(input: { title: string; originTitle: string; actors: string[] }): string[] {
+  const pool = [
+    input.title,
+    input.originTitle,
+    ...input.actors.slice(0, 2),
+  ]
+    .map((item) => decodeUnicode(item).trim())
+    .filter(Boolean);
+
+  return Array.from(new Set(pool)).slice(0, 4);
+}
 
 export function MovieDetailPage() {
+  useEpisodeTrackerSnapshot();
+  const runtimeStatus = useRuntimeStatus();
   const { slug = "" } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [detail, setDetail] = useState<MovieDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -23,7 +77,13 @@ export function MovieDetailPage() {
   const [watchlistMessage, setWatchlistMessage] = useState("");
   const [selectedEpisodeKeys, setSelectedEpisodeKeys] = useState<string[]>([]);
   const [isBatchDownloading, setIsBatchDownloading] = useState(false);
+  const [downloadSelectionMode, setDownloadSelectionMode] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState("");
+  const [translatedDescription, setTranslatedDescription] = useState("");
+  const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
+  const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
+  const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
+  const [isRelatedLoading, setIsRelatedLoading] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
@@ -79,6 +139,41 @@ export function MovieDetailPage() {
     };
   }, []);
 
+  useEffect(() => {
+    const sourceDescription = normalizeDescription(detail?.movie?.content || "");
+    setTranslatedDescription("");
+
+    if (!sourceDescription) {
+      setIsTranslatingDescription(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsTranslatingDescription(true);
+
+    translateToVietnamese(sourceDescription)
+      .then((translated) => {
+        if (cancelled) return;
+        if (translated && translated !== sourceDescription) {
+          setTranslatedDescription(translated);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTranslatedDescription("");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsTranslatingDescription(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.movie?.content]);
+
   const servers = useMemo(() => {
     if (!detail) return [] as Array<{ name: string; items: EpisodeItem[] }>;
 
@@ -98,20 +193,24 @@ export function MovieDetailPage() {
   }, [detail]);
 
   const movieSlugForDownload = detail?.movie?.slug || slug;
+  const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
+  const offlineProviderLabel = runtimeStatus?.config.offlineDownloadProvider ?? "unavailable";
 
   const episodeOptions = useMemo(() => {
-    const options: Array<{ key: string; label: string; url: string; fileName: string }> = [];
+    const options: Array<{ key: string; label: string; url: string; fileName: string; preferredKind: "hls" | "media"; sourceType: "embed" | "hls" | "media" }> = [];
     servers.forEach((server, serverIndex) => {
       server.items.forEach((episode, episodeIndex) => {
-        const sourceUrl = episode.link_m3u8 || episode.link_embed || "";
-        if (!sourceUrl) return;
+        const offlineSource = chooseOfflineDownloadSource(episode);
+        if (!offlineSource) return;
         const label = decodeUnicode(episode.name || `Tập ${episodeIndex + 1}`);
         const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
         options.push({
           key,
           label,
-          url: sourceUrl,
+          url: offlineSource.sourceUrl,
           fileName: `${movieSlugForDownload}_${label}`,
+          preferredKind: offlineSource.kind,
+          sourceType: offlineSource.sourceType,
         });
       });
     });
@@ -119,6 +218,128 @@ export function MovieDetailPage() {
   }, [movieSlugForDownload, servers]);
 
   const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
+  const totalPlayableEpisodes = useMemo(
+    () => servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0),
+    [servers]
+  );
+  const totalOfflineEmbeds = episodeOptions.length;
+
+  const movie = detail?.movie;
+  const poster = movie ? getPosterUrl(movie) : "";
+  const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
+  const normalizePeople = (value?: string[] | string): string[] => {
+    if (!value) return [];
+    return Array.isArray(value) ? value : [value];
+  };
+  const actorListRaw = normalizePeople(movie?.actor);
+  const castListRaw = normalizePeople(movie?.casts);
+  const actorList = Array.from(new Set([...actorListRaw, ...castListRaw].map((item) => decodeUnicode(item || "").trim()).filter(Boolean)));
+  const originTitle = decodeUnicode(movie?.origin_name || movie?.original_name || "");
+  const movieDescription = translatedDescription || normalizeDescription(movie?.content || "");
+  const showTranslationBadge = Boolean(translatedDescription);
+  const currentMovieSlug = detail?.movie?.slug || "";
+  const heroBackdrop = movie?.thumb_url || poster;
+  const relatedKeywords = generateMovieKeywords({
+    title: decodeUnicode(movie?.name || ""),
+    originTitle,
+    categories: (movie?.category || []).map((item) => item.name),
+    countries: (movie?.country || []).map((item) => item.name),
+  });
+  const tracker = movie?.slug ? getEpisodeTrackerEntry(movie.slug) : null;
+  const statusMeta = getMovieStatusMeta(movie?.current_episode || movie?.episode_current, movie?.total_episodes);
+  const relatedSearchQueries = useMemo(
+    () =>
+      generateRelatedSearchQueries({
+        title: decodeUnicode(movie?.name || ""),
+        originTitle,
+        actors: actorList,
+      }),
+    [actorList, movie?.name, originTitle]
+  );
+
+  useEffect(() => {
+    if (!detail) return;
+    let cancelled = false;
+
+    async function loadRelatedMovies() {
+      setIsRelatedLoading(true);
+
+      try {
+        const currentMovie = detail?.movie;
+        if (!currentMovie) {
+          setRelatedMovies([]);
+          return;
+        }
+
+        const categorySlugs = (currentMovie.category || [])
+          .map((item) => item.slug)
+          .filter(Boolean)
+          .slice(0, 2);
+
+        const categoryPromises = categorySlugs.map((categorySlug) =>
+          getCategoryMovies("the-loai", categorySlug, 1)
+        );
+        const searchPromises = relatedSearchQueries.map((query) => searchMovies(query));
+        const latestMoviesPromise = getNewMovies(1);
+
+        const settledResults = await Promise.allSettled([...categoryPromises, ...searchPromises, latestMoviesPromise]);
+
+        if (cancelled) return;
+
+        const combined = new Map<string, Movie>();
+
+        settledResults.forEach((result) => {
+          if (result.status !== "fulfilled") return;
+          const items = Array.isArray(result.value)
+            ? result.value
+            : (result.value.items ?? []);
+
+          items.forEach((item) => {
+            if (!item.slug || item.slug === currentMovieSlug) return;
+            if (!combined.has(item.slug)) {
+              combined.set(item.slug, item);
+            }
+          });
+        });
+
+        const prioritizedItems = Array.from(combined.values())
+          .map((item) => {
+            const itemCategories = (item.category || []).map((category) => category.slug);
+            const sharesCategory = categorySlugs.some((slug) => itemCategories.includes(slug));
+            const title = decodeUnicode(item.name || item.origin_name || "");
+            const sharesQuery = relatedSearchQueries.some((query) =>
+              title.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi"))
+            );
+            const sameCountry = (item.country || []).some((country) =>
+              (currentMovie.country || []).some((currentCountry) => currentCountry.slug === country.slug)
+            );
+
+            return {
+              item,
+              score: (sharesCategory ? 3 : 0) + (sharesQuery ? 2 : 0) + (sameCountry ? 1 : 0),
+            };
+          })
+          .sort((left, right) => right.score - left.score || (right.item.year ?? 0) - (left.item.year ?? 0))
+          .map((entry) => entry.item)
+          .slice(0, RELATED_MOVIES_LIMIT);
+
+        setRelatedMovies(prioritizedItems);
+      } catch {
+        if (!cancelled) {
+          setRelatedMovies([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsRelatedLoading(false);
+        }
+      }
+    }
+
+    loadRelatedMovies();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentMovieSlug, detail, relatedSearchQueries]);
 
   if (loading) {
     return (
@@ -129,21 +350,9 @@ export function MovieDetailPage() {
     );
   }
   if (error) return <p className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8"><span className="cp-error inline-block">{error}</span></p>;
-  if (!detail) {
+  if (!detail || !movie) {
     return <p className="mx-auto w-full max-w-7xl px-4 py-6 text-sm text-slate-300 sm:px-8">Không có dữ liệu phim.</p>;
   }
-
-  const movie = detail.movie;
-  const poster = getPosterUrl(movie);
-  const directors = Array.isArray(movie.director) ? movie.director : movie.director ? [movie.director] : [];
-  const normalizePeople = (value?: string[] | string): string[] => {
-    if (!value) return [];
-    return Array.isArray(value) ? value : [value];
-  };
-  const actorListRaw = normalizePeople(movie.actor);
-  const castListRaw = normalizePeople(movie.casts);
-  const actorList = Array.from(new Set([...actorListRaw, ...castListRaw].map((item) => decodeUnicode(item || "").trim()).filter(Boolean)));
-  const originTitle = decodeUnicode(movie.origin_name || movie.original_name || "");
 
   const onToggleFavorite = () => {
     const next = toggleFavorite(movie);
@@ -189,6 +398,33 @@ export function MovieDetailPage() {
     setSelectedEpisodeKeys([]);
   };
 
+  const onToggleDownloadSelectionMode = () => {
+    if (!offlineDownloadAvailable) {
+      setDownloadMessage(
+        runtimeStatus?.config.device === "android"
+          ? "Android hiện chỉ hỗ trợ tải file media trực tiếp về máy. Tập nào chỉ còn HLS/m3u8 sẽ không tải được."
+          : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
+      );
+      return;
+    }
+
+    setDownloadSelectionMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setSelectedEpisodeKeys([]);
+        setDownloadMessage("");
+      }
+      return next;
+    });
+  };
+
+  const onSelectEpisodeGroup = (serverName: string, groupIndex: number) => {
+    setEpisodeGroupIndexes((prev) => ({
+      ...prev,
+      [serverName]: groupIndex,
+    }));
+  };
+
   const onBatchDownloadEpisodes = async () => {
     if (selectedEpisodeKeys.length === 0) {
       setDownloadMessage("Bạn chưa chọn tập để tải.");
@@ -218,7 +454,7 @@ export function MovieDetailPage() {
             episodeName: episode.label,
             posterUrl: poster || "",
             sourceUrl: episode.url,
-            preferredKind: episode.url.toLowerCase().includes(".m3u8") ? "hls" : "media",
+            preferredKind: episode.preferredKind,
           });
           success += 1;
         } catch (error) {
@@ -235,12 +471,28 @@ export function MovieDetailPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-      <div className="cp-panel grid gap-6 p-4 sm:grid-cols-[220px_1fr] sm:p-6">
-        <div className="overflow-hidden rounded-xl bg-slate-900 sm:sticky sm:top-24 sm:h-fit">
-          {poster ? <img src={poster} alt={movie.name} className="h-full w-full object-cover" /> : <div className="p-4 text-sm text-slate-500">Không có poster</div>}
+      <div className="cp-panel relative overflow-hidden p-4 sm:p-6">
+        {heroBackdrop && (
+          <>
+            <div
+              className="absolute inset-0 bg-cover bg-center opacity-20"
+              style={{ backgroundImage: `url(${heroBackdrop})` }}
+              aria-hidden="true"
+            />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.2),transparent_35%),linear-gradient(135deg,rgba(2,6,23,0.95),rgba(15,23,42,0.88),rgba(2,6,23,0.96))]" aria-hidden="true" />
+          </>
+        )}
+
+        <div className="relative grid gap-6 sm:grid-cols-[260px_1fr]">
+        <div className="overflow-hidden rounded-[1.4rem] border border-white/10 bg-slate-950 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)] sm:sticky sm:top-24 sm:h-fit">
+          {poster ? (
+            <img src={poster} alt={movie.name} className="h-full w-full object-cover" />
+          ) : (
+            <div className="p-4 text-sm text-slate-500">Không có poster</div>
+          )}
         </div>
 
-        <div>
+        <div className="rounded-[1.4rem] border border-white/10 bg-black/20 p-4 backdrop-blur-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="cp-title-page">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
             <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
@@ -285,10 +537,25 @@ export function MovieDetailPage() {
             {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
             {movie.lang && <span className="cp-chip">{decodeUnicode(movie.lang)}</span>}
             {movie.current_episode && <span className="cp-chip">{decodeUnicode(movie.current_episode)}</span>}
+            <span className="cp-chip">{statusMeta.statusLabel}</span>
+            {statusMeta.totalEpisodesLabel && <span className="cp-chip">{statusMeta.totalEpisodesLabel}</span>}
+            {tracker?.hasNewEpisode && tracker.lastKnownEpisode && (
+              <span className="cp-chip">Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}</span>
+            )}
           </div>
 
           {watchlistMessage && <p className="mt-2 inline-flex rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">{watchlistMessage}</p>}
-          <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-300">{decodeUnicode(movie.content || "Đang cập nhật mô tả")}</p>
+          <div className="mt-2">
+            <p className="line-clamp-4 whitespace-pre-line text-sm leading-6 text-slate-300">
+              {movieDescription || "Đang cập nhật mô tả"}
+            </p>
+            {isTranslatingDescription && (
+              <p className="mt-2 text-xs text-amber-300">Đang dịch mô tả sang tiếng Việt...</p>
+            )}
+            {showTranslationBadge && (
+              <p className="mt-2 text-xs text-emerald-300">Bản dịch tự động từ mô tả gốc.</p>
+            )}
+          </div>
 
           <div className="mt-4 grid gap-2 text-sm text-slate-300 sm:grid-cols-2">
             <p><span className="font-semibold">Đạo diễn:</span> {decodeUnicode(directors.join(", ") || "Đang cập nhật")}</p>
@@ -297,14 +564,13 @@ export function MovieDetailPage() {
               <div className="mt-1 flex flex-wrap gap-2">
                 {actorList.length === 0 && <span>Đang cập nhật</span>}
                 {actorList.map((actor) => (
-                  <button
+                  <Link
                     key={actor}
-                    type="button"
-                    onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(actor)}&actor=${encodeURIComponent(actor)}`)}
+                    to={`/dien-vien/${encodeURIComponent(actor)}`}
                     className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
                   >
                     {actor}
-                  </button>
+                  </Link>
                 ))}
               </div>
             </div>
@@ -340,47 +606,99 @@ export function MovieDetailPage() {
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       <div className="cp-panel p-4 sm:p-6">
+        {relatedKeywords.length > 0 && (
+          <div className="mb-5">
+            <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
+            <div className="flex flex-wrap gap-2">
+              {relatedKeywords.map((keyword) => (
+                <Link
+                  key={keyword}
+                  to={`/tu-khoa/${encodeURIComponent(keyword)}`}
+                  className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                >
+                  {keyword}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
         <h2 className="mb-1 text-lg font-semibold text-white">Danh sách tập</h2>
-        <p className="mb-3 text-xs text-slate-400">
-          Tổng số tập khả dụng: {servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0)}
-        </p>
+        <p className="mb-3 text-xs text-slate-400">Tổng số tập khả dụng: {totalPlayableEpisodes}</p>
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onSelectAllEpisodes}
-            className="cp-btn cp-btn-ghost text-xs"
+            onClick={onToggleDownloadSelectionMode}
+            disabled={!offlineDownloadAvailable}
+            className={`cp-btn text-xs ${downloadSelectionMode ? "cp-btn-primary" : "cp-btn-ghost"}`}
           >
-            Chọn tất cả tập có nguồn
+            {downloadSelectionMode ? "Tắt chế độ chọn tập tải" : "Tải offline"}
           </button>
-          <button
-            type="button"
-            onClick={onClearEpisodeSelection}
-            className="cp-btn cp-btn-ghost text-xs"
-          >
-            Bỏ chọn
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onBatchDownloadEpisodes().catch(() => {
-                setDownloadMessage("Tải offline hàng loạt thất bại.");
-                setIsBatchDownloading(false);
-              });
-            }}
-            disabled={isBatchDownloading || selectedEpisodeKeys.length === 0}
-            className="cp-btn cp-btn-secondary text-xs"
-          >
-            {isBatchDownloading ? "Đang tải..." : `Tải các tập đã chọn (${selectedEpisodeKeys.length})`}
-          </button>
+          {downloadSelectionMode && (
+            <>
+              <button
+                type="button"
+                onClick={onSelectAllEpisodes}
+                className="cp-btn cp-btn-ghost text-xs"
+              >
+                Chọn tất cả tập có thể tải
+              </button>
+              <button
+                type="button"
+                onClick={onClearEpisodeSelection}
+                className="cp-btn cp-btn-ghost text-xs"
+              >
+                Bỏ chọn
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onBatchDownloadEpisodes().catch(() => {
+                    setDownloadMessage("Tải offline hàng loạt thất bại.");
+                    setIsBatchDownloading(false);
+                  });
+                }}
+                disabled={isBatchDownloading || selectedEpisodeKeys.length === 0}
+                className="cp-btn cp-btn-secondary text-xs"
+              >
+                {isBatchDownloading ? "Đang tải..." : `Tải các tập đã chọn (${selectedEpisodeKeys.length})`}
+              </button>
+            </>
+          )}
         </div>
+
+        {downloadSelectionMode ? (
+          <p className="mb-3 text-xs text-amber-200">
+            Chế độ tải offline đang bật. Android sẽ chỉ tải các tập resolve được thành file media thật; nếu nguồn cuối vẫn là HLS/m3u8 thì app sẽ báo không hỗ trợ.
+          </p>
+        ) : (
+          <p className="mb-3 text-xs text-slate-400">
+            Bấm trực tiếp vào tập để xem. Chỉ bật chế độ tải khi bạn cần chọn nhiều tập để tải offline.
+          </p>
+        )}
+
+        {!offlineDownloadAvailable && (
+          <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            {runtimeStatus?.config.device === "android"
+              ? "Android hiện chỉ hỗ trợ tải file media trực tiếp về máy. Những nguồn chỉ có HLS/m3u8 sẽ không tải được."
+              : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."}
+          </p>
+        )}
 
         {downloadMessage && (
           <p className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
             {downloadMessage}
+          </p>
+        )}
+
+        {downloadSelectionMode && totalOfflineEmbeds === 0 && (
+          <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            Phim này hiện không có tập nào phù hợp để tải offline trực tiếp.
           </p>
         )}
 
@@ -389,56 +707,122 @@ export function MovieDetailPage() {
         <div className="space-y-4">
           {servers.map((server, serverIndex) => (
             <div key={`${server.name}-${serverIndex}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{server.name}</p>
-              <div className="flex flex-wrap gap-2">
-                {server.items.map((episode, index) => {
-                  const canPlay = episode.link_embed || episode.link_m3u8;
-                  const episodeLabel = decodeUnicode(episode.name || `Tập ${index + 1}`);
-                  const episodeKey = `${server.name}__${episode.slug || episodeLabel}__${index}`;
-                  if (!canPlay) {
-                    return (
-                      <span
-                        key={`${server.name}-${episode.name}-${index}`}
-                        className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm"
-                      >
-                        {episodeLabel} (Không có nguồn phát)
-                      </span>
-                    );
-                  }
-                  const params = new URLSearchParams({
-                    embedUrl: episode.link_embed || "",
-                    m3u8Url: episode.link_m3u8 || "",
-                    movieSlug: movie.slug,
-                    episodeName: episode.name,
-                    episodeSlug: episode.slug || "",
-                    movieName: movie.name || movie.origin_name || movie.original_name || slug,
-                    posterUrl: poster || "",
-                    serverName: server.name,
-                  });
-                  return (
-                    <div key={`${server.name}-${episode.name}-${index}`} className="flex items-center gap-2">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={selectedEpisodeSet.has(episodeKey)}
-                          onChange={() => onToggleEpisodeSelection(episodeKey)}
-                          className="h-3.5 w-3.5 accent-[#e50914]"
-                        />
-                        Chọn
-                      </label>
-                      <Link
-                        className="cp-btn cp-btn-primary text-xs sm:text-sm"
-                        to={`/player?${params.toString()}`}
-                      >
-                        {episodeLabel}
-                      </Link>
+              {(() => {
+                const episodeGroups = chunkEpisodes(server.items, EPISODES_PER_GROUP);
+                const activeGroupIndex = Math.min(
+                  episodeGroupIndexes[server.name] ?? 0,
+                  Math.max(episodeGroups.length - 1, 0)
+                );
+                const visibleEpisodes = episodeGroups[activeGroupIndex] || [];
+
+                return (
+                  <>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{server.name}</p>
+                      {episodeGroups.length > 1 && (
+                        <div className="flex flex-wrap gap-2">
+                          {episodeGroups.map((group, groupIndex) => {
+                            const firstEpisode = decodeUnicode(group[0]?.name || `${groupIndex * EPISODES_PER_GROUP + 1}`);
+                            const lastEpisode = decodeUnicode(group[group.length - 1]?.name || `${groupIndex * EPISODES_PER_GROUP + group.length}`);
+                            const isActive = groupIndex === activeGroupIndex;
+
+                            return (
+                              <button
+                                key={`${server.name}-group-${groupIndex}`}
+                                type="button"
+                                onClick={() => onSelectEpisodeGroup(server.name, groupIndex)}
+                                className={`cp-chip border text-xs transition ${isActive ? "border-[#e50914]/60 bg-[#e50914]/15 text-white" : "hover:border-white/30 hover:text-white"}`}
+                              >
+                                {firstEpisode === lastEpisode ? firstEpisode : `${firstEpisode} - ${lastEpisode}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="flex flex-wrap gap-2">
+                      {visibleEpisodes.map((episode, index) => {
+                        const absoluteIndex = activeGroupIndex * EPISODES_PER_GROUP + index;
+                        const canPlay = episode.link_embed || episode.link_m3u8;
+                        const episodeLabel = decodeUnicode(episode.name || `Tập ${absoluteIndex + 1}`);
+                        const episodeKey = `${server.name}__${episode.slug || episodeLabel}__${absoluteIndex}`;
+                        if (!canPlay) {
+                          return (
+                            <span
+                              key={`${server.name}-${episode.name}-${absoluteIndex}`}
+                              className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm"
+                            >
+                              {episodeLabel} (Không có nguồn phát)
+                            </span>
+                          );
+                        }
+                        const params = new URLSearchParams({
+                          embedUrl: episode.link_embed || "",
+                          m3u8Url: episode.link_m3u8 || "",
+                          movieSlug: movie.slug,
+                          episodeName: episode.name,
+                          episodeSlug: episode.slug || "",
+                          movieName: movie.name || movie.origin_name || movie.original_name || slug,
+                          posterUrl: poster || "",
+                          serverName: server.name,
+                        });
+                        return (
+                          <div key={`${server.name}-${episode.name}-${absoluteIndex}`} className="flex items-center gap-2">
+                            {downloadSelectionMode && (
+                              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs text-slate-200">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedEpisodeSet.has(episodeKey)}
+                                  onChange={() => onToggleEpisodeSelection(episodeKey)}
+                                  className="h-3.5 w-3.5 accent-[#e50914]"
+                                />
+                                Chọn
+                              </label>
+                            )}
+                            <Link
+                              className="cp-btn cp-btn-primary text-xs sm:text-sm"
+                              to={`/player?${params.toString()}`}
+                            >
+                              {episodeLabel}
+                            </Link>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="cp-panel p-4 sm:p-6">
+        <div className="cp-section-header">
+          <div>
+            <h2 className="cp-title-section">Có thể bạn cũng thích</h2>
+            <p className="mt-1 text-xs text-slate-500">Gợi ý từ cùng thể loại và kết quả tìm kiếm gần với phim hiện tại.</p>
+          </div>
+        </div>
+
+        {isRelatedLoading ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <LoadingSkeleton key={index} rows={4} />
+            ))}
+          </div>
+        ) : relatedMovies.length > 0 ? (
+          <div className="cp-grid-movies">
+            {relatedMovies.map((relatedMovie) => (
+              <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] px-4 py-6 text-center">
+            <p className="text-sm font-medium text-white">Chưa lấy được gợi ý phù hợp.</p>
+            <p className="mt-1 text-xs text-slate-400">Tôi sẽ tiếp tục fallback theo phim mới cập nhật ở lượt mở tiếp theo nếu nguồn hiện tại quá ít dữ liệu.</p>
+          </div>
+        )}
       </div>
     </section>
   );

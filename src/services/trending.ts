@@ -10,6 +10,7 @@
  */
 
 import { LIBRARY_UPDATED_EVENT } from "./library";
+import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 
 const VIEW_EVENTS_KEY = "cyphim_view_events_v2";
 const MAX_EVENTS = 2000;
@@ -43,17 +44,11 @@ export interface TrendingMovie {
 // ─── Đọc / ghi sự kiện ──────────────────────────────────────────────────────
 
 function readEvents(): ViewEvent[] {
-  try {
-    const raw = localStorage.getItem(VIEW_EVENTS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as ViewEvent[];
-  } catch {
-    return [];
-  }
+  return safeLocalStorageGet<ViewEvent[]>(VIEW_EVENTS_KEY, []);
 }
 
 function writeEvents(events: ViewEvent[]) {
-  localStorage.setItem(VIEW_EVENTS_KEY, JSON.stringify(events));
+  safeLocalStorageSet(VIEW_EVENTS_KEY, events);
   window.dispatchEvent(new CustomEvent(LIBRARY_UPDATED_EVENT));
 }
 

@@ -2,142 +2,193 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { mediaRuntime } from "../runtime";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
+import { inferOfflineSourceType } from "../services/offline-source";
 
 export function DownloadsPage() {
-    const navigate = useNavigate();
-    const [items, setItems] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
-    const [busyId, setBusyId] = useState("");
+  const navigate = useNavigate();
+  const runtimeStatus = useRuntimeStatus();
+  const [items, setItems] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
+  const [busyId, setBusyId] = useState("");
+  const isAndroid = runtimeStatus?.config.device === "android";
 
-    useEffect(() => {
-        const sync = () => setItems(getOfflineDownloads());
-        sync();
-        return onOfflineDownloadsUpdated(sync);
-    }, []);
+  useEffect(() => {
+    const sync = () => setItems(getOfflineDownloads());
+    sync();
+    return onOfflineDownloadsUpdated(sync);
+  }, []);
 
-    const activeItems = useMemo(() => items.filter((item) => item.status === "downloading"), [items]);
-    const readyItems = useMemo(() => items.filter((item) => item.status === "completed"), [items]);
-    const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
+  const activeItems = useMemo(() => items.filter((item) => item.status === "downloading"), [items]);
+  const readyItems = useMemo(() => items.filter((item) => item.status === "completed"), [items]);
+  const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
 
-    const openOfflineItem = async (item: OfflineDownloadItem) => {
-        const playable = await mediaRuntime.openOfflineItemById(item.id);
-        const params = new URLSearchParams({
-            movieSlug: item.movieSlug,
-            movieName: item.movieName,
-            episodeName: item.episodeName,
-            posterUrl: item.posterUrl || "",
+  const openOfflineItem = async (item: OfflineDownloadItem) => {
+    const playable = await mediaRuntime.openOfflineItemById(item.id);
+    const params = new URLSearchParams({
+      movieSlug: item.movieSlug,
+      movieName: item.movieName,
+      episodeName: item.episodeName,
+      posterUrl: item.posterUrl || "",
         });
         if (playable.streamKind === "hls") {
             params.set("m3u8Url", playable.streamUrl);
+        } else if (playable.streamKind === "mpegts") {
+            params.set("mpegtsUrl", playable.streamUrl);
         } else {
             params.set("mediaUrl", playable.streamUrl);
         }
         navigate(`/player?${params.toString()}`);
     };
 
-    const retryOfflineDownload = async (item: OfflineDownloadItem) => {
-        const resolvedKind = inferOfflineDownloadKind(item);
-        const params = new URLSearchParams({
-            movieSlug: item.movieSlug,
-            movieName: item.movieName,
-            episodeName: item.episodeName,
-            posterUrl: item.posterUrl || "",
-            autoDownload: "true",
-        });
-        if (resolvedKind === "hls") {
-            params.set("m3u8Url", item.sourceUrl);
-        } else {
-            params.set("mediaUrl", item.sourceUrl);
-        }
-        navigate(`/player?${params.toString()}`);
-    };
+  const openOfflineItemExternally = async (item: OfflineDownloadItem) => {
+    await mediaRuntime.openOfflineItemExternallyById(item.id);
+  };
 
-    const deleteOfflineItem = async (item: OfflineDownloadItem) => {
-        setBusyId(item.id);
-        try {
-            await mediaRuntime.deleteOfflineItemById(item.id);
-        } finally {
-            setBusyId("");
-        }
-    };
+  const retryOfflineDownload = async (item: OfflineDownloadItem) => {
+    const resolvedKind = inferOfflineDownloadKind(item);
+    const sourceType = inferOfflineSourceType(item.sourceUrl, resolvedKind);
 
-    const renderCard = (item: OfflineDownloadItem) => (
-        <article key={item.id} className="cp-panel flex gap-3 p-3">
-            <div className={`h-24 w-16 flex-shrink-0 overflow-hidden rounded-lg ${UI_CLASSNAMES.mediaFrame}`}>
-                {item.posterUrl ? (
-                    <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" loading="lazy" />
-                ) : (
-                    <div className="flex h-full items-center justify-center text-[10px] text-slate-500">Không có ảnh</div>
-                )}
+    if (sourceType === "hls") {
+      throw new Error("Bản tải cũ đang dùng nguồn HLS, không còn được thử lại. Hãy xóa và tải lại từ chi tiết phim bằng nguồn embed.");
+    }
+
+    setBusyId(item.id);
+    try {
+      await mediaRuntime.startOfflineDownload({
+        mediaId: `${item.movieSlug}__${item.episodeName}`,
+        movieSlug: item.movieSlug,
+        movieName: item.movieName,
+        episodeName: item.episodeName,
+        posterUrl: item.posterUrl,
+        sourceUrl: item.sourceUrl,
+        preferredKind: "media",
+      });
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const deleteOfflineItem = async (item: OfflineDownloadItem) => {
+    setBusyId(item.id);
+    try {
+      await mediaRuntime.deleteOfflineItemById(item.id);
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const renderCard = (item: OfflineDownloadItem) => {
+    const sourceType = inferOfflineSourceType(item.sourceUrl, inferOfflineDownloadKind(item));
+
+    return (
+      <article key={item.id} className="cp-panel flex gap-3 p-3">
+        <div className={`h-24 w-16 flex-shrink-0 overflow-hidden rounded-lg ${UI_CLASSNAMES.mediaFrame}`}>
+          {item.posterUrl ? (
+            <img src={item.posterUrl} alt={item.movieName} className="h-full w-full object-cover" loading="lazy" />
+          ) : (
+            <div className="flex h-full items-center justify-center text-[10px] text-slate-500">Không có ảnh</div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</h2>
+          <p className="mt-1 text-xs text-slate-400">{item.episodeName}</p>
+
+          {item.status === "downloading" && typeof item.progressPercent === "number" && (
+            <div className="mt-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-amber-200">{item.progressLabel}</span>
+                <span className="font-mono text-amber-300">{item.progressPercent}%</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300"
+                  style={{ width: `${item.progressPercent}%` }}
+                />
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-                <h2 className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</h2>
-                <p className="mt-1 text-xs text-slate-400">{item.episodeName}</p>
+          )}
 
-                {/* Progress bar cho downloading */}
-                {item.status === "downloading" && typeof item.progressPercent === "number" && (
-                    <div className="mt-2">
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="text-amber-200">{item.progressLabel}</span>
-                            <span className="font-mono text-amber-300">{item.progressPercent}%</span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                            <div
-                                className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300"
-                                style={{ width: `${item.progressPercent}%` }}
-                            />
-                        </div>
-                    </div>
-                )}
+          {item.status !== "downloading" && <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>}
 
-                {item.status !== "downloading" && <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>}
-
-                {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
-                {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
-                <div className="mt-3 flex flex-wrap gap-2">
-                    {item.status === "completed" && (
-                        <button type="button" onClick={() => { openOfflineItem(item).catch(() => setBusyId("")); }} className="cp-btn cp-btn-primary text-xs">
-                            Xem offline
-                        </button>
-                    )}
-                    {item.status === "failed" && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                retryOfflineDownload(item).catch(() => {
-                                    setBusyId("");
-                                });
-                            }}
-                            className="cp-btn cp-btn-secondary text-xs"
-                        >
-                            Thử lại
-                        </button>
-                    )}
-                    {item.status === "downloading" && (
-                        <span className="text-xs text-amber-200">Đang tải... (không đóng app)</span>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => {
-                            deleteOfflineItem(item).catch(() => {
-                                setBusyId("");
-                            });
-                        }}
-                        disabled={busyId === item.id}
-                        className="cp-btn cp-btn-ghost text-xs"
-                    >
-                        {busyId === item.id ? "Đang xóa..." : "Xóa"}
-                    </button>
-                </div>
-            </div>
-        </article>
+          {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
+          {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {item.status === "completed" && (
+              isAndroid ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    openOfflineItemExternally(item).catch(() => {
+                      setBusyId("");
+                    });
+                  }}
+                  className="cp-btn cp-btn-primary text-xs"
+                >
+                  Mở bằng ứng dụng khác
+                </button>
+              ) : (
+                <>
+                  <button type="button" onClick={() => { openOfflineItem(item).catch(() => setBusyId("")); }} className="cp-btn cp-btn-primary text-xs">
+                    Xem offline
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openOfflineItemExternally(item).catch(() => {
+                        setBusyId("");
+                      });
+                    }}
+                    className="cp-btn cp-btn-ghost text-xs"
+                  >
+                    Mở bằng ứng dụng khác
+                  </button>
+                </>
+              )
+            )}
+            {item.status === "failed" && sourceType !== "hls" && (
+              <button
+                type="button"
+                onClick={() => {
+                  retryOfflineDownload(item).catch(() => {
+                    setBusyId("");
+                  });
+                }}
+                disabled={busyId === item.id}
+                className="cp-btn cp-btn-secondary text-xs"
+              >
+                {busyId === item.id ? "Đang thử lại..." : "Thử lại"}
+              </button>
+            )}
+            {item.status === "failed" && sourceType === "hls" && (
+              <span className="text-xs text-amber-200">Bản tải cũ dùng HLS, hãy xóa và tải lại từ nguồn embed.</span>
+            )}
+            {item.status === "downloading" && (
+              <span className="text-xs text-amber-200">Đang tải... (không đóng app)</span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                deleteOfflineItem(item).catch(() => {
+                  setBusyId("");
+                });
+              }}
+              disabled={busyId === item.id}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              {busyId === item.id ? "Đang xóa..." : "Xóa"}
+            </button>
+          </div>
+        </div>
+      </article>
     );
+  };
 
     return (
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
             <div className={`cp-reveal p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
                 <h1 className="cp-title-page">Phim đã tải</h1>
-                <p className="cp-subtitle mt-1">Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị.</p>
+                <p className="cp-subtitle mt-1">{isAndroid ? "Theo dõi tiến trình tải và quản lý file đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
             </div>
 
             {items.length === 0 ? (

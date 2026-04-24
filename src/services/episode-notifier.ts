@@ -2,28 +2,11 @@
 import { getMovieDetail } from "./api";
 import { addAppNotification } from "./app-notifications";
 import { getContinueWatching, getFavorites } from "./library";
+import { getEpisodeTrackerEntry, syncLatestEpisode } from "../runtime/content/episode-tracker";
+import { clearScheduledNamespace, scheduleInterval, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
 
-const SEEN_EPISODES_KEY = "cyphim_seen_episodes_v1";
 const CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 phút
-
-type SeenEpisodesMap = Record<string, string>; // slug -> episodeName cuối đã thấy
-
-function readSeenEpisodes(): SeenEpisodesMap {
-    try {
-        const raw = localStorage.getItem(SEEN_EPISODES_KEY);
-        return raw ? (JSON.parse(raw) as SeenEpisodesMap) : {};
-    } catch {
-        return {};
-    }
-}
-
-function writeSeenEpisodes(map: SeenEpisodesMap) {
-    try {
-        localStorage.setItem(SEEN_EPISODES_KEY, JSON.stringify(map));
-    } catch {
-        // Không chặn UX
-    }
-}
+const EPISODE_NOTIFIER_NAMESPACE = "episode-notifier";
 
 async function sendNotification(title: string, body: string) {
     try {
@@ -46,9 +29,6 @@ async function checkOnce() {
 
     if (trackedMovies.size === 0) return;
 
-    const seen = readSeenEpisodes();
-    const updated = { ...seen };
-
     for (const movie of trackedMovies.values()) {
         try {
             const detail = await getMovieDetail(movie.slug);
@@ -61,10 +41,13 @@ async function checkOnce() {
 
             if (!latestEp) continue;
 
-            if (seen[movie.slug] === undefined) {
-                // Lần đầu thấy — lưu lại, không gửi thông báo
-                updated[movie.slug] = latestEp;
-            } else if (seen[movie.slug] !== latestEp) {
+            const previous = getEpisodeTrackerEntry(movie.slug);
+            const next = syncLatestEpisode(movie.slug, latestEp);
+            if (!previous || !next) {
+                continue;
+            }
+
+            if (previous.lastKnownEpisode !== latestEp && next.hasNewEpisode) {
                 // Có tập mới
                 const movieName = detail.movie?.name || movie.name || movie.slug;
                 await sendNotification("🎬 Tập mới!", `${movieName} — ${latestEp} đã có trên CyPhim`);
@@ -75,32 +58,28 @@ async function checkOnce() {
                     movieSlug: movie.slug,
                     episodeName: latestEp,
                 });
-                updated[movie.slug] = latestEp;
             }
         } catch {
             // Lỗi fetch phim đơn lẻ — bỏ qua, không dừng vòng lặp
         }
     }
-
-    writeSeenEpisodes(updated);
 }
 
-let intervalId: ReturnType<typeof setInterval> | null = null;
+let isRunning = false;
 
 export function startEpisodeNotifier() {
-    if (intervalId !== null) return; // Đã chạy
+    if (isRunning) return;
+    isRunning = true;
     // Chạy ngay lần đầu (delay nhỏ để không block render)
-    setTimeout(() => {
-        checkOnce().catch(() => { });
+    scheduleTimeout(EPISODE_NOTIFIER_NAMESPACE, () => {
+        void checkOnce().catch(() => { });
     }, 5000);
-    intervalId = setInterval(() => {
-        checkOnce().catch(() => { });
+    scheduleInterval(EPISODE_NOTIFIER_NAMESPACE, () => {
+        void checkOnce().catch(() => { });
     }, CHECK_INTERVAL_MS);
 }
 
 export function stopEpisodeNotifier() {
-    if (intervalId !== null) {
-        clearInterval(intervalId);
-        intervalId = null;
-    }
+    clearScheduledNamespace(EPISODE_NOTIFIER_NAMESPACE);
+    isRunning = false;
 }

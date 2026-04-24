@@ -25,6 +25,13 @@ export interface Movie {
     server_data?: EpisodeItem[];
     items?: EpisodeItem[];
   }>;
+  tmdb?: {
+    id?: string | number;
+    type?: "movie" | "tv";
+    season?: number;
+    vote_average?: number;
+    vote_count?: number;
+  };
 }
 
 export interface EpisodeItem {

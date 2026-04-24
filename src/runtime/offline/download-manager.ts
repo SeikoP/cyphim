@@ -1,6 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { openPath } from "@tauri-apps/plugin-opener";
+import { registerOperationFailure, registerOperationRecovery } from "../recovery/operation-recovery";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, inferOfflineDownloadKind, removeOfflineDownload, updateOfflineDownload, type OfflineDownloadItem } from "../../services/offline-downloads";
 import type { RuntimeDownloadRequest, RuntimeDownloadResult, RuntimeOfflinePlayableItem } from "../api/types";
+import { resolveOfflineDownloadProvider } from "./offline-provider";
 
 let eventModulePromise: Promise<typeof import("@tauri-apps/api/event")> | null = null;
 
@@ -15,6 +18,8 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
   if (!isTauri()) {
     throw new Error("Tải offline chỉ hoạt động trong ứng dụng Tauri Desktop/Android.");
   }
+
+  const provider = resolveOfflineDownloadProvider();
 
   const task = beginOfflineDownload({
     movieSlug: request.movieSlug,
@@ -36,23 +41,25 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
 
   try {
     updateOfflineDownload(task.id, {
-      progressLabel: "Đang tải qua media runtime...",
+      progressLabel: `Đang tải qua ${provider.id}...`,
       progressPercent: 0,
     });
 
-    const savedPath = await invoke<string>("download_video_offline", {
-      url: request.sourceUrl,
-      fileName: `${request.movieSlug}_${request.episodeName}`,
-      downloadId: task.id,
+    const result = await provider.startDownload({
+      ...request,
+      mediaId: task.id,
     });
+    const savedPath = result.savedPath;
     completeOfflineDownload(task.id, savedPath);
+    registerOperationRecovery("offline-download");
     return {
-      downloadId: task.id,
+      downloadId: result.downloadId || task.id,
       savedPath,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Tải offline thất bại.";
     failOfflineDownload(task.id, message);
+    registerOperationFailure("offline-download", error);
     throw new Error(message);
   } finally {
     unlisten();
@@ -64,8 +71,11 @@ export async function openRuntimeOfflineItem(item: OfflineDownloadItem): Promise
     throw new Error("Không thể mở bản tải offline.");
   }
 
-  const kind = inferOfflineDownloadKind(item);
-  const playbackPath = kind === "hls"
+  const inferredKind = inferOfflineDownloadKind(item);
+  const inspectedKind = await invoke<RuntimeOfflinePlayableItem["streamKind"]>("inspect_offline_media_kind", {
+    path: item.filePath,
+  }).catch(() => inferredKind);
+  const playbackPath = inspectedKind === "hls"
     ? await invoke<string>("resolve_offline_playback_path", { path: item.filePath })
     : item.filePath;
   const { convertFileSrc } = await import("@tauri-apps/api/core");
@@ -78,7 +88,7 @@ export async function openRuntimeOfflineItem(item: OfflineDownloadItem): Promise
     posterUrl: item.posterUrl,
     downloadId: item.id,
     filePath: playbackPath,
-    streamKind: kind,
+    streamKind: inspectedKind,
     streamUrl: convertFileSrc(playbackPath),
   };
 }
@@ -88,4 +98,12 @@ export async function deleteRuntimeOfflineItem(item: OfflineDownloadItem): Promi
     await invoke("delete_offline_download", { path: item.filePath });
   }
   removeOfflineDownload(item.id);
+}
+
+export async function openRuntimeOfflineItemExternally(item: OfflineDownloadItem): Promise<void> {
+  if (!item.filePath || !isTauri()) {
+    throw new Error("Không thể mở file đã tải bằng ứng dụng khác.");
+  }
+
+  await openPath(item.filePath);
 }

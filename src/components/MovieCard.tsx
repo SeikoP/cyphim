@@ -1,27 +1,22 @@
 import { Link } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { hasTrackedNewEpisode, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getPosterUrl } from "../services/api";
-import { getContinueWatching } from "../services/library";
+import { getMovieStatusMeta } from "../services/movie-status";
 import type { Movie } from "../types/movie";
 
 interface MovieCardProps {
   movie: Movie;
 }
 
-function hasNewEpisode(movie: Movie): boolean {
-  const watched = getContinueWatching().find((item) => item.movieSlug === movie.slug);
-  if (!watched) return false;
-  const currentEp = decodeUnicode(movie.current_episode || movie.episode_current || "");
-  const watchedEp = watched.episodeName || "";
-  return Boolean(currentEp && watchedEp && currentEp !== watchedEp);
-}
-
 export function MovieCard({ movie }: MovieCardProps) {
+  useEpisodeTrackerSnapshot();
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "Không rõ tên");
   const poster = getPosterUrl(movie);
   const episode = movie.current_episode || movie.episode_current || "";
   const year = movie.year ? String(movie.year) : "";
-  const showNewBadge = hasNewEpisode(movie);
+  const showNewBadge = hasTrackedNewEpisode(movie.slug, decodeUnicode(episode));
+  const statusMeta = getMovieStatusMeta(episode, movie.total_episodes);
 
   return (
     <Link
@@ -56,6 +51,10 @@ export function MovieCard({ movie }: MovieCardProps) {
             {[year, episode ? decodeUnicode(episode) : null].filter(Boolean).join(" · ")}
           </p>
         )}
+        <div className="mt-2 flex flex-wrap gap-1">
+          <span className="cp-chip">{statusMeta.statusLabel}</span>
+          {statusMeta.totalEpisodesLabel && <span className="cp-chip">{statusMeta.totalEpisodesLabel}</span>}
+        </div>
       </div>
     </Link>
   );

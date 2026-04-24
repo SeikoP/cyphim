@@ -55,6 +55,16 @@ Sau do sua `.env`:
 VITE_OPHIM_BASE_URL=https://ophim19.cc
 ```
 
+### Tai video tren Android
+
+Luong Android toi uu nhat hien tai la `tai file ve may`, khong phat offline ben trong app.
+
+- App uu tien nguon `embed` de resolve ra file media truc tiep
+- Neu nguon cuoi van la `m3u8/HLS`, app se chan va bao ro khong ho tro tren Android
+- File tai xong duoc luu vao thu muc `Downloads/CyPhim`
+
+Chi tiet them o `docs/android-offline-resolver.md`.
+
 ### 1) Cai dat toolchain
 
 Can cai:

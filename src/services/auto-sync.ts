@@ -1,20 +1,22 @@
 import { syncFavoritesWithCloud, syncWatchHistoryWithCloud } from "./cloud";
+import { clearScheduledNamespace, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
 import { onLibraryUpdated } from "./library";
 
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let isInitialized = false;
+let unsubscribeLibrary: (() => void) | null = null;
+const AUTO_SYNC_NAMESPACE = "auto-sync";
 
 /**
  * Tự động sync favorites và watch history lên cloud sau khi có thay đổi.
  * Debounce 2 giây để tránh sync quá nhiều lần.
  */
 function scheduleSyncToCloud() {
-    if (syncTimer) clearTimeout(syncTimer);
+    clearScheduledNamespace(AUTO_SYNC_NAMESPACE);
 
-    syncTimer = setTimeout(async () => {
+    scheduleTimeout(AUTO_SYNC_NAMESPACE, () => {
         try {
             // Sync song song
-            await Promise.allSettled([
+            void Promise.allSettled([
                 syncFavoritesWithCloud(),
                 syncWatchHistoryWithCloud(),
             ]);
@@ -33,12 +35,12 @@ export function startAutoSync() {
     isInitialized = true;
 
     // Lắng nghe thay đổi từ library
-    onLibraryUpdated(() => {
+    unsubscribeLibrary = onLibraryUpdated(() => {
         scheduleSyncToCloud();
     });
 
     // Sync lần đầu khi app start (sau 3 giây)
-    setTimeout(() => {
+    scheduleTimeout(AUTO_SYNC_NAMESPACE, () => {
         scheduleSyncToCloud();
     }, 3000);
 }
@@ -47,9 +49,8 @@ export function startAutoSync() {
  * Dừng auto-sync service.
  */
 export function stopAutoSync() {
-    if (syncTimer) {
-        clearTimeout(syncTimer);
-        syncTimer = null;
-    }
+    clearScheduledNamespace(AUTO_SYNC_NAMESPACE);
+    unsubscribeLibrary?.();
+    unsubscribeLibrary = null;
     isInitialized = false;
 }
