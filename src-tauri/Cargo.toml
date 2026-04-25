@@ -1,6 +1,6 @@
 [package]
 name = "cyphim"
-version = "0.0.17"
+version = "0.1.0"
 description = "CyPhim desktop/mobile player"
 authors = ["you"]
 edition = "2021"
