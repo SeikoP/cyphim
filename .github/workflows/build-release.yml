@@ -251,6 +251,9 @@ jobs:
           ANDROID_VERSION_NAME: ${{ needs.create-tag.outputs.version }}
         run: npm run android:signing:setup
 
+      - name: Sync Android launcher icons
+        run: npm run android:icons:sync
+
       - name: Build Android APK (release - signed)
         env:
           ANDROID_VERSION_CODE: ${{ needs.create-tag.outputs.version_code }}
@@ -349,6 +352,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ needs.create-tag.outputs.new_tag }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
 
@@ -373,17 +377,7 @@ jobs:
             local release_json="$1"
             local asset_name="$2"
             [ -n "$asset_name" ] || return 0
-            RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python - <<'PY'
-          import json
-          import os
-
-          asset_name = os.environ["ASSET_NAME"]
-          release = json.loads(os.environ["RELEASE_JSON"])
-          for asset in release.get("assets", []):
-              if asset.get("name") == asset_name:
-                  print(asset.get("browser_download_url", ""))
-                  break
-          PY
+            RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python -c "import json, os; asset_name = os.environ['ASSET_NAME']; release = json.loads(os.environ['RELEASE_JSON']); print(next((asset.get('browser_download_url', '') for asset in release.get('assets', []) if asset.get('name') == asset_name), ''))"
           }
 
           DESKTOP_RELEASE_JSON="$(fetch_release_json "$DESKTOP_TAG")"
@@ -394,6 +388,7 @@ jobs:
           APK_URL="$(release_asset_url "$ANDROID_RELEASE_JSON" "$APK_FILE")"
 
           {
+            echo "repository_private=${REPOSITORY_PRIVATE}"
             echo "desktop_release_url=${REPO_URL}/releases/tag/${DESKTOP_TAG}"
             echo "android_release_url=${REPO_URL}/releases/tag/${ANDROID_TAG}"
             echo "nsis_file=${NSIS_FILE}"
@@ -422,6 +417,7 @@ jobs:
           APK_URL: ${{ steps.links.outputs.apk_url }}
           DESKTOP_ASSETS_OK: ${{ steps.links.outputs.desktop_assets_ok }}
           ANDROID_ASSETS_OK: ${{ steps.links.outputs.android_assets_ok }}
+          REPOSITORY_PRIVATE: ${{ steps.links.outputs.repository_private }}
         run: |
           set -euo pipefail
 
@@ -514,21 +510,36 @@ jobs:
           apk_url = os.environ.get("APK_URL", "").strip()
           desktop_assets_ok = os.environ.get("DESKTOP_ASSETS_OK", "false").lower() == "true"
           android_assets_ok = os.environ.get("ANDROID_ASSETS_OK", "false").lower() == "true"
-          icon_url = f"https://raw.githubusercontent.com/{repository}/{commit_sha}/src-tauri/icons/icon.png" if repository and commit_sha else ""
+          repository_private = os.environ.get("REPOSITORY_PRIVATE", "false").lower() == "true"
+          icon_url = ""
+          if (not repository_private) and repository and commit_sha:
+              icon_url = f"https://raw.githubusercontent.com/{repository}/{commit_sha}/src-tauri/icons/icon.png"
 
           desktop_value = []
-          if nsis_file and nsis_url:
-              desktop_value.append(f"[Windows EXE]({nsis_url})")
-          if msi_file and msi_url:
-              desktop_value.append(f"[Windows MSI]({msi_url})")
-          if not desktop_value:
-              desktop_value.append(f"[Mở release desktop]({desktop_release_url})")
+          if repository_private:
+              if nsis_file:
+                  desktop_value.append(f"Windows EXE: `{nsis_file}`")
+              if msi_file:
+                  desktop_value.append(f"Windows MSI: `{msi_file}`")
+              desktop_value.append("Repo private: link tải GitHub chỉ mở được với tài khoản có quyền truy cập.")
+          else:
+              if nsis_file and nsis_url:
+                  desktop_value.append(f"[Windows EXE]({nsis_url})")
+              if msi_file and msi_url:
+                  desktop_value.append(f"[Windows MSI]({msi_url})")
+              if not desktop_value:
+                  desktop_value.append(f"[Mở release desktop]({desktop_release_url})")
 
           android_value = []
-          if apk_file and apk_url:
-              android_value.append(f"[Tải APK]({apk_url})")
-          if not android_value:
-              android_value.append(f"[Mở release Android]({android_release_url})")
+          if repository_private:
+              if apk_file:
+                  android_value.append(f"Android APK: `{apk_file}`")
+              android_value.append("Repo private: link tải GitHub chỉ mở được với tài khoản có quyền truy cập.")
+          else:
+              if apk_file and apk_url:
+                  android_value.append(f"[Tải APK]({apk_url})")
+              if not android_value:
+                  android_value.append(f"[Mở release Android]({android_release_url})")
 
           notes = []
           if nsis_file:
@@ -537,6 +548,8 @@ jobs:
               notes.append(f"Desktop MSI: `{msi_file}`")
           if apk_file:
               notes.append(f"Android APK: `{apk_file}`")
+          if repository_private:
+              notes.append("Repo private: GitHub Release/browser_download_url sẽ 404 với người không có quyền repo. Muốn link public thật sự thì phải đẩy file sang nơi public riêng như R2/S3/CDN.")
           if not android_assets_ok:
               notes.append("Canh bao: Android asset URL chua resolve duoc tu GitHub Release. Kiem tra ten asset/tag Android.")
           if not desktop_assets_ok:
@@ -565,7 +578,11 @@ jobs:
                           },
                           {
                               "name": "Release pages",
-                              "value": f"[Desktop release]({desktop_release_url})\n[Android release]({android_release_url})",
+                              "value": (
+                                  f"[Desktop release]({desktop_release_url})\n[Android release]({android_release_url})"
+                                  if not repository_private
+                                  else "Desktop release / Android release yêu cầu quyền GitHub trên repo private."
+                              ),
                               "inline": False,
                           },
                           {
