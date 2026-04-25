@@ -12,22 +12,40 @@ export interface AppNotificationItem {
     message: string;
     movieSlug?: string;
     episodeName?: string;
+    movieName?: string;
+    posterUrl?: string;
+    actionHref?: string;
+    contextLabel?: string;
     createdAt: number;
     read: boolean;
+}
+
+function normalizeNotification(item: AppNotificationItem): AppNotificationItem {
+    return {
+        ...item,
+        movieName: item.movieName || "",
+        posterUrl: item.posterUrl || "",
+        actionHref: item.actionHref || "",
+        contextLabel: item.contextLabel || "",
+    };
 }
 
 function readNotifications(): AppNotificationItem[] {
     try {
         const raw = localStorage.getItem(getScopedStorageKey(APP_NOTIFICATIONS_KEY));
         if (!raw) return [];
-        return JSON.parse(raw) as AppNotificationItem[];
+        const parsed = JSON.parse(raw) as AppNotificationItem[];
+        return Array.isArray(parsed) ? parsed.map(normalizeNotification) : [];
     } catch {
         return [];
     }
 }
 
 function writeNotifications(items: AppNotificationItem[]) {
-    localStorage.setItem(getScopedStorageKey(APP_NOTIFICATIONS_KEY), JSON.stringify(items.slice(0, 80)));
+    localStorage.setItem(
+        getScopedStorageKey(APP_NOTIFICATIONS_KEY),
+        JSON.stringify(items.slice(0, 80).map(normalizeNotification))
+    );
     window.dispatchEvent(new CustomEvent(APP_NOTIFICATIONS_EVENT));
 }
 
@@ -43,13 +61,22 @@ export function addAppNotification(input: Omit<AppNotificationItem, "id" | "crea
         read: false,
         ...input,
     };
-    writeNotifications([next, ...items]);
-    return next;
+    const normalized = normalizeNotification(next);
+    writeNotifications([normalized, ...items]);
+    return normalized;
 }
 
 export function markAppNotificationRead(id: string) {
     writeNotifications(
         getAppNotifications().map((item) => (item.id === id ? { ...item, read: true } : item))
+    );
+}
+
+export function markAppNotificationsRead(ids: string[]) {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    writeNotifications(
+        getAppNotifications().map((item) => (idSet.has(item.id) ? { ...item, read: true } : item))
     );
 }
 

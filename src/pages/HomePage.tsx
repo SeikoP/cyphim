@@ -14,6 +14,7 @@ import {
   type TmdbMovie,
 } from "../services/api";
 import { getContinueWatching, getFavorites, onLibraryUpdated, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -257,7 +258,7 @@ export function HomePage() {
                       : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "")}
                   </p>
                   {heroContinueSpotlight && (
-                    <p className="mt-2 text-sm text-slate-300">{heroContinueSpotlight.episodeName}</p>
+                    <p className="mt-2 text-sm text-slate-300">{formatEpisodeLabel(heroContinueSpotlight.episodeName)}</p>
                   )}
                   <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
                     <span>{continueItems.length > 0 ? `${continueItems.length} mục xem tiếp` : `${favorites.length} phim yêu thích`}</span>
@@ -291,7 +292,7 @@ export function HomePage() {
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
                   {heroContinueSpotlight
-                    ? `Mở lại ngay ${heroContinueSpotlight.episodeName}, tiếp tục tại mốc ${formatTime(heroContinueSpotlight.currentTime)}${heroContinueSpotlight.duration > 0 ? ` trên tổng ${formatTime(heroContinueSpotlight.duration)}` : ""}.`
+                    ? `Mở lại ngay ${formatEpisodeLabel(heroContinueSpotlight.episodeName)}, tiếp tục tại mốc ${formatTime(heroContinueSpotlight.currentTime)}${heroContinueSpotlight.duration > 0 ? ` trên tổng ${formatTime(heroContinueSpotlight.duration)}` : ""}.`
                     : "Một phim trong thư viện cá nhân của bạn đang sẵn sàng để quay lại xem hoặc thêm vào nhịp xem mới tối nay."}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2">
@@ -536,10 +537,10 @@ export function HomePage() {
                     <div className="min-w-0 flex-1 py-0.5">
                       <p className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{item.movieName}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <p className="text-xs text-slate-500">{item.episodeName}</p>
+                        <p className="text-xs text-slate-500">{formatEpisodeLabel(item.episodeName)}</p>
                         {hasNewEpisode && tracker?.lastKnownEpisode && (
                           <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-                            Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}
+                            Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}
                           </span>
                         )}
                       </div>
@@ -587,7 +588,7 @@ export function HomePage() {
                       <p className="text-[11px] leading-5 text-slate-500">
                         {(movie.year ? `${movie.year}` : "Không rõ năm")}
                         {movie.quality ? ` • ${decodeUnicode(movie.quality)}` : ""}
-                        {(movie.current_episode || movie.episode_current) ? ` • ${decodeUnicode(movie.current_episode || movie.episode_current || "")}` : ""}
+                        {(movie.current_episode || movie.episode_current) ? ` • ${formatEpisodeLabel(movie.current_episode || movie.episode_current || "")}` : ""}
                       </p>
                       <div className="flex gap-2">
                         <Link to={`/phim/${movie.slug}`} className="cp-btn cp-btn-primary flex-1 text-xs">

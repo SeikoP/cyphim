@@ -11,7 +11,7 @@ import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, toggleFavorite } from "../services/library";
 import { getMovieStatusMeta } from "../services/movie-status";
 import { chooseOfflineDownloadSource } from "../services/offline-source";
-import { normalizeDescription } from "../services/text";
+import { formatEpisodeLabel, normalizeDescription } from "../services/text";
 import { recordView } from "../services/trending";
 import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
@@ -241,13 +241,13 @@ export function MovieDetailPage() {
 
   const episodeOptions = useMemo(() => {
     const options: Array<{ key: string; label: string; url: string; fileName: string; preferredKind: "hls" | "media"; sourceType: "embed" | "hls" | "media" }> = [];
-    servers.forEach((server, serverIndex) => {
+    servers.forEach((server) => {
       server.items.forEach((episode, episodeIndex) => {
         const offlineSource = chooseOfflineDownloadSource(episode, {
           androidDirectOnly,
         });
         if (!offlineSource) return;
-        const label = decodeUnicode(episode.name || `Tập ${episodeIndex + 1}`);
+        const label = formatEpisodeLabel(episode.name || `Tập ${episodeIndex + 1}`);
         const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
         options.push({
           key,
@@ -292,15 +292,11 @@ export function MovieDetailPage() {
   });
   const tracker = movie?.slug ? getEpisodeTrackerEntry(movie.slug) : null;
   const statusMeta = getMovieStatusMeta(movie?.current_episode || movie?.episode_current, movie?.total_episodes);
-  const relatedSearchQueries = useMemo(
-    () =>
-      generateRelatedSearchQueries({
-        title: decodeUnicode(movie?.name || ""),
-        originTitle,
-        actors: actorList,
-      }),
-    [actorList, movie?.name, originTitle]
-  );
+  const relatedSearchQueries = generateRelatedSearchQueries({
+    title: decodeUnicode(movie?.name || ""),
+    originTitle,
+    actors: actorList,
+  });
 
   useEffect(() => {
     if (!detail) return;
@@ -593,7 +589,7 @@ export function MovieDetailPage() {
             {movie.year && <span className="cp-chip">Năm {movie.year}</span>}
             {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
             {movie.lang && <span className="cp-chip">{decodeUnicode(movie.lang)}</span>}
-            {movie.current_episode && <span className="cp-chip">{decodeUnicode(movie.current_episode)}</span>}
+            {movie.current_episode && <span className="cp-chip">{formatEpisodeLabel(movie.current_episode)}</span>}
             <span className="cp-chip">{statusMeta.statusLabel}</span>
             {statusMeta.totalEpisodesLabel && <span className="cp-chip">{statusMeta.totalEpisodesLabel}</span>}
             {typeof movie.tmdb?.vote_average === "number" && (
@@ -603,7 +599,7 @@ export function MovieDetailPage() {
               <span className="cp-chip">IMDb {movie.imdb.vote_average.toFixed(1)}</span>
             )}
             {tracker?.hasNewEpisode && tracker.lastKnownEpisode && (
-              <span className="cp-chip">Tập mới: {decodeUnicode(tracker.lastKnownEpisode)}</span>
+              <span className="cp-chip">Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}</span>
             )}
           </div>
 
@@ -691,14 +687,14 @@ export function MovieDetailPage() {
                 <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
                   <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
                   <p className="mt-2 text-lg font-semibold text-white">
-                    {tracker?.lastSeenEpisode ? decodeUnicode(tracker.lastSeenEpisode) : "Chưa xem"}
+                    {tracker?.lastSeenEpisode ? formatEpisodeLabel(tracker.lastSeenEpisode) : "Chưa xem"}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong ứng dụng.</p>
                 </div>
                 <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
                   <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Cập nhật</p>
                   <p className="mt-2 text-lg font-semibold text-white">
-                    {tracker?.lastKnownEpisode ? decodeUnicode(tracker.lastKnownEpisode) : decodeUnicode(movie.current_episode || "Đang cập nhật")}
+                    {tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : formatEpisodeLabel(movie.current_episode || "Đang cập nhật")}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">Snapshot tập mới nhất mà app đang biết.</p>
                 </div>
@@ -845,8 +841,8 @@ export function MovieDetailPage() {
                       {episodeGroups.length > 1 && (
                         <div className="flex flex-wrap gap-2">
                           {episodeGroups.map((group, groupIndex) => {
-                            const firstEpisode = decodeUnicode(group[0]?.name || `${groupIndex * EPISODES_PER_GROUP + 1}`);
-                            const lastEpisode = decodeUnicode(group[group.length - 1]?.name || `${groupIndex * EPISODES_PER_GROUP + group.length}`);
+                            const firstEpisode = formatEpisodeLabel(group[0]?.name || `${groupIndex * EPISODES_PER_GROUP + 1}`);
+                            const lastEpisode = formatEpisodeLabel(group[group.length - 1]?.name || `${groupIndex * EPISODES_PER_GROUP + group.length}`);
                             const isActive = groupIndex === activeGroupIndex;
 
                             return (
@@ -867,7 +863,7 @@ export function MovieDetailPage() {
                       {visibleEpisodes.map((episode, index) => {
                         const absoluteIndex = activeGroupIndex * EPISODES_PER_GROUP + index;
                         const canPlay = episode.link_embed || episode.link_m3u8;
-                        const episodeLabel = decodeUnicode(episode.name || `Tập ${absoluteIndex + 1}`);
+                        const episodeLabel = formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`);
                         const episodeKey = `${server.name}__${episode.slug || episodeLabel}__${absoluteIndex}`;
                         if (!canPlay) {
                           return (

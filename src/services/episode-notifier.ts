@@ -4,6 +4,7 @@ import { addAppNotification } from "./app-notifications";
 import { getContinueWatching, getFavorites } from "./library";
 import { getEpisodeTrackerEntry, syncLatestEpisode } from "../runtime/content/episode-tracker";
 import { clearScheduledNamespace, scheduleInterval, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
+import { formatEpisodeLabel } from "./text";
 
 const CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 phút
 const EPISODE_NOTIFIER_NAMESPACE = "episode-notifier";
@@ -34,8 +35,9 @@ async function checkOnce() {
             const detail = await getMovieDetail(movie.slug);
             if (!detail) continue;
 
+            const primaryServerItems = detail.episodes?.[0]?.items ?? detail.episodes?.[0]?.server_data ?? [];
             const latestEp =
-                detail.episodes?.[0]?.server_data?.[detail.episodes[0].server_data.length - 1]?.name ||
+                primaryServerItems[primaryServerItems.length - 1]?.name ||
                 detail.movie?.episode_current ||
                 "";
 
@@ -50,13 +52,18 @@ async function checkOnce() {
             if (previous.lastKnownEpisode !== latestEp && next.hasNewEpisode) {
                 // Có tập mới
                 const movieName = detail.movie?.name || movie.name || movie.slug;
-                await sendNotification("🎬 Tập mới!", `${movieName} — ${latestEp} đã có trên CyPhim`);
+                const episodeLabel = formatEpisodeLabel(latestEp);
+                await sendNotification("🎬 Tập mới!", `${movieName} — ${episodeLabel} đã có trên CyPhim`);
                 addAppNotification({
                     type: "episode",
                     title: "Có tập mới",
-                    message: `${movieName} - ${latestEp} vừa có trên hệ thống.`,
+                    message: `${movieName} - ${episodeLabel} vừa có trên hệ thống.`,
                     movieSlug: movie.slug,
                     episodeName: latestEp,
+                    movieName,
+                    posterUrl: detail.movie?.poster_url || detail.movie?.thumb_url || "",
+                    actionHref: `/phim/${encodeURIComponent(movie.slug)}`,
+                    contextLabel: "Theo dõi phim bộ",
                 });
             }
         } catch {

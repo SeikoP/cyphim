@@ -594,6 +594,59 @@ select optgroup {
     color: #fff8f1;
   }
 
+  .cp-notification-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    isolation: isolate;
+  }
+
+  .cp-notification-overlay__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(3, 6, 12, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .cp-notification-overlay__panel {
+    position: fixed;
+    z-index: 121;
+    display: flex;
+    max-height: min(70vh, calc(100vh - 2rem));
+    flex-direction: column;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    animation: cp-notification-overlay-enter 180ms ease-out;
+    transform-origin: top right;
+    will-change: transform, opacity;
+  }
+
+  .cp-notification-overlay__panel:focus-visible {
+    outline: 2px solid rgba(255, 92, 69, 0.55);
+    outline-offset: 2px;
+  }
+
+  .cp-notification-overlay__scroll {
+    min-height: 0;
+    max-height: min(46vh, 32rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  @keyframes cp-notification-overlay-enter {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -10px, 0) scale(0.985);
+    }
+
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
   .cp-hero-kicker {
     max-width: 42rem;
     font-size: 1rem;
@@ -855,6 +908,13 @@ select optgroup {
   .cp-player-layout {
     display: grid;
     gap: 1.25rem;
+    justify-items: center;
+  }
+
+  .cp-player-main {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
   }
 
   .cp-player-stage {
@@ -863,10 +923,14 @@ select optgroup {
     background: linear-gradient(180deg, rgba(14, 17, 26, 0.96), rgba(8, 10, 16, 0.99));
     box-shadow: var(--cp-shadow-panel);
     overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .cp-player-shell {
     position: relative;
+    width: 100%;
   }
 
   .cp-player-shell-fullscreen {
@@ -925,6 +989,8 @@ select optgroup {
   }
 
   .cp-player-sidebar {
+    width: 100%;
+    max-width: 1120px;
     border-radius: 1.5rem;
     border: 1px solid rgba(255, 255, 255, 0.06);
     background: linear-gradient(180deg, rgba(20, 24, 34, 0.95), rgba(12, 15, 23, 0.98));
@@ -932,12 +998,11 @@ select optgroup {
   }
 
   .cp-player-sidebar-compact {
-    max-width: 24rem;
-    justify-self: end;
+    max-width: 1120px;
   }
 
   .cp-player-layout-expanded {
-    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
   }
 
   .cp-episode-grid {
@@ -967,16 +1032,6 @@ select optgroup {
       grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr);
       gap: 1.5rem;
       align-items: end;
-    }
-
-    .cp-player-layout {
-      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.85fr);
-      align-items: start;
-    }
-
-    .cp-player-layout-expanded {
-      grid-template-columns: minmax(0, 1fr) minmax(280px, 0.42fr);
-      align-items: start;
     }
 
     .cp-stat-grid {
