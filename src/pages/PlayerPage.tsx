@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
@@ -49,6 +50,91 @@ type MobileGestureHud = {
   detail: string;
   side?: "left" | "right" | "center";
 } | null;
+type SeekFlash = {
+  side: "left" | "right";
+  label: string;
+  key: number;
+} | null;
+type FullscreenOrientationMode = "landscape" | "portrait";
+type TapZone = "left" | "center" | "right";
+type PlayerAspectMode = "contain" | "cover" | "fill";
+
+type IconProps = {
+  className?: string;
+};
+
+function PlayerSvg({ className, children, viewBox = "0 0 24 24" }: IconProps & { children: ReactNode; viewBox?: string }) {
+  return (
+    <svg className={className} viewBox={viewBox} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+function IconPlay({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 6.4v11.2c0 .8.86 1.3 1.56.9l8.2-5.6a1.08 1.08 0 0 0 0-1.8l-8.2-5.6A1.08 1.08 0 0 0 8 6.4Z" />
+    </svg>
+  );
+}
+
+function IconPause({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M7 5.8A1.2 1.2 0 0 1 8.2 4.6h1.6A1.2 1.2 0 0 1 11 5.8v12.4a1.2 1.2 0 0 1-1.2 1.2H8.2A1.2 1.2 0 0 1 7 18.2Z" />
+      <path d="M13 5.8a1.2 1.2 0 0 1 1.2-1.2h1.6A1.2 1.2 0 0 1 17 5.8v12.4a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.2 1.2 0 0 1-1.2-1.2Z" />
+    </svg>
+  );
+}
+
+function IconSeekBack({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M10 7 4 12l6 5" /><path d="M20 7l-6 5 6 5" /></PlayerSvg>;
+}
+
+function IconSeekForward({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="m14 7 6 5-6 5" /><path d="m4 7 6 5-6 5" /></PlayerSvg>;
+}
+
+function IconMore({ className }: IconProps) {
+  return <PlayerSvg className={className}><circle cx="12" cy="5" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="12" cy="19" r="1.2" /></PlayerSvg>;
+}
+
+function IconLock({ className }: IconProps) {
+  return <PlayerSvg className={className}><rect x="5" y="11" width="14" height="9" rx="2.2" /><path d="M8 11V8.8a4 4 0 1 1 8 0V11" /></PlayerSvg>;
+}
+
+function IconUnlock({ className }: IconProps) {
+  return <PlayerSvg className={className}><rect x="5" y="11" width="14" height="9" rx="2.2" /><path d="M16 11V8.8a4 4 0 0 0-7.8-1.3" /></PlayerSvg>;
+}
+
+function IconFullscreen({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M8 4H4v4" /><path d="M16 4h4v4" /><path d="M20 16v4h-4" /><path d="M4 16v4h4" /></PlayerSvg>;
+}
+
+function IconFullscreenExit({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M9 9H4V4" /><path d="M15 9h5V4" /><path d="M15 15h5v5" /><path d="M9 15H4v5" /></PlayerSvg>;
+}
+
+function IconRotate({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M7 7h10" /><path d="M7 17h10" /><path d="m15 4 2 3-2 3" /><path d="m9 20-2-3 2-3" /></PlayerSvg>;
+}
+
+function IconAspect({ className }: IconProps) {
+  return <PlayerSvg className={className}><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M9 9h6" /><path d="M8 15h8" /></PlayerSvg>;
+}
+
+function IconSeekHud({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="m8 8-4 4 4 4" /><path d="M20 8l-4 4 4 4" /><path d="M9 12h6" /></PlayerSvg>;
+}
+
+function IconVolume({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M5 10h3l4-4v12l-4-4H5z" /><path d="M16 9a4 4 0 0 1 0 6" /></PlayerSvg>;
+}
+
+function IconBrightness({ className }: IconProps) {
+  return <PlayerSvg className={className}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.1" /><path d="M12 19.1v2.1" /><path d="m5.6 5.6 1.5 1.5" /><path d="m16.9 16.9 1.5 1.5" /><path d="M2.8 12h2.1" /><path d="M19.1 12h2.1" /><path d="m5.6 18.4 1.5-1.5" /><path d="m16.9 7.1 1.5-1.5" /></PlayerSvg>;
+}
 
 function getHlsErrorText(data: HlsErrorDataLike): string {
   const rawError = (data as { error?: unknown }).error;
@@ -82,6 +168,13 @@ function formatSignedSeconds(seconds: number): string {
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function getTapZone(clientX: number, rect: DOMRect): TapZone {
+  const relativeX = clientX - rect.left;
+  if (relativeX <= rect.width * 0.32) return "left";
+  if (relativeX >= rect.width * 0.68) return "right";
+  return "center";
 }
 
 function getScreenOrientationControls(): ScreenOrientationWithControls | null {
@@ -151,13 +244,18 @@ export function PlayerPage() {
   const [sidebarOpen, setSidebarOpen] = useState(!isAndroidCompact);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenOrientationMode, setFullscreenOrientationMode] = useState<FullscreenOrientationMode>("landscape");
+  const [playerAspectMode, setPlayerAspectMode] = useState<PlayerAspectMode>("contain");
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [isPlayerLocked, setIsPlayerLocked] = useState(false);
+  const [isCompactControlMenuOpen, setIsCompactControlMenuOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
   const [isSeekingSlider, setIsSeekingSlider] = useState(false);
   const [brightnessLevel, setBrightnessLevel] = useState(1);
   const [gestureHud, setGestureHud] = useState<MobileGestureHud>(null);
+  const [seekFlash, setSeekFlash] = useState<SeekFlash>(null);
   const recoveryKey = useMemo(
     () => buildPlaybackRecoveryKey(movieSlug, episodeName, resolvedServerName || serverName),
     [episodeName, movieSlug, resolvedServerName, serverName]
@@ -167,9 +265,11 @@ export function PlayerPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideControlsTimerRef = useRef<number | null>(null);
   const gestureHudTimerRef = useRef<number | null>(null);
+  const seekFlashTimerRef = useRef<number | null>(null);
   const mobileGestureRef = useRef<{
     active: boolean;
     pointerId: number;
+    allowDrag: boolean;
     mode: MobileGestureMode;
     startX: number;
     startY: number;
@@ -182,6 +282,8 @@ export function PlayerPage() {
     moved: boolean;
     side: "left" | "right";
   } | null>(null);
+  const lastTapRef = useRef<{ at: number; zone: TapZone; x: number; y: number } | null>(null);
+  const seekConfirmRef = useRef<{ delta: number; at: number } | null>(null);
   const hlsRef = useRef<{
     destroy: () => void;
     startLoad: () => void;
@@ -225,6 +327,11 @@ export function PlayerPage() {
   const hasCompactOptionsSheet =
     isAndroidCompact && (availableServers.length > 0 || (playerKind === "hls" && qualityOptions.length > 1));
   const compactOptionsLabel = availableServers.length > 0 ? "Tập và server" : "Tùy chọn";
+  const aspectModeLabel = useMemo(() => {
+    if (playerAspectMode === "cover") return "Lấp đầy";
+    if (playerAspectMode === "fill") return "Kéo giãn";
+    return "Vừa khung";
+  }, [playerAspectMode]);
 
   const clearControlsTimer = useCallback(() => {
     if (hideControlsTimerRef.current !== null) {
@@ -257,6 +364,11 @@ export function PlayerPage() {
     setControlsVisible(true);
     scheduleControlsHide();
   }, [scheduleControlsHide]);
+
+  const hideControls = useCallback(() => {
+    clearControlsTimer();
+    setControlsVisible(false);
+  }, [clearControlsTimer]);
 
   const applyResumePosition = useCallback((video: HTMLVideoElement | null) => {
     if (!video) return;
@@ -319,13 +431,15 @@ export function PlayerPage() {
     revealControls();
   }, [playerKind, revealControls]);
 
-  const seekBy = useCallback((deltaSeconds: number) => {
+  const seekBy = useCallback((deltaSeconds: number, options?: { reveal?: boolean }) => {
     const video = videoRef.current;
     if (!video || !isVideoPlayerKind(playerKind)) return;
     const nextTime = Math.max(0, Math.min((Number.isFinite(video.duration) ? video.duration : Infinity), video.currentTime + deltaSeconds));
     video.currentTime = nextTime;
     setPlaybackTime(nextTime);
-    revealControls();
+    if (options?.reveal ?? true) {
+      revealControls();
+    }
   }, [playerKind, revealControls]);
 
   const unlockOrientation = useCallback(() => {
@@ -338,10 +452,10 @@ export function PlayerPage() {
     }
   }, []);
 
-  const lockLandscape = useCallback(() => {
+  const lockOrientation = useCallback((mode: FullscreenOrientationMode) => {
     const orientationApi = getScreenOrientationControls();
     if (orientationApi?.lock) {
-      void orientationApi.lock("landscape").catch(() => {});
+      void orientationApi.lock(mode).catch(() => {});
     }
   }, []);
 
@@ -350,6 +464,8 @@ export function PlayerPage() {
       await document.exitFullscreen().catch(() => {});
     }
     setIsFullscreen(false);
+    setIsPlayerLocked(false);
+    setFullscreenOrientationMode("landscape");
     setSidebarOpen(false);
     unlockOrientation();
     syncPlayerViewport();
@@ -375,8 +491,10 @@ export function PlayerPage() {
           throw new Error("Fullscreen API is unavailable");
         }
         setIsFullscreen(true);
+        setIsPlayerLocked(false);
+        setFullscreenOrientationMode("landscape");
         setSidebarOpen(false);
-        lockLandscape();
+        lockOrientation("landscape");
         syncPlayerViewport();
       } else if (document.fullscreenElement === element) {
         await exitPlayerFullscreen();
@@ -384,8 +502,10 @@ export function PlayerPage() {
         await document.exitFullscreen().catch(() => {});
         await element.requestFullscreen();
         setIsFullscreen(true);
+        setIsPlayerLocked(false);
+        setFullscreenOrientationMode("landscape");
         setSidebarOpen(false);
-        lockLandscape();
+        lockOrientation("landscape");
         syncPlayerViewport();
       }
     } catch {
@@ -394,8 +514,10 @@ export function PlayerPage() {
         try {
           video.webkitEnterFullscreen();
           setIsFullscreen(true);
+          setIsPlayerLocked(false);
+          setFullscreenOrientationMode("landscape");
           setSidebarOpen(false);
-          lockLandscape();
+          lockOrientation("landscape");
           syncPlayerViewport();
           return;
         } catch {
@@ -403,11 +525,13 @@ export function PlayerPage() {
         }
       }
       setIsFullscreen(true);
+      setIsPlayerLocked(false);
+      setFullscreenOrientationMode("landscape");
       setSidebarOpen(false);
-      lockLandscape();
+      lockOrientation("landscape");
       syncPlayerViewport();
     }
-  }, [exitPlayerFullscreen, isFullscreen, lockLandscape, playerKind, syncPlayerViewport]);
+  }, [exitPlayerFullscreen, isFullscreen, lockOrientation, playerKind, syncPlayerViewport]);
 
   const onToggleFullscreen = useCallback(() => {
     void requestFullscreen();
@@ -483,6 +607,13 @@ export function PlayerPage() {
     }
   }, []);
 
+  const clearSeekFlashTimer = useCallback(() => {
+    if (seekFlashTimerRef.current !== null) {
+      window.clearTimeout(seekFlashTimerRef.current);
+      seekFlashTimerRef.current = null;
+    }
+  }, []);
+
   const showGestureHud = useCallback((nextHud: Exclude<MobileGestureHud, null>, autoHide = false) => {
     clearGestureHudTimer();
     setGestureHud(nextHud);
@@ -494,9 +625,43 @@ export function PlayerPage() {
     }
   }, [clearGestureHudTimer]);
 
-  const isOneHandGestureEnabled = isAndroidCompact && isFullscreen && isVideoPlayerKind(playerKind);
+  const showSeekFlash = useCallback((side: "left" | "right", label: string) => {
+    clearSeekFlashTimer();
+    setSeekFlash({ side, label, key: Date.now() });
+    seekFlashTimerRef.current = window.setTimeout(() => {
+      setSeekFlash(null);
+      seekFlashTimerRef.current = null;
+    }, 520);
+  }, [clearSeekFlashTimer]);
+
+  const handleSeekControlPress = useCallback((deltaSeconds: number) => {
+    const now = Date.now();
+    const pending = seekConfirmRef.current;
+    if (pending && pending.delta === deltaSeconds && now - pending.at <= 900) {
+      seekConfirmRef.current = null;
+      seekBy(deltaSeconds);
+      showSeekFlash(deltaSeconds < 0 ? "left" : "right", formatSignedSeconds(deltaSeconds));
+      return;
+    }
+
+    seekConfirmRef.current = { delta: deltaSeconds, at: now };
+    showGestureHud(
+      {
+        type: "seek",
+        label: "Nhấn lại để tua",
+        detail: formatSignedSeconds(deltaSeconds),
+        side: deltaSeconds < 0 ? "left" : "right",
+      },
+      true
+    );
+    revealControls();
+  }, [revealControls, seekBy, showGestureHud, showSeekFlash]);
+
+  const isAndroidTapOverlayEnabled = isAndroidCompact && isVideoPlayerKind(playerKind);
+  const isOneHandGestureEnabled = isAndroidCompact && isFullscreen && isVideoPlayerKind(playerKind) && !isPlayerLocked;
   const openSidebarSheet = useCallback(() => {
     if (!hasCompactOptionsSheet) return;
+    setIsCompactControlMenuOpen(false);
     setSidebarOpen(true);
     revealControls();
   }, [hasCompactOptionsSheet, revealControls]);
@@ -510,7 +675,7 @@ export function PlayerPage() {
   };
 
   const handleGesturePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isOneHandGestureEnabled) return;
+    if (!isAndroidTapOverlayEnabled) return;
     if (event.pointerType === "mouse") return;
     if (shouldIgnoreGestureTarget(event.target)) return;
 
@@ -524,6 +689,7 @@ export function PlayerPage() {
     mobileGestureRef.current = {
       active: true,
       pointerId: event.pointerId,
+      allowDrag: isOneHandGestureEnabled,
       mode: "none",
       startX: event.clientX,
       startY: event.clientY,
@@ -537,11 +703,12 @@ export function PlayerPage() {
       side,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-  }, [brightnessLevel, isOneHandGestureEnabled, settings.volume]);
+  }, [brightnessLevel, isAndroidTapOverlayEnabled, isOneHandGestureEnabled, settings.volume]);
 
   const handleGesturePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;
     if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
+    if (!gesture.allowDrag) return;
 
     const video = videoRef.current;
     if (!video) return;
@@ -608,6 +775,7 @@ export function PlayerPage() {
     if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
 
     const video = videoRef.current;
+    const stage = playerContainerRef.current;
     mobileGestureRef.current = null;
 
     try {
@@ -617,9 +785,51 @@ export function PlayerPage() {
     }
 
     if (!gesture.moved || gesture.mode === "none") {
-      revealControls();
+      const rect = stage?.getBoundingClientRect();
+      const zone = rect ? getTapZone(event.clientX, rect) : "center";
+      const now = Date.now();
+      const previousTap = lastTapRef.current;
+      const isDoubleTap =
+        !isPlayerLocked &&
+        zone !== "center" &&
+        previousTap &&
+        previousTap.zone === zone &&
+        now - previousTap.at <= 320 &&
+        Math.abs(previousTap.x - event.clientX) <= 48 &&
+        Math.abs(previousTap.y - event.clientY) <= 48;
+
+      if (isDoubleTap) {
+        const delta = zone === "left" ? -10 : 10;
+        seekBy(delta, { reveal: false });
+        showSeekFlash(zone, formatSignedSeconds(delta));
+        const nextTime = video && Number.isFinite(video.currentTime) ? video.currentTime : playbackTime;
+        showGestureHud(
+          {
+            type: "seek",
+            label: `Đã tua tới ${formatDuration(nextTime)}`,
+            detail: formatSignedSeconds(delta),
+            side: zone,
+          },
+          true
+        );
+        lastTapRef.current = null;
+        return;
+      }
+
+      lastTapRef.current = { at: now, zone, x: event.clientX, y: event.clientY };
+      if (isPlayerLocked) {
+        setControlsVisible(false);
+        return;
+      }
+      if (controlsVisible) {
+        hideControls();
+      } else {
+        revealControls();
+      }
       return;
     }
+
+    lastTapRef.current = null;
 
     if (gesture.mode === "seek" && video) {
       video.currentTime = gesture.latestPreviewTime;
@@ -661,7 +871,7 @@ export function PlayerPage() {
           },
       true
     );
-  }, [persistPlaybackProgress, revealControls, showGestureHud, syncVisualState, updateVolume]);
+  }, [controlsVisible, hideControls, isPlayerLocked, persistPlaybackProgress, playbackTime, revealControls, seekBy, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
 
   const cancelMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;
@@ -671,6 +881,68 @@ export function PlayerPage() {
     syncVisualState();
     revealControls();
   }, [revealControls, syncVisualState]);
+
+  const togglePlayerLock = useCallback(() => {
+    if (isPlayerLocked) {
+      setIsPlayerLocked(false);
+      revealControls();
+      return;
+    }
+
+    clearControlsTimer();
+    setIsCompactControlMenuOpen(false);
+    setSidebarOpen(false);
+    setGestureHud(null);
+    setIsPlayerLocked(true);
+    setControlsVisible(false);
+  }, [clearControlsTimer, isPlayerLocked, revealControls]);
+
+  const toggleFullscreenOrientation = useCallback(() => {
+    const nextMode: FullscreenOrientationMode = fullscreenOrientationMode === "landscape" ? "portrait" : "landscape";
+    setFullscreenOrientationMode(nextMode);
+    if (isFullscreen) {
+      lockOrientation(nextMode);
+      syncPlayerViewport();
+      revealControls();
+    }
+  }, [fullscreenOrientationMode, isFullscreen, lockOrientation, revealControls, syncPlayerViewport]);
+
+  const toggleAspectMode = useCallback(() => {
+    setPlayerAspectMode((current) => {
+      const next = current === "contain" ? "cover" : current === "cover" ? "fill" : "contain";
+      const nextLabel = next === "cover" ? "Lấp đầy" : next === "fill" ? "Kéo giãn" : "Vừa khung";
+      showGestureHud(
+        {
+          type: "seek",
+          label: "Tỷ lệ video",
+          detail: nextLabel,
+          side: "center",
+        },
+        true
+      );
+      return next;
+    });
+    revealControls();
+  }, [revealControls, showGestureHud]);
+
+  const setAspectMode = useCallback((nextMode: PlayerAspectMode) => {
+    setPlayerAspectMode(nextMode);
+    showGestureHud(
+      {
+        type: "seek",
+        label: "Tỷ lệ video",
+        detail: nextMode === "cover" ? "Lấp đầy" : nextMode === "fill" ? "Kéo giãn" : "Vừa khung",
+        side: "center",
+      },
+      true
+    );
+    revealControls();
+  }, [revealControls, showGestureHud]);
+
+  const toggleCompactControlMenu = useCallback(() => {
+    setIsCompactControlMenuOpen((current) => !current);
+    revealControls();
+  }, [revealControls]);
 
   const handlePlaybackFailure = useCallback((reason: string) => {
     const recovery = registerPlaybackFailure(recoveryKey, reason);
@@ -1351,8 +1623,18 @@ export function PlayerPage() {
   }, [clearControlsTimer, controlsVisible, scheduleControlsHide]);
 
   useEffect(() => {
+    if (!controlsVisible || isPlayerLocked) {
+      setIsCompactControlMenuOpen(false);
+    }
+  }, [controlsVisible, isPlayerLocked]);
+
+  useEffect(() => {
     return clearGestureHudTimer;
   }, [clearGestureHudTimer]);
+
+  useEffect(() => {
+    return clearSeekFlashTimer;
+  }, [clearSeekFlashTimer]);
 
   useEffect(() => {
     return () => {
@@ -1390,10 +1672,20 @@ export function PlayerPage() {
     return (
       <div className={`cp-player-gesture-hud cp-player-gesture-hud--${gestureHud.side || "center"}`} aria-live="polite">
         <span className={`cp-player-gesture-hud__icon cp-player-gesture-hud__icon--${gestureHud.type}`} aria-hidden="true">
-          {gestureHud.type === "seek" ? "↔" : gestureHud.type === "volume" ? "◔" : "☼"}
+          {gestureHud.type === "seek" ? <IconSeekHud className="cp-player-svg-icon cp-player-svg-icon--lg" /> : gestureHud.type === "volume" ? <IconVolume className="cp-player-svg-icon cp-player-svg-icon--lg" /> : <IconBrightness className="cp-player-svg-icon cp-player-svg-icon--lg" />}
         </span>
         <span className="cp-player-gesture-hud__label">{gestureHud.label}</span>
         <span className="cp-player-gesture-hud__detail">{gestureHud.detail}</span>
+      </div>
+    );
+  };
+
+  const renderSeekFlash = () => {
+    if (!seekFlash) return null;
+    return (
+      <div key={seekFlash.key} className={`cp-player-seek-flash cp-player-seek-flash--${seekFlash.side}`} aria-hidden="true">
+        <span className="cp-player-seek-flash__icon">{seekFlash.side === "left" ? <IconSeekBack className="cp-player-svg-icon cp-player-svg-icon--lg" /> : <IconSeekForward className="cp-player-svg-icon cp-player-svg-icon--lg" />}</span>
+        <span className="cp-player-seek-flash__value">{seekFlash.label}</span>
       </div>
     );
   };
@@ -1403,63 +1695,114 @@ export function PlayerPage() {
 
     if (isAndroidCompact) {
       return (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
-          <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
-            <input
-              type="range"
-              min={0}
-              max={Math.max(playbackDuration, 0)}
-              step="0.1"
-              value={Math.min(playbackTime, playbackDuration || playbackTime)}
-              onChange={(event) => onSeekChange(Number(event.target.value))}
-              onPointerDown={() => setIsSeekingSlider(true)}
-              onPointerUp={finishSliderSeek}
-              onPointerCancel={finishSliderSeek}
-              className="cp-player-progress cp-player-progress-touch pointer-events-auto"
-              data-player-control="true"
-              aria-label="Thanh tua video"
-            />
-            <div className="cp-player-mobile-toolbar">
-              <div className="cp-player-mobile-transport">
-                <button type="button" onClick={() => seekBy(-10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-skip pointer-events-auto" aria-label="Tua lùi 10 giây">
+        <div className={`cp-player-mobile-overlay pointer-events-none absolute inset-0 z-10 ${(controlsVisible || isPlayerLocked) ? "is-visible" : "is-hidden"}`}>
+          {!isPlayerLocked && (
+            <>
+              <div className="cp-player-mobile-meta" data-player-control="true">
+                <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
+                <span className="cp-player-mobile-meta__hint">Nhấn 2 lần trái/phải để tua 10 giây · {aspectModeLabel}</span>
+              </div>
+
+              <div className="cp-player-mobile-center-controls" data-player-control="true">
+                <button type="button" onClick={() => handleSeekControlPress(-10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Nhấn hai lần để tua lùi 10 giây">
                   <span className="cp-player-mobile-skip__stack" aria-hidden="true">
-                    <span className="cp-player-mobile-skip__icon">↺</span>
+                    <span className="cp-player-mobile-skip__icon"><IconSeekBack className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
                     <span className="cp-player-mobile-skip__label">10</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
+                <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
                   <span className="cp-player-mobile-play__icon" aria-hidden="true">
-                    {isPlaying ? "❚❚" : "▶"}
+                    {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--xl" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" />}
                   </span>
                 </button>
-                <button type="button" onClick={() => seekBy(10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-skip pointer-events-auto" aria-label="Tua nhanh 10 giây">
+                <button type="button" onClick={() => handleSeekControlPress(10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Nhấn hai lần để tua nhanh 10 giây">
                   <span className="cp-player-mobile-skip__stack" aria-hidden="true">
-                    <span className="cp-player-mobile-skip__icon">↻</span>
+                    <span className="cp-player-mobile-skip__icon"><IconSeekForward className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
                     <span className="cp-player-mobile-skip__label">10</span>
                   </span>
                 </button>
+              </div>
+
+              <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
+                {isCompactControlMenuOpen && (
+                  <div className="cp-player-mobile-menu" data-player-control="true">
+                    <div className="cp-player-mobile-menu__section">
+                      <span className="cp-player-mobile-menu__label">Tỷ lệ phát</span>
+                      <div className="cp-player-mobile-menu__chips">
+                        <button type="button" onClick={() => setAspectMode("contain")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "contain" ? "is-active" : ""}`}>
+                          Vừa khung
+                        </button>
+                        <button type="button" onClick={() => setAspectMode("cover")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "cover" ? "is-active" : ""}`}>
+                          Lấp đầy
+                        </button>
+                        <button type="button" onClick={() => setAspectMode("fill")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "fill" ? "is-active" : ""}`}>
+                          Kéo giãn
+                        </button>
+                      </div>
+                    </div>
+                    <div className="cp-player-mobile-menu__actions">
+                      {hasCompactOptionsSheet && (
+                        <button type="button" onClick={() => openSidebarSheet()} className="cp-player-mobile-menu__button pointer-events-auto">
+                          Tập và server
+                        </button>
+                      )}
+                      {isFullscreen && (
+                        <button type="button" onClick={() => toggleFullscreenOrientation()} className="cp-player-mobile-menu__button pointer-events-auto">
+                          <span className="cp-player-mobile-menu__button-icon" aria-hidden="true"><IconRotate className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
+                          {fullscreenOrientationMode === "landscape" ? "Xoay dọc" : "Xoay ngang"}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => toggleAspectMode()} className="cp-player-mobile-menu__button pointer-events-auto">
+                        <span className="cp-player-mobile-menu__button-icon" aria-hidden="true"><IconAspect className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
+                        Tỷ lệ tiếp theo
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="cp-player-mobile-time">
                   <span>{formatDuration(playbackTime)}</span>
                   <span className="cp-player-mobile-time__separator">/</span>
                   <span className="cp-player-mobile-time__duration">{playbackDurationLabel}</span>
                 </div>
-              </div>
-              <div className="cp-player-mobile-actions">
-                {hasCompactOptionsSheet && (
-                  <button type="button" onClick={() => openSidebarSheet()} className="cp-player-mobile-action pointer-events-auto" aria-label={compactOptionsLabel}>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(playbackDuration, 0)}
+                  step="0.1"
+                  value={Math.min(playbackTime, playbackDuration || playbackTime)}
+                  onChange={(event) => onSeekChange(Number(event.target.value))}
+                  onPointerDown={() => setIsSeekingSlider(true)}
+                  onPointerUp={finishSliderSeek}
+                  onPointerCancel={finishSliderSeek}
+                  className="cp-player-progress cp-player-progress-touch pointer-events-auto"
+                  data-player-control="true"
+                  aria-label="Thanh tua video"
+                />
+                <div className="cp-player-mobile-actions">
+                  <button type="button" onClick={() => toggleCompactControlMenu()} className="cp-player-mobile-action pointer-events-auto" aria-label="Mở tùy chỉnh trình phát">
+                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconMore className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
+                  </button>
+                  <button type="button" onClick={() => togglePlayerLock()} className="cp-player-mobile-action pointer-events-auto" aria-label="Khóa điều khiển">
+                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconLock className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
+                  </button>
+                  <button type="button" onClick={() => onToggleFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>
                     <span className="cp-player-mobile-action__icon" aria-hidden="true">
-                      ≡
+                      {isFullscreen ? <IconFullscreenExit className="cp-player-svg-icon cp-player-svg-icon--md" /> : <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />}
                     </span>
                   </button>
-                )}
-                <button type="button" onClick={() => onToggleFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>
-                  <span className="cp-player-mobile-action__icon" aria-hidden="true">
-                    {isFullscreen ? "⤡" : "⤢"}
-                  </span>
-                </button>
+                </div>
               </div>
+            </>
+          )}
+
+          {isPlayerLocked && (
+            <div className="cp-player-mobile-lockdock">
+              <button type="button" onClick={() => togglePlayerLock()} className="cp-player-mobile-lockchip pointer-events-auto" aria-label="Mở khóa điều khiển">
+                <span className="cp-player-mobile-lockchip__icon" aria-hidden="true"><IconUnlock className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
+                <span className="cp-player-mobile-lockchip__text">Mở khóa</span>
+              </button>
             </div>
-          </div>
+          )}
         </div>
       );
     }
@@ -1485,7 +1828,7 @@ export function PlayerPage() {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
-                {isPlaying ? "❚❚" : "▶"}
+                {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--md" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--md" />}
               </button>
               <button type="button" onClick={() => seekBy(-10)} className="cp-player-icon pointer-events-auto" aria-label="Tua lùi 10 giây">
                 -10
@@ -1696,21 +2039,29 @@ export function PlayerPage() {
 
           <div
             ref={playerContainerRef}
-            className={`cp-player-stage cp-player-shell ${isFullscreen ? "cp-player-shell-fullscreen" : ""}`}
+            className={`cp-player-stage cp-player-shell ${isFullscreen ? "cp-player-shell-fullscreen" : ""} ${isFullscreen ? `cp-player-shell-fullscreen-${fullscreenOrientationMode}` : ""} ${isPlayerLocked ? "cp-player-shell-locked" : ""}`}
             onMouseMove={() => revealControls()}
-            onTouchStart={() => revealControls()}
+            onTouchStart={() => {
+              if (!isAndroidCompact) {
+                revealControls();
+              }
+            }}
           >
             {(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
-              <div className="cp-player-media-frame">
+              <div className={`cp-player-media-frame cp-player-media-frame--aspect-${playerAspectMode}`}>
                 <video
                   ref={videoRef}
-                  className="h-full w-full bg-black object-contain"
+                  className={`h-full w-full bg-black cp-player-video cp-player-video--aspect-${playerAspectMode}`}
                   autoPlay
                   playsInline
                   title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
                   onClick={() => {
                     if (isAndroidCompact) {
-                      revealControls();
+                      if (controlsVisible) {
+                        hideControls();
+                      } else {
+                        revealControls();
+                      }
                     } else if (isFullscreen) {
                       setControlsVisible((prev) => !prev);
                     } else {
@@ -1718,7 +2069,7 @@ export function PlayerPage() {
                     }
                   }}
                 />
-                {isOneHandGestureEnabled && (
+                {isAndroidTapOverlayEnabled && (
                   <div
                     className="cp-player-gesture-layer"
                     onPointerDown={handleGesturePointerDown}
@@ -1735,6 +2086,7 @@ export function PlayerPage() {
                     aria-hidden="true"
                   />
                 )}
+                {renderSeekFlash()}
                 {renderGestureHud()}
                 {renderVideoControls()}
               </div>
