@@ -1,7 +1,7 @@
 // Dịch vụ kiểm tra tập mới và gửi push notification Tauri cho phim yêu thích
 import { getMovieDetail } from "./api";
 import { addAppNotification } from "./app-notifications";
-import { getContinueWatching, getFavorites } from "./library";
+import { getFavorites } from "./library";
 import { getEpisodeTrackerEntry, syncLatestEpisode } from "../runtime/content/episode-tracker";
 import { clearScheduledNamespace, scheduleInterval, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
 import { formatEpisodeLabel } from "./text";
@@ -23,9 +23,6 @@ async function checkOnce() {
     const trackedMovies = new Map<string, { slug: string; name?: string }>();
     getFavorites().forEach((movie) => {
         if (movie.slug) trackedMovies.set(movie.slug, { slug: movie.slug, name: movie.name });
-    });
-    getContinueWatching().forEach((item) => {
-        if (item.movieSlug) trackedMovies.set(item.movieSlug, { slug: item.movieSlug, name: item.movieName });
     });
 
     if (trackedMovies.size === 0) return;

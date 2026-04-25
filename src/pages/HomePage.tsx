@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
@@ -6,14 +6,17 @@ import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-ca
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
+  getMovieGallery,
   getPosterUrl,
   getTmdbPosterUrl,
   getTmdbTitle,
   getTmdbTrending,
+  getMovieDetail,
+  type MovieGallery,
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
-import { getContinueWatching, getFavorites, onLibraryUpdated, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { getContinueWatching, getFavorites, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
@@ -32,6 +35,38 @@ function writeTrendingCache(key: string, items: TmdbMovie[]) {
   writeRuntimeCache(`${TRENDING_CACHE_PREFIX}_${key}`, items);
 }
 
+function extractMovieYear(movie: Movie): string {
+  const looseMovie = movie as Movie & {
+    release_date?: unknown;
+    first_air_date?: unknown;
+    created?: { time?: unknown };
+    modified?: { time?: unknown };
+  };
+  const candidates = [
+    movie.year,
+    movie.time,
+    looseMovie.release_date,
+    looseMovie.first_air_date,
+    looseMovie.modified?.time,
+    looseMovie.created?.time,
+    movie.name,
+    movie.origin_name,
+    movie.original_name,
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const year = String(candidate).match(/\b(19|20)\d{2}\b/)?.[0];
+    if (year) return year;
+  }
+
+  return "";
+}
+
+function getMovieDisplayYear(movie: Movie): string {
+  return extractMovieYear(movie) || "Đang cập nhật năm";
+}
+
 export function HomePage() {
   useEpisodeTrackerSnapshot();
   const runtimeStatus = useRuntimeStatus();
@@ -44,13 +79,16 @@ export function HomePage() {
   const [trending, setTrending] = useState<TmdbMovie[]>([]);
   const [isTrendingLoading, setIsTrendingLoading] = useState(false);
   const [trendingError, setTrendingError] = useState("");
+  const [trendingSpotlightGallery, setTrendingSpotlightGallery] = useState<MovieGallery | null>(null);
   const [secondarySectionsReady, setSecondarySectionsReady] = useState(!isAndroidCompact);
+  const [nowMs] = useState(() => Date.now());
+  const favoriteHydrationRef = useRef(new Set<string>());
   const navigate = useNavigate();
 
-  const loadLibrary = () => {
+  const loadLibrary = useCallback(() => {
     setFavorites(getFavorites().slice(0, isAndroidCompact ? 4 : 6));
     setContinueItems(getContinueWatching().slice(0, isAndroidCompact ? 4 : 6));
-  };
+  }, [isAndroidCompact]);
 
   const loadTrending = async (nextType: TrendingType, nextRegion: string) => {
     setIsTrendingLoading(true);
@@ -80,7 +118,50 @@ export function HomePage() {
   useEffect(() => {
     loadLibrary();
     return onLibraryUpdated(loadLibrary);
-  }, [isAndroidCompact]);
+  }, [loadLibrary]);
+
+  useEffect(() => {
+    const missingMetadata = favorites
+      .filter((movie) => movie.slug && !extractMovieYear(movie))
+      .filter((movie) => !favoriteHydrationRef.current.has(movie.slug))
+      .slice(0, 6);
+
+    if (missingMetadata.length === 0) return;
+
+    let cancelled = false;
+    missingMetadata.forEach((movie) => favoriteHydrationRef.current.add(movie.slug));
+
+    Promise.allSettled(missingMetadata.map((movie) => getMovieDetail(movie.slug))).then((results) => {
+      if (cancelled) return;
+
+      const detailBySlug = new Map<string, Movie>();
+      results.forEach((result) => {
+        if (result.status === "fulfilled" && result.value.movie?.slug) {
+          detailBySlug.set(result.value.movie.slug, result.value.movie);
+        }
+      });
+
+      if (detailBySlug.size === 0) return;
+
+      const nextFavorites = getFavorites().map((movie) => {
+        const hydrated = detailBySlug.get(movie.slug);
+        if (!hydrated) return movie;
+        return {
+          ...movie,
+          ...hydrated,
+          poster_url: movie.poster_url || hydrated.poster_url,
+          thumb_url: movie.thumb_url || hydrated.thumb_url,
+        };
+      });
+
+      setStoredFavorites(nextFavorites);
+      setFavorites(nextFavorites.slice(0, isAndroidCompact ? 4 : 6));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [favorites, isAndroidCompact]);
 
   useEffect(() => {
     if (!isAndroidCompact) {
@@ -127,7 +208,7 @@ export function HomePage() {
   };
 
   const formatUpdatedTime = (updatedAt: number): string => {
-    const elapsedMs = Date.now() - updatedAt;
+    const elapsedMs = nowMs - updatedAt;
     const elapsedMinutes = Math.max(1, Math.floor(elapsedMs / (1000 * 60)));
     if (elapsedMinutes < 60) return `${elapsedMinutes} phút trước`;
     const elapsedHours = Math.floor(elapsedMinutes / 60);
@@ -151,6 +232,8 @@ export function HomePage() {
   );
   const heroContinueSpotlight = continueItems[0] ?? null;
   const heroMovieSpotlight = heroContinueSpotlight ? null : favorites[0] ?? null;
+  const favoriteSpotlight = favorites[0] ?? null;
+  const favoriteSecondary = favorites.slice(1);
   const heroPosterWall = useMemo(() => {
     const pool = [
       ...continueItems.map((item) => ({
@@ -174,6 +257,59 @@ export function HomePage() {
   }, [continueItems, favorites, trendingRows]);
   const trendingSpotlight = trendingRows[0] ?? null;
   const trendingSecondary = trendingRows.slice(1, 7);
+  const trendingSpotlightBackgroundUrl = trendingSpotlightGallery?.backdrops[0]?.url
+    || trendingSpotlightGallery?.heroImage?.url
+    || (trendingSpotlight?.backdrop_path ? `https://image.tmdb.org/t/p/w780${trendingSpotlight.backdrop_path}` : "")
+    || (trendingSpotlight?.poster_path ? getTmdbPosterUrl(trendingSpotlight.poster_path, "w500") : "");
+  const trendingSpotlightPosterUrl = (() => {
+    const backgroundUrl = trendingSpotlightBackgroundUrl;
+    const distinctPoster = trendingSpotlightGallery?.posters.find((image) => image.url && image.url !== backgroundUrl)?.url;
+    return distinctPoster
+      || trendingSpotlightGallery?.posters[0]?.url
+      || (trendingSpotlight?.poster_path ? getTmdbPosterUrl(trendingSpotlight.poster_path, "w500") : "");
+  })();
+  useEffect(() => {
+    if (!trendingSpotlight || isAndroidCompact) {
+      setTrendingSpotlightGallery(null);
+      return;
+    }
+
+    let cancelled = false;
+    const movieLike: Movie = {
+      slug: `tmdb-${trendingSpotlight.media_type}-${trendingSpotlight.id}`,
+      name: getTmdbTitle(trendingSpotlight),
+      origin_name: trendingSpotlight.original_name || trendingSpotlight.original_title || "",
+      poster_url: getTmdbPosterUrl(trendingSpotlight.poster_path, "w500"),
+      thumb_url: trendingSpotlight.backdrop_path ? `https://image.tmdb.org/t/p/w780${trendingSpotlight.backdrop_path}` : "",
+      year: Number((trendingSpotlight.release_date || trendingSpotlight.first_air_date || "").slice(0, 4)) || undefined,
+      tmdb: {
+        id: trendingSpotlight.id,
+        type: trendingSpotlight.media_type,
+        vote_average: trendingSpotlight.vote_average,
+        vote_count: trendingSpotlight.vote_count,
+      },
+    };
+
+    getMovieGallery(movieLike)
+      .then((gallery) => {
+        if (!cancelled) setTrendingSpotlightGallery(gallery);
+      })
+      .catch(() => {
+        if (!cancelled) setTrendingSpotlightGallery(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAndroidCompact, trendingSpotlight]);
+  const spotlightPosterUrl = heroContinueSpotlight
+    ? getContinuePoster(heroContinueSpotlight)
+    : heroMovieSpotlight
+      ? getPosterUrl(heroMovieSpotlight)
+      : "";
+  const spotlightTitle = heroContinueSpotlight
+    ? heroContinueSpotlight.movieName
+    : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "");
   const openTrendingSpotlightSearch = () => {
     if (!trendingSpotlight) return;
     navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(trendingSpotlight))}`);
@@ -279,16 +415,14 @@ export function HomePage() {
           <section className="cp-home-spotlight cp-reveal p-4 sm:p-5" style={{ animationDelay: "50ms" }}>
             <div
               className="cp-home-spotlight-media"
-              style={{ backgroundImage: `url(${heroContinueSpotlight ? getContinuePoster(heroContinueSpotlight) : heroMovieSpotlight ? getPosterUrl(heroMovieSpotlight) : ""})` }}
+              style={{ backgroundImage: `url(${spotlightPosterUrl})` }}
               aria-hidden="true"
             />
             <div className="cp-home-spotlight-grid">
               <div>
                 <p className="cp-eyebrow">Tiêu điểm hôm nay</p>
                 <h2 className="cp-title-section mt-3">
-                  {heroContinueSpotlight
-                    ? heroContinueSpotlight.movieName
-                    : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "")}
+                  {spotlightTitle}
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
                   {heroContinueSpotlight
@@ -321,26 +455,43 @@ export function HomePage() {
                     Mở lịch sử xem
                   </Link>
                 </div>
+                <div className="cp-home-spotlight-stats mt-5">
+                  <div className="cp-home-metric-pill">
+                    <span className="cp-home-metric-icon">▶</span>
+                    <span>
+                      <strong>{continueItems.length}</strong>
+                      <em>Xem tiếp</em>
+                    </span>
+                  </div>
+                  <div className="cp-home-metric-pill cp-home-metric-pill--favorite">
+                    <span className="cp-home-metric-icon">♥</span>
+                    <span>
+                      <strong>{favorites.length}</strong>
+                      <em>Yêu thích</em>
+                    </span>
+                  </div>
+                  <div className="cp-home-metric-pill">
+                    <span className="cp-home-metric-icon">↗</span>
+                    <span>
+                      <strong>{trendingRows.length}</strong>
+                      <em>Xu hướng</em>
+                    </span>
+                  </div>
+                </div>
               </div>
 
               {!isAndroidCompact && (
-              <div className="grid gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-1">
-                <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Xem tiếp</p>
-                  <p className="mt-2 text-2xl font-semibold text-white">{continueItems.length}</p>
-                  <p className="mt-1 text-xs text-slate-400">Mục đang chờ bạn mở lại.</p>
+                <div className="cp-home-spotlight-poster-card">
+                  {spotlightPosterUrl ? (
+                    <img src={spotlightPosterUrl} alt={spotlightTitle} loading="lazy" />
+                  ) : (
+                    <div className="cp-home-spotlight-poster-fallback">CyPhim</div>
+                  )}
+                  <div className="cp-home-spotlight-poster-meta">
+                    <span>{heroContinueSpotlight ? "Đang xem" : "Thư viện"}</span>
+                    <strong>{heroContinueSpotlight ? formatEpisodeLabel(heroContinueSpotlight.episodeName) : "Sẵn sàng mở lại"}</strong>
+                  </div>
                 </div>
-                <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Yêu thích</p>
-                  <p className="mt-2 text-2xl font-semibold text-white">{favorites.length}</p>
-                  <p className="mt-1 text-xs text-slate-400">Phim đang nằm trong thư viện cá nhân.</p>
-                </div>
-                <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Xu hướng</p>
-                  <p className="mt-2 text-2xl font-semibold text-white">{trendingRows.length}</p>
-                  <p className="mt-1 text-xs text-slate-400">Tiêu đề đang nổi bật theo khu vực.</p>
-                </div>
-              </div>
               )}
             </div>
           </section>
@@ -392,7 +543,7 @@ export function HomePage() {
               <article className="cp-home-spotlight group p-5 sm:p-6 text-left">
                 <div
                   className="cp-home-spotlight-media"
-                  style={{ backgroundImage: `url(${trendingSpotlight.poster_path ? getTmdbPosterUrl(trendingSpotlight.poster_path, "w500") : ""})` }}
+                  style={{ backgroundImage: `url(${trendingSpotlightBackgroundUrl})` }}
                   aria-hidden="true"
                 />
                 <div className="cp-home-spotlight-grid">
@@ -420,23 +571,20 @@ export function HomePage() {
                   </div>
 
                   {!isAndroidCompact && (
-                  <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
-                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Vị trí</p>
-                      <p className="mt-2 text-2xl font-semibold text-white">#1</p>
-                      <p className="mt-1 text-xs text-slate-400">Nổi bật nhất trong cụm hiện tại.</p>
+                    <div className="cp-home-trending-hero-poster">
+                      {trendingSpotlightPosterUrl ? (
+                        <>
+                          <div className="cp-home-trending-hero-poster__frame" />
+                          <img src={trendingSpotlightPosterUrl} alt={getTmdbTitle(trendingSpotlight)} loading="lazy" />
+                          <div className="cp-home-trending-hero-poster__meta">
+                            <span>Top 1 · {region || "Global"}</span>
+                            <strong>★ {trendingSpotlight.vote_average.toFixed(1)} · {trendingSpotlight.media_type === "tv" ? "Series" : "Phim lẻ"}</strong>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="cp-home-spotlight-poster-fallback">Top 1</div>
+                      )}
                     </div>
-                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Điểm số</p>
-                      <p className="mt-2 text-2xl font-semibold text-white">{trendingSpotlight.vote_average.toFixed(1)}</p>
-                      <p className="mt-1 text-xs text-slate-400">Đánh giá trung bình từ TMDB.</p>
-                    </div>
-                    <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.05] p-4">
-                      <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Loại</p>
-                      <p className="mt-2 text-2xl font-semibold text-white">{trendingSpotlight.media_type === "tv" ? "TV" : "Movie"}</p>
-                      <p className="mt-1 text-xs text-slate-400">Tách riêng để duyệt nhanh hơn.</p>
-                    </div>
-                  </div>
                   )}
                 </div>
               </article>
@@ -563,7 +711,13 @@ export function HomePage() {
         {/* ── YÊU THÍCH ────────────────────────────────────────── */}
         <section className="cp-reveal" style={{ animationDelay: "100ms" }}>
           <div className="cp-section-header">
-            <h2 className="cp-title-section">Yêu thích</h2>
+            <div>
+              <p className="cp-eyebrow">Thư viện cá nhân</p>
+              <h2 className="cp-title-section mt-1">Yêu thích</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {favorites.length > 0 ? `${favorites.length} phim đã lưu để quay lại nhanh.` : "Lưu phim bạn quan tâm để CyPhim ưu tiên hiển thị tại đây."}
+              </p>
+            </div>
             <Link to="/danh-sach-xem" className="cp-section-link">Danh sách xem →</Link>
           </div>
 
@@ -574,25 +728,69 @@ export function HomePage() {
                 Khám phá phim ngay
               </Link>
             </div>
-          ) : (
-            <div className={`grid gap-4 ${isAndroidCompact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
-              {favorites.map((movie, index) => {
+          ) : favoriteSpotlight ? (
+            <div className="cp-home-favorites-layout">
+              <article className="cp-home-favorite-hero group">
+                <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getPosterUrl(favoriteSpotlight)})` }} aria-hidden="true" />
+                <div className="cp-home-favorite-hero__poster">
+                  <img
+                    src={getPosterUrl(favoriteSpotlight)}
+                    alt={decodeUnicode(favoriteSpotlight.name || favoriteSpotlight.origin_name || favoriteSpotlight.original_name || favoriteSpotlight.slug)}
+                    loading="lazy"
+                  />
+                </div>
+                <div className="cp-home-favorite-hero__body">
+                  <span className="cp-home-favorite-badge">♥ Nổi bật trong yêu thích</span>
+                  <h3>{decodeUnicode(favoriteSpotlight.name || favoriteSpotlight.origin_name || favoriteSpotlight.original_name || favoriteSpotlight.slug)}</h3>
+                  <div className="cp-home-favorite-meta-row">
+                    <span>{getMovieDisplayYear(favoriteSpotlight)}</span>
+                    {favoriteSpotlight.quality && <span>{decodeUnicode(favoriteSpotlight.quality)}</span>}
+                    {(favoriteSpotlight.current_episode || favoriteSpotlight.episode_current) && (
+                      <span>{formatEpisodeLabel(favoriteSpotlight.current_episode || favoriteSpotlight.episode_current || "")}</span>
+                    )}
+                  </div>
+                  <p>
+                    Phim đã được ghim trong thư viện cá nhân. Mở chi tiết để xem tập, quản lý theo dõi hoặc tiếp tục thêm vào danh sách riêng.
+                  </p>
+                  <div className="cp-home-favorite-actions">
+                    <Link to={`/phim/${favoriteSpotlight.slug}`} className="cp-btn cp-btn-primary text-xs">
+                      Xem chi tiết
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleFavorite(favoriteSpotlight);
+                        loadLibrary();
+                      }}
+                      className="cp-btn cp-btn-ghost text-xs"
+                    >
+                      Bỏ lưu
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <div className="cp-home-favorite-grid">
+                {favoriteSecondary.map((movie, index) => {
                 const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                 return (
-                  <article key={movie.slug} className="cp-reveal group cp-editorial-card p-3.5" style={{ animationDelay: `${120 + index * 40}ms` }}>
-                    <div className="cp-movie-card-poster aspect-[16/9]">
+                  <article key={movie.slug} className="cp-reveal group cp-home-favorite-card" style={{ animationDelay: `${120 + index * 40}ms` }}>
+                    <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__poster">
                       <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] group-hover:brightness-110" />
-                    </div>
-                    <div className="mt-3.5 space-y-2.5">
-                      <p className="line-clamp-1 text-[0.875rem] font-semibold text-slate-100">{title}</p>
-                      <p className="text-[11px] leading-5 text-slate-500">
-                        {(movie.year ? `${movie.year}` : "Không rõ năm")}
-                        {movie.quality ? ` • ${decodeUnicode(movie.quality)}` : ""}
-                        {(movie.current_episode || movie.episode_current) ? ` • ${formatEpisodeLabel(movie.current_episode || movie.episode_current || "")}` : ""}
-                      </p>
-                      <div className="flex gap-2">
-                        <Link to={`/phim/${movie.slug}`} className="cp-btn cp-btn-primary flex-1 text-xs">
-                          Xem ngay
+                      <span>♥</span>
+                    </Link>
+                    <div className="cp-home-favorite-card__body">
+                      <Link to={`/phim/${movie.slug}`} className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 transition group-hover:text-white">
+                        {title}
+                      </Link>
+                      <div className="cp-home-favorite-card__meta">
+                        <span>{getMovieDisplayYear(movie)}</span>
+                        {movie.quality && <span>{decodeUnicode(movie.quality)}</span>}
+                        {(movie.current_episode || movie.episode_current) && <span>{formatEpisodeLabel(movie.current_episode || movie.episode_current || "")}</span>}
+                      </div>
+                      <div className="cp-home-favorite-card__actions">
+                        <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__primary">
+                          Xem
                         </Link>
                         <button
                           type="button"
@@ -600,17 +798,19 @@ export function HomePage() {
                             toggleFavorite(movie);
                             loadLibrary();
                           }}
-                          className="cp-btn cp-btn-ghost text-xs"
+                          className="cp-home-favorite-card__remove"
+                          aria-label={`Bỏ lưu ${title}`}
                         >
-                          Xóa
+                          Bỏ lưu
                         </button>
                       </div>
                     </div>
                   </article>
                 );
               })}
+              </div>
             </div>
-          )}
+          ) : null}
         </section>
 
       </div>

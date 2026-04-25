@@ -479,7 +479,11 @@ jobs:
           request = urllib.request.Request(
               os.environ["DISCORD_WEBHOOK"],
               data=payload,
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  "Accept": "application/json",
+                  "User-Agent": "CyPhimReleaseBot/1.0 (+https://github.com/SeikoP/cyphim)",
+              },
               method="POST",
           )
 
@@ -497,10 +501,15 @@ jobs:
               ])
           except Exception as error:
               print(f"Discord webhook request failed: {error}")
+              error_text = str(error)
+              hint = ""
+              if "HTTP 403" in error_text and "1010" in error_text:
+                  hint = "Discord/Cloudflare rejected the HTTP client. Verify the webhook by sending a local curl request, then retry with the workflow User-Agent header."
               append_summary([
                   "- Status: warning",
                   f"- Webhook: `{sanitized_webhook}`",
                   f"- Payload bytes: `{len(payload)}`",
                   f"- Error: `{str(error).replace(chr(10), ' | ')}`",
+                  *(["- Hint: " + hint] if hint else []),
               ])
           PY
