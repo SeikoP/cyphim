@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { useSettings } from '../contexts/SettingsContext';
-import { Theme, VideoQuality } from '../types/movie';
+import { VideoQuality } from '../types/movie';
 
 const QUALITY_OPTIONS: VideoQuality[] = [
   'auto',
@@ -32,13 +32,6 @@ const SUBTITLE_OPTIONS = [
   { code: 'zh', label: 'Tiếng Trung' },
 ];
 
-const THEME_OPTIONS: Theme[] = ['auto', 'light', 'dark'];
-const THEME_LABELS: Record<Theme, string> = {
-  auto: 'Tự động',
-  light: 'Sáng',
-  dark: 'Tối',
-};
-
 interface SettingsPanelProps {
   /** Optional CSS classes for the panel container */
   className?: string;
@@ -59,7 +52,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     updateLanguage,
     updateSubtitleLang,
     updateAutoplay,
-    updateTheme,
     updateVolume,
     resetSettings,
     loading,
@@ -94,11 +86,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     const enabled = e.target.checked;
     await updateAutoplay(enabled);
     onChange?.('autoplay', enabled);
-  };
-
-  const handleThemeChange = async (theme: Theme) => {
-    await updateTheme(theme);
-    onChange?.('theme', theme);
   };
 
   const handleVolumeChange = async (
@@ -224,33 +211,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
       )}
 
-      {/* Theme Setting */}
-      {!compact && (
-        <div className="cp-reveal space-y-2" style={{ animationDelay: '175ms' }}>
-          <label htmlFor="theme-select" className="block text-sm font-medium text-slate-200">
-            Giao diện
-          </label>
-          <select
-            id="theme-select"
-            value={settings.theme}
-            onChange={(e) => handleThemeChange(e.target.value as Theme)}
-            className="cp-select"
-          >
-            {THEME_OPTIONS.map((t) => (
-              <option key={t} value={t}>
-                {THEME_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       {/* Reset Button */}
       {!compact && (
         <button
           onClick={handleReset}
           className="cp-reveal cp-btn cp-btn-ghost w-full"
-          style={{ animationDelay: '210ms' }}
+          style={{ animationDelay: '175ms' }}
         >
           Khôi phục mặc định
         </button>

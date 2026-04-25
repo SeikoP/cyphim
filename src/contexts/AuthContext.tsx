@@ -63,10 +63,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Không chặn UX nếu realtime setup lỗi.
     });
 
-    // Setup auto-sync mỗi 30 giây
+    // Setup periodic sync như đường fallback nếu realtime bị gián đoạn.
     const intervalId = setInterval(() => {
       syncCloudLibrary().catch(() => { });
-    }, 30000); // 30 giây
+    }, 10000);
 
     return () => {
       clearInterval(intervalId);

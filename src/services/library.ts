@@ -24,6 +24,19 @@ export interface ContinueWatchingItem {
   updatedAt: number;
 }
 
+function isSameEpisode(
+  item: Pick<ContinueWatchingItem, "episodeName" | "episodeSlug">,
+  movieSlug: string,
+  episodeName: string,
+  episodeSlug?: string
+): boolean {
+  if (episodeSlug && item.episodeSlug) {
+    return item.episodeSlug === episodeSlug;
+  }
+
+  return item.episodeName === episodeName;
+}
+
 function getResumeCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime">): number {
   return Math.max(item.resumeTime ?? 0, item.currentTime);
 }
@@ -40,29 +53,35 @@ function shouldReplaceContinueItem(
 
   const incomingResume = getResumeCheckpoint(incoming);
   const existingResume = getResumeCheckpoint(existing);
-  const incomingIsMeaningfullyAhead = incomingResume > existingResume + 5;
-  const incomingIsMeaningfullyBehind = incomingResume + 5 < existingResume;
+  const incomingHasMeaningfulData = incoming.updatedAt > 0 || incomingResume > 0 || incoming.duration > 0;
+  if (!incomingHasMeaningfulData) return false;
+
   const incomingHasNewerTimestamp = incoming.updatedAt > existing.updatedAt;
+  const incomingHasOlderTimestamp = incoming.updatedAt < existing.updatedAt;
   const existingHasUsefulProgress = existingResume >= 5 && !isNearEnd(existing);
   const incomingHasUsefulProgress = incomingResume >= 5 && !isNearEnd(incoming);
 
-  if (incomingIsMeaningfullyAhead) {
+  if (incomingHasNewerTimestamp) {
     return true;
   }
 
-  if (incomingIsMeaningfullyBehind && existingHasUsefulProgress) {
+  if (incomingHasOlderTimestamp) {
     return false;
   }
 
-  if (!incomingHasNewerTimestamp) {
-    return false;
-  }
-
-  if (incomingHasUsefulProgress) {
+  if (incomingResume > existingResume) {
     return true;
   }
 
-  return !existingHasUsefulProgress;
+  if (incomingResume < existingResume && existingHasUsefulProgress) {
+    return false;
+  }
+
+  if (incomingHasUsefulProgress !== existingHasUsefulProgress) {
+    return incomingHasUsefulProgress;
+  }
+
+  return incoming.duration >= existing.duration;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -206,6 +225,15 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
   }
 
   writeJson(CONTINUE_KEY, [normalizedItem, ...list].slice(0, 60));
+}
+
+export function findContinueWatchingItem(
+  movieSlug: string,
+  episodeName: string,
+  episodeSlug?: string
+): ContinueWatchingItem | null {
+  const items = getContinueWatching();
+  return items.find((item) => item.movieSlug === movieSlug && isSameEpisode(item, movieSlug, episodeName, episodeSlug)) || null;
 }
 
 export function removeContinueWatching(movieSlug: string, episodeName: string) {

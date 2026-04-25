@@ -10,7 +10,7 @@ let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = nu
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-function scheduleRealtimeWatchHistoryPull(delayMs = 180) {
+function scheduleRealtimeWatchHistoryPull(delayMs = 60) {
   if (watchHistoryRealtimeDebounceTimer) {
     clearTimeout(watchHistoryRealtimeDebounceTimer);
   }
@@ -29,8 +29,11 @@ export interface CloudWatchRecord {
   movie_name: string;
   poster_url: string;
   episode_name: string;
+  episode_slug?: string;
+  embed_url?: string;
   m3u8_url?: string;
   current_time_seconds?: number;
+  resume_time_seconds?: number;
   duration_seconds?: number;
   // Backward compatibility
   current_time?: number;
@@ -76,6 +79,21 @@ async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
 
 export { withRetry };
 
+function getRuntimeDeviceName(): string {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return "Unknown";
+  }
+
+  const userAgent = navigator.userAgent || "";
+  if ("__TAURI_INTERNALS__" in window) {
+    if (/android/i.test(userAgent)) return "Android";
+    if (/iphone|ipad|ipod/i.test(userAgent)) return "iOS";
+    return "Desktop";
+  }
+
+  return "Web";
+}
+
 /** Upsert a watch-history record for the currently signed-in user */
 export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
@@ -88,8 +106,11 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
       movie_name: item.movieName,
       poster_url: item.posterUrl,
       episode_name: item.episodeName,
+      episode_slug: item.episodeSlug || "",
+      embed_url: item.embedUrl || "",
       m3u8_url: item.m3u8Url || "",
       current_time_seconds: item.currentTime,
+      resume_time_seconds: item.resumeTime ?? item.currentTime,
       duration_seconds: item.duration,
       updated_at: new Date(item.updatedAt || Date.now()).toISOString(),
     };
@@ -103,7 +124,7 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
       ...withSourcePayload,
       subtitle_lang_used: item.subtitleLangUsed || "",
       quality_watched: item.qualityWatched || "",
-      device_name: item.deviceName || "",
+      device_name: item.deviceName || getRuntimeDeviceName(),
     };
 
     let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_name" });
@@ -111,7 +132,7 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
     // Tương thích ngược: nếu DB chưa có các cột metadata mới thì fallback về payload cũ.
     if (
       error &&
-      ["subtitle_lang_used", "quality_watched", "device_name"].some((column) =>
+      ["subtitle_lang_used", "quality_watched", "device_name", "episode_slug", "embed_url", "resume_time_seconds"].some((column) =>
         String(error?.message || "").includes(column)
       )
     ) {
@@ -148,8 +169,11 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
     movieName: r.movie_name,
     posterUrl: r.poster_url,
     episodeName: r.episode_name,
+    episodeSlug: r.episode_slug || "",
+    embedUrl: r.embed_url || "",
     m3u8Url: r.m3u8_url || "",
     currentTime: r.current_time_seconds || r.current_time || 0,
+    resumeTime: r.resume_time_seconds || r.current_time_seconds || r.current_time || 0,
     duration: r.duration_seconds || r.duration || 0,
     progressSource: r.progress_source || "estimated",
     subtitleLangUsed: r.subtitle_lang_used || "",
@@ -172,11 +196,56 @@ export async function syncWatchHistoryWithCloud(): Promise<void> {
     return (
       !cloudItem ||
       item.updatedAt > cloudItem.updatedAt ||
-      item.currentTime > cloudItem.currentTime + 5
+      Math.abs((item.resumeTime ?? item.currentTime) - (cloudItem.resumeTime ?? cloudItem.currentTime)) > 1.5
     );
   });
 
   await Promise.allSettled(pendingPush.map((item) => cloudUpsertWatchHistory(item)));
+}
+
+export async function cloudGetLatestWatchHistoryEntry(
+  movieSlug: string,
+  episodeName: string,
+  episodeSlug?: string
+): Promise<ContinueWatchingItem | null> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !movieSlug || !episodeName) return null;
+
+  let query = supabase
+    .from("watch_history")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("movie_slug", movieSlug)
+    .order("updated_at", { ascending: false })
+    .limit(5);
+
+  if (episodeSlug) {
+    query = query.eq("episode_slug", episodeSlug);
+  } else {
+    query = query.eq("episode_name", episodeName);
+  }
+
+  const { data, error } = await query;
+  if (error || !data?.length) return null;
+
+  const latest = data[0] as CloudWatchRecord;
+  return {
+    movieSlug: latest.movie_slug,
+    movieName: latest.movie_name,
+    posterUrl: latest.poster_url,
+    episodeName: latest.episode_name,
+    episodeSlug: latest.episode_slug || "",
+    embedUrl: latest.embed_url || "",
+    m3u8Url: latest.m3u8_url || "",
+    currentTime: latest.current_time_seconds || latest.current_time || 0,
+    resumeTime: latest.resume_time_seconds || latest.current_time_seconds || latest.current_time || 0,
+    duration: latest.duration_seconds || latest.duration || 0,
+    progressSource: latest.progress_source || "direct",
+    subtitleLangUsed: latest.subtitle_lang_used || "",
+    qualityWatched: latest.quality_watched || "",
+    deviceName: latest.device_name || "",
+    updatedAt: latest.updated_at ? new Date(latest.updated_at).getTime() : 0,
+  };
 }
 
 export async function startWatchHistoryRealtimeSync(): Promise<void> {
@@ -209,7 +278,7 @@ export async function startWatchHistoryRealtimeSync(): Promise<void> {
     )
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
-        scheduleRealtimeWatchHistoryPull(40);
+        scheduleRealtimeWatchHistoryPull(20);
       }
     });
 
