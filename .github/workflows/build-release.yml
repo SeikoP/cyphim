@@ -31,7 +31,7 @@ jobs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
       version: ${{ steps.bump.outputs.version }}
       version_code: ${{ steps.bump.outputs.version_code }}
-      release_sha: ${{ steps.persist.outputs.release_sha }}
+      release_sha: ${{ github.sha }}
     steps:
       - name: Checkout (full history để đọc tags)
         uses: actions/checkout@v5
@@ -74,28 +74,6 @@ jobs:
           echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-
-      - name: Đồng bộ version vào source
-        run: npm run version:sync -- "${{ steps.bump.outputs.version }}"
-
-      - name: Commit version release
-        id: persist
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/tauri.conf.json
-          if git diff --cached --quiet; then
-            echo "No version files changed."
-          else
-            git commit -m "chore(release): sync version ${{ steps.bump.outputs.version }} [skip ci]"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
-          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Tạo và push tag
         run: |
           git tag "${{ steps.bump.outputs.new_tag }}"
@@ -132,6 +110,9 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Sync release version into workspace
+        run: npm run version:sync -- "${{ needs.create-tag.outputs.version }}"
 
       - name: Load desktop build env from .env.production
         shell: bash
@@ -217,6 +198,9 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Sync release version into workspace
+        run: npm run version:sync -- "${{ needs.create-tag.outputs.version }}"
 
       - name: Load Android build env from .env.production
         shell: bash
