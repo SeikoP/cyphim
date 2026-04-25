@@ -146,8 +146,15 @@ export function toggleFavorite(movie: Movie): boolean {
     original_name: movie.original_name,
     poster_url: movie.poster_url,
     thumb_url: movie.thumb_url,
+    year: movie.year,
+    quality: movie.quality,
+    lang: movie.lang,
+    time: movie.time,
     current_episode: movie.current_episode,
-    episode_current: movie.episode_current
+    episode_current: movie.episode_current,
+    total_episodes: movie.total_episodes,
+    category: movie.category,
+    country: movie.country
   };
 
   writeJson(FAVORITES_KEY, [minimal, ...favorites].slice(0, 80));
