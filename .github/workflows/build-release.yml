@@ -1,13 +1,15 @@
 name: Release
 
-# Trigger thủ công để tránh tạo release cho mọi push lên main.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       bump:
         description: 'Loại tăng version (patch / minor / major)'
         required: false
-        default: 'patch'
+        default: 'minor'
         type: choice
         options: [patch, minor, major]
 
@@ -30,6 +32,7 @@ jobs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
       version: ${{ steps.bump.outputs.version }}
       version_code: ${{ steps.bump.outputs.version_code }}
+      release_sha: ${{ steps.persist.outputs.release_sha }}
     steps:
       - name: Checkout (full history để đọc tags)
         uses: actions/checkout@v4
@@ -39,12 +42,24 @@ jobs:
       - name: Tính tag mới
         id: bump
         env:
-          BUMP: ${{ github.event.inputs.bump || 'patch' }}
+          INPUT_BUMP: ${{ github.event.inputs.bump || '' }}
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
         run: |
+          if [ -n "${INPUT_BUMP}" ]; then
+            BUMP="${INPUT_BUMP}"
+          elif printf '%s' "${HEAD_COMMIT_MESSAGE}" | grep -Eiq '\[major\]'; then
+            BUMP="major"
+          elif printf '%s' "${HEAD_COMMIT_MESSAGE}" | grep -Eiq '\[patch\]'; then
+            BUMP="patch"
+          else
+            BUMP="minor"
+          fi
+
           git fetch --tags
           LATEST=$(git tag -l "v[0-9]*" | sort -V | tail -1)
           [ -z "$LATEST" ] && LATEST="v0.0.0"
           echo "Latest tag: $LATEST"
+          echo "Bump type: $BUMP"
 
           IFS='.' read -r major minor patch <<< "${LATEST#v}"
           case "$BUMP" in
@@ -60,12 +75,34 @@ jobs:
           echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Tạo và push tag
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Đồng bộ version vào source
+        run: npm run version:sync -- "${{ steps.bump.outputs.version }}"
+
+      - name: Commit version release
+        id: persist
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/tauri.conf.json
+          if git diff --cached --quiet; then
+            echo "No version files changed."
+          else
+            git commit -m "chore(release): sync version ${{ steps.bump.outputs.version }} [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Tạo và push tag
+        run: |
           git tag "${{ steps.bump.outputs.new_tag }}"
+          git tag -f "${{ steps.bump.outputs.new_tag }}-android"
           git push origin "${{ steps.bump.outputs.new_tag }}"
+          git push origin "${{ steps.bump.outputs.new_tag }}-android" --force
 
   # ─── Bước 2a: Build Windows Desktop ────────────────────────────────────────
   build-desktop:
@@ -75,6 +112,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.create-tag.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -139,6 +178,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.create-tag.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -333,18 +374,17 @@ jobs:
             local release_json="$1"
             local asset_name="$2"
             [ -n "$asset_name" ] || return 0
-            RELEASE_JSON="$release_json" python -c '
-import json
-import os
-import sys
+            RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python - <<'PY'
+            import json
+            import os
 
-asset_name = sys.argv[1]
-release = json.loads(os.environ["RELEASE_JSON"])
-for asset in release.get("assets", []):
-    if asset.get("name") == asset_name:
-        print(asset.get("browser_download_url", ""))
-        break
-' "$asset_name"
+            asset_name = os.environ["ASSET_NAME"]
+            release = json.loads(os.environ["RELEASE_JSON"])
+            for asset in release.get("assets", []):
+                if asset.get("name") == asset_name:
+                    print(asset.get("browser_download_url", ""))
+                    break
+            PY
           }
 
           DESKTOP_RELEASE_JSON="$(fetch_release_json "$DESKTOP_TAG")"
