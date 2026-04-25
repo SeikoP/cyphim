@@ -354,17 +354,81 @@ jobs:
 
           if [ -z "${DISCORD_WEBHOOK:-}" ]; then
             echo "DISCORD_RELEASE_WEBHOOK is empty. Skip Discord notification."
+            {
+              echo "## Discord notification"
+              echo ""
+              echo "- Status: skipped"
+              echo "- Reason: secret \`DISCORD_RELEASE_WEBHOOK\` is empty"
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             exit 0
           fi
+
+          case "${DISCORD_WEBHOOK}" in
+            https://discord.com/api/webhooks/*|https://discordapp.com/api/webhooks/*) ;;
+            *)
+              echo "DISCORD_RELEASE_WEBHOOK has invalid format. Expected Discord webhook URL."
+              {
+                echo "## Discord notification"
+                echo ""
+                echo "- Status: warning"
+                echo "- Reason: webhook URL format is invalid"
+              } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              exit 0
+              ;;
+          esac
 
           python - <<'PY'
           import json
           import os
+          import time
           import urllib.request
           import urllib.error
 
           def markdown_link(label: str, url: str) -> str:
               return f"[{label}]({url})"
+
+          def sanitize_webhook(url: str) -> str:
+              if "/api/webhooks/" not in url:
+                  return "<invalid-webhook>"
+              prefix, _, suffix = url.partition("/api/webhooks/")
+              parts = suffix.split("/", 1)
+              if len(parts) != 2:
+                  return "<invalid-webhook>"
+              webhook_id, token = parts
+              masked_token = f"{token[:4]}...{token[-4:]}" if len(token) >= 8 else "***"
+              return f"{prefix}/api/webhooks/{webhook_id}/{masked_token}"
+
+          def append_summary(lines: list[str]) -> None:
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if not summary_path:
+                  return
+              with open(summary_path, "a", encoding="utf-8") as handle:
+                  handle.write("## Discord notification\n\n")
+                  for line in lines:
+                      handle.write(f"{line}\n")
+
+          def send_with_retry(request: urllib.request.Request, retries: int = 1):
+              attempts = 0
+              while True:
+                  attempts += 1
+                  try:
+                      with urllib.request.urlopen(request) as response:
+                          body = response.read().decode("utf-8", errors="replace")
+                          return response.status, body, attempts
+                  except urllib.error.HTTPError as error:
+                      body = error.read().decode("utf-8", errors="replace")
+                      if error.code == 429 and attempts <= retries:
+                          retry_after = error.headers.get("Retry-After", "1").strip() or "1"
+                          try:
+                              wait_seconds = max(1.0, float(retry_after))
+                          except ValueError:
+                              wait_seconds = 1.0
+                          print(f"Discord rate limited. Retry after {wait_seconds} seconds.")
+                          time.sleep(wait_seconds)
+                          continue
+                      raise RuntimeError(f"HTTP {error.code} {error.reason}\n{body}") from error
+                  except urllib.error.URLError as error:
+                      raise RuntimeError(f"Network error: {error.reason}") from error
 
           tag = os.environ["TAG"]
           version = os.environ["VERSION"]
@@ -406,26 +470,37 @@ jobs:
               f"Release Android: {android_release_url}",
           ])
 
-          payload = json.dumps({"content": content}).encode("utf-8")
+          payload_dict = {"content": content[:1900]}
+          payload = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
+          sanitized_webhook = sanitize_webhook(os.environ["DISCORD_WEBHOOK"])
+          print(f"Discord webhook: {sanitized_webhook}")
+          print(f"Payload size: {len(payload)} bytes")
+
           request = urllib.request.Request(
               os.environ["DISCORD_WEBHOOK"],
               data=payload,
               headers={"Content-Type": "application/json"},
               method="POST",
           )
+
           try:
-              with urllib.request.urlopen(request) as response:
-                  if response.status < 200 or response.status >= 300:
-                      raise RuntimeError(f"Discord webhook failed: {response.status}")
-                  print("Discord notification sent.")
-          except urllib.error.HTTPError as error:
-              body = ""
-              try:
-                  body = error.read().decode("utf-8", errors="replace")
-              except Exception:
-                  body = "<unable to read response body>"
-              print(f"Discord webhook HTTP error: {error.code} {error.reason}")
-              print(body)
+              status, body, attempts = send_with_retry(request, retries=1)
+              if status < 200 or status >= 300:
+                  raise RuntimeError(f"Unexpected status {status}\n{body}")
+              print(f"Discord notification sent with status {status} after {attempts} attempt(s).")
+              append_summary([
+                  "- Status: success",
+                  f"- Webhook: `{sanitized_webhook}`",
+                  f"- HTTP status: `{status}`",
+                  f"- Attempts: `{attempts}`",
+                  f"- Payload bytes: `{len(payload)}`",
+              ])
           except Exception as error:
               print(f"Discord webhook request failed: {error}")
+              append_summary([
+                  "- Status: warning",
+                  f"- Webhook: `{sanitized_webhook}`",
+                  f"- Payload bytes: `{len(payload)}`",
+                  f"- Error: `{str(error).replace(chr(10), ' | ')}`",
+              ])
           PY

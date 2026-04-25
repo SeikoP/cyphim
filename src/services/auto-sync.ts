@@ -8,7 +8,7 @@ const AUTO_SYNC_NAMESPACE = "auto-sync";
 
 /**
  * Tự động sync favorites và watch history lên cloud sau khi có thay đổi.
- * Debounce 2 giây để tránh sync quá nhiều lần.
+ * Debounce ngắn để vẫn giữ UX gần realtime nhưng tránh spam request.
  */
 function scheduleSyncToCloud() {
     clearScheduledNamespace(AUTO_SYNC_NAMESPACE);
@@ -23,7 +23,7 @@ function scheduleSyncToCloud() {
         } catch (error) {
             console.warn("Auto-sync to cloud failed:", error);
         }
-    }, 2000); // Debounce 2 giây
+    }, 800);
 }
 
 /**
@@ -39,10 +39,10 @@ export function startAutoSync() {
         scheduleSyncToCloud();
     });
 
-    // Sync lần đầu khi app start (sau 3 giây)
+    // Sync lần đầu khi app start
     scheduleTimeout(AUTO_SYNC_NAMESPACE, () => {
         scheduleSyncToCloud();
-    }, 3000);
+    }, 1200);
 }
 
 /**

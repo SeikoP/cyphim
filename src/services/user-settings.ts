@@ -24,7 +24,7 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
     language: 'vi',
     subtitle_lang: 'vi',
     autoplay: true,
-    theme: 'auto',
+    theme: 'dark',
     volume: 100,
 };
 
@@ -34,6 +34,21 @@ function isAndroidTauriRuntime(): boolean {
     }
 
     return '__TAURI_INTERNALS__' in window && /android/i.test(navigator.userAgent || '');
+}
+
+function normalizeTheme(theme: unknown): 'dark' {
+    return theme === 'dark' ? 'dark' : 'dark';
+}
+
+function normalizeUserSettings(
+    settings: Partial<Omit<UserSettings, 'user_id'>>
+): Omit<UserSettings, 'user_id'> {
+    const defaults = DEFAULT_USER_SETTINGS;
+    return {
+        ...defaults,
+        ...settings,
+        theme: normalizeTheme(settings.theme),
+    };
 }
 
 export function getDefaultUserSettings(): Omit<UserSettings, 'user_id'> {
@@ -55,10 +70,9 @@ export function getDefaultUserSettings(): Omit<UserSettings, 'user_id'> {
  * Get user settings from localStorage
  */
 export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
-    const defaults = getDefaultUserSettings();
     const parsed = safeLocalStorageGet<Partial<Omit<UserSettings, 'user_id'>> | null>(getScopedStorageKey(SETTINGS_STORAGE_KEY), null);
-    if (!parsed) return defaults;
-    return { ...defaults, ...parsed };
+    if (!parsed) return getDefaultUserSettings();
+    return normalizeUserSettings(parsed);
 }
 
 /**
@@ -67,7 +81,7 @@ export function getLocalUserSettings(): Omit<UserSettings, 'user_id'> {
 export function setLocalUserSettings(
     settings: Omit<UserSettings, 'user_id'>
 ): void {
-    const stored = safeLocalStorageSet(getScopedStorageKey(SETTINGS_STORAGE_KEY), settings);
+    const stored = safeLocalStorageSet(getScopedStorageKey(SETTINGS_STORAGE_KEY), normalizeUserSettings(settings));
     if (!stored) {
         console.error('Failed to save local user settings');
     }
@@ -92,7 +106,7 @@ export function mergeUserSettings(
     cloud: Omit<UserSettings, 'user_id' | 'updated_at'>
 ): Omit<UserSettings, 'user_id'> {
     // Cloud settings have final say
-    return { ...local, ...cloud };
+    return normalizeUserSettings({ ...local, ...cloud });
 }
 
 // ============================================================================
@@ -128,7 +142,7 @@ export async function cloudGetUserSettings(
             const settings = { ...(data as UserSettings) } as Partial<UserSettings>;
             delete settings.user_id;
             delete settings.updated_at;
-            return settings as Omit<UserSettings, 'user_id'>;
+            return normalizeUserSettings(settings as Partial<Omit<UserSettings, 'user_id'>>);
         }
 
         return null;

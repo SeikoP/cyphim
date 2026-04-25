@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { getContinueWatching, upsertContinueWatching } from "./library";
+import { findContinueWatchingItem, getContinueWatching, mergeContinueWatching, upsertContinueWatching } from "./library";
 
 describe("library continue watching", () => {
   beforeEach(() => {
@@ -37,5 +37,65 @@ describe("library continue watching", () => {
     expect(items).toHaveLength(2);
     expect(items[0].movieSlug).toBe("phim-b");
     expect(items[1].movieSlug).toBe("phim-a");
+  });
+
+  it("uu tien record moi nhat khi merge cloud va local", () => {
+    const local = [
+      {
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        episodeSlug: "tap-1",
+        embedUrl: "https://embed.example/local",
+        m3u8Url: "https://stream.example/local.m3u8",
+        currentTime: 220,
+        resumeTime: 221,
+        duration: 1000,
+        updatedAt: 1000,
+      },
+    ];
+
+    const cloud = [
+      {
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        episodeSlug: "tap-1",
+        embedUrl: "https://embed.example/cloud",
+        m3u8Url: "https://stream.example/cloud.m3u8",
+        currentTime: 180,
+        resumeTime: 181,
+        duration: 1000,
+        updatedAt: 2000,
+      },
+    ];
+
+    const merged = mergeContinueWatching(local, cloud);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].updatedAt).toBe(2000);
+    expect(merged[0].embedUrl).toBe("https://embed.example/cloud");
+    expect(merged[0].resumeTime).toBe(221);
+  });
+
+  it("tim duoc item resume theo episode slug", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "1",
+      episodeSlug: "tap-1",
+      embedUrl: "https://embed.example/1",
+      m3u8Url: "https://stream.example/1.m3u8",
+      currentTime: 120,
+      resumeTime: 121,
+      duration: 1000,
+      updatedAt: 1000
+    });
+
+    const item = findContinueWatchingItem("phim-a", "1", "tap-1");
+    expect(item?.resumeTime).toBe(121);
+    expect(item?.embedUrl).toBe("https://embed.example/1");
   });
 });
