@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
+import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
 // ─── Helpers phân loại ────────────────────────────────────────────────────────
@@ -511,7 +512,7 @@ export function SearchPage() {
                 {filtered.map((movie) => {
                   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                   const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
-                  const episode = decodeUnicode(movie.current_episode || movie.episode_current || "");
+                  const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
                   const type = detectMovieType(movie);
                   const typeLabel = type === "phim-le" ? "Phim lẻ" : type === "hoat-hinh" ? "Hoạt hình" : "Phim bộ";
                   const typeColor = type === "phim-le" ? "bg-blue-500/20 text-blue-300" : type === "hoat-hinh" ? "bg-purple-500/20 text-purple-300" : "bg-green-500/20 text-green-300";

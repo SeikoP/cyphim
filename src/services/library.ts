@@ -154,6 +154,18 @@ export function toggleFavorite(movie: Movie): boolean {
   return true;
 }
 
+export function removeFavoriteBySlug(slug: string): boolean {
+  const favorites = getFavorites();
+  const exists = favorites.some((movie) => movie.slug === slug);
+  if (!exists) return false;
+
+  writeJson(
+    FAVORITES_KEY,
+    favorites.filter((movie) => movie.slug !== slug)
+  );
+  return true;
+}
+
 export function getContinueWatching(): ContinueWatchingItem[] {
   const items = readJson<ContinueWatchingItem[]>(CONTINUE_KEY, []);
   return items.sort((a, b) => b.updatedAt - a.updatedAt);

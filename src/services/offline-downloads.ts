@@ -1,6 +1,7 @@
 import { addAppNotification } from "./app-notifications";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
+import { formatEpisodeLabel } from "./text";
 
 const OFFLINE_DOWNLOADS_KEY = "cyphim_offline_downloads_v1";
 const OFFLINE_DOWNLOADS_EVENT = "cyphim:offline-downloads-updated";
@@ -115,9 +116,13 @@ export function completeOfflineDownload(id: string, filePath: string) {
         addAppNotification({
             type: "download",
             title: "Tải phim hoàn tất",
-            message: `${target.movieName} - ${target.episodeName} đã sẵn sàng để xem offline.`,
+            message: `${target.movieName} - ${formatEpisodeLabel(target.episodeName)} đã sẵn sàng để xem offline.`,
             movieSlug: target.movieSlug,
             episodeName: target.episodeName,
+            movieName: target.movieName,
+            posterUrl: target.posterUrl || "",
+            actionHref: "/tai-xuong",
+            contextLabel: "Tải xuống",
         });
     }
 }
@@ -142,9 +147,13 @@ export function failOfflineDownload(id: string, errorMessage: string) {
         addAppNotification({
             type: "download",
             title: "Tải phim thất bại",
-            message: `${target.movieName} - ${target.episodeName}: ${errorMessage}`,
+            message: `${target.movieName} - ${formatEpisodeLabel(target.episodeName)}: ${errorMessage}`,
             movieSlug: target.movieSlug,
             episodeName: target.episodeName,
+            movieName: target.movieName,
+            posterUrl: target.posterUrl || "",
+            actionHref: "/tai-xuong",
+            contextLabel: "Tải xuống",
         });
     }
 }

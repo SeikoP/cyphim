@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { decodeUnicode } from "../services/api";
+import { formatEpisodeLabel } from "../services/text";
 import type { ContinueWatchingItem } from "../services/library";
 
 interface ContinueCardProps {
@@ -72,7 +73,7 @@ export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
 
         <div className="flex items-center gap-2 text-xs">
           <span className="rounded bg-cinema-accent/20 px-2 py-0.5 font-medium text-cinema-accent">
-            {decodeUnicode(item.episodeName)}
+            {formatEpisodeLabel(item.episodeName)}
           </span>
           {timeAgo && (
             <span className="text-slate-400">• {timeAgo}</span>

@@ -7,6 +7,7 @@ import { buildPlaybackRecoveryKey, clearPlaybackRecoveryRecord, registerPlayback
 import { decodeUnicode, getMovieDetail } from "../services/api";
 import { cloudGetLatestWatchHistoryEntry, cloudUpsertWatchHistory } from "../services/cloud";
 import { findContinueWatchingItem, upsertContinueWatching } from "../services/library";
+import { formatEpisodeLabel } from "../services/text";
 import { getPlayerHotkeyAction } from "./player-hotkeys";
 import type { ContinueWatchingItem } from "../services/library";
 import type { EpisodeItem } from "../types/movie";
@@ -81,7 +82,7 @@ function pickNewestProgress(
 
 export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { settings, updateVolume } = useSettings();
+  const { settings } = useSettings();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -1058,7 +1059,7 @@ export function PlayerPage() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="cp-eyebrow">Player</p>
-                <h1 className="cp-title-page mt-2">Đang xem: {decodeUnicode(episodeName)}</h1>
+                <h1 className="cp-title-page mt-2">Đang xem: {formatEpisodeLabel(episodeName)}</h1>
                 <p className="cp-subtitle mt-2">Player dark-only, resume gần realtime và tối ưu cho desktop lẫn Android compact.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1099,7 +1100,7 @@ export function PlayerPage() {
       )}
 
       <div className={`cp-player-layout ${isTheaterMode || isFullscreen ? "cp-player-layout-expanded" : ""}`}>
-        <div className="space-y-4">
+        <div className="cp-player-main space-y-4">
           {autoplayCountdown > 0 && (
             <div className="cp-detail-section p-4">
               <div className="flex items-center justify-between gap-3">
@@ -1108,7 +1109,7 @@ export function PlayerPage() {
                     Phát tập tiếp theo trong <span className="font-bold text-amber-300">{autoplayCountdown}</span> giây
                   </p>
                   <p className="mt-1 text-xs text-slate-400">
-                    {nextEpisode ? decodeUnicode(nextEpisode.name || "Tập tiếp theo") : "Tập tiếp theo"}
+                    {nextEpisode ? formatEpisodeLabel(nextEpisode.name || "Tập tiếp theo") : "Tập tiếp theo"}
                   </p>
                 </div>
                 <button
@@ -1144,7 +1145,7 @@ export function PlayerPage() {
                   className="aspect-video w-full rounded-[1.2rem] bg-black object-contain"
                   autoPlay
                   playsInline
-                  title={`Trình phát ${decodeUnicode(episodeName)}`}
+                  title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
                   onClick={() => {
                     if (isAndroidCompact || isFullscreen) {
                       setControlsVisible((prev) => !prev);
@@ -1160,7 +1161,7 @@ export function PlayerPage() {
                 <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 p-3 transition-opacity ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/45 px-3 py-2 backdrop-blur">
                     <div className="text-xs text-slate-200">
-                      <p className="font-semibold text-white">{decodeUnicode(episodeName)}</p>
+                      <p className="font-semibold text-white">{formatEpisodeLabel(episodeName)}</p>
                       <p>Nguồn embed, chỉ hỗ trợ fullscreen ở mức app.</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1182,7 +1183,7 @@ export function PlayerPage() {
                   allowFullScreen
                   loading="eager"
                   referrerPolicy="no-referrer"
-                  title={`Trình phát ${decodeUnicode(episodeName)}`}
+                  title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
                   onLoad={() => revealControls()}
                 />
               </div>
@@ -1221,23 +1222,6 @@ export function PlayerPage() {
                 </div>
               )}
 
-              <div className="cp-control-slab space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Âm lượng
-                  </label>
-                  <span className="cp-chip">{settings.volume}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={settings.volume}
-                  onChange={(e) => updateVolume(parseInt(e.target.value, 10))}
-                  className="cp-range"
-                />
-              </div>
-
               {availableServers.length > 0 && (
                 <div className="cp-control-slab space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
@@ -1275,14 +1259,14 @@ export function PlayerPage() {
                           key={`${currentServer.name}-${ep.name}-${index}`}
                           type="button"
                           onClick={() => jumpToEpisode(ep, currentServer.name)}
-                          aria-label={`Phát ${decodeUnicode(ep.name || `Tập ${index + 1}`)}`}
+                          aria-label={`Phát ${formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}`}
                           className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
                         >
-                          {decodeUnicode(ep.name || `Tập ${index + 1}`)}
+                          {formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}
                         </button>
                       ) : (
                         <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
-                          {decodeUnicode(ep.name || `Tập ${index + 1}`)}
+                          {formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}
                         </span>
                       );
                     })}
