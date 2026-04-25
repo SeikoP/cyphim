@@ -42,11 +42,7 @@ const SettingsContext = createContext<SettingsContextType | undefined>(
 
 function applyTheme(theme: Theme): void {
     const root = document.documentElement;
-    const prefersDark = (
-        ('__TAURI_INTERNALS__' in window && /android/i.test(navigator.userAgent || ''))
-        || window.matchMedia('(prefers-color-scheme: dark)').matches
-    );
-    const resolvedTheme = theme === 'auto' ? (prefersDark ? 'dark' : 'light') : theme;
+    const resolvedTheme: Theme = theme === 'dark' ? 'dark' : 'dark';
     root.setAttribute('data-theme', resolvedTheme);
     root.style.colorScheme = resolvedTheme;
 }
@@ -69,24 +65,6 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
         setLoading(false);
     }, []);
 
-    // Auto update theme when OS scheme changes and user is in auto mode.
-    useEffect(() => {
-        const media = window.matchMedia('(prefers-color-scheme: dark)');
-        const listener = () => {
-            if (settings.theme === 'auto') {
-                applyTheme('auto');
-            }
-        };
-
-        if (typeof media.addEventListener === 'function') {
-            media.addEventListener('change', listener);
-            return () => media.removeEventListener('change', listener);
-        }
-
-        media.addListener(listener);
-        return () => media.removeListener(listener);
-    }, [settings.theme]);
-
     // Public methods for updating settings
     const updateQuality = async (quality: VideoQuality): Promise<void> => {
         setSettings((prev) => ({ ...prev, quality }));
@@ -108,10 +86,11 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({
         await updateAndSyncSetting(user?.id || '', 'autoplay', enabled);
     };
 
-    const updateTheme = async (theme: Theme): Promise<void> => {
-        setSettings((prev) => ({ ...prev, theme }));
-        applyTheme(theme);
-        await updateAndSyncSetting(user?.id || '', 'theme', theme);
+    const updateTheme: SettingsContextType['updateTheme'] = async () => {
+        const resolvedTheme: Theme = 'dark';
+        setSettings((prev) => ({ ...prev, theme: resolvedTheme }));
+        applyTheme(resolvedTheme);
+        await updateAndSyncSetting(user?.id || '', 'theme', resolvedTheme);
     };
 
     const updateVolume = async (volume: number): Promise<void> => {

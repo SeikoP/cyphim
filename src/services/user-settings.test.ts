@@ -24,7 +24,7 @@ describe('User Settings Service - Local Storage', () => {
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('language', 'vi');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('subtitle_lang', 'vi');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay', true);
-      expect(DEFAULT_USER_SETTINGS).toHaveProperty('theme', 'auto');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('theme', 'dark');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('volume', 100);
     });
   });
@@ -87,7 +87,7 @@ describe('User Settings Service - Local Storage', () => {
         language: 'ja',
         subtitle_lang: 'en',
         autoplay: true,
-        theme: 'light' as const,
+        theme: 'dark' as const,
         volume: 75,
       };
 
@@ -180,7 +180,7 @@ describe('User Settings Service - Local Storage', () => {
         language: 'vi',
         subtitle_lang: 'vi',
         autoplay: true,
-        theme: 'auto' as const,
+        theme: 'dark' as const,
         volume: 80,
       };
 
@@ -204,7 +204,7 @@ describe('User Settings Service - Local Storage', () => {
         language: 'vi',
         subtitle_lang: 'vi',
         autoplay: true,
-        theme: 'auto' as const,
+        theme: 'dark' as const,
         volume: 80,
       };
 
@@ -231,7 +231,7 @@ describe('User Settings Service - Local Storage', () => {
         language: 'vi',
         subtitle_lang: 'vi',
         autoplay: true,
-        theme: 'auto' as const,
+        theme: 'dark' as const,
         volume: 100,
       };
 
@@ -276,14 +276,24 @@ describe('User Settings Service - Local Storage', () => {
   });
 
   describe('Theme Options', () => {
-    it('should accept all valid theme values', () => {
-      const validThemes = ['auto', 'light', 'dark'] as const;
+    it('should coerce all legacy theme values to dark', () => {
+      const legacyThemes = ['auto', 'light', 'dark'] as const;
 
-      validThemes.forEach((theme) => {
+      legacyThemes.forEach((theme) => {
         updateLocalUserSetting('theme', theme);
         const settings = getLocalUserSettings();
-        expect(settings.theme).toBe(theme);
+        expect(settings.theme).toBe('dark');
       });
+    });
+
+    it('should normalize stored legacy theme values to dark', () => {
+      localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify({
+        ...DEFAULT_USER_SETTINGS,
+        theme: 'light',
+      }));
+
+      const settings = getLocalUserSettings();
+      expect(settings.theme).toBe('dark');
     });
   });
 

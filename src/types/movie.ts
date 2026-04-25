@@ -80,7 +80,7 @@ export interface PaginatedResponse<T> {
 }
 
 export type VideoQuality = 'auto' | '360p' | '480p' | '720p' | '1080p' | '2160p';
-export type Theme = 'light' | 'dark' | 'auto';
+export type Theme = 'dark';
 
 export interface UserSettings {
   user_id: string;
