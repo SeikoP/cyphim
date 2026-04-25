@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -28,6 +29,27 @@ type HlsErrorDataLike = {
   reason?: unknown;
 };
 
+type FullscreenCapableElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+type MobileFullscreenVideoElement = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void;
+};
+
+type ScreenOrientationWithControls = ScreenOrientation & {
+  lock?: (orientation: string) => Promise<void>;
+  unlock?: () => void;
+};
+
+type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
+type MobileGestureHud = {
+  type: Exclude<MobileGestureMode, "none">;
+  label: string;
+  detail: string;
+  side?: "left" | "right" | "center";
+} | null;
+
 function getHlsErrorText(data: HlsErrorDataLike): string {
   const rawError = (data as { error?: unknown }).error;
   if (typeof rawError === "string" && rawError.trim()) return rawError.trim();
@@ -50,6 +72,21 @@ function formatDuration(seconds: number): string {
   const secs = safe % 60;
   if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatSignedSeconds(seconds: number): string {
+  const rounded = Math.round(seconds);
+  if (rounded === 0) return "0s";
+  return `${rounded > 0 ? "+" : ""}${rounded}s`;
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getScreenOrientationControls(): ScreenOrientationWithControls | null {
+  if (typeof screen === "undefined" || !screen.orientation) return null;
+  return screen.orientation as ScreenOrientationWithControls;
 }
 
 function pickNewestProgress(
@@ -82,7 +119,7 @@ function pickNewestProgress(
 
 export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { settings } = useSettings();
+  const { settings, updateVolume } = useSettings();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -119,6 +156,8 @@ export function PlayerPage() {
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
   const [isSeekingSlider, setIsSeekingSlider] = useState(false);
+  const [brightnessLevel, setBrightnessLevel] = useState(1);
+  const [gestureHud, setGestureHud] = useState<MobileGestureHud>(null);
   const recoveryKey = useMemo(
     () => buildPlaybackRecoveryKey(movieSlug, episodeName, resolvedServerName || serverName),
     [episodeName, movieSlug, resolvedServerName, serverName]
@@ -127,6 +166,22 @@ export function PlayerPage() {
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideControlsTimerRef = useRef<number | null>(null);
+  const gestureHudTimerRef = useRef<number | null>(null);
+  const mobileGestureRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    mode: MobileGestureMode;
+    startX: number;
+    startY: number;
+    startTime: number;
+    startVolume: number;
+    startBrightness: number;
+    latestPreviewTime: number;
+    latestVolume: number;
+    latestBrightness: number;
+    moved: boolean;
+    side: "left" | "right";
+  } | null>(null);
   const hlsRef = useRef<{
     destroy: () => void;
     startLoad: () => void;
@@ -249,27 +304,76 @@ export function PlayerPage() {
     revealControls();
   }, [playerKind, revealControls]);
 
+  const unlockOrientation = useCallback(() => {
+    const orientationApi = getScreenOrientationControls();
+    if (!orientationApi?.unlock) return;
+    try {
+      orientationApi.unlock();
+    } catch {
+      // Runtime không hỗ trợ unlock orientation.
+    }
+  }, []);
+
+  const lockLandscape = useCallback(() => {
+    const orientationApi = getScreenOrientationControls();
+    if (orientationApi?.lock) {
+      void orientationApi.lock("landscape").catch(() => {});
+    }
+  }, []);
+
+  const exitPlayerFullscreen = useCallback(async () => {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+    }
+    setIsFullscreen(false);
+    unlockOrientation();
+  }, [unlockOrientation]);
+
   const requestFullscreen = useCallback(async () => {
     const element = playerContainerRef.current;
     if (!element) return;
 
+    if (isFullscreen) {
+      await exitPlayerFullscreen();
+      return;
+    }
+
     try {
       if (!document.fullscreenElement) {
-        await element.requestFullscreen();
-        const orientationApi = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
-        if (orientationApi.lock) {
-          void orientationApi.lock("landscape").catch(() => {});
+        const fullscreenElement = element as FullscreenCapableElement;
+        if (fullscreenElement.requestFullscreen) {
+          await fullscreenElement.requestFullscreen();
+        } else if (fullscreenElement.webkitRequestFullscreen) {
+          await fullscreenElement.webkitRequestFullscreen();
+        } else {
+          throw new Error("Fullscreen API is unavailable");
         }
+        setIsFullscreen(true);
+        lockLandscape();
       } else if (document.fullscreenElement === element) {
-        await document.exitFullscreen();
+        await exitPlayerFullscreen();
       } else {
-        await document.exitFullscreen();
+        await document.exitFullscreen().catch(() => {});
         await element.requestFullscreen();
+        setIsFullscreen(true);
+        lockLandscape();
       }
     } catch {
-      // Browser/runtime không hỗ trợ đầy đủ fullscreen.
+      const video = videoRef.current as MobileFullscreenVideoElement | null;
+      if (video?.webkitEnterFullscreen && isVideoPlayerKind(playerKind)) {
+        try {
+          video.webkitEnterFullscreen();
+          setIsFullscreen(true);
+          lockLandscape();
+          return;
+        } catch {
+          // Rơi xuống fallback app fullscreen bên dưới.
+        }
+      }
+      setIsFullscreen(true);
+      lockLandscape();
     }
-  }, []);
+  }, [exitPlayerFullscreen, isFullscreen, lockLandscape, playerKind]);
 
   const onToggleFullscreen = useCallback(() => {
     void requestFullscreen();
@@ -337,6 +441,187 @@ export function PlayerPage() {
       void cloudUpsertWatchHistory(payload).catch(() => {});
     }
   }, [createWatchProgressPayload, playerKind]);
+
+  const clearGestureHudTimer = useCallback(() => {
+    if (gestureHudTimerRef.current !== null) {
+      window.clearTimeout(gestureHudTimerRef.current);
+      gestureHudTimerRef.current = null;
+    }
+  }, []);
+
+  const showGestureHud = useCallback((nextHud: Exclude<MobileGestureHud, null>, autoHide = false) => {
+    clearGestureHudTimer();
+    setGestureHud(nextHud);
+    if (autoHide) {
+      gestureHudTimerRef.current = window.setTimeout(() => {
+        setGestureHud(null);
+        gestureHudTimerRef.current = null;
+      }, 800);
+    }
+  }, [clearGestureHudTimer]);
+
+  const isOneHandGestureEnabled = isAndroidCompact && isFullscreen && isVideoPlayerKind(playerKind);
+
+  const shouldIgnoreGestureTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) return false;
+    return Boolean(target.closest("button,a,input,select,textarea,[role='button'],[data-player-control]"));
+  };
+
+  const handleGesturePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isOneHandGestureEnabled) return;
+    if (event.pointerType === "mouse") return;
+    if (shouldIgnoreGestureTarget(event.target)) return;
+
+    const video = videoRef.current;
+    const stage = playerContainerRef.current;
+    if (!video || !stage) return;
+
+    const rect = stage.getBoundingClientRect();
+    const side = event.clientX - rect.left < rect.width / 2 ? "left" : "right";
+    const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    mobileGestureRef.current = {
+      active: true,
+      pointerId: event.pointerId,
+      mode: "none",
+      startX: event.clientX,
+      startY: event.clientY,
+      startTime: currentTime,
+      startVolume: settings.volume,
+      startBrightness: brightnessLevel,
+      latestPreviewTime: currentTime,
+      latestVolume: settings.volume,
+      latestBrightness: brightnessLevel,
+      moved: false,
+      side,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }, [brightnessLevel, isOneHandGestureEnabled, settings.volume]);
+
+  const handleGesturePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = mobileGestureRef.current;
+    if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
+
+    const video = videoRef.current;
+    if (!video) return;
+
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+    const threshold = 12;
+
+    if (gesture.mode === "none") {
+      if (Math.max(absDx, absDy) < threshold) return;
+      gesture.mode = absDx > absDy ? "seek" : gesture.side === "right" ? "volume" : "brightness";
+      gesture.moved = true;
+      setControlsVisible(false);
+    }
+
+    event.preventDefault();
+
+    if (gesture.mode === "seek") {
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : playbackDuration;
+      const previewTime = clampNumber(gesture.startTime + dx * 0.1, 0, Math.max(duration, 0));
+      gesture.latestPreviewTime = previewTime;
+      showGestureHud({
+        type: "seek",
+        label: `Tua tới ${formatDuration(previewTime)}`,
+        detail: formatSignedSeconds(previewTime - gesture.startTime),
+        side: "center",
+      });
+      return;
+    }
+
+    if (gesture.mode === "volume") {
+      const nextVolume = clampNumber(gesture.startVolume + (-dy * 0.35), 0, 100);
+      gesture.latestVolume = nextVolume;
+      video.volume = nextVolume / 100;
+      showGestureHud({
+        type: "volume",
+        label: `Âm lượng ${Math.round(nextVolume)}%`,
+        detail: nextVolume === 0 ? "Tắt tiếng" : "Vuốt dọc bên phải",
+        side: "right",
+      });
+      return;
+    }
+
+    if (gesture.mode === "brightness") {
+      const nextBrightness = clampNumber(gesture.startBrightness + (-dy * 0.0035), 0.35, 1);
+      gesture.latestBrightness = nextBrightness;
+      setBrightnessLevel(nextBrightness);
+      showGestureHud({
+        type: "brightness",
+        label: `Độ sáng ${Math.round(nextBrightness * 100)}%`,
+        detail: "Vuốt dọc bên trái",
+        side: "left",
+      });
+    }
+  }, [playbackDuration, showGestureHud]);
+
+  const finishMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = mobileGestureRef.current;
+    if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
+
+    const video = videoRef.current;
+    mobileGestureRef.current = null;
+
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture may already be released by the browser.
+    }
+
+    if (!gesture.moved || gesture.mode === "none") {
+      setControlsVisible((prev) => !prev);
+      return;
+    }
+
+    if (gesture.mode === "seek" && video) {
+      video.currentTime = gesture.latestPreviewTime;
+      setPlaybackTime(gesture.latestPreviewTime);
+      latestProgressRef.current = {
+        ...latestProgressRef.current,
+        currentTime: gesture.latestPreviewTime,
+        resumeTime: Math.max(latestProgressRef.current.resumeTime, gesture.latestPreviewTime),
+      };
+      persistPlaybackProgress({ forceKeep: true, forceCloud: true });
+    }
+
+    if (gesture.mode === "volume") {
+      void updateVolume(Math.round(gesture.latestVolume));
+    }
+
+    showGestureHud(
+      gesture.mode === "seek"
+        ? {
+          type: "seek",
+          label: `Đã tua tới ${formatDuration(gesture.latestPreviewTime)}`,
+          detail: formatSignedSeconds(gesture.latestPreviewTime - gesture.startTime),
+          side: "center",
+        }
+        : gesture.mode === "volume"
+          ? {
+            type: "volume",
+            label: `Âm lượng ${Math.round(gesture.latestVolume)}%`,
+            detail: "Đã cập nhật",
+            side: "right",
+          }
+          : {
+            type: "brightness",
+            label: `Độ sáng ${Math.round(gesture.latestBrightness * 100)}%`,
+            detail: "Chỉ áp dụng trong app",
+            side: "left",
+          },
+      true
+    );
+  }, [persistPlaybackProgress, showGestureHud, updateVolume]);
+
+  const cancelMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = mobileGestureRef.current;
+    if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
+    mobileGestureRef.current = null;
+    setGestureHud(null);
+  }, []);
 
   const handlePlaybackFailure = useCallback((reason: string) => {
     const recovery = registerPlaybackFailure(recoveryKey, reason);
@@ -559,23 +844,36 @@ export function PlayerPage() {
       const fullscreenElement = document.fullscreenElement;
       const active = fullscreenElement === playerContainerRef.current;
       setIsFullscreen(active);
-      const orientationApi = screen.orientation as ScreenOrientation & { unlock?: () => void };
-      if (!active && orientationApi.unlock) {
-        try {
-          orientationApi.unlock();
-        } catch {
-          // Browser/runtime không support.
-        }
+      if (!active) {
+        unlockOrientation();
       }
       revealControls();
     };
 
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [revealControls]);
+  }, [revealControls, unlockOrientation]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousTouchAction = document.body.style.touchAction;
+    document.body.style.overflow = "hidden";
+    document.body.style.touchAction = "none";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.touchAction = previousTouchAction;
+    };
+  }, [isFullscreen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isFullscreen) {
+        event.preventDefault();
+        void exitPlayerFullscreen();
+        return;
+      }
+
       const action = getPlayerHotkeyAction(event);
       if (!action) return;
       if (action !== "toggle-fullscreen" && !isVideoPlayerKind(playerKind)) return;
@@ -600,7 +898,7 @@ export function PlayerPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onToggleFullscreen, playerKind, seekBy, togglePlayPause]);
+  }, [exitPlayerFullscreen, isFullscreen, onToggleFullscreen, playerKind, seekBy, togglePlayPause]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -978,6 +1276,10 @@ export function PlayerPage() {
     return clearControlsTimer;
   }, [clearControlsTimer, controlsVisible, scheduleControlsHide]);
 
+  useEffect(() => {
+    return clearGestureHudTimer;
+  }, [clearGestureHudTimer]);
+
   const progressPercent = playbackDuration > 0 ? Math.min(100, Math.max(0, (playbackTime / playbackDuration) * 100)) : 0;
 
   const onSeekChange = (value: number) => {
@@ -988,12 +1290,73 @@ export function PlayerPage() {
     revealControls();
   };
 
+  const renderGestureHud = () => {
+    if (!gestureHud) return null;
+    return (
+      <div className={`cp-player-gesture-hud cp-player-gesture-hud--${gestureHud.side || "center"}`} aria-live="polite">
+        <span className={`cp-player-gesture-hud__icon cp-player-gesture-hud__icon--${gestureHud.type}`} aria-hidden="true">
+          {gestureHud.type === "seek" ? "↔" : gestureHud.type === "volume" ? "◔" : "☼"}
+        </span>
+        <span className="cp-player-gesture-hud__label">{gestureHud.label}</span>
+        <span className="cp-player-gesture-hud__detail">{gestureHud.detail}</span>
+      </div>
+    );
+  };
+
   const renderVideoControls = () => {
     if (!isVideoPlayerKind(playerKind)) return null;
 
+    if (isAndroidCompact) {
+      return (
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
+          <div className="cp-player-controls-mobile" data-player-control="true">
+            <div className="flex items-center justify-between gap-3 text-xs font-medium text-white">
+              <span>{formatDuration(playbackTime)}</span>
+              <span className="text-slate-300">{playbackDuration > 0 ? formatDuration(playbackDuration) : "--:--"}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(playbackDuration, 0)}
+              step="0.1"
+              value={Math.min(playbackTime, playbackDuration || playbackTime)}
+              onChange={(event) => onSeekChange(Number(event.target.value))}
+              onPointerDown={() => setIsSeekingSlider(true)}
+              onPointerUp={() => setIsSeekingSlider(false)}
+              onPointerCancel={() => setIsSeekingSlider(false)}
+              className="cp-player-progress cp-player-progress-touch pointer-events-auto"
+              data-player-control="true"
+              aria-label="Thanh tua video"
+            />
+            <div className="cp-player-mobile-nav">
+              <button type="button" onClick={() => seekBy(-10)} className="cp-player-icon cp-player-icon-touch pointer-events-auto" aria-label="Tua lùi 10 giây">
+                <span className="text-lg">-10</span>
+              </button>
+              <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
+                <span className="text-2xl">{isPlaying ? "❚❚" : "▶"}</span>
+              </button>
+              <button type="button" onClick={() => seekBy(10)} className="cp-player-icon cp-player-icon-touch pointer-events-auto" aria-label="Tua nhanh 10 giây">
+                <span className="text-lg">+10</span>
+              </button>
+            </div>
+            <div className="cp-player-mobile-secondary">
+              <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
+                {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+              </button>
+              {!isFullscreen && (
+                <button type="button" onClick={() => setSidebarOpen(true)} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
+                  Tập và server
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
-        <div className="bg-[linear-gradient(180deg,transparent,rgba(4,6,10,0.2)_20%,rgba(4,6,10,0.88))] px-3 pb-3 pt-10 sm:px-4">
+        <div className="bg-[linear-gradient(180deg,transparent,rgba(4,6,10,0.2)_20%,rgba(4,6,10,0.88))] px-3 pb-3 pt-10 sm:px-4" data-player-control="true">
           <input
             type="range"
             min={0}
@@ -1006,6 +1369,7 @@ export function PlayerPage() {
             onTouchStart={() => setIsSeekingSlider(true)}
             onTouchEnd={() => setIsSeekingSlider(false)}
             className="cp-player-progress pointer-events-auto"
+            data-player-control="true"
             aria-label="Thanh tua video"
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -1051,6 +1415,92 @@ export function PlayerPage() {
     );
   };
 
+  const renderPlayerOptionsPanel = (compact = false) => (
+    <div className="cp-soft-list">
+      {playerKind === "hls" && qualityOptions.length > 1 && (
+        <div className="cp-control-slab space-y-3">
+          <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={() => handleQualityChange(-1)}
+              className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              Tự động
+            </button>
+            {qualityOptions.map((quality, idx) => (
+              <button
+                key={idx}
+                onClick={() => handleQualityChange(idx)}
+                className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
+              >
+                {quality.height}p
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {availableServers.length > 0 && (
+        <div className="cp-control-slab space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
+          <div className="flex flex-wrap gap-2">
+            {availableServers.map((server) => {
+              const active = server.name === (currentServer?.name || "");
+              return (
+                <button
+                  key={server.name}
+                  type="button"
+                  onClick={() => onChangeServer(server.name)}
+                  aria-label={`Chọn ${server.name}`}
+                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                >
+                  {server.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {currentServer && (
+        <div className="cp-control-slab space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
+            <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>
+          </div>
+          <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
+            {currentServer.items.map((ep, index) => {
+              const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+              const canPlay = ep.link_embed || ep.link_m3u8;
+              const label = formatEpisodeLabel(ep.name || `Tập ${index + 1}`);
+              return canPlay ? (
+                <button
+                  key={`${currentServer.name}-${ep.name}-${index}`}
+                  type="button"
+                  onClick={() => {
+                    jumpToEpisode(ep, currentServer.name);
+                    if (isAndroidCompact) {
+                      setSidebarOpen(false);
+                    }
+                  }}
+                  aria-label={`Phát ${label}`}
+                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                >
+                  {label}
+                </button>
+              ) : (
+                <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
+                  {label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <section className={`mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen ? "max-w-none" : "max-w-7xl"}`}>
       {!isFullscreen && (
@@ -1079,7 +1529,13 @@ export function PlayerPage() {
               Về trang chủ
             </Link>
             <button type="button" onClick={() => setSidebarOpen((prev) => !prev)} className="cp-btn cp-btn-ghost">
-              {sidebarOpen ? "Ẩn danh sách tập" : "Mở danh sách tập"}
+              {isAndroidCompact
+                ? sidebarOpen
+                  ? "Đóng tập và server"
+                  : "Tập và server"
+                : sidebarOpen
+                  ? "Ẩn danh sách tập"
+                  : "Mở danh sách tập"}
             </button>
           </div>
         </>
@@ -1154,6 +1610,24 @@ export function PlayerPage() {
                     }
                   }}
                 />
+                {isOneHandGestureEnabled && (
+                  <div
+                    className="cp-player-gesture-layer"
+                    onPointerDown={handleGesturePointerDown}
+                    onPointerMove={handleGesturePointerMove}
+                    onPointerUp={finishMobileGesture}
+                    onPointerCancel={cancelMobileGesture}
+                    aria-label="Vùng thao tác một tay"
+                  />
+                )}
+                {isAndroidCompact && isFullscreen && (
+                  <div
+                    className="cp-player-brightness-overlay"
+                    style={{ opacity: clampNumber(1 - brightnessLevel, 0, 0.65) }}
+                    aria-hidden="true"
+                  />
+                )}
+                {renderGestureHud()}
                 {renderVideoControls()}
               </div>
             ) : resolvedEmbedUrl ? (
@@ -1195,85 +1669,43 @@ export function PlayerPage() {
           </div>
         </div>
 
-        {(sidebarOpen || !isAndroidCompact) && !isFullscreen && (
+        {isAndroidCompact && !isFullscreen && (
+          <div className="cp-mobile-player-actions">
+            <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-primary">
+              Toàn màn hình
+            </button>
+            <button type="button" onClick={() => setSidebarOpen(true)} className="cp-btn cp-btn-ghost">
+              Tập và server
+            </button>
+          </div>
+        )}
+
+        {isAndroidCompact && sidebarOpen && !isFullscreen && (
+          <div className="cp-mobile-sheet-backdrop" role="presentation" onClick={() => setSidebarOpen(false)}>
+            <aside
+              className="cp-mobile-player-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Chọn tập và server"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Luồng chọn tập</p>
+                  <h2 className="text-base font-semibold text-white">{formatEpisodeLabel(episodeName)}</h2>
+                </div>
+                <button type="button" onClick={() => setSidebarOpen(false)} className="cp-player-icon" aria-label="Đóng chọn tập">
+                  ×
+                </button>
+              </div>
+              {renderPlayerOptionsPanel(true)}
+            </aside>
+          </div>
+        )}
+
+        {!isAndroidCompact && sidebarOpen && !isFullscreen && (
           <aside className={`cp-player-sidebar p-4 ${isTheaterMode ? "cp-player-sidebar-compact" : ""}`}>
-            <div className="cp-soft-list">
-              {playerKind === "hls" && qualityOptions.length > 1 && (
-                <div className="cp-control-slab space-y-3">
-                  <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      onClick={() => handleQualityChange(-1)}
-                      className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                    >
-                      Tự động
-                    </button>
-                    {qualityOptions.map((quality, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => handleQualityChange(idx)}
-                        className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                        title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
-                      >
-                        {quality.height}p
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {availableServers.length > 0 && (
-                <div className="cp-control-slab space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server</p>
-                  <div className="flex flex-wrap gap-2">
-                    {availableServers.map((server) => {
-                      const active = server.name === (currentServer?.name || "");
-                      return (
-                        <button
-                          key={server.name}
-                          type="button"
-                          onClick={() => onChangeServer(server.name)}
-                          aria-label={`Chọn ${server.name}`}
-                          className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                        >
-                          {server.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {currentServer && (
-                <div className="cp-control-slab space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
-                    <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>
-                  </div>
-                  <div className="cp-episode-grid">
-                    {currentServer.items.map((ep, index) => {
-                      const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
-                      const canPlay = ep.link_embed || ep.link_m3u8;
-                      return canPlay ? (
-                        <button
-                          key={`${currentServer.name}-${ep.name}-${index}`}
-                          type="button"
-                          onClick={() => jumpToEpisode(ep, currentServer.name)}
-                          aria-label={`Phát ${formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}`}
-                          className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                        >
-                          {formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}
-                        </button>
-                      ) : (
-                        <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
-                          {formatEpisodeLabel(ep.name || `Tập ${index + 1}`)}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            {renderPlayerOptionsPanel(false)}
           </aside>
         )}
       </div>

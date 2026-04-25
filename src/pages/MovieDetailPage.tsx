@@ -20,6 +20,7 @@ import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie"
 const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
 const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
+const RELATED_FALLBACK_CATEGORY_SLUGS = ["hanh-dong", "tam-ly", "tinh-cam", "hoat-hinh"];
 
 function chunkEpisodes<T>(items: T[], chunkSize: number): T[][] {
   const result: T[][] = [];
@@ -61,6 +62,11 @@ function generateRelatedSearchQueries(input: { title: string; originTitle: strin
     .filter(Boolean);
 
   return Array.from(new Set(pool)).slice(0, 4);
+}
+
+function normalizePeople(value?: string[] | string): string[] {
+  if (!value) return [];
+  return Array.isArray(value) ? value : [value];
 }
 
 function scoreRelatedMovie(
@@ -272,31 +278,40 @@ export function MovieDetailPage() {
   const movie = detail?.movie;
   const poster = movie ? getPosterUrl(movie) : "";
   const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
-  const normalizePeople = (value?: string[] | string): string[] => {
-    if (!value) return [];
-    return Array.isArray(value) ? value : [value];
-  };
-  const actorListRaw = normalizePeople(movie?.actor);
-  const castListRaw = normalizePeople(movie?.casts);
-  const actorList = Array.from(new Set([...actorListRaw, ...castListRaw].map((item) => decodeUnicode(item || "").trim()).filter(Boolean)));
+  const actorList = useMemo(
+    () => {
+      const actorListRaw = normalizePeople(movie?.actor);
+      const castListRaw = normalizePeople(movie?.casts);
+      return Array.from(new Set([...actorListRaw, ...castListRaw].map((item) => decodeUnicode(item || "").trim()).filter(Boolean)));
+    },
+    [movie?.actor, movie?.casts]
+  );
   const originTitle = decodeUnicode(movie?.origin_name || movie?.original_name || "");
   const movieDescription = translatedDescription || normalizeDescription(movie?.content || "");
   const showTranslationBadge = Boolean(translatedDescription);
   const currentMovieSlug = detail?.movie?.slug || "";
   const heroBackdrop = movie?.thumb_url || poster;
-  const relatedKeywords = generateMovieKeywords({
-    title: decodeUnicode(movie?.name || ""),
-    originTitle,
-    categories: (movie?.category || []).map((item) => item.name),
-    countries: (movie?.country || []).map((item) => item.name),
-  });
+  const relatedKeywords = useMemo(
+    () =>
+      generateMovieKeywords({
+        title: decodeUnicode(movie?.name || ""),
+        originTitle,
+        categories: (movie?.category || []).map((item) => item.name),
+        countries: (movie?.country || []).map((item) => item.name),
+      }),
+    [movie?.name, movie?.category, movie?.country, originTitle]
+  );
   const tracker = movie?.slug ? getEpisodeTrackerEntry(movie.slug) : null;
   const statusMeta = getMovieStatusMeta(movie?.current_episode || movie?.episode_current, movie?.total_episodes);
-  const relatedSearchQueries = generateRelatedSearchQueries({
-    title: decodeUnicode(movie?.name || ""),
-    originTitle,
-    actors: actorList,
-  });
+  const relatedSearchQueries = useMemo(
+    () =>
+      generateRelatedSearchQueries({
+        title: decodeUnicode(movie?.name || ""),
+        originTitle,
+        actors: actorList,
+      }),
+    [movie?.name, originTitle, actorList]
+  );
 
   useEffect(() => {
     if (!detail) return;
@@ -314,14 +329,17 @@ export function MovieDetailPage() {
 
         const categorySlugs = (currentMovie.category || []).map((item) => item.slug).filter(Boolean).slice(0, 3);
         const countrySlugs = (currentMovie.country || []).map((item) => item.slug).filter(Boolean).slice(0, 2);
+        const fallbackCategorySlugs = RELATED_FALLBACK_CATEGORY_SLUGS.filter((categorySlug) => !categorySlugs.includes(categorySlug)).slice(0, 2);
 
         const categoryPromises = categorySlugs.map((categorySlug) => getCategoryMovies("the-loai", categorySlug, 1));
+        const fallbackCategoryPromises = fallbackCategorySlugs.map((categorySlug) => getCategoryMovies("the-loai", categorySlug, 1));
         const countryPromises = countrySlugs.map((countrySlug) => getCategoryMovies("quoc-gia", countrySlug, 1));
         const searchPromises = relatedSearchQueries.slice(0, 3).map((query) => searchMovies(query));
-        const latestMoviesPromises = [getNewMovies(1), getNewMovies(2)];
+        const latestMoviesPromises = [getNewMovies(1), getNewMovies(2), getNewMovies(3)];
 
         const settledResults = await Promise.allSettled([
           ...categoryPromises,
+          ...fallbackCategoryPromises,
           ...countryPromises,
           ...searchPromises,
           ...latestMoviesPromises,
