@@ -3,6 +3,7 @@ import { UI_CLASSNAMES } from "../lib/ui-config";
 import { hasTrackedNewEpisode, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { getMovieStatusMeta } from "../services/movie-status";
+import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
 interface MovieCardProps {
@@ -58,7 +59,7 @@ export function MovieCard({ movie, compact = false }: MovieCardProps) {
         <h3 className={`font-semibold leading-snug text-slate-100 group-hover:text-white ${compact ? "line-clamp-2 text-[0.83rem]" : "line-clamp-2 text-[0.94rem]"}`}>{title}</h3>
         {(episode || year) && (
           <p className={`truncate leading-relaxed text-slate-500 ${compact ? "mt-1 text-[0.69rem]" : "mt-1.5 text-[0.75rem]"}`}>
-            {[episode ? decodeUnicode(episode) : null, year].filter(Boolean).join(" · ")}
+            {[episode ? formatEpisodeLabel(episode) : null, year].filter(Boolean).join(" · ")}
           </p>
         )}
         <div className={`flex flex-wrap gap-1.5 ${compact ? "mt-2" : "mt-2.5"}`}>

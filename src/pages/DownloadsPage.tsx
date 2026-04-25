@@ -4,6 +4,7 @@ import { mediaRuntime } from "../runtime";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
+import { formatEpisodeLabel } from "../services/text";
 
 export function DownloadsPage() {
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ export function DownloadsPage() {
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</h2>
-          <p className="mt-1 text-xs text-slate-400">{item.episodeName}</p>
+          <p className="mt-1 text-xs text-slate-400">{formatEpisodeLabel(item.episodeName)}</p>
 
           {item.status === "downloading" && typeof item.progressPercent === "number" && (
             <div className="mt-2">

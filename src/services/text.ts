@@ -45,3 +45,28 @@ export function looksLikeEnglishText(value: string): boolean {
   const asciiLetterCount = (text.match(/[a-z]/gi) || []).length;
   return asciiLetterCount >= 20 && (englishWordMatches?.length || 0) >= 2;
 }
+
+export function formatEpisodeLabel(value: string): string {
+  const text = decodeUnicode(value || "").trim();
+  if (!text) return "";
+
+  const normalized = text
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (/^tập\b/i.test(normalized)) {
+    return normalized.replace(/^tập\b/i, "Tập");
+  }
+
+  const prefixedMatch = normalized.match(/^(tap|episode|ep)\s*(.+)$/i);
+  if (prefixedMatch) {
+    return `Tập ${prefixedMatch[2].trim()}`;
+  }
+
+  if (/^\d+([a-z])?$/i.test(normalized)) {
+    return `Tập ${normalized.toUpperCase()}`;
+  }
+
+  return normalized;
+}

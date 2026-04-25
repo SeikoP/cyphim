@@ -3,7 +3,7 @@ import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/loc
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import type { Movie, Watchlist, WatchlistItem } from "../types/movie";
 import { withRetry } from "./cloud";
-import { getFavorites } from "./library";
+import { getFavorites, removeFavoriteBySlug } from "./library";
 
 const WATCHLISTS_KEY = "cyphim_watchlists_v1";
 const WATCHLIST_ITEMS_KEY = "cyphim_watchlist_items_v1";
@@ -197,6 +197,13 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
     if (!watchlistId || !movieSlug) return;
 
     const state = getLocalWatchlistsState();
+    const targetWatchlist = state.watchlists.find((watchlist) => watchlist.id === watchlistId);
+    const isFavoritesWatchlist = targetWatchlist?.name?.trim().toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase();
+
+    if (isFavoritesWatchlist) {
+        removeFavoriteBySlug(movieSlug);
+    }
+
     writeLocalState({
         watchlists: state.watchlists,
         items: state.items.filter((item) => !(item.watchlist_id === watchlistId && item.movie_slug === movieSlug)),

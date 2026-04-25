@@ -1,27 +1,99 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeCount, getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
-import { decodeUnicode } from "../services/api";
-import { getAppNotifications, getUnreadAppNotificationsCount, markAllAppNotificationsRead, onAppNotificationsUpdated, type AppNotificationItem } from "../services/app-notifications";
+import { decodeUnicode, getPosterUrl } from "../services/api";
+import { formatEpisodeLabel } from "../services/text";
+import {
+  getAppNotifications,
+  getUnreadAppNotificationsCount,
+  markAllAppNotificationsRead,
+  markAppNotificationRead,
+  markAppNotificationsRead,
+  onAppNotificationsUpdated,
+  type AppNotificationItem,
+} from "../services/app-notifications";
 import { getContinueWatching, getFavorites, onLibraryUpdated, type ContinueWatchingItem } from "../services/library";
 import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import type { Movie } from "../types/movie";
 
+type NotificationFilter = "all" | "episodes" | "downloads" | "system";
+
+interface NotificationFeedItem {
+  id: string;
+  sourceId?: string;
+  sourceIds?: string[];
+  category: Exclude<NotificationFilter, "all">;
+  title: string;
+  subtitle: string;
+  meta: string;
+  timestamp: number;
+  posterUrl: string;
+  href: string;
+  unread: boolean;
+  badgeLabel: string;
+  badgeClassName: string;
+  accentDotClassName: string;
+  secondaryHref?: string;
+  secondaryLabel?: string;
+  canMarkRead: boolean;
+  groupedCount?: number;
+}
+
+interface OverlayPosition {
+  top: number;
+  left: number;
+  width: number;
+}
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+function formatNotificationTime(timestamp: number): string {
+  if (!timestamp) return "Vừa xong";
+
+  const diffMinutes = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
+  if (diffMinutes < 1) return "Vừa xong";
+  if (diffMinutes < 60) return `${diffMinutes} phút trước`;
+  if (diffMinutes < 24 * 60) return `${Math.floor(diffMinutes / 60)} giờ trước`;
+  return new Date(timestamp).toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+}
+
+function formatNotificationCountLabel(count: number, singular: string, plural: string): string {
+  return count <= 1 ? singular : `${count} ${plural}`;
+}
+
 export function Header() {
-  const episodeTracker = useEpisodeTrackerSnapshot();
+  useEpisodeTrackerSnapshot();
   const { user, signOut } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notificationFilter, setNotificationFilter] = useState<"all" | "episodes" | "downloads" | "system">("all");
+  const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
   const [notifications, setNotifications] = useState<AppNotificationItem[]>(getAppNotifications());
   const [downloads, setDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
   const [continueCount, setContinueCount] = useState(getContinueWatching().length);
   const [favoriteCount, setFavoriteCount] = useState(getFavorites().length);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>(getContinueWatching());
   const [favoriteItems, setFavoriteItems] = useState<Movie[]>(getFavorites());
+  const [notificationOverlayPosition, setNotificationOverlayPosition] = useState<OverlayPosition>({
+    top: 72,
+    left: 16,
+    width: 480,
+  });
+  const notificationButtonRef = useRef<HTMLButtonElement | null>(null);
+  const notificationPanelRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
 
   useEffect(() => {
@@ -29,6 +101,10 @@ export function Header() {
     setAccountOpen(false);
     setNotificationsOpen(false);
   }, [location.pathname, location.search]);
+
+  const closeNotifications = useCallback(() => {
+    setNotificationsOpen(false);
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -55,55 +131,344 @@ export function Header() {
     return onLibraryUpdated(syncLibrary);
   }, []);
 
-  const resolveMovieLabel = (movieSlug: string): string => {
+  const resolveMovieLabel = useCallback((movieSlug: string): string => {
     const continueMatch = continueItems.find((item) => item.movieSlug === movieSlug)?.movieName;
     if (continueMatch) return decodeUnicode(continueMatch);
     const favoriteMatch = favoriteItems.find((movie) => movie.slug === movieSlug)?.name;
     if (favoriteMatch) return decodeUnicode(favoriteMatch);
     return decodeUnicode(movieSlug);
-  };
+  }, [continueItems, favoriteItems]);
 
-  const unreadCount = useMemo(() => getUnreadAppNotificationsCount(), [notifications]);
+  const resolveMoviePoster = useCallback((movieSlug?: string, preferredPoster = ""): string => {
+    if (preferredPoster) return preferredPoster;
+    if (!movieSlug) return "";
+
+    const continueMatch = continueItems.find((item) => item.movieSlug === movieSlug)?.posterUrl;
+    if (continueMatch) return continueMatch;
+
+    const favoriteMatch = favoriteItems.find((movie) => movie.slug === movieSlug);
+    return favoriteMatch ? getPosterUrl(favoriteMatch) : "";
+  }, [continueItems, favoriteItems]);
+
+  const unreadCount = getUnreadAppNotificationsCount();
   const activeDownloads = useMemo(() => downloads.filter((item) => item.status === "downloading"), [downloads]);
-  const latestNotifications = useMemo(() => notifications.slice(0, 5), [notifications]);
-  const newEpisodeEntries = useMemo(() => getTrackedNewEpisodeEntries().slice(0, 4), [episodeTracker]);
-  const newEpisodeCount = useMemo(() => getTrackedNewEpisodeCount(), [episodeTracker]);
+  const newEpisodeEntries = getTrackedNewEpisodeEntries().slice(0, 4);
+  const newEpisodeCount = getTrackedNewEpisodeCount();
   const totalNotificationCount = unreadCount + activeDownloads.length + newEpisodeCount;
 
   const notificationFeedItems = useMemo(() => {
-    const episodeItems = newEpisodeEntries.map((entry) => ({
-      id: `episode-${entry.movieSlug}`,
-      category: "episodes" as const,
-      title: "Có tập mới",
-      subtitle: `${resolveMovieLabel(entry.movieSlug)} • ${decodeUnicode(entry.lastKnownEpisode)}`,
-      meta: "Theo dõi phim bộ",
-      accentClassName: "border-emerald-500/30 bg-emerald-500/10 text-emerald-100",
-    }));
+    const episodeNotificationMovieSlugs = new Set(
+      notifications
+        .filter((item) => item.type === "episode" && item.movieSlug)
+        .map((item) => item.movieSlug as string)
+    );
 
-    const downloadItems = activeDownloads.slice(0, 4).map((item) => ({
+    const trackerItems: NotificationFeedItem[] = newEpisodeEntries.map((entry) => ({
+      id: `tracker-${entry.movieSlug}`,
+      category: "episodes" as const,
+      title: resolveMovieLabel(entry.movieSlug),
+      subtitle: `${formatEpisodeLabel(entry.lastKnownEpisode)} vừa xuất hiện trong phim bạn đang theo dõi.`,
+      meta: "Theo dõi phim bộ",
+      timestamp: entry.updatedAt,
+      posterUrl: resolveMoviePoster(entry.movieSlug),
+      href: `/phim/${encodeURIComponent(entry.movieSlug)}`,
+      unread: true,
+      badgeLabel: "Tập mới",
+      badgeClassName: "border-emerald-500/30 bg-emerald-500/10 text-emerald-100",
+      accentDotClassName: "bg-emerald-400",
+      secondaryHref: `/phim/${encodeURIComponent(entry.movieSlug)}`,
+      secondaryLabel: "Tải về",
+      canMarkRead: false,
+    })).filter((item, index) => !episodeNotificationMovieSlugs.has(newEpisodeEntries[index]?.movieSlug || ""));
+
+    const downloadItems: NotificationFeedItem[] = activeDownloads.slice(0, 4).map((item) => ({
       id: `download-${item.id}`,
       category: "downloads" as const,
-      title: `${item.movieName} - ${item.episodeName}`,
-      subtitle: item.progressLabel,
+      title: decodeUnicode(item.movieName),
+      subtitle: `${formatEpisodeLabel(item.episodeName)} • ${item.progressLabel}`,
       meta: "Tải xuống",
-      accentClassName: "border-amber-500/30 bg-amber-500/10 text-amber-100",
+      timestamp: item.updatedAt,
+      posterUrl: resolveMoviePoster(item.movieSlug, item.posterUrl),
+      href: "/tai-xuong",
+      unread: false,
+      badgeLabel: "Đang tải",
+      badgeClassName: "border-amber-500/30 bg-amber-500/10 text-amber-100",
+      accentDotClassName: "bg-amber-400",
+      secondaryHref: item.movieSlug ? `/phim/${encodeURIComponent(item.movieSlug)}` : "/tai-xuong",
+      secondaryLabel: "Xem phim",
+      canMarkRead: false,
     }));
 
-    const systemItems = latestNotifications.map((item) => ({
-      id: `system-${item.id}`,
-      category: "system" as const,
-      title: item.title,
-      subtitle: item.message,
-      meta: item.read ? "Hệ thống" : "Chưa đọc",
-      accentClassName: item.read
-        ? "border-slate-500/20 bg-white/[0.04] text-slate-200"
-        : "border-sky-500/30 bg-sky-500/10 text-sky-100",
-    }));
+    const rawAppItems: NotificationFeedItem[] = notifications.map((item) => {
+      const category: NotificationFeedItem["category"] =
+        item.type === "episode" ? "episodes" : item.type === "download" ? "downloads" : "system";
+      const itemTitle = decodeUnicode(item.movieName || item.title);
+      const itemSubtitle = item.movieName
+        ? `${formatEpisodeLabel(item.episodeName || item.title)} • ${item.message}`
+        : item.message;
 
-    const merged = [...episodeItems, ...downloadItems, ...systemItems];
+      return {
+        id: `app-${item.id}`,
+        sourceId: item.id,
+        category,
+        title: itemTitle,
+        subtitle: itemSubtitle,
+        meta: item.contextLabel || (item.read ? "Đã lưu" : "Chưa đọc"),
+        timestamp: item.createdAt,
+        posterUrl: resolveMoviePoster(item.movieSlug, item.posterUrl),
+        href: item.actionHref || (item.movieSlug ? `/phim/${encodeURIComponent(item.movieSlug)}` : "/cai-dat"),
+        unread: !item.read,
+        badgeLabel: category === "episodes" ? "Thông báo tập" : category === "downloads" ? "Tải xuống" : "Hệ thống",
+        badgeClassName: item.read
+          ? "border-white/10 bg-white/[0.05] text-slate-200"
+          : category === "episodes"
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
+            : category === "downloads"
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
+              : "border-sky-500/30 bg-sky-500/10 text-sky-100",
+        accentDotClassName: category === "episodes" ? "bg-emerald-400" : category === "downloads" ? "bg-amber-400" : "bg-sky-400",
+        secondaryHref: item.movieSlug ? `/phim/${encodeURIComponent(item.movieSlug)}` : category === "downloads" ? "/tai-xuong" : "/cai-dat",
+        secondaryLabel: category === "downloads" ? "Mở tải xuống" : item.movieSlug ? "Tải về" : "Mở cài đặt",
+        canMarkRead: !item.read,
+      };
+    });
+
+    const groupedAppItems = new Map<string, NotificationFeedItem>();
+    for (const item of rawAppItems) {
+      const shouldGroup = item.category === "episodes" && item.title && item.href.startsWith("/phim/");
+      if (!shouldGroup) {
+        groupedAppItems.set(`${item.id}`, item);
+        continue;
+      }
+
+      const groupKey = `${item.category}__${item.title}__${item.href}`;
+      const existing = groupedAppItems.get(groupKey);
+      if (!existing) {
+        groupedAppItems.set(groupKey, {
+          ...item,
+          sourceIds: item.sourceId ? [item.sourceId] : [],
+          groupedCount: 1,
+        });
+        continue;
+      }
+
+      const nextCount = (existing.groupedCount ?? 1) + 1;
+      const latestSourceIds = [...(existing.sourceIds ?? []), ...(item.sourceId ? [item.sourceId] : [])];
+      const nextTimestamp = Math.max(existing.timestamp, item.timestamp);
+      const latestItem = item.timestamp >= existing.timestamp ? item : existing;
+
+      groupedAppItems.set(groupKey, {
+        ...existing,
+        sourceId: latestItem.sourceId,
+        sourceIds: latestSourceIds,
+        subtitle: `Có ${formatNotificationCountLabel(nextCount, "1 cập nhật tập mới", "cập nhật tập mới")}. Mới nhất: ${latestItem.subtitle}`,
+        timestamp: nextTimestamp,
+        unread: existing.unread || item.unread,
+        canMarkRead: existing.canMarkRead || item.canMarkRead,
+        groupedCount: nextCount,
+        meta: latestItem.meta,
+      });
+    }
+
+    const appItems = Array.from(groupedAppItems.values());
+    const merged = [...trackerItems, ...downloadItems, ...appItems].sort((a, b) => b.timestamp - a.timestamp);
     if (notificationFilter === "all") return merged;
     return merged.filter((item) => item.category === notificationFilter);
-  }, [activeDownloads, latestNotifications, newEpisodeEntries, notificationFilter, resolveMovieLabel]);
+  }, [activeDownloads, newEpisodeEntries, notificationFilter, notifications, resolveMovieLabel, resolveMoviePoster]);
+
+  const updateNotificationOverlayPosition = useCallback(() => {
+    const anchor = notificationButtonRef.current;
+    if (!anchor) return;
+
+    const rect = anchor.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const panelWidth = Math.min(480, viewportWidth - 32);
+    const margin = 16;
+    const top = Math.min(rect.bottom + 14, window.innerHeight - 32);
+    const idealLeft = rect.right - panelWidth;
+    const left = Math.max(margin, Math.min(idealLeft, viewportWidth - panelWidth - margin));
+
+    setNotificationOverlayPosition({
+      top,
+      left,
+      width: panelWidth,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+
+    updateNotificationOverlayPosition();
+
+    const previousOverflow = document.body.style.overflow;
+    const previousTouchAction = document.body.style.touchAction;
+    document.body.style.overflow = "hidden";
+    document.body.style.touchAction = "none";
+
+    const handleViewportChange = () => {
+      updateNotificationOverlayPosition();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeNotifications();
+        notificationButtonRef.current?.focus();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const panel = notificationPanelRef.current;
+      if (!panel) return;
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+        .filter((node) => !node.hasAttribute("disabled") && node.tabIndex !== -1);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const focusPanel = window.setTimeout(() => {
+      const panel = notificationPanelRef.current;
+      if (!panel) return;
+      const firstFocusable = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (firstFocusable || panel).focus();
+    }, 20);
+
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.clearTimeout(focusPanel);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      document.body.style.touchAction = previousTouchAction;
+    };
+  }, [closeNotifications, notificationsOpen, updateNotificationOverlayPosition]);
+
+  const renderNotificationCard = (item: NotificationFeedItem, compact = false) => {
+    const onOpen = () => {
+      if (item.sourceIds && item.sourceIds.length > 0) {
+        markAppNotificationsRead(item.sourceIds);
+      } else if (item.sourceId) {
+        markAppNotificationRead(item.sourceId);
+      }
+      closeNotifications();
+      setMobileNavOpen(false);
+    };
+
+    const onMarkRead = (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (item.sourceIds && item.sourceIds.length > 0) {
+        markAppNotificationsRead(item.sourceIds);
+        return;
+      }
+      if (item.sourceId) {
+        markAppNotificationRead(item.sourceId);
+      }
+    };
+
+    return (
+      <article
+        key={item.id}
+        className={`rounded-[1.35rem] border border-white/10 bg-white/[0.04] transition hover:border-white/20 hover:bg-white/[0.06] ${
+          compact ? "p-2.5" : "p-3"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <div className={`overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] ${compact ? "h-14 w-11" : "h-16 w-12"}`}>
+            {item.posterUrl ? (
+              <img src={item.posterUrl} alt={item.title} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-slate-800/70 text-slate-300">
+                <svg viewBox="0 0 24 24" aria-hidden="true" className={`${compact ? "h-4 w-4" : "h-5 w-5"} fill-none stroke-current stroke-[1.8]`}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.75 7.25A2.5 2.5 0 0 1 7.25 4.75h9.5a2.5 2.5 0 0 1 2.5 2.5v9.5a2.5 2.5 0 0 1-2.5 2.5h-9.5a2.5 2.5 0 0 1-2.5-2.5z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m10 9.25 5 2.75-5 2.75z" />
+                </svg>
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${item.badgeClassName}`}>
+                  {item.badgeLabel}
+                </span>
+                {item.unread && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200">
+                    <span className={`h-2 w-2 rounded-full ${item.accentDotClassName}`} aria-hidden="true" />
+                    Chưa đọc
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-400">{formatNotificationTime(item.timestamp)}</span>
+            </div>
+
+            <div className="mt-2 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link to={item.href} onClick={onOpen} className={`line-clamp-2 font-semibold text-white transition hover:text-cinema-accent ${compact ? "text-xs" : "text-sm"}`}>
+                  {item.title}
+                </Link>
+                <p className={`mt-1 line-clamp-2 text-slate-300 ${compact ? "text-[11px]" : "text-xs"}`}>{item.subtitle}</p>
+              </div>
+              {item.groupedCount && item.groupedCount > 1 && !compact && (
+                <span className="cp-chip whitespace-nowrap border-white/10 bg-white/[0.04] text-[11px] text-slate-300">
+                  {item.groupedCount} mục
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">{item.meta}</span>
+            </div>
+
+            {!compact && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link to={item.href} onClick={onOpen} className="cp-btn cp-btn-primary min-h-[2.25rem] whitespace-nowrap px-3 text-xs">
+                  Xem ngay
+                </Link>
+                {item.secondaryHref && item.secondaryLabel && (
+                  <Link to={item.secondaryHref} onClick={onOpen} className="cp-btn cp-btn-ghost min-h-[2.25rem] whitespace-nowrap px-3 text-xs">
+                    {item.secondaryLabel}
+                  </Link>
+                )}
+                {item.canMarkRead && (
+                  <button type="button" onClick={onMarkRead} className="cp-btn cp-btn-ghost min-h-[2.25rem] whitespace-nowrap px-3 text-xs">
+                    Đánh dấu đã đọc
+                  </button>
+                )}
+              </div>
+            )}
+            {compact && item.canMarkRead && (
+              <button type="button" onClick={onMarkRead} className="mt-2 text-[11px] font-medium text-slate-400 transition hover:text-white">
+                Đánh dấu đã đọc
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   const navClassName = ({ isActive }: { isActive: boolean }) =>
     isActive ? "cp-btn cp-nav-pill cp-nav-pill-active" : "cp-btn cp-nav-pill";
@@ -140,11 +505,15 @@ export function Header() {
           <div className="flex items-center gap-2">
             <div className="relative hidden md:block">
               <button
+                ref={notificationButtonRef}
                 type="button"
                 onClick={() => setNotificationsOpen((prev) => !prev)}
                 className="cp-btn cp-nav-pill relative px-3"
                 aria-label="Mở thông báo và tiến trình tải"
                 title="Thông báo"
+                aria-haspopup="dialog"
+                aria-expanded={notificationsOpen}
+                aria-controls="notification-overlay-panel"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
@@ -157,86 +526,6 @@ export function Header() {
                 )}
               </button>
 
-              {notificationsOpen && (
-                <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-[28rem] overflow-hidden p-3 shadow-2xl">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-white">Trung tâm thông báo</h3>
-                      <p className="mt-1 text-xs text-slate-400">Theo dõi tập mới, tải xuống và thông báo hệ thống ở một nơi.</p>
-                    </div>
-                    <button type="button" onClick={() => markAllAppNotificationsRead()} className="text-xs text-slate-400 hover:text-white">
-                      Đánh dấu đã đọc
-                    </button>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-3 gap-2">
-                    <article className="cp-compact-info-card p-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Tập mới</p>
-                      <p className="mt-1 text-lg font-bold text-white">{newEpisodeCount}</p>
-                    </article>
-                    <article className="cp-compact-info-card p-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Đang tải</p>
-                      <p className="mt-1 text-lg font-bold text-white">{activeDownloads.length}</p>
-                    </article>
-                    <article className="cp-compact-info-card p-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Chưa đọc</p>
-                      <p className="mt-1 text-lg font-bold text-white">{unreadCount}</p>
-                    </article>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {[
-                      { key: "all", label: "Tất cả" },
-                      { key: "episodes", label: "Tập mới" },
-                      { key: "downloads", label: "Tải xuống" },
-                      { key: "system", label: "Hệ thống" },
-                    ].map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => setNotificationFilter(item.key as typeof notificationFilter)}
-                        className={`cp-chip border text-xs transition ${
-                          notificationFilter === item.key
-                            ? "border-[#e50914]/60 bg-[#e50914]/15 text-white"
-                            : "border-white/10 hover:border-white/30 hover:text-white"
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 max-h-[24rem] space-y-2 overflow-y-auto pr-1">
-                    {notificationFeedItems.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] px-4 py-5 text-center">
-                        <p className="text-sm font-medium text-white">Chưa có mục nào trong nhóm này.</p>
-                        <p className="mt-1 text-xs text-slate-400">Thông báo mới sẽ xuất hiện ở đây khi có tập mới, tiến trình tải hoặc sự kiện hệ thống.</p>
-                      </div>
-                    ) : (
-                      notificationFeedItems.map((item) => (
-                        <article key={item.id} className={`rounded-2xl border px-3 py-3 ${item.accentClassName}`}>
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">{item.meta}</p>
-                              <p className="mt-1 line-clamp-2 text-sm font-semibold text-white">{item.title}</p>
-                              <p className="mt-1 line-clamp-2 text-xs opacity-90">{item.subtitle}</p>
-                            </div>
-                          </div>
-                        </article>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex gap-2">
-                    <Link to="/tai-xuong" className="cp-btn cp-btn-secondary flex-1 justify-center text-xs">
-                      Mở tải xuống
-                    </Link>
-                    <Link to="/cai-dat" className="cp-btn cp-btn-ghost flex-1 justify-center text-xs">
-                      Mở cài đặt
-                    </Link>
-                  </div>
-                </div>
-              )}
             </div>
 
             {user ? (
@@ -337,13 +626,9 @@ export function Header() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Thông báo nhanh</p>
                 <span className="cp-chip">{totalNotificationCount}</span>
               </div>
-              {notificationFeedItems.slice(0, 4).length > 0 ? notificationFeedItems.slice(0, 4).map((item) => (
-                <div key={item.id} className={`rounded-xl border p-2 text-xs ${item.accentClassName}`}>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80">{item.meta}</p>
-                  <p className="mt-1 font-semibold text-white">{item.title}</p>
-                  <p className="mt-1 opacity-90">{item.subtitle}</p>
-                </div>
-              )) : (
+              {notificationFeedItems.slice(0, 4).length > 0 ? (
+                notificationFeedItems.slice(0, 4).map((item) => renderNotificationCard(item, true))
+              ) : (
                 <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">
                   Chưa có thông báo mới.
                 </div>
@@ -369,6 +654,97 @@ export function Header() {
           </div>
         )}
       </div>
+      {notificationsOpen && typeof document !== "undefined" && createPortal(
+        <div
+          className="cp-notification-overlay"
+          onClick={closeNotifications}
+        >
+          <div className="cp-notification-overlay__backdrop" />
+          <div
+            id="notification-overlay-panel"
+            ref={notificationPanelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trung tâm thông báo"
+            tabIndex={-1}
+            className="cp-panel cp-notification-overlay__panel"
+            style={{
+              top: `${notificationOverlayPosition.top}px`,
+              left: `${notificationOverlayPosition.left}px`,
+              width: `${notificationOverlayPosition.width}px`,
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Trung tâm thông báo</h3>
+                <p className="mt-1 text-xs text-slate-400">Tập mới, tiến trình tải và các sự kiện quan trọng đều được gom vào một feed duy nhất.</p>
+              </div>
+              <button type="button" onClick={() => markAllAppNotificationsRead()} className="text-xs text-slate-400 hover:text-white">
+                Đánh dấu đã đọc
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <article className="cp-compact-info-card p-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Tập mới</p>
+                <p className="mt-1 text-lg font-bold text-white">{newEpisodeCount}</p>
+              </article>
+              <article className="cp-compact-info-card p-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Đang tải</p>
+                <p className="mt-1 text-lg font-bold text-white">{activeDownloads.length}</p>
+              </article>
+              <article className="cp-compact-info-card p-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Chưa đọc</p>
+                <p className="mt-1 text-lg font-bold text-white">{unreadCount}</p>
+              </article>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {[
+                { key: "all", label: "Tất cả" },
+                { key: "episodes", label: `Tập mới (${newEpisodeCount})` },
+                { key: "downloads", label: `Tải xuống (${activeDownloads.length})` },
+                { key: "system", label: `Thông báo (${notifications.length})` },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setNotificationFilter(item.key as NotificationFilter)}
+                  className={`cp-chip border text-xs transition ${
+                    notificationFilter === item.key
+                      ? "border-[#e50914]/60 bg-[#e50914]/15 text-white"
+                      : "border-white/10 hover:border-white/30 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="cp-notification-overlay__scroll mt-4 space-y-2 pr-1">
+              {notificationFeedItems.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] px-4 py-5 text-center">
+                  <p className="text-sm font-medium text-white">Chưa có mục nào trong nhóm này.</p>
+                  <p className="mt-1 text-xs text-slate-400">Thông báo mới sẽ xuất hiện ở đây khi có tập mới, tiến trình tải hoặc sự kiện hệ thống.</p>
+                </div>
+              ) : (
+                notificationFeedItems.map((item) => renderNotificationCard(item))
+              )}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <Link to="/tai-xuong" onClick={closeNotifications} className="cp-btn cp-btn-secondary flex-1 justify-center text-xs">
+                Mở tải xuống
+              </Link>
+              <Link to="/cai-dat" onClick={closeNotifications} className="cp-btn cp-btn-ghost flex-1 justify-center text-xs">
+                Mở cài đặt
+              </Link>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </header>
   );
 }
