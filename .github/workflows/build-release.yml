@@ -374,16 +374,16 @@ jobs:
             local asset_name="$2"
             [ -n "$asset_name" ] || return 0
             RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python - <<'PY'
-            import json
-            import os
+          import json
+          import os
 
-            asset_name = os.environ["ASSET_NAME"]
-            release = json.loads(os.environ["RELEASE_JSON"])
-            for asset in release.get("assets", []):
-                if asset.get("name") == asset_name:
-                    print(asset.get("browser_download_url", ""))
-                    break
-            PY
+          asset_name = os.environ["ASSET_NAME"]
+          release = json.loads(os.environ["RELEASE_JSON"])
+          for asset in release.get("assets", []):
+              if asset.get("name") == asset_name:
+                  print(asset.get("browser_download_url", ""))
+                  break
+          PY
           }
 
           DESKTOP_RELEASE_JSON="$(fetch_release_json "$DESKTOP_TAG")"
