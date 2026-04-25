@@ -20,6 +20,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   # ─── Bước 1: Tự động tăng tag ─────────────────────────────────────────────
@@ -78,7 +79,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Setup Rust (stable, Windows x64)
@@ -142,7 +143,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Setup Rust (stable)
@@ -295,6 +296,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - name: Download tất cả artifacts
@@ -302,7 +304,7 @@ jobs:
         with:
           path: artifacts
 
-      - name: Tạo link tải trực tiếp
+      - name: Resolve release asset URLs từ GitHub API
         id: links
         shell: bash
         env:
@@ -310,13 +312,47 @@ jobs:
         run: |
           set -euo pipefail
 
+          REPO_API="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}"
           REPO_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
           DESKTOP_TAG="$TAG"
           ANDROID_TAG="${TAG}-android"
 
-          NSIS_FILE=$(find artifacts/desktop-nsis -type f -name '*.exe' | head -1 | xargs -r basename || true)
-          MSI_FILE=$(find artifacts/desktop-msi -type f -name '*.msi' | head -1 | xargs -r basename || true)
-          APK_FILE=$(find artifacts/android-apk -type f -name '*.apk' | head -1 | xargs -r basename || true)
+          NSIS_FILE="$(find artifacts/desktop-nsis -type f -name '*.exe' | sort | head -1 | xargs -r basename || true)"
+          MSI_FILE="$(find artifacts/desktop-msi -type f -name '*.msi' | sort | head -1 | xargs -r basename || true)"
+          APK_FILE="$(find artifacts/android-apk -type f -name '*.apk' | sort | head -1 | xargs -r basename || true)"
+
+          fetch_release_json() {
+            local tag_name="$1"
+            curl -fsSL \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "${REPO_API}/releases/tags/${tag_name}"
+          }
+
+          release_asset_url() {
+            local release_json="$1"
+            local asset_name="$2"
+            [ -n "$asset_name" ] || return 0
+            RELEASE_JSON="$release_json" python -c '
+import json
+import os
+import sys
+
+asset_name = sys.argv[1]
+release = json.loads(os.environ["RELEASE_JSON"])
+for asset in release.get("assets", []):
+    if asset.get("name") == asset_name:
+        print(asset.get("browser_download_url", ""))
+        break
+' "$asset_name"
+          }
+
+          DESKTOP_RELEASE_JSON="$(fetch_release_json "$DESKTOP_TAG")"
+          ANDROID_RELEASE_JSON="$(fetch_release_json "$ANDROID_TAG")"
+
+          NSIS_URL="$(release_asset_url "$DESKTOP_RELEASE_JSON" "$NSIS_FILE")"
+          MSI_URL="$(release_asset_url "$DESKTOP_RELEASE_JSON" "$MSI_FILE")"
+          APK_URL="$(release_asset_url "$ANDROID_RELEASE_JSON" "$APK_FILE")"
 
           {
             echo "desktop_release_url=${REPO_URL}/releases/tag/${DESKTOP_TAG}"
@@ -324,15 +360,11 @@ jobs:
             echo "nsis_file=${NSIS_FILE}"
             echo "msi_file=${MSI_FILE}"
             echo "apk_file=${APK_FILE}"
-            if [ -n "$NSIS_FILE" ]; then
-              echo "nsis_url=${REPO_URL}/releases/download/${DESKTOP_TAG}/${NSIS_FILE}"
-            fi
-            if [ -n "$MSI_FILE" ]; then
-              echo "msi_url=${REPO_URL}/releases/download/${DESKTOP_TAG}/${MSI_FILE}"
-            fi
-            if [ -n "$APK_FILE" ]; then
-              echo "apk_url=${REPO_URL}/releases/download/${ANDROID_TAG}/${APK_FILE}"
-            fi
+            echo "nsis_url=${NSIS_URL}"
+            echo "msi_url=${MSI_URL}"
+            echo "apk_url=${APK_URL}"
+            echo "desktop_assets_ok=$([ -n "${NSIS_URL}${MSI_URL}" ] && echo true || echo false)"
+            echo "android_assets_ok=$([ -n "${APK_URL}" ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Gửi Discord webhook
@@ -349,6 +381,8 @@ jobs:
           MSI_URL: ${{ steps.links.outputs.msi_url }}
           APK_FILE: ${{ steps.links.outputs.apk_file }}
           APK_URL: ${{ steps.links.outputs.apk_url }}
+          DESKTOP_ASSETS_OK: ${{ steps.links.outputs.desktop_assets_ok }}
+          ANDROID_ASSETS_OK: ${{ steps.links.outputs.android_assets_ok }}
         run: |
           set -euo pipefail
 
@@ -383,9 +417,6 @@ jobs:
           import time
           import urllib.request
           import urllib.error
-
-          def markdown_link(label: str, url: str) -> str:
-              return f"[{label}]({url})"
 
           def sanitize_webhook(url: str) -> str:
               if "/api/webhooks/" not in url:
@@ -432,6 +463,8 @@ jobs:
 
           tag = os.environ["TAG"]
           version = os.environ["VERSION"]
+          repository = os.environ.get("GITHUB_REPOSITORY", "")
+          commit_sha = os.environ.get("GITHUB_SHA", "")
           desktop_release_url = os.environ["DESKTOP_RELEASE_URL"]
           android_release_url = os.environ["ANDROID_RELEASE_URL"]
           nsis_file = os.environ.get("NSIS_FILE", "").strip()
@@ -440,37 +473,74 @@ jobs:
           msi_url = os.environ.get("MSI_URL", "").strip()
           apk_file = os.environ.get("APK_FILE", "").strip()
           apk_url = os.environ.get("APK_URL", "").strip()
+          desktop_assets_ok = os.environ.get("DESKTOP_ASSETS_OK", "false").lower() == "true"
+          android_assets_ok = os.environ.get("ANDROID_ASSETS_OK", "false").lower() == "true"
+          icon_url = f"https://raw.githubusercontent.com/{repository}/{commit_sha}/src-tauri/icons/icon.png" if repository and commit_sha else ""
 
-          desktop_lines = []
+          desktop_value = []
           if nsis_file and nsis_url:
-              desktop_lines.append(f"- Windows EXE: {markdown_link(nsis_file, nsis_url)}")
+              desktop_value.append(f"[Windows EXE]({nsis_url})")
           if msi_file and msi_url:
-              desktop_lines.append(f"- Windows MSI: {markdown_link(msi_file, msi_url)}")
-          if not desktop_lines:
-              desktop_lines.append(f"- Xem release desktop: {markdown_link(tag, desktop_release_url)}")
+              desktop_value.append(f"[Windows MSI]({msi_url})")
+          if not desktop_value:
+              desktop_value.append(f"[Mở release desktop]({desktop_release_url})")
 
-          android_lines = []
+          android_value = []
           if apk_file and apk_url:
-              android_lines.append(f"- Android APK: {markdown_link(apk_file, apk_url)}")
-          if not android_lines:
-              android_lines.append(f"- Xem release Android: {markdown_link(f'{tag}-android', android_release_url)}")
+              android_value.append(f"[Tải APK]({apk_url})")
+          if not android_value:
+              android_value.append(f"[Mở release Android]({android_release_url})")
 
-          content = "\n".join([
-              f"## CyPhim {tag}",
-              "",
-              f"Phiên bản mới `{version}` đã build xong. Link tải trực tiếp:",
-              "",
-              "### Desktop",
-              *desktop_lines,
-              "",
-              "### Android",
-              *android_lines,
-              "",
-              f"Release desktop: {desktop_release_url}",
-              f"Release Android: {android_release_url}",
-          ])
+          notes = []
+          if nsis_file:
+              notes.append(f"Desktop EXE: `{nsis_file}`")
+          if msi_file:
+              notes.append(f"Desktop MSI: `{msi_file}`")
+          if apk_file:
+              notes.append(f"Android APK: `{apk_file}`")
+          if not android_assets_ok:
+              notes.append("Canh bao: Android asset URL chua resolve duoc tu GitHub Release. Kiem tra ten asset/tag Android.")
+          if not desktop_assets_ok:
+              notes.append("Canh bao: Desktop asset URL chua resolve duoc day du.")
 
-          payload_dict = {"content": content[:1900]}
+          payload_dict = {
+              "username": "CyPhim Releases",
+              **({"avatar_url": icon_url} if icon_url else {}),
+              "content": f"CyPhim {tag} da san sang.",
+              "embeds": [
+                  {
+                      "title": f"CyPhim {tag}",
+                      "description": f"Phien ban `{version}` da build xong. Tai xuong tu release hoac dung link nhanh ben duoi.",
+                      "color": 15158332,
+                      **({"thumbnail": {"url": icon_url}} if icon_url else {}),
+                      "fields": [
+                          {
+                              "name": "Desktop",
+                              "value": "\n".join(desktop_value)[:1024],
+                              "inline": True,
+                          },
+                          {
+                              "name": "Android",
+                              "value": "\n".join(android_value)[:1024],
+                              "inline": True,
+                          },
+                          {
+                              "name": "Release pages",
+                              "value": f"[Desktop release]({desktop_release_url})\n[Android release]({android_release_url})",
+                              "inline": False,
+                          },
+                          {
+                              "name": "Assets",
+                              "value": "\n".join(notes)[:1024] if notes else "Khong co asset metadata",
+                              "inline": False,
+                          },
+                      ],
+                      "footer": {
+                          "text": "CyPhim release notification"
+                      }
+                  }
+              ]
+          }
           payload = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
           sanitized_webhook = sanitize_webhook(os.environ["DISCORD_WEBHOOK"])
           print(f"Discord webhook: {sanitized_webhook}")
