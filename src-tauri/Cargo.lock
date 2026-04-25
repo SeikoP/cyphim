@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "cyphim"
-version = "0.1.0"
+version = "0.0.17"
 dependencies = [
  "async-recursion",
  "base64 0.22.1",
