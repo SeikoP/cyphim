@@ -9,6 +9,18 @@ const projectRoot = path.resolve(__dirname, "..");
 const androidRoot = path.join(projectRoot, "src-tauri", "gen", "android");
 const androidResRoot = path.join(androidRoot, "app", "src", "main", "res");
 const androidGradleWrapper = path.join(androidRoot, "gradlew");
+const androidBuildTaskSource = path.join(
+  androidRoot,
+  "buildSrc",
+  "src",
+  "main",
+  "java",
+  "com",
+  "cyphim",
+  "app",
+  "kotlin",
+  "BuildTask.kt"
+);
 const force = process.argv.includes("--force");
 
 function runOrThrow(command, args, options = {}) {
@@ -30,15 +42,9 @@ function runOrThrow(command, args, options = {}) {
 }
 
 function resolveTauriCommand() {
-  const candidate = path.join(
-    projectRoot,
-    "node_modules",
-    ".bin",
-    process.platform === "win32" ? "tauri.cmd" : "tauri"
-  );
-
+  const candidate = path.join(projectRoot, "scripts", "run-tauri-cli.mjs");
   if (!fs.existsSync(candidate)) {
-    throw new Error("Không tìm thấy Tauri CLI trong node_modules/.bin. Hãy chạy npm install trước.");
+    throw new Error("Không tìm thấy scripts/run-tauri-cli.mjs. Repo đang thiếu wrapper cho Tauri CLI.");
   }
 
   return candidate;
@@ -46,6 +52,35 @@ function resolveTauriCommand() {
 
 function shouldGenerateAndroidProject() {
   return !fs.existsSync(androidResRoot) || !fs.existsSync(androidGradleWrapper);
+}
+
+function patchAndroidBuildTask() {
+  if (!fs.existsSync(androidBuildTaskSource)) {
+    return;
+  }
+
+  const source = fs.readFileSync(androidBuildTaskSource, "utf8");
+  const legacySnippet = '        val args = listOf("tauri", "android", "android-studio-script");';
+  if (!source.includes(legacySnippet)) {
+    return;
+  }
+
+  const patched = source.replace(
+    legacySnippet,
+    `        val tauriProjectDir = File(project.projectDir, rootDirRel).canonicalFile
+        val tauriCliWrapper = File(tauriProjectDir.parentFile, "scripts/run-tauri-cli.mjs")
+        if (!tauriCliWrapper.exists()) {
+            throw GradleException("Không tìm thấy Tauri CLI wrapper tại \${tauriCliWrapper.absolutePath}")
+        }
+        val args = listOf(
+            tauriCliWrapper.absolutePath,
+            "android",
+            "android-studio-script",
+        );`
+  );
+
+  fs.writeFileSync(androidBuildTaskSource, patched);
+  console.log("Đã vá Android buildSrc để dùng wrapper Tauri CLI tuyệt đối.");
 }
 
 function main() {
@@ -58,11 +93,12 @@ function main() {
       fs.rmSync(androidRoot, { recursive: true, force: true });
     }
     console.log("Đang khởi tạo lại Android generated project...");
-    runOrThrow(resolveTauriCommand(), ["android", "init"]);
+    runOrThrow(process.execPath, [resolveTauriCommand(), "android", "init"]);
   } else {
     console.log("Android generated project đã sẵn sàng.");
   }
 
+  patchAndroidBuildTask();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
 

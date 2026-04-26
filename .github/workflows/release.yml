@@ -409,13 +409,13 @@ jobs:
             RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python -c "import json, os; asset_name = os.environ['ASSET_NAME']; release = json.loads(os.environ['RELEASE_JSON']); print(next((asset.get('browser_download_url', '') for asset in release.get('assets', []) if asset.get('name') == asset_name), ''))"
           }
 
-          PRIMARY_APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | head -1 || true)"
+          PRIMARY_APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" | sort | head -1 | xargs -r basename || true)"
           if [ -z "$PRIMARY_APK_FILE" ]; then
             PRIMARY_APK_FILE="$(basename "${ANDROID_FILES[0]}")"
           fi
 
-          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' -printf '%f\n' | head -1 || true)"
-          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' -printf '%f\n' | head -1 || true)"
+          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' | sort | head -1 | xargs -r basename || true)"
+          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' | sort | head -1 | xargs -r basename || true)"
 
           {
             echo "enabled=true"
@@ -467,11 +467,11 @@ jobs:
           DESKTOP_DIR="artifacts/desktop-release"
           ANDROID_DIR="artifacts/android-release"
 
-          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' -printf '%f\n' | head -1 || true)"
-          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' -printf '%f\n' | head -1 || true)"
-          APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | head -1 || true)"
+          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' | sort | head -1 | xargs -r basename || true)"
+          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' | sort | head -1 | xargs -r basename || true)"
+          APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" | sort | head -1 | xargs -r basename || true)"
           if [ -z "$APK_FILE" ]; then
-            APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | head -1 || true)"
+            APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort | head -1 | xargs -r basename || true)"
           fi
 
           {

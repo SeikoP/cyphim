@@ -77,6 +77,8 @@ describe("library continue watching", () => {
     expect(merged[0].updatedAt).toBe(2000);
     expect(merged[0].embedUrl).toBe("https://embed.example/cloud");
     expect(merged[0].resumeTime).toBe(221);
+    expect(merged[0].currentTime).toBe(221);
+    expect(merged[0].duration).toBe(1000);
   });
 
   it("tim duoc item resume theo episode slug", () => {
@@ -143,5 +145,43 @@ describe("library continue watching", () => {
     expect(merged[0].mediaUrl).toBe("asset://offline.mp4");
     expect(merged[0].mpegtsUrl).toBe("asset://offline.ts");
     expect(merged[0].resumeTime).toBe(241);
+    expect(merged[0].currentTime).toBe(241);
+  });
+
+  it("khong de cloud item moi hon nhung ngheo du lieu reset currentTime va duration", () => {
+    const merged = mergeContinueWatching(
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "1",
+          episodeSlug: "tap-1",
+          currentTime: 512,
+          resumeTime: 513,
+          duration: 1400,
+          updatedAt: 1000,
+        },
+      ],
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "1",
+          episodeSlug: "tap-1",
+          currentTime: 0,
+          resumeTime: 0,
+          duration: 0,
+          updatedAt: 2000,
+        },
+      ]
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].updatedAt).toBe(2000);
+    expect(merged[0].currentTime).toBe(513);
+    expect(merged[0].resumeTime).toBe(513);
+    expect(merged[0].duration).toBe(1400);
   });
 });
