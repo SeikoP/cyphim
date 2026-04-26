@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
@@ -86,12 +86,20 @@ function formatNotificationCountLabel(count: number, singular: string, plural: s
   return count <= 1 ? singular : `${count} ${plural}`;
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tagName = target.tagName.toLowerCase();
+  return tagName === "input" || tagName === "textarea" || tagName === "select";
+}
+
 export function Header() {
   useEpisodeTrackerSnapshot();
   const { user, signOut } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
   const [notifications, setNotifications] = useState<AppNotificationItem[]>(getAppNotifications());
   const [downloads, setDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
@@ -102,23 +110,41 @@ export function Header() {
   const [notificationOverlayPosition, setNotificationOverlayPosition] = useState<OverlayPosition>({
     top: 72,
     left: 16,
-    width: 480,
+    width: 620,
   });
   const desktopNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const desktopNotificationPanelRef = useRef<HTMLDivElement | null>(null);
   const mobileNotificationPanelRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     setMobileNavOpen(false);
     setAccountOpen(false);
     setNotificationsOpen(false);
+    setShortcutsOpen(false);
   }, [location.pathname, location.search]);
 
   const closeNotifications = useCallback(() => {
     setNotificationsOpen(false);
   }, []);
+
+  const openSearch = useCallback(() => {
+    setMobileNavOpen(false);
+    setAccountOpen(false);
+    setNotificationsOpen(false);
+    setShortcutsOpen(false);
+    navigate("/tim-kiem");
+  }, [navigate]);
+
+  const navigateDesktopRoute = useCallback((path: string) => {
+    setMobileNavOpen(false);
+    setAccountOpen(false);
+    setNotificationsOpen(false);
+    setShortcutsOpen(false);
+    navigate(path);
+  }, [navigate]);
 
   useEffect(() => {
     const sync = () => {
@@ -324,7 +350,7 @@ export function Header() {
 
     const rect = anchor.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
-    const panelWidth = Math.min(480, viewportWidth - 32);
+    const panelWidth = Math.min(620, viewportWidth - 32);
     const margin = 16;
     const top = Math.min(rect.bottom + 14, window.innerHeight - 32);
     const idealLeft = rect.right - panelWidth;
@@ -415,6 +441,70 @@ export function Header() {
     };
   }, [closeNotifications, notificationsOpen, updateNotificationOverlayPosition]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const typing = isEditableTarget(event.target);
+
+      if ((event.ctrlKey || event.metaKey) && key === "k") {
+        event.preventDefault();
+        openSearch();
+        return;
+      }
+
+      if (!typing && event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (key === "1") {
+          event.preventDefault();
+          navigateDesktopRoute("/");
+          return;
+        }
+        if (key === "2") {
+          event.preventDefault();
+          navigateDesktopRoute("/lich-su");
+          return;
+        }
+        if (key === "3") {
+          event.preventDefault();
+          navigateDesktopRoute("/danh-sach-xem");
+          return;
+        }
+        if (key === "4") {
+          event.preventDefault();
+          navigateDesktopRoute("/tai-xuong");
+          return;
+        }
+      }
+
+      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (key === "n") {
+          event.preventDefault();
+          setAccountOpen(false);
+          setShortcutsOpen(false);
+          setNotificationsOpen((prev) => !prev);
+          return;
+        }
+
+        if (event.shiftKey && event.key === "?") {
+          event.preventDefault();
+          setAccountOpen(false);
+          setNotificationsOpen(false);
+          setShortcutsOpen((prev) => !prev);
+          return;
+        }
+      }
+
+      if (event.key === "Escape" && shortcutsOpen) {
+        event.preventDefault();
+        setShortcutsOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [navigateDesktopRoute, openSearch, shortcutsOpen]);
+
   const openNotificationItem = (item: NotificationFeedItem) => {
     if (item.sourceIds && item.sourceIds.length > 0) {
       markAppNotificationsRead(item.sourceIds);
@@ -483,8 +573,8 @@ export function Header() {
           </Link>
           <p className={`mt-1 line-clamp-2 text-slate-300 ${isCompact ? "text-[11px]" : "text-xs"}`}>{item.subtitle}</p>
 
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate text-[11px] text-slate-500">{item.meta} • {formatNotificationTime(item.timestamp)}</span>
+          <div className="cp-notification-card__footer">
+            <span className="cp-notification-card__meta">{item.meta} • {formatNotificationTime(item.timestamp)}</span>
             <Link to={item.primaryActionHref} onClick={onOpen} className="cp-notification-card__cta">
               {item.primaryActionLabel}
             </Link>
@@ -562,6 +652,35 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openSearch}
+              className="hidden cp-btn cp-nav-pill gap-2 px-3 md:inline-flex"
+              aria-label="Mở tìm kiếm nhanh"
+              title="Tìm kiếm nhanh (Ctrl/Cmd+K)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+                <circle cx="11" cy="11" r="6" />
+              </svg>
+              <span>Tìm kiếm</span>
+              <span className="cp-kbd-chip">Ctrl K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAccountOpen(false);
+                setNotificationsOpen(false);
+                setShortcutsOpen((prev) => !prev);
+              }}
+              className="hidden cp-btn cp-btn-ghost px-3 md:inline-flex"
+              aria-label="Xem phím tắt desktop"
+              title="Phím tắt desktop"
+            >
+              ?
+            </button>
+
             <div className="relative hidden md:block">
               <button
                 ref={desktopNotificationButtonRef}
@@ -845,6 +964,49 @@ export function Header() {
             </div>
             <div className="cp-notification-overlay__scroll">
               {renderNotificationFeed(true)}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+      {shortcutsOpen && typeof document !== "undefined" && createPortal(
+        <div className="cp-shortcuts-overlay" onClick={() => setShortcutsOpen(false)}>
+          <div className="cp-shortcuts-overlay__backdrop" />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Phím tắt desktop"
+            tabIndex={-1}
+            className="cp-shortcuts-panel"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="cp-shortcuts-panel__head">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">Desktop Flow</p>
+                <h3 className="mt-1 text-lg font-semibold text-white">Phím tắt nhanh</h3>
+                <p className="mt-1 text-xs text-slate-400">Tập trung vào các thao tác mở màn hình và feed nhanh trên desktop.</p>
+              </div>
+              <button type="button" onClick={() => setShortcutsOpen(false)} className="cp-notification-close" aria-label="Đóng phím tắt">
+                ×
+              </button>
+            </div>
+
+            <div className="cp-shortcuts-list">
+              {[
+                { keys: "Ctrl/Cmd + K", label: "Mở tìm kiếm" },
+                { keys: "N", label: "Mở hoặc đóng trung tâm thông báo" },
+                { keys: "Alt + 1", label: "Về trang chủ" },
+                { keys: "Alt + 2", label: "Mở lịch sử xem" },
+                { keys: "Alt + 3", label: "Mở danh sách xem" },
+                { keys: "Alt + 4", label: "Mở tải xuống" },
+                { keys: "Shift + /", label: "Hiện bảng phím tắt này" },
+                { keys: "Esc", label: "Đóng panel đang mở" },
+              ].map((item) => (
+                <div key={item.keys} className="cp-shortcuts-row">
+                  <span className="cp-shortcuts-row__label">{item.label}</span>
+                  <span className="cp-shortcuts-row__keys">{item.keys}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>,
