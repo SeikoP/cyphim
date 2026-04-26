@@ -16,6 +16,7 @@ src-tauri/target/
 
 # Generated Android/Tauri project files
 src-tauri/gen/android/
+src-tauri/.cargo/
 
 # Temporary build/debug artifacts
 .tmp/
