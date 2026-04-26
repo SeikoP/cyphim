@@ -81,12 +81,6 @@ async function requestOphim<T>(path: string): Promise<T> {
   throw lastError || new Error("Không thể gọi OPhim API.");
 }
 
-function pickItems<T>(payload: PaginatedResponse<T>): T[] {
-  if (payload.data?.items) return payload.data.items;
-  if (payload.items) return payload.items;
-  return [];
-}
-
 function normalizeStringList(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value.filter((item): item is string => typeof item === "string");

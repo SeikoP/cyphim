@@ -5,7 +5,6 @@ import { MovieCard } from "../components/MovieCard";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
-  decodeUnicode,
   getCatalogMovies,
   getTaxonomyOptions,
   type OPhimBrowseFilters,
