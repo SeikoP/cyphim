@@ -4,3 +4,6 @@ dist/
 .DS_Store
 *.log
 src-tauri/target/
+.env
+.env.*
+!.env.example

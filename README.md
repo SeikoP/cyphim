@@ -1,107 +1,206 @@
-# CyPhim (Tauri + React + TypeScript + TailwindCSS)
+# CyPhim
 
-Du an da duoc khoi tao de dung chung UI cho:
-- Desktop app (Tauri)
-- Mobile web (responsive)
-- Android app qua Tauri mobile
+CyPhim là ứng dụng xem phim xây trên `Tauri + React + TypeScript + TailwindCSS`, dùng chung lõi giao diện và playback cho:
+- Desktop Windows
+- Android qua Tauri Mobile
+- Web UI trong quá trình phát triển
 
-## Tinh nang da co
+## Tính năng chính
 
-- React + TypeScript + TailwindCSS
-- Phat HLS m3u8 (qua hls.js, fallback native HLS)
-- Mo file local tu mobile web (input file)
-- Mo file local tren desktop/Android bang Tauri dialog
-- Service API typed trong `src/services/api.ts`
-- Decode chuoi Unicode dang `\uXXXX` (vi du `\u1eef` -> `ữ`)
-- Home page hien thi phim moi, nut "Xem them" de load them trang
-- Movie detail page + danh sach tap, click tap de mo Player
-- Player page co luu tien trinh xem vao localStorage va auto resume
-- Tim kiem theo tu khoa voi debounce 500ms tren Header (dropdown + trang ket qua)
-- Loc phim theo the loai / quoc gia, co phan trang
-- Skill: Danh sach Yeu thich (luu localStorage)
-- Skill: Tiep tuc xem (luu tien trinh theo tap, hien thi lai tren trang chu)
-- Giao dien dark cinema style, nhan mau do, toi uu desktop/mobile
+- Giao diện dark cinema style, tối ưu cho desktop và Android compact
+- Phát `HLS (m3u8)`, `media` trực tiếp, `MPEG-TS`, và `embed`
+- Runtime playback thống nhất cho desktop và Android
+- Lưu tiến trình xem, tiếp tục xem, lịch sử xem, yêu thích
+- Hỗ trợ đổi tập, đổi server, autoplay tập tiếp theo
+- Tải file Android theo luồng offline hiện có
+- Đồng bộ cloud qua Supabase cho các phần dữ liệu hỗ trợ
 
-## Cau truc
+## Công nghệ dùng
 
-- `src/`: UI React dung chung
-- `src/services/api.ts`: ham goi API + parse/decode
-- `src/pages/`: HomePage, MovieDetailPage, PlayerPage, SearchPage, CategoryPage
-- `src-tauri/`: backend Tauri (Rust, capability, config)
+- Frontend: `React 18`, `TypeScript`, `React Router`, `TailwindCSS`, `Vite`
+- Player: `hls.js`, `mpegts.js`
+- Desktop/Mobile shell: `Tauri 2`
+- Cloud: `Supabase`
+- Test: `Vitest`
 
-## Chay du an
+## Cấu trúc thư mục
 
-### Chay nhanh bang 1 lenh
+- `src/`: giao diện React, pages, services, runtime client
+- `src/pages/player-runtime/`: runtime playback mới
+- `src/services/`: API, library, cloud, settings
+- `src-tauri/`: phần native Tauri bằng Rust
+- `scripts/`: script hỗ trợ build, Android signing, offline resolver
+- `.github/workflows/`: CI, staging, release
 
-- Desktop (live-reload): `npm run run:desktop`
-- Desktop (release binary): `npm run run:desktop:release`
-- Android: `npm run run:android`
+## Yêu cầu môi trường
 
-Hai script nay nam trong `scripts/run-desktop.ps1` va `scripts/run-android.ps1`, tu dong set moi truong can thiet.
+Tối thiểu cần:
+- `Node.js 20+`
+- `npm`
+- `Rust` qua `rustup`
 
-Luu y: app desktop/android dung `HashRouter` de dieu huong on dinh voi static bundle (duong dan dang `#/phim/...`).
+Nếu làm Android thêm:
+- `Android Studio`
+- `Android SDK`
+- `Android NDK`
+- `Java 17`
 
-### Cau hinh API cho Desktop/Android
-
-App mac dinh su dung OPhim API. Ban co the tuy chinh base URL qua bien moi truong:
-
-```bash
-copy .env.example .env
-```
-
-Sau do sua `.env`:
-
-```bash
-VITE_OPHIM_BASE_URL=https://ophim19.cc
-```
-
-### Tai video tren Android
-
-Luong Android toi uu nhat hien tai la `tai file ve may`, khong phat offline ben trong app.
-
-- App uu tien nguon `embed` de resolve ra file media truc tiep
-- Neu nguon cuoi van la `m3u8/HLS`, app se chan va bao ro khong ho tro tren Android
-- File tai xong duoc luu vao thu muc `Downloads/CyPhim`
-
-Chi tiet them o `docs/android-offline-resolver.md`.
-
-### 1) Cai dat toolchain
-
-Can cai:
-- Node.js (khuyen nghi LTS 20+)
-- Rust toolchain (`rustup`)
-- Android Studio + Android SDK/NDK (neu build Android)
-
-### 2) Cai dependency
+## Cài đặt
 
 ```bash
 npm install
 ```
 
-### 3) Chay web/mobile web
+## Biến môi trường local
+
+Repo chỉ giữ file mẫu:
 
 ```bash
-npm run dev
+copy .env.example .env
 ```
 
-### 4) Chay desktop (Tauri)
+Điền các giá trị cần thiết trong `.env`:
+
+```env
+VITE_OPHIM_BASE_URL=https://ophim1.com
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+VITE_TMDB_TOKEN=your-tmdb-read-token
+VITE_OFFLINE_RESOLVER_URL=http://127.0.0.1:4319
+```
+
+Lưu ý:
+- `.env` và `.env.production` không còn được track trong repo
+- Staging/production trên GitHub Actions dùng `Repository variables` và `Repository secrets`
+
+## Chạy dự án
+
+### Web/dev UI
 
 ```bash
-npm run tauri:dev
+npm run vite:dev
 ```
 
-### 5) Khoi tao Android (lan dau)
+### Desktop dev
+
+```bash
+npm run desktop:dev
+```
+
+Hoặc dùng script Windows:
+
+```bash
+npm run run:desktop
+```
+
+### Build desktop
+
+```bash
+npm run desktop:build
+```
+
+### Khởi tạo Android lần đầu
 
 ```bash
 npm run android:init
 ```
 
-### 6) Chay Android
+### Chạy Android dev
 
 ```bash
 npm run android:dev
 ```
 
-## Ghi chu
+### Build Android
 
-Moi UI nam trong `src/App.tsx` va responsive, nen co the dung lai cho desktop va mobile web.
+```bash
+npm run android:build
+```
+
+### Build Android release APK
+
+```bash
+npm run android:build:release
+```
+
+## Script hữu ích
+
+- `npm run typecheck`: kiểm tra TypeScript
+- `npm run lint`: chạy ESLint
+- `npm run test`: chạy test
+- `npm run vite:build`: build frontend
+- `npm run version:sync -- <x.y.z>`: đồng bộ version cho app
+- `npm run android:signing:setup`: setup signing Android release
+- `npm run android:icons:sync`: đồng bộ icon Android
+- `npm run offline:resolver`: chạy offline resolver local
+- `npm run offline:resolver:lan`: chạy offline resolver qua PowerShell
+
+## Offline và Android
+
+Luồng Android hiện tại ưu tiên:
+- tải file về máy
+- phát từ nguồn phù hợp khi có `mediaUrl` hoặc `mpegtsUrl`
+
+Tài liệu liên quan:
+- [docs/android-offline-resolver.md](docs/android-offline-resolver.md)
+
+## CI/CD
+
+Repo hiện có 3 workflow:
+
+- [ci.yml](.github/workflows/ci.yml)
+  - chạy trên `push main/develop` và `pull_request`
+  - gồm `typecheck`, `lint`, `test`, `vite build`, `cargo check`
+
+- [staging.yml](.github/workflows/staging.yml)
+  - chạy khi `push main`
+  - build Windows desktop và Android APK
+  - chỉ upload artifact nội bộ, không tạo release
+
+- [release.yml](.github/workflows/release.yml)
+  - chạy thủ công qua `workflow_dispatch`
+  - tự bump `patch/minor/major`
+  - tạo tag desktop + Android
+  - build production
+  - tạo GitHub Releases
+  - mirror sang repo public nếu có cấu hình
+  - gửi thông báo Discord
+
+### GitHub Actions cần cấu hình
+
+`Repository variables`
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `VITE_TMDB_TOKEN`
+- `PUBLIC_RELEASES_REPOSITORY`
+- optional `VITE_OPHIM_BASE_URL`
+- optional `VITE_OFFLINE_RESOLVER_URL`
+
+`Repository secrets`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+- `ANDROID_KEYSTORE_BASE64`
+- `DISCORD_RELEASE_WEBHOOK`
+- `PUBLIC_RELEASES_TOKEN`
+
+`Environment`
+- `production`
+
+## Test và kiểm tra nhanh
+
+```bash
+npm run typecheck
+npm run test
+```
+
+Nếu cần kiểm tra build frontend:
+
+```bash
+npm run vite:build
+```
+
+## Ghi chú
+
+- Ứng dụng dùng route phù hợp cho static bundle/Tauri
+- Player hiện đã tách phần runtime playback ra khỏi `PlayerPage` để giảm lỗi resume/fullscreen/source lifecycle
+- Một số luồng release phụ thuộc vào secrets thật trên GitHub, không thể kiểm chứng hoàn toàn trong local

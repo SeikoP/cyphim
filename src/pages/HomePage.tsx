@@ -375,11 +375,10 @@ export function HomePage() {
               <form onSubmit={onSearch} className="mt-7 max-w-lg">
                 <div className="flex items-center gap-3">
                   <div className="relative flex-1">
-                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm">🔍</span>
                     <input
                       value={searchKeyword}
                       onChange={(event) => setSearchKeyword(event.target.value)}
-                      className="cp-input h-13 pl-12 pr-4"
+                      className="cp-input h-13 px-4"
                       placeholder="Tìm phim, diễn viên, thể loại..."
                       aria-label="Tìm phim"
                     />

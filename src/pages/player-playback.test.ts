@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection, tryEnterPlayerFullscreen } from "./player-playback";
+import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection, shouldApplyResolvedResume, shouldRetryPendingResume, tryEnterPlayerFullscreen } from "./player-playback";
 
 describe("player playback helpers", () => {
   it("hydrates the matching server and episode even when source was already resolved", () => {
@@ -94,5 +94,45 @@ describe("player playback helpers", () => {
     });
 
     expect(result).toBe("video");
+  });
+
+  it("does not apply a late resume after the current session already progressed", () => {
+    expect(
+      shouldApplyResolvedResume({
+        candidateResumeTime: 42,
+        currentPlaybackTime: 18,
+        latestKnownProgressTime: 18,
+      })
+    ).toBe(false);
+  });
+
+  it("still applies resume when the player has not meaningfully started yet", () => {
+    expect(
+      shouldApplyResolvedResume({
+        candidateResumeTime: 42,
+        currentPlaybackTime: 0,
+        latestKnownProgressTime: 0,
+      })
+    ).toBe(true);
+  });
+
+  it("keeps retrying pending resume while playback is still stuck near the start", () => {
+    expect(
+      shouldRetryPendingResume({
+        candidateResumeTime: 86,
+        currentPlaybackTime: 0.8,
+        duration: 120,
+      })
+    ).toBe(true);
+  });
+
+  it("stops retrying pending resume once playback has reached the saved checkpoint", () => {
+    expect(
+      shouldRetryPendingResume({
+        candidateResumeTime: 86,
+        currentPlaybackTime: 85.2,
+        duration: 120,
+      })
+    ).toBe(false);
   });
 });

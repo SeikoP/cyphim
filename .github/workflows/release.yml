@@ -1,0 +1,640 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Loại tăng version (patch / minor / major)
+        required: true
+        default: minor
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  create-tag:
+    name: create tag
+    runs-on: ubuntu-22.04
+    environment: production
+    permissions:
+      contents: write
+    outputs:
+      new_tag: ${{ steps.bump.outputs.new_tag }}
+      version: ${{ steps.bump.outputs.version }}
+      version_code: ${{ steps.bump.outputs.version_code }}
+      release_sha: ${{ github.sha }}
+
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Ensure release runs from main HEAD
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then
+            echo "Release workflow chỉ được chạy từ branch main."
+            exit 1
+          fi
+
+          git fetch origin main --depth=1
+          MAIN_SHA="$(git rev-parse origin/main)"
+          if [ "${GITHUB_SHA}" != "${MAIN_SHA}" ]; then
+            echo "Release phải chạy trên main HEAD hiện tại."
+            echo "Expected: ${MAIN_SHA}"
+            echo "Actual:   ${GITHUB_SHA}"
+            exit 1
+          fi
+
+      - name: Compute next tag
+        id: bump
+        shell: bash
+        env:
+          INPUT_BUMP: ${{ github.event.inputs.bump }}
+        run: |
+          set -euo pipefail
+          BUMP="${INPUT_BUMP:-minor}"
+
+          git fetch --tags
+          LATEST="$(git tag -l "v[0-9]*" | sort -V | tail -1)"
+          [ -z "$LATEST" ] && LATEST="v0.0.0"
+
+          IFS='.' read -r major minor patch <<< "${LATEST#v}"
+          case "$BUMP" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+            *) echo "Unsupported bump type: $BUMP"; exit 1 ;;
+          esac
+
+          NEW_TAG="v${major}.${minor}.${patch}"
+          VERSION_CODE=$((major * 10000 + minor * 100 + patch))
+
+          echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create and push tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          git tag "${{ steps.bump.outputs.new_tag }}"
+          git tag "${{ steps.bump.outputs.new_tag }}-android"
+          git push origin "${{ steps.bump.outputs.new_tag }}"
+          git push origin "${{ steps.bump.outputs.new_tag }}-android"
+
+      - name: Append summary
+        shell: bash
+        run: |
+          {
+            echo "## Release preparation"
+            echo ""
+            echo "- Source ref: \`${GITHUB_REF_NAME}\`"
+            echo "- Release SHA: \`${GITHUB_SHA}\`"
+            echo "- Tag: \`${{ steps.bump.outputs.new_tag }}\`"
+            echo "- Android tag: \`${{ steps.bump.outputs.new_tag }}-android\`"
+            echo "- Version code: \`${{ steps.bump.outputs.version_code }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  desktop-build:
+    name: desktop build
+    runs-on: windows-latest
+    needs: create-tag
+    environment: production
+    env:
+      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
+
+    steps:
+      - name: Checkout release SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.create-tag.outputs.release_sha }}
+
+      - name: Build desktop artifacts
+        uses: ./.github/actions/build-desktop
+        with:
+          version: ${{ needs.create-tag.outputs.version }}
+
+      - name: Upload desktop release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-release
+          path: ci-artifacts/desktop/*
+          if-no-files-found: error
+          retention-days: 30
+
+  android-build:
+    name: android build
+    runs-on: ubuntu-22.04
+    needs: create-tag
+    environment: production
+    timeout-minutes: 60
+    env:
+      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
+    steps:
+      - name: Checkout release SHA
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.create-tag.outputs.release_sha }}
+
+      - name: Build Android artifacts
+        uses: ./.github/actions/build-android
+        with:
+          version: ${{ needs.create-tag.outputs.version }}
+          version_code: ${{ needs.create-tag.outputs.version_code }}
+
+      - name: Upload Android release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release
+          path: ci-artifacts/android/*
+          if-no-files-found: error
+          retention-days: 30
+
+  create-releases:
+    name: create releases
+    runs-on: ubuntu-22.04
+    needs:
+      - create-tag
+      - desktop-build
+      - android-build
+    environment: production
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.create-tag.outputs.new_tag }}
+      VERSION: ${{ needs.create-tag.outputs.version }}
+      RELEASE_SHA: ${{ needs.create-tag.outputs.release_sha }}
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+
+      - name: Create GitHub releases and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DESKTOP_DIR="artifacts/desktop-release"
+          ANDROID_DIR="artifacts/android-release"
+          DESKTOP_TAG="${TAG}"
+          ANDROID_TAG="${TAG}-android"
+
+          mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' \) | sort)
+          mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+
+          if [ "${#DESKTOP_FILES[@]}" -eq 0 ]; then
+            echo "Desktop release is missing both EXE and MSI artifacts."
+            exit 1
+          fi
+
+          if [ "${#ANDROID_FILES[@]}" -eq 0 ]; then
+            echo "Android release is missing APK artifacts."
+            exit 1
+          fi
+
+          desktop_hash_args=()
+          for file in "${DESKTOP_FILES[@]}"; do
+            desktop_hash_args+=("$(basename "$file")")
+          done
+          (
+            cd "$DESKTOP_DIR"
+            sha256sum "${desktop_hash_args[@]}" > SHA256SUMS.txt
+          )
+
+          android_hash_args=()
+          for file in "${ANDROID_FILES[@]}"; do
+            android_hash_args+=("$(basename "$file")")
+          done
+          (
+            cd "$ANDROID_DIR"
+            sha256sum "${android_hash_args[@]}" > SHA256SUMS.txt
+          )
+
+          cat > desktop-notes.md <<EOF
+          ## CyPhim Desktop – Windows ${TAG}
+
+          ### Cài đặt
+          - Tải file \`.exe\` hoặc \`.msi\` phù hợp và chạy cài đặt bình thường.
+          - File \`SHA256SUMS.txt\` đi kèm dùng để kiểm tra checksum.
+
+          ### Yêu cầu
+          - Windows 10/11 (64-bit)
+          - WebView2 Runtime
+          EOF
+
+          cat > android-notes.md <<EOF
+          ## CyPhim Android – APK ${TAG}
+
+          ### Cài đặt
+          - Tải file APK phù hợp và cài đặt trực tiếp trên thiết bị Android.
+          - File \`SHA256SUMS.txt\` đi kèm dùng để kiểm tra checksum.
+
+          ### Yêu cầu
+          - Android 7.0 (API 24) trở lên
+          EOF
+
+          DESKTOP_GENERATED_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="${DESKTOP_TAG}" -f target_commitish="${RELEASE_SHA}" --jq .body)"
+          ANDROID_GENERATED_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="${ANDROID_TAG}" -f target_commitish="${RELEASE_SHA}" --jq .body)"
+
+          printf '\n\n%s\n' "$DESKTOP_GENERATED_NOTES" >> desktop-notes.md
+          printf '\n\n%s\n' "$ANDROID_GENERATED_NOTES" >> android-notes.md
+
+          gh release create "$DESKTOP_TAG" \
+            "${DESKTOP_FILES[@]}" \
+            "$DESKTOP_DIR/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$RELEASE_SHA" \
+            --title "CyPhim Desktop ${TAG}" \
+            --notes-file desktop-notes.md \
+            --latest
+
+          gh release create "$ANDROID_TAG" \
+            "${ANDROID_FILES[@]}" \
+            "$ANDROID_DIR/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$RELEASE_SHA" \
+            --title "CyPhim Android ${TAG}" \
+            --notes-file android-notes.md
+
+          {
+            echo "## Release artifacts"
+            echo ""
+            echo "- Desktop tag: \`${DESKTOP_TAG}\`"
+            printf -- "- Desktop asset: \`%s\`\n" "${desktop_hash_args[@]}"
+            echo "- Desktop asset: \`SHA256SUMS.txt\`"
+            echo "- Android tag: \`${ANDROID_TAG}\`"
+            printf -- "- Android asset: \`%s\`\n" "${android_hash_args[@]}"
+            echo "- Android asset: \`SHA256SUMS.txt\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  mirror-public-releases:
+    name: mirror public releases
+    runs-on: ubuntu-22.04
+    needs:
+      - create-tag
+      - create-releases
+    environment: production
+    outputs:
+      enabled: ${{ steps.mirror.outputs.enabled }}
+      desktop_release_url: ${{ steps.mirror.outputs.desktop_release_url }}
+      android_release_url: ${{ steps.mirror.outputs.android_release_url }}
+      nsis_url: ${{ steps.mirror.outputs.nsis_url }}
+      msi_url: ${{ steps.mirror.outputs.msi_url }}
+      apk_url: ${{ steps.mirror.outputs.apk_url }}
+    env:
+      PUBLIC_RELEASES_REPOSITORY: ${{ vars.PUBLIC_RELEASES_REPOSITORY }}
+      PUBLIC_RELEASES_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
+      TAG: ${{ needs.create-tag.outputs.new_tag }}
+      VERSION: ${{ needs.create-tag.outputs.version }}
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+
+      - name: Mirror release assets to the public repository
+        id: mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          {
+            echo "enabled=false"
+            echo "desktop_release_url="
+            echo "android_release_url="
+            echo "nsis_url="
+            echo "msi_url="
+            echo "apk_url="
+          } >> "$GITHUB_OUTPUT"
+
+          if [ -z "${PUBLIC_RELEASES_REPOSITORY:-}" ] || [ -z "${PUBLIC_RELEASES_TOKEN:-}" ]; then
+            {
+              echo "## Public mirror"
+              echo ""
+              echo "- Status: skipped"
+              echo "- Reason: missing PUBLIC_RELEASES_REPOSITORY or PUBLIC_RELEASES_TOKEN"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          export GH_TOKEN="${PUBLIC_RELEASES_TOKEN}"
+
+          DESKTOP_DIR="artifacts/desktop-release"
+          ANDROID_DIR="artifacts/android-release"
+          DESKTOP_TAG="${TAG}"
+          ANDROID_TAG="${TAG}-android"
+
+          mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' \) | sort)
+          mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+
+          if [ "${#DESKTOP_FILES[@]}" -eq 0 ] || [ "${#ANDROID_FILES[@]}" -eq 0 ]; then
+            echo "Missing release artifacts for mirror job."
+            exit 1
+          fi
+
+          desktop_hash_args=()
+          for file in "${DESKTOP_FILES[@]}"; do
+            desktop_hash_args+=("$(basename "$file")")
+          done
+          (
+            cd "$DESKTOP_DIR"
+            sha256sum "${desktop_hash_args[@]}" > SHA256SUMS.txt
+          )
+
+          android_hash_args=()
+          for file in "${ANDROID_FILES[@]}"; do
+            android_hash_args+=("$(basename "$file")")
+          done
+          (
+            cd "$ANDROID_DIR"
+            sha256sum "${android_hash_args[@]}" > SHA256SUMS.txt
+          )
+
+          ensure_release() {
+            local tag_name="$1"
+            local title="$2"
+            local notes="$3"
+            if ! gh release view "$tag_name" --repo "$PUBLIC_RELEASES_REPOSITORY" >/dev/null 2>&1; then
+              gh release create "$tag_name" \
+                --repo "$PUBLIC_RELEASES_REPOSITORY" \
+                --title "$title" \
+                --notes "$notes"
+            fi
+          }
+
+          ensure_release "$DESKTOP_TAG" "CyPhim Desktop ${TAG}" "Binary release mirror cho desktop ${VERSION}."
+          ensure_release "$ANDROID_TAG" "CyPhim Android ${TAG}" "Binary release mirror cho Android ${VERSION}."
+
+          gh release upload "$DESKTOP_TAG" "${DESKTOP_FILES[@]}" "$DESKTOP_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber
+          gh release upload "$ANDROID_TAG" "${ANDROID_FILES[@]}" "$ANDROID_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber
+
+          DESKTOP_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${DESKTOP_TAG}")"
+          ANDROID_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${ANDROID_TAG}")"
+
+          resolve_asset_url() {
+            local release_json="$1"
+            local asset_name="$2"
+            [ -n "$asset_name" ] || return 0
+            RELEASE_JSON="$release_json" ASSET_NAME="$asset_name" python -c "import json, os; asset_name = os.environ['ASSET_NAME']; release = json.loads(os.environ['RELEASE_JSON']); print(next((asset.get('browser_download_url', '') for asset in release.get('assets', []) if asset.get('name') == asset_name), ''))"
+          }
+
+          PRIMARY_APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | head -1 || true)"
+          if [ -z "$PRIMARY_APK_FILE" ]; then
+            PRIMARY_APK_FILE="$(basename "${ANDROID_FILES[0]}")"
+          fi
+
+          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' -printf '%f\n' | head -1 || true)"
+          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' -printf '%f\n' | head -1 || true)"
+
+          {
+            echo "enabled=true"
+            echo "desktop_release_url=$(RELEASE_JSON="$DESKTOP_RELEASE_JSON" python -c "import json, os; print(json.loads(os.environ['RELEASE_JSON']).get('html_url', ''))")"
+            echo "android_release_url=$(RELEASE_JSON="$ANDROID_RELEASE_JSON" python -c "import json, os; print(json.loads(os.environ['RELEASE_JSON']).get('html_url', ''))")"
+            echo "nsis_url=$(resolve_asset_url "$DESKTOP_RELEASE_JSON" "$NSIS_FILE")"
+            echo "msi_url=$(resolve_asset_url "$DESKTOP_RELEASE_JSON" "$MSI_FILE")"
+            echo "apk_url=$(resolve_asset_url "$ANDROID_RELEASE_JSON" "$PRIMARY_APK_FILE")"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Public mirror"
+            echo ""
+            echo "- Repository: \`${PUBLIC_RELEASES_REPOSITORY}\`"
+            echo "- Desktop tag: \`${DESKTOP_TAG}\`"
+            echo "- Android tag: \`${ANDROID_TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-discord:
+    name: notify discord
+    runs-on: ubuntu-22.04
+    needs:
+      - create-tag
+      - create-releases
+      - mirror-public-releases
+    environment: production
+    env:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+      TAG: ${{ needs.create-tag.outputs.new_tag }}
+      VERSION: ${{ needs.create-tag.outputs.version }}
+      DESKTOP_RELEASE_URL: ${{ needs.mirror-public-releases.outputs.desktop_release_url || format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, needs.create-tag.outputs.new_tag) }}
+      ANDROID_RELEASE_URL: ${{ needs.mirror-public-releases.outputs.android_release_url || format('{0}/{1}/releases/tag/{2}-android', github.server_url, github.repository, needs.create-tag.outputs.new_tag) }}
+      NSIS_URL: ${{ needs.mirror-public-releases.outputs.nsis_url }}
+      MSI_URL: ${{ needs.mirror-public-releases.outputs.msi_url }}
+      APK_URL: ${{ needs.mirror-public-releases.outputs.apk_url }}
+      PUBLIC_RELEASES_ENABLED: ${{ needs.mirror-public-releases.outputs.enabled }}
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+
+      - name: Resolve artifact metadata
+        id: assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          DESKTOP_DIR="artifacts/desktop-release"
+          ANDROID_DIR="artifacts/android-release"
+
+          NSIS_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.exe' -printf '%f\n' | head -1 || true)"
+          MSI_FILE="$(find "$DESKTOP_DIR" -maxdepth 1 -type f -name '*.msi' -printf '%f\n' | head -1 || true)"
+          APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | head -1 || true)"
+          if [ -z "$APK_FILE" ]; then
+            APK_FILE="$(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | head -1 || true)"
+          fi
+
+          {
+            echo "nsis_file=${NSIS_FILE}"
+            echo "msi_file=${MSI_FILE}"
+            echo "apk_file=${APK_FILE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send Discord webhook
+        continue-on-error: true
+        shell: bash
+        env:
+          NSIS_FILE: ${{ steps.assets.outputs.nsis_file }}
+          MSI_FILE: ${{ steps.assets.outputs.msi_file }}
+          APK_FILE: ${{ steps.assets.outputs.apk_file }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            {
+              echo "## Discord notification"
+              echo ""
+              echo "- Status: skipped"
+              echo "- Reason: DISCORD_RELEASE_WEBHOOK is empty"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          def append_summary(lines):
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if not summary_path:
+                  return
+              with open(summary_path, "a", encoding="utf-8") as handle:
+                  handle.write("## Discord notification\n\n")
+                  for line in lines:
+                      handle.write(f"{line}\n")
+
+          def send_with_retry(request, retries=1):
+              attempts = 0
+              while True:
+                  attempts += 1
+                  try:
+                      with urllib.request.urlopen(request) as response:
+                          return response.status, response.read().decode("utf-8", errors="replace"), attempts
+                  except urllib.error.HTTPError as error:
+                      body = error.read().decode("utf-8", errors="replace")
+                      if error.code == 429 and attempts <= retries:
+                          retry_after = error.headers.get("Retry-After", "1").strip() or "1"
+                          wait_seconds = max(1.0, float(retry_after))
+                          time.sleep(wait_seconds)
+                          continue
+                      raise RuntimeError(f"HTTP {error.code} {error.reason}\n{body}") from error
+
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          desktop_release_url = os.environ["DESKTOP_RELEASE_URL"]
+          android_release_url = os.environ["ANDROID_RELEASE_URL"]
+          nsis_file = os.environ.get("NSIS_FILE", "").strip()
+          msi_file = os.environ.get("MSI_FILE", "").strip()
+          apk_file = os.environ.get("APK_FILE", "").strip()
+          nsis_url = os.environ.get("NSIS_URL", "").strip()
+          msi_url = os.environ.get("MSI_URL", "").strip()
+          apk_url = os.environ.get("APK_URL", "").strip()
+          public_enabled = os.environ.get("PUBLIC_RELEASES_ENABLED", "false").lower() == "true"
+          repository_private = os.environ.get("REPOSITORY_PRIVATE", "false").lower() == "true"
+
+          desktop_lines = []
+          if nsis_url:
+              desktop_lines.append(f"[Windows EXE]({nsis_url})")
+          elif nsis_file:
+              desktop_lines.append(f"Windows EXE: `{nsis_file}`")
+          if msi_url:
+              desktop_lines.append(f"[Windows MSI]({msi_url})")
+          elif msi_file:
+              desktop_lines.append(f"Windows MSI: `{msi_file}`")
+          if not desktop_lines:
+              desktop_lines.append(f"[Desktop release]({desktop_release_url})")
+
+          android_lines = []
+          if apk_url:
+              android_lines.append(f"[Android APK]({apk_url})")
+          elif apk_file:
+              android_lines.append(f"Android APK: `{apk_file}`")
+          if not android_lines:
+              android_lines.append(f"[Android release]({android_release_url})")
+
+          notes = []
+          if nsis_file:
+              notes.append(f"Desktop EXE: `{nsis_file}`")
+          if msi_file:
+              notes.append(f"Desktop MSI: `{msi_file}`")
+          if apk_file:
+              notes.append(f"Android APK: `{apk_file}`")
+          notes.append("Checksum desktop: `SHA256SUMS.txt`")
+          notes.append("Checksum android: `SHA256SUMS.txt`")
+          if public_enabled:
+              notes.append("Discord đang dùng link mirror từ repo public.")
+          elif repository_private:
+              notes.append("Repo private: link release GitHub chỉ truy cập được với người có quyền repo.")
+
+          payload = {
+              "username": "CyPhim Releases",
+              "content": f"CyPhim {tag} da san sang.",
+              "embeds": [
+                  {
+                      "title": f"CyPhim {tag}",
+                      "description": f"Phien ban `{version}` da build xong.",
+                      "color": 15158332,
+                      "fields": [
+                          {
+                              "name": "Desktop",
+                              "value": "\n".join(desktop_lines)[:1024],
+                              "inline": True,
+                          },
+                          {
+                              "name": "Android",
+                              "value": "\n".join(android_lines)[:1024],
+                              "inline": True,
+                          },
+                          {
+                              "name": "Release pages",
+                              "value": f"[Desktop release]({desktop_release_url})\n[Android release]({android_release_url})"[:1024],
+                              "inline": False,
+                          },
+                          {
+                              "name": "Assets",
+                              "value": "\n".join(notes)[:1024],
+                              "inline": False,
+                          },
+                      ],
+                  }
+              ],
+          }
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK"],
+              data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "Accept": "application/json",
+                  "User-Agent": "CyPhimReleaseBot/2.0",
+              },
+              method="POST",
+          )
+
+          try:
+              status, _body, attempts = send_with_retry(request, retries=1)
+              append_summary([
+                  "- Status: success",
+                  f"- HTTP status: `{status}`",
+                  f"- Attempts: `{attempts}`",
+              ])
+          except Exception as error:
+              append_summary([
+                  "- Status: warning",
+                  f"- Error: `{str(error).replace(chr(10), ' | ')}`",
+              ])
+          PY

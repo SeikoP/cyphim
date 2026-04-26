@@ -1,0 +1,72 @@
+name: Staging
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-build:
+    name: desktop build
+    runs-on: windows-latest
+    env:
+      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build desktop artifacts
+        uses: ./.github/actions/build-desktop
+        with:
+          version: 0.0.${{ github.run_number }}
+
+      - name: Upload desktop staging artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-staging
+          path: ci-artifacts/desktop/*
+          if-no-files-found: error
+          retention-days: 7
+
+  android-build:
+    name: android build
+    runs-on: ubuntu-22.04
+    env:
+      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build Android artifacts
+        uses: ./.github/actions/build-android
+        with:
+          version: 0.0.${{ github.run_number }}
+          version_code: ${{ github.run_number }}
+
+      - name: Upload Android staging artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-staging
+          path: ci-artifacts/android/*
+          if-no-files-found: error
+          retention-days: 7
