@@ -43,6 +43,19 @@ function getResumeCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "r
   return Math.max(item.resumeTime ?? 0, item.currentTime);
 }
 
+function resolveMergedCurrentTime(existing: ContinueWatchingItem | undefined, incoming: ContinueWatchingItem): number {
+  return Math.max(
+    incoming.currentTime,
+    incoming.resumeTime ?? 0,
+    existing?.currentTime ?? 0,
+    existing?.resumeTime ?? 0
+  );
+}
+
+function resolveMergedDuration(existing: ContinueWatchingItem | undefined, incoming: ContinueWatchingItem): number {
+  return Math.max(incoming.duration, existing?.duration ?? 0);
+}
+
 function isNearEnd(item: Pick<ContinueWatchingItem, "currentTime" | "duration">): boolean {
   return item.duration > 0 && item.duration - item.currentTime <= 15;
 }
@@ -204,7 +217,9 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       m3u8Url: item.m3u8Url || existing?.m3u8Url,
       mediaUrl: item.mediaUrl || existing?.mediaUrl,
       mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
+      currentTime: resolveMergedCurrentTime(existing, item),
       resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
+      duration: resolveMergedDuration(existing, item),
       progressSource: item.progressSource || existing?.progressSource,
       subtitleLangUsed: item.subtitleLangUsed || existing?.subtitleLangUsed,
       qualityWatched: item.qualityWatched || existing?.qualityWatched,
@@ -232,7 +247,9 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     mediaUrl: item.mediaUrl || existing?.mediaUrl,
     mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
     movieName: item.movieName || existing?.movieName || item.movieSlug,
+    currentTime: resolveMergedCurrentTime(existing, item),
     resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
+    duration: resolveMergedDuration(existing, item),
   };
 
   const list = getContinueWatching().filter(
