@@ -212,6 +212,14 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
+    if (isFavoritesWatchlist) {
+        await supabase
+            .from("favorites")
+            .delete()
+            .eq("user_id", user.id)
+            .eq("movie_slug", movieSlug);
+    }
+
     await supabase
         .from("watchlist_items")
         .delete()

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { buildResumePlayerLink } from "../pages/player-route";
 import { decodeUnicode } from "../services/api";
 import { formatEpisodeLabel } from "../services/text";
 import type { ContinueWatchingItem } from "../services/library";
@@ -35,7 +36,7 @@ export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
 
   return (
     <Link
-      to={`/player?movieSlug=${encodeURIComponent(item.movieSlug)}&episodeName=${encodeURIComponent(item.episodeName)}&episodeSlug=${encodeURIComponent(item.episodeSlug || "")}&movieName=${encodeURIComponent(item.movieName)}&posterUrl=${encodeURIComponent(item.posterUrl)}&resumeAt=${item.resumeTime ?? item.currentTime}`}
+      to={buildResumePlayerLink(item)}
       className={`group relative min-w-[220px] max-w-[220px] snap-start overflow-hidden rounded-2xl ${UI_CLASSNAMES.card}`}
     >
       {extraEpisodes > 0 && (

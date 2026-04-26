@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
+import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -16,6 +17,7 @@ import {
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
+import { cloudRemoveFavorite } from "../services/cloud";
 import { getContinueWatching, getFavorites, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
@@ -90,6 +92,16 @@ export function HomePage() {
     setContinueItems(getContinueWatching().slice(0, isAndroidCompact ? 4 : 6));
   }, [isAndroidCompact]);
 
+  const handleFavoriteToggle = useCallback((movie: Movie) => {
+    const next = toggleFavorite(movie);
+    if (!next) {
+      cloudRemoveFavorite(movie.slug).catch(() => {
+        // Không chặn UX nếu cloud xóa tạm thời lỗi.
+      });
+    }
+    loadLibrary();
+  }, [loadLibrary]);
+
   const loadTrending = async (nextType: TrendingType, nextRegion: string) => {
     setIsTrendingLoading(true);
     setTrendingError("");
@@ -118,6 +130,26 @@ export function HomePage() {
   useEffect(() => {
     loadLibrary();
     return onLibraryUpdated(loadLibrary);
+  }, [loadLibrary]);
+
+  useEffect(() => {
+    const syncOnReturn = () => {
+      loadLibrary();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        loadLibrary();
+      }
+    };
+
+    window.addEventListener("focus", syncOnReturn);
+    window.addEventListener("pageshow", syncOnReturn);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", syncOnReturn);
+      window.removeEventListener("pageshow", syncOnReturn);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [loadLibrary]);
 
   useEffect(() => {
@@ -432,16 +464,7 @@ export function HomePage() {
                 <div className="mt-5 flex flex-wrap gap-2">
                   {heroContinueSpotlight ? (
                     <Link
-                      to={`/player?${new URLSearchParams({
-                        movieSlug: heroContinueSpotlight.movieSlug,
-                        movieName: heroContinueSpotlight.movieName,
-                        episodeName: heroContinueSpotlight.episodeName,
-                        episodeSlug: heroContinueSpotlight.episodeSlug || "",
-                        posterUrl: getContinuePoster(heroContinueSpotlight),
-                        resumeAt: String(Math.floor(heroContinueSpotlight.resumeTime ?? heroContinueSpotlight.currentTime)),
-                        embedUrl: heroContinueSpotlight.embedUrl || "",
-                        m3u8Url: heroContinueSpotlight.m3u8Url || "",
-                      }).toString()}`}
+                      to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight) })}
                       className="cp-btn cp-btn-primary"
                     >
                       Xem tiếp ngay
@@ -657,18 +680,10 @@ export function HomePage() {
                 const poster = getContinuePoster(item);
                 const tracker = getEpisodeTrackerEntry(item.movieSlug);
                 const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
-                const params = new URLSearchParams({
-                  movieSlug: item.movieSlug,
-                  movieName: item.movieName,
-                  episodeName: item.episodeName,
-                  episodeSlug: item.episodeSlug || "",
-                  posterUrl: poster,
-                  resumeAt: String(Math.floor(item.resumeTime ?? item.currentTime))
-                });
                 return (
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
-                    to={`/player?${params.toString()}`}
+                    to={buildResumePlayerLink(item, { posterUrl: poster })}
                     className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
                   >
                     <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
@@ -759,8 +774,7 @@ export function HomePage() {
                     <button
                       type="button"
                       onClick={() => {
-                        toggleFavorite(favoriteSpotlight);
-                        loadLibrary();
+                        handleFavoriteToggle(favoriteSpotlight);
                       }}
                       className="cp-btn cp-btn-ghost text-xs"
                     >
@@ -795,8 +809,7 @@ export function HomePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            toggleFavorite(movie);
-                            loadLibrary();
+                            handleFavoriteToggle(movie);
                           }}
                           className="cp-home-favorite-card__remove"
                           aria-label={`Bỏ lưu ${title}`}

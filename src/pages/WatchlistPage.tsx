@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode } from "../services/api";
-import { cloudRemoveFavorite } from "../services/cloud";
+import { cloudRemoveFavorite, cloudRemoveWatchHistory } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import { cloudCreateWatchlist, cloudDeleteWatchlist, getLocalWatchlistsState, removeMovieFromWatchlist, syncWatchlistsWithCloud } from "../services/watchlists";
@@ -160,6 +160,9 @@ export function WatchlistPage() {
     const relatedItem = continueItems.find((item) => item.movieSlug === movieSlug);
     if (!relatedItem) return;
     removeContinueWatching(relatedItem.movieSlug, relatedItem.episodeName);
+    void cloudRemoveWatchHistory(relatedItem.movieSlug, relatedItem.episodeName).catch(() => {
+      // Không chặn UX nếu sync cloud tạm thời lỗi.
+    });
     setContinueItems(getContinueWatching());
   };
 

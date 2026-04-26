@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
@@ -73,26 +74,6 @@ async function getMovieDetailWithTimeout(movieSlug: string): Promise<MovieDetail
       }, DETAIL_REQUEST_TIMEOUT_MS);
     }),
   ]);
-}
-
-function buildResumePlayerLink(item: ContinueWatchingItem): string {
-  const params = new URLSearchParams({
-    movieSlug: item.movieSlug,
-    episodeName: item.episodeName,
-    episodeSlug: item.episodeSlug || "",
-    movieName: item.movieName,
-    posterUrl: item.posterUrl,
-    resumeAt: String(item.resumeTime ?? item.currentTime),
-  });
-
-  if (item.embedUrl) {
-    params.set("embedUrl", item.embedUrl);
-  }
-  if (item.m3u8Url) {
-    params.set("m3u8Url", item.m3u8Url);
-  }
-
-  return `/player?${params.toString()}`;
 }
 
 function buildEpisodePlayerLink(input: {
@@ -180,6 +161,7 @@ export function HistoryPage() {
 
   const onRemoveHistory = (movieSlug: string, episodeName: string) => {
     removeContinueWatching(movieSlug, episodeName);
+    load();
     cloudRemoveWatchHistory(movieSlug, episodeName).catch(() => {
       // Không chặn UX nếu cloud lỗi.
     });
@@ -189,6 +171,7 @@ export function HistoryPage() {
     group.items.forEach((item) => {
       removeContinueWatching(item.movieSlug, item.episodeName);
     });
+    load();
     Promise.allSettled(
       group.items.map((item) => cloudRemoveWatchHistory(item.movieSlug, item.episodeName))
     ).catch(() => {

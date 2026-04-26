@@ -98,4 +98,50 @@ describe("library continue watching", () => {
     expect(item?.resumeTime).toBe(121);
     expect(item?.embedUrl).toBe("https://embed.example/1");
   });
+
+  it("giu duoc source offline khi upsert va merge", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-offline",
+      movieName: "Phim Offline",
+      posterUrl: "",
+      episodeName: "2",
+      episodeSlug: "tap-2",
+      mediaUrl: "asset://offline.mp4",
+      mpegtsUrl: "asset://offline.ts",
+      currentTime: 180,
+      resumeTime: 181,
+      duration: 1000,
+      updatedAt: 1000
+    });
+
+    upsertContinueWatching({
+      movieSlug: "phim-offline",
+      movieName: "Phim Offline",
+      posterUrl: "",
+      episodeName: "2",
+      episodeSlug: "tap-2",
+      currentTime: 240,
+      resumeTime: 241,
+      duration: 1000,
+      updatedAt: 2000
+    });
+
+    const merged = mergeContinueWatching(getContinueWatching(), [
+      {
+        movieSlug: "phim-offline",
+        movieName: "Phim Offline",
+        posterUrl: "",
+        episodeName: "2",
+        episodeSlug: "tap-2",
+        currentTime: 200,
+        resumeTime: 201,
+        duration: 1000,
+        updatedAt: 1500,
+      },
+    ]);
+
+    expect(merged[0].mediaUrl).toBe("asset://offline.mp4");
+    expect(merged[0].mpegtsUrl).toBe("asset://offline.ts");
+    expect(merged[0].resumeTime).toBe(241);
+  });
 });
