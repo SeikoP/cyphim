@@ -14,6 +14,8 @@ export interface ContinueWatchingItem {
   episodeSlug?: string;
   embedUrl?: string;
   m3u8Url?: string;
+  mediaUrl?: string;
+  mpegtsUrl?: string;
   currentTime: number;
   resumeTime?: number;
   duration: number;
@@ -200,6 +202,8 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       movieName: item.movieName || existing?.movieName || item.movieSlug,
       embedUrl: item.embedUrl || existing?.embedUrl,
       m3u8Url: item.m3u8Url || existing?.m3u8Url,
+      mediaUrl: item.mediaUrl || existing?.mediaUrl,
+      mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
       resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
       progressSource: item.progressSource || existing?.progressSource,
       subtitleLangUsed: item.subtitleLangUsed || existing?.subtitleLangUsed,
@@ -225,6 +229,8 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     posterUrl: item.posterUrl || existing?.posterUrl || "",
     embedUrl: item.embedUrl || existing?.embedUrl,
     m3u8Url: item.m3u8Url || existing?.m3u8Url,
+    mediaUrl: item.mediaUrl || existing?.mediaUrl,
+    mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
     movieName: item.movieName || existing?.movieName || item.movieSlug,
     resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
   };
@@ -267,6 +273,8 @@ export function clearContinueWatchingSourceCache() {
     ...item,
     embedUrl: "",
     m3u8Url: "",
+    mediaUrl: "",
+    mpegtsUrl: "",
   }));
   writeJson(CONTINUE_KEY, sanitized);
 }

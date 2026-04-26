@@ -9,6 +9,11 @@ import { syncWatchlistsWithCloud } from "./watchlists";
 let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingWatchHistoryRemovalKeys = new Set<string>();
+
+function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
+  return `${movieSlug}__${episodeName}`;
+}
 
 function scheduleRealtimeWatchHistoryPull(delayMs = 60) {
   if (watchHistoryRealtimeDebounceTimer) {
@@ -184,7 +189,9 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
 }
 
 export async function syncWatchHistoryWithCloud(): Promise<void> {
-  const cloudItems = await cloudGetWatchHistory();
+  const cloudItems = (await cloudGetWatchHistory()).filter(
+    (item) => !pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))
+  );
   const localItems = getContinueWatching();
 
   const merged = mergeContinueWatching(localItems, cloudItems);
@@ -192,6 +199,9 @@ export async function syncWatchHistoryWithCloud(): Promise<void> {
 
   const cloudMap = new Map(cloudItems.map((item) => [`${item.movieSlug}__${item.episodeName}`, item]));
   const pendingPush = merged.filter((item) => {
+    if (pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))) {
+      return false;
+    }
     const cloudItem = cloudMap.get(`${item.movieSlug}__${item.episodeName}`);
     return (
       !cloudItem ||
@@ -303,15 +313,24 @@ export function stopWatchHistoryRealtimeSync(): void {
 
 /** Remove a specific watch-history entry */
 export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string): Promise<void> {
+  const key = createWatchHistoryKey(movieSlug, episodeName);
+  pendingWatchHistoryRemovalKeys.add(key);
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) {
+    pendingWatchHistoryRemovalKeys.delete(key);
+    return;
+  }
 
-  await supabase
-    .from("watch_history")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("movie_slug", movieSlug)
-    .eq("episode_name", episodeName);
+  try {
+    await supabase
+      .from("watch_history")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("movie_slug", movieSlug)
+      .eq("episode_name", episodeName);
+  } finally {
+    pendingWatchHistoryRemovalKeys.delete(key);
+  }
 }
 
 export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
