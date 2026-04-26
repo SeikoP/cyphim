@@ -2,15 +2,23 @@ import type { EpisodeItem } from "../types/movie";
 import type { OfflineDownloadKind } from "./offline-downloads";
 
 export type OfflineSourceType = "embed" | "hls" | "media";
+export type OfflineDownloadAvailabilityStatus =
+  | "downloadable-via-embed"
+  | "downloadable-direct-media"
+  | "downloadable-hls"
+  | "missing-source";
 
-export interface OfflineDownloadSource {
+export interface OfflineDownloadAvailability {
+  status: OfflineDownloadAvailabilityStatus;
+  reason: string;
+  downloadable: boolean;
   sourceUrl: string;
   kind: OfflineDownloadKind;
   sourceType: OfflineSourceType;
 }
 
 export interface OfflineDownloadSourceOptions {
-  androidDirectOnly?: boolean;
+  androidNativeExternalPlayback?: boolean;
 }
 
 function normalizeUrl(value?: string): string {
@@ -25,32 +33,59 @@ function looksLikeDirectMediaUrl(value: string): boolean {
 export function chooseOfflineDownloadSource(
   episode: Pick<EpisodeItem, "link_embed" | "link_m3u8">,
   options: OfflineDownloadSourceOptions = {}
-): OfflineDownloadSource | null {
+): OfflineDownloadAvailability {
   const embedUrl = normalizeUrl(episode.link_embed);
   const mediaUrl = normalizeUrl(episode.link_m3u8);
 
-  if (options.androidDirectOnly) {
-    if (looksLikeDirectMediaUrl(embedUrl)) {
+  if (options.androidNativeExternalPlayback) {
+    if (embedUrl) {
       return {
+        status: "downloadable-via-embed",
+        reason: "Có thể resolve từ embed rồi tải và remux file media về máy.",
+        downloadable: true,
         sourceUrl: embedUrl,
         kind: "media",
-        sourceType: "media",
+        sourceType: "embed",
       };
     }
 
     if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
       return {
+        status: "downloadable-direct-media",
+        reason: "Nguồn đã là file media trực tiếp.",
+        downloadable: true,
         sourceUrl: mediaUrl,
         kind: "media",
         sourceType: "media",
       };
     }
 
-    return null;
+    if (mediaUrl) {
+      return {
+        status: "downloadable-hls",
+        reason: "Sẽ tải dữ liệu HLS rồi remux thành file media để mở bằng ứng dụng khác.",
+        downloadable: true,
+        sourceUrl: mediaUrl,
+        kind: "hls",
+        sourceType: "hls",
+      };
+    }
+
+    return {
+      status: "missing-source",
+      reason: "Không có nguồn tải phù hợp.",
+      downloadable: false,
+      sourceUrl: "",
+      kind: "media",
+      sourceType: "media",
+    };
   }
 
   if (embedUrl) {
     return {
+      status: "downloadable-via-embed",
+      reason: "Có thể tải qua nguồn embed.",
+      downloadable: true,
       sourceUrl: embedUrl,
       kind: "media",
       sourceType: "embed",
@@ -59,13 +94,34 @@ export function chooseOfflineDownloadSource(
 
   if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
     return {
+      status: "downloadable-direct-media",
+      reason: "Nguồn đã là file media trực tiếp.",
+      downloadable: true,
       sourceUrl: mediaUrl,
       kind: "media",
       sourceType: "media",
     };
   }
 
-  return null;
+  if (mediaUrl) {
+    return {
+      status: "downloadable-hls",
+      reason: "Chỉ có nguồn HLS/m3u8.",
+      downloadable: true,
+      sourceUrl: mediaUrl,
+      kind: "hls",
+      sourceType: "hls",
+    };
+  }
+
+  return {
+    status: "missing-source",
+    reason: "Không có nguồn tải phù hợp.",
+    downloadable: false,
+    sourceUrl: "",
+    kind: "media",
+    sourceType: "media",
+  };
 }
 
 export function inferOfflineSourceType(sourceUrl: string, kind: OfflineDownloadKind): OfflineSourceType {

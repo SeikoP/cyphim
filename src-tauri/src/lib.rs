@@ -1,5 +1,6 @@
 use async_recursion::async_recursion;
 use reqwest::header::{CONTENT_TYPE, RANGE};
+use serde::Serialize;
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -10,6 +11,67 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tauri::{Emitter, Manager};
+
+const OFFLINE_ERROR_PREFIX: &str = "offline_error::";
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum OfflineProgressStage {
+    Preparing,
+    Resolving,
+    Downloading,
+    Remuxing,
+    Finalizing,
+    Completed,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum OfflineStorageFormat {
+    MediaFile,
+    HlsFolder,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum OfflinePlaybackMode {
+    InApp,
+    ExternalOnly,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeDownloadResult {
+    download_id: String,
+    saved_path: String,
+    storage_format: OfflineStorageFormat,
+    stream_kind: String,
+    playback_mode: OfflinePlaybackMode,
+    final_mime_hint: Option<String>,
+    container_format: Option<String>,
+}
+
+struct RemuxedMediaFile {
+    path: PathBuf,
+    mime_hint: &'static str,
+    container_format: &'static str,
+}
+
+fn offline_error(code: &str, step: OfflineProgressStage, message: impl Into<String>) -> String {
+    let step_label = match step {
+        OfflineProgressStage::Preparing => "preparing",
+        OfflineProgressStage::Resolving => "resolving",
+        OfflineProgressStage::Downloading => "downloading",
+        OfflineProgressStage::Remuxing => "remuxing",
+        OfflineProgressStage::Finalizing => "finalizing",
+        OfflineProgressStage::Completed => "completed",
+    };
+
+    format!(
+        "{OFFLINE_ERROR_PREFIX}{code}::{step_label}::{}",
+        message.into()
+    )
+}
 
 fn short_hash(input: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -155,6 +217,12 @@ fn offline_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(output_dir)
 }
 
+fn offline_temp_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = offline_root_dir(app)?.join("tmp");
+    fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục tạm offline: {e}"))?;
+    Ok(dir)
+}
+
 fn android_public_download_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let base_dir = app
         .path()
@@ -181,7 +249,10 @@ fn ensure_unique_output_path(path: PathBuf) -> PathBuf {
         return path;
     }
 
-    let parent = path.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let parent = path
+        .parent()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())
@@ -215,6 +286,136 @@ fn tools_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("tools");
     fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục công cụ: {e}"))?;
     Ok(dir)
+}
+
+fn android_ffmpeg_binary_name() -> &'static str {
+    #[cfg(target_os = "android")]
+    {
+        "libffmpeg_exec.so"
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        "ffmpeg"
+    }
+}
+
+fn android_native_library_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        let ld_library_path = std::env::var_os("LD_LIBRARY_PATH")?;
+        let mut fallback_dir = None;
+
+        for entry in std::env::split_paths(&ld_library_path) {
+            if !entry.is_dir() {
+                continue;
+            }
+
+            if fallback_dir.is_none() {
+                fallback_dir = Some(entry.clone());
+            }
+
+            if entry.join("libcyphim_lib.so").is_file() {
+                return Some(entry);
+            }
+        }
+
+        fallback_dir
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        None
+    }
+}
+
+fn ensure_writable_directory(path: &Path) -> Result<(), String> {
+    fs::create_dir_all(path).map_err(|e| format!("Không tạo được thư mục: {e}"))?;
+    let probe_path = path.join(".cyphim_write_probe");
+    fs::write(&probe_path, b"ok").map_err(|e| format!("Không ghi thử được vào thư mục: {e}"))?;
+    let _ = fs::remove_file(probe_path);
+    Ok(())
+}
+
+fn ensure_non_empty_media_file(path: &Path, context: &str) -> Result<(), String> {
+    let metadata =
+        fs::metadata(path).map_err(|e| format!("{context}: không đọc được file đầu ra: {e}"))?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "{context}: đầu ra không phải là file media hợp lệ."
+        ));
+    }
+    if metadata.len() == 0 {
+        return Err(format!("{context}: file media đầu ra đang rỗng."));
+    }
+    Ok(())
+}
+
+fn infer_media_mime_from_path(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "mp4" => Some("video/mp4"),
+        "mkv" => Some("video/x-matroska"),
+        "webm" => Some("video/webm"),
+        "mov" => Some("video/quicktime"),
+        "ts" => Some("video/mp2t"),
+        _ => None,
+    }
+}
+
+fn infer_container_format_from_path(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "mp4" => Some("mp4"),
+        "mkv" => Some("mkv"),
+        _ => None,
+    }
+}
+
+fn move_dir_contents(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::create_dir_all(destination)
+        .map_err(|e| format!("Không tạo được thư mục đích HLS offline: {e}"))?;
+
+    for entry in
+        fs::read_dir(source).map_err(|e| format!("Không duyệt được thư mục HLS tạm: {e}"))?
+    {
+        let entry = entry.map_err(|e| format!("Không đọc được entry HLS tạm: {e}"))?;
+        let source_path = entry.path();
+        let destination_path = destination.join(entry.file_name());
+        if source_path.is_dir() {
+            move_dir_contents(&source_path, &destination_path)?;
+            let _ = fs::remove_dir_all(&source_path);
+        } else {
+            if destination_path.exists() {
+                if destination_path.is_file() {
+                    fs::remove_file(&destination_path)
+                        .map_err(|e| format!("Không thể thay thế file HLS đích: {e}"))?;
+                } else {
+                    fs::remove_dir_all(&destination_path)
+                        .map_err(|e| format!("Không thể thay thế thư mục HLS đích: {e}"))?;
+                }
+            }
+            fs::rename(&source_path, &destination_path)
+                .or_else(|_| {
+                    fs::copy(&source_path, &destination_path)
+                        .map(|_| ())
+                        .and_then(|_| fs::remove_file(&source_path))
+                })
+                .map_err(|e| format!("Không thể di chuyển dữ liệu HLS offline: {e}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+fn build_android_runtime_health(app: &tauri::AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "android") {
+        return Ok(());
+    }
+
+    ensure_writable_directory(&offline_root_dir(app)?)?;
+    ensure_writable_directory(&android_public_download_root_dir(app)?)?;
+    Ok(())
 }
 
 fn parse_progress_percent(line: &str) -> Option<u8> {
@@ -300,8 +501,34 @@ async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>,
 }
 
 async fn ensure_ffmpeg_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
-    if cfg!(any(target_os = "android", target_os = "ios")) {
+    if cfg!(target_os = "ios") {
         return Ok(None);
+    }
+
+    if cfg!(target_os = "android") {
+        let native_lib_dir = android_native_library_dir().ok_or_else(|| {
+            "Không xác định được nativeLibraryDir của app Android để chạy ffmpeg.".to_string()
+        })?;
+        let managed_binary = native_lib_dir.join(android_ffmpeg_binary_name());
+
+        if !managed_binary.is_file() {
+            return Err(format!(
+                "Không tìm thấy ffmpeg Android trong native libs: {}",
+                managed_binary.display()
+            ));
+        }
+
+        let version_check = Command::new(&managed_binary)
+            .arg("-version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("Không chạy được ffmpeg Android đã đóng gói sẵn: {e}"))?;
+        if !version_check.success() {
+            return Err("ffmpeg Android đã được đóng gói nhưng không khởi động được.".to_string());
+        }
+
+        return Ok(Some(managed_binary));
     }
 
     let tools = tools_dir(app)?;
@@ -460,7 +687,13 @@ async fn try_download_with_yt_dlp(
     };
     let output_template = output_dir.join(format!("{base_name}.%(ext)s"));
 
-    emit_progress_event(app, download_id, 2, 0, 100);
+    emit_progress_event(
+        app,
+        download_id,
+        OfflineProgressStage::Resolving,
+        2,
+        "Đang chuẩn bị tải qua yt-dlp...",
+    );
 
     let mut child = Command::new(binary)
         .arg("--no-playlist")
@@ -503,7 +736,13 @@ async fn try_download_with_yt_dlp(
     let reader = BufReader::new(stdout);
     for line in reader.lines().map_while(Result::ok) {
         if let Some(percent) = parse_progress_percent(&line) {
-            emit_progress_event(app, download_id, percent.min(99), 0, 100);
+            emit_progress_event(
+                app,
+                download_id,
+                OfflineProgressStage::Downloading,
+                percent.min(99),
+                format!("Đang tải qua yt-dlp... {}%", percent.min(99)),
+            );
             continue;
         }
 
@@ -533,7 +772,13 @@ async fn try_download_with_yt_dlp(
         return Err("yt-dlp hoàn tất nhưng không trả về đường dẫn file.".to_string());
     };
 
-    emit_progress_event(app, download_id, 100, 100, 100);
+    emit_progress_event(
+        app,
+        download_id,
+        OfflineProgressStage::Completed,
+        100,
+        "Đã tải xong bằng yt-dlp.",
+    );
     Ok(Some(path))
 }
 
@@ -541,7 +786,7 @@ async fn remux_transport_stream_file(
     app: &tauri::AppHandle,
     input_path: &Path,
     download_id: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<RemuxedMediaFile>, String> {
     let mut file =
         fs::File::open(input_path).map_err(|e| format!("Không đọc được file sau khi tải: {e}"))?;
     let mut sample = [0u8; 564];
@@ -565,33 +810,244 @@ async fn remux_transport_stream_file(
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("cyphim_offline");
-    let remux_path = parent.join(format!("{stem}.remux.mp4"));
 
-    emit_progress_event(app, download_id, 96, 0, 100);
+    let candidates = [
+        (
+            "mp4",
+            "video/mp4",
+            "Đang remux file TS sang MP4...",
+            "ffmpeg remux TS sang MP4 thất bại.",
+        ),
+        (
+            "mkv",
+            "video/x-matroska",
+            "MP4 không phù hợp, đang remux lại sang MKV...",
+            "ffmpeg remux TS sang MKV thất bại.",
+        ),
+    ];
+    let mut last_error = String::new();
 
-    let status = Command::new(ffmpeg_binary)
-        .arg("-y")
-        .arg("-i")
-        .arg(input_path.as_os_str())
-        .arg("-c")
-        .arg("copy")
-        .arg("-movflags")
-        .arg("+faststart")
-        .arg(remux_path.as_os_str())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .status()
-        .map_err(|e| format!("Không khởi chạy được ffmpeg để remux file offline: {e}"))?;
+    for (index, (ext, mime_hint, progress_label, failure_message)) in candidates.iter().enumerate()
+    {
+        let final_path = parent.join(format!("{stem}.{ext}"));
+        let remux_path = parent.join(format!("{stem}.remux.{ext}"));
+        let mut command = Command::new(&ffmpeg_binary);
+        command
+            .arg("-y")
+            .arg("-i")
+            .arg(input_path.as_os_str())
+            .arg("-c")
+            .arg("copy");
+        if *ext == "mp4" {
+            command.arg("-movflags").arg("+faststart");
+        }
+        let status = command
+            .arg(remux_path.as_os_str())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .status()
+            .map_err(|e| format!("Không khởi chạy được ffmpeg để remux file offline: {e}"))?;
 
-    if !status.success() {
-        return Err("ffmpeg remux file offline thất bại.".to_string());
+        emit_progress_event(
+            app,
+            download_id,
+            OfflineProgressStage::Remuxing,
+            if index == 0 { 96 } else { 97 },
+            *progress_label,
+        );
+
+        if !status.success() {
+            let _ = fs::remove_file(&remux_path);
+            last_error = (*failure_message).to_string();
+            continue;
+        }
+
+        if final_path.exists() {
+            let _ = fs::remove_file(&final_path);
+        }
+        fs::rename(&remux_path, &final_path).map_err(|e| {
+            format!(
+                "Không thay thế được file {} sau remux: {e}",
+                ext.to_ascii_uppercase()
+            )
+        })?;
+        ensure_non_empty_media_file(&final_path, "Remux TS")?;
+        fs::remove_file(input_path).map_err(|e| format!("Không dọn được file TS tạm: {e}"))?;
+
+        return Ok(Some(RemuxedMediaFile {
+            path: final_path,
+            mime_hint,
+            container_format: ext,
+        }));
     }
 
-    fs::remove_file(input_path).map_err(|e| format!("Không dọn được file TS tạm: {e}"))?;
-    fs::rename(&remux_path, input_path)
-        .map_err(|e| format!("Không thay thế được file MP4 sau remux: {e}"))?;
-    emit_progress_event(app, download_id, 100, 100, 100);
-    Ok(Some(input_path.to_string_lossy().to_string()))
+    Err(if last_error.is_empty() {
+        "ffmpeg remux file TS thất bại.".to_string()
+    } else {
+        last_error
+    })
+}
+
+async fn remux_hls_manifest_to_media_file(
+    app: &tauri::AppHandle,
+    manifest_path: &Path,
+    final_output_path: &Path,
+    download_id: &str,
+) -> Result<RemuxedMediaFile, String> {
+    let Some(ffmpeg_binary) = ensure_ffmpeg_binary(app).await? else {
+        return Err(offline_error(
+            "source_unsupported",
+            OfflineProgressStage::Remuxing,
+            "Không có ffmpeg để remux HLS sang file media.",
+        ));
+    };
+    let parent = final_output_path.parent().ok_or_else(|| {
+        offline_error(
+            "export_failed",
+            OfflineProgressStage::Finalizing,
+            "Không xác định được thư mục đầu ra của file media.",
+        )
+    })?;
+    let stem = final_output_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("cyphim_offline");
+
+    let candidates = [
+        (
+            "mp4",
+            "mp4",
+            "video/mp4",
+            "Đang remux HLS sang MP4...",
+            "ffmpeg remux HLS sang MP4 thất bại.",
+        ),
+        (
+            "mkv",
+            "matroska",
+            "video/x-matroska",
+            "MP4 không phù hợp, đang remux lại sang MKV...",
+            "ffmpeg remux HLS sang MKV thất bại.",
+        ),
+    ];
+    let mut last_error = String::new();
+
+    for (index, (ext, muxer, mime_hint, progress_label, failure_message)) in
+        candidates.iter().enumerate()
+    {
+        let final_path = parent.join(format!("{stem}.{ext}"));
+        let remux_path = parent.join(format!("{stem}.remux.{ext}"));
+        let mut command = Command::new(&ffmpeg_binary);
+        command
+            .arg("-y")
+            .arg("-protocol_whitelist")
+            .arg("file,crypto,data")
+            .arg("-i")
+            .arg(manifest_path.as_os_str())
+            .arg("-c")
+            .arg("copy")
+            .arg("-f")
+            .arg(*muxer);
+        if *ext == "mp4" {
+            command.arg("-movflags").arg("+faststart");
+        }
+        let status = command
+            .arg(remux_path.as_os_str())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .status()
+            .map_err(|e| {
+                offline_error(
+                    "remux_failed",
+                    OfflineProgressStage::Remuxing,
+                    format!("Không khởi chạy được ffmpeg để remux HLS: {e}"),
+                )
+            })?;
+
+        emit_progress_event(
+            app,
+            download_id,
+            OfflineProgressStage::Remuxing,
+            if index == 0 { 96 } else { 97 },
+            *progress_label,
+        );
+
+        if !status.success() {
+            let _ = fs::remove_file(&remux_path);
+            last_error = (*failure_message).to_string();
+            continue;
+        }
+
+        if final_path.exists() {
+            let _ = fs::remove_file(&final_path);
+        }
+        fs::rename(&remux_path, &final_path).map_err(|e| {
+            offline_error(
+                "export_failed",
+                OfflineProgressStage::Finalizing,
+                format!(
+                    "Không thay thế được file {} sau remux: {e}",
+                    ext.to_ascii_uppercase()
+                ),
+            )
+        })?;
+        ensure_non_empty_media_file(&final_path, "Remux HLS")
+            .map_err(|e| offline_error("remux_failed", OfflineProgressStage::Remuxing, e))?;
+
+        return Ok(RemuxedMediaFile {
+            path: final_path,
+            mime_hint,
+            container_format: ext,
+        });
+    }
+
+    Err(offline_error(
+        "remux_failed",
+        OfflineProgressStage::Remuxing,
+        if last_error.is_empty() {
+            "ffmpeg remux HLS thất bại.".to_string()
+        } else {
+            last_error
+        },
+    ))
+}
+
+fn current_offline_playback_mode() -> OfflinePlaybackMode {
+    if cfg!(target_os = "android") {
+        OfflinePlaybackMode::ExternalOnly
+    } else {
+        OfflinePlaybackMode::InApp
+    }
+}
+
+fn build_download_result(
+    download_id: &str,
+    saved_path: String,
+    storage_format: OfflineStorageFormat,
+    stream_kind: &str,
+    final_mime_hint: Option<&str>,
+    container_format: Option<&str>,
+) -> NativeDownloadResult {
+    NativeDownloadResult {
+        download_id: download_id.to_string(),
+        saved_path,
+        storage_format,
+        stream_kind: stream_kind.to_string(),
+        playback_mode: current_offline_playback_mode(),
+        final_mime_hint: final_mime_hint.map(|value| value.to_string()),
+        container_format: container_format.map(|value| value.to_string()),
+    }
+}
+
+fn map_hls_pipeline_error(raw: String) -> String {
+    let code = if raw.to_ascii_lowercase().contains("segment") {
+        "segment_download_failed"
+    } else if raw.to_ascii_lowercase().contains("manifest") {
+        "manifest_download_failed"
+    } else {
+        "source_unsupported"
+    };
+
+    offline_error(code, OfflineProgressStage::Downloading, raw)
 }
 
 #[derive(Default)]
@@ -601,14 +1057,20 @@ struct DownloadProgressState {
     last_percent: u8,
 }
 
-fn emit_progress_event(app: &tauri::AppHandle, id: &str, percent: u8, downloaded: u64, total: u64) {
+fn emit_progress_event(
+    app: &tauri::AppHandle,
+    id: &str,
+    stage: OfflineProgressStage,
+    percent: u8,
+    message: impl Into<String>,
+) {
     let _ = app.emit(
         "download-progress",
         serde_json::json!({
             "id": id,
+            "stage": stage,
             "percent": percent,
-            "downloaded": downloaded,
-            "total": total,
+            "message": message.into(),
         }),
     );
 }
@@ -636,7 +1098,13 @@ fn emit_aggregate_progress(
         let capped = computed.min(99);
         let percent = capped.max(guard.last_percent);
         guard.last_percent = percent;
-        emit_progress_event(app, id, percent, 0, 100);
+        emit_progress_event(
+            app,
+            id,
+            OfflineProgressStage::Downloading,
+            percent,
+            format!("Đang tải file về máy... {percent}%"),
+        );
     }
 }
 
@@ -826,7 +1294,13 @@ async fn download_binary_to_file(
                 }
             } else if total_size > 0 {
                 let percent = ((downloaded as f64 / total_size as f64) * 100.0) as u8;
-                emit_progress_event(app_handle, id, percent, downloaded, total_size);
+                emit_progress_event(
+                    app_handle,
+                    id,
+                    OfflineProgressStage::Downloading,
+                    percent,
+                    format!("Đang tải file về máy... {percent}%"),
+                );
             }
         }
     }
@@ -1013,45 +1487,122 @@ async fn download_video_offline(
     url: String,
     file_name: String,
     download_id: String,
-) -> Result<String, String> {
+) -> Result<NativeDownloadResult, String> {
     let trimmed_url = url.trim();
     if trimmed_url.is_empty() {
-        return Err("URL tải không hợp lệ.".to_string());
+        return Err(offline_error(
+            "source_unsupported",
+            OfflineProgressStage::Preparing,
+            "URL tải không hợp lệ.",
+        ));
     }
     if !(trimmed_url.starts_with("http://") || trimmed_url.starts_with("https://")) {
-        return Err("Chỉ hỗ trợ URL http/https.".to_string());
+        return Err(offline_error(
+            "source_unsupported",
+            OfflineProgressStage::Preparing,
+            "Chỉ hỗ trợ URL http/https.",
+        ));
     }
+
+    emit_progress_event(
+        &app,
+        &download_id,
+        OfflineProgressStage::Preparing,
+        1,
+        "Đang kiểm tra runtime tải offline...",
+    );
+    build_android_runtime_health(&app).map_err(|e| {
+        offline_error(
+            "export_failed",
+            OfflineProgressStage::Preparing,
+            format!("Runtime Android chưa sẵn sàng: {e}"),
+        )
+    })?;
 
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) CyPhim/1.0 Safari/537.36")
         .build()
-        .map_err(|e| format!("Không khởi tạo được client tải file: {e}"))?;
+        .map_err(|e| {
+            offline_error(
+                "source_unsupported",
+                OfflineProgressStage::Preparing,
+                format!("Không khởi tạo được client tải file: {e}"),
+            )
+        })?;
 
     let is_hls_url = trimmed_url.to_lowercase().contains(".m3u8");
     let is_direct_media = looks_like_direct_media_url(trimmed_url);
     let needs_embed_resolve = !is_hls_url && !is_direct_media;
 
     let effective_url = if needs_embed_resolve {
-        emit_progress_event(&app, &download_id, 1, 0, 100);
+        emit_progress_event(
+            &app,
+            &download_id,
+            OfflineProgressStage::Resolving,
+            8,
+            "Đang resolve nguồn embed...",
+        );
 
         match resolve_embed_download_source(&client, trimmed_url).await {
             Ok(resolved) => resolved,
             Err(embed_err) => {
+                if cfg!(target_os = "android") {
+                    return Err(offline_error(
+                        "resolve_failed",
+                        OfflineProgressStage::Resolving,
+                        format!("Không resolve được nguồn embed để tải offline: {embed_err}"),
+                    ));
+                }
                 match try_download_with_yt_dlp(&app, trimmed_url, &file_name, &download_id).await {
                     Ok(Some(path)) => {
                         let remuxed =
                             remux_transport_stream_file(&app, Path::new(&path), &download_id)
                                 .await?;
-                        return Ok(remuxed.unwrap_or(path));
+                        let (final_path, stream_kind, final_mime_hint, container_format) =
+                            if let Some(remuxed_media) = remuxed {
+                                (
+                                    remuxed_media.path.to_string_lossy().to_string(),
+                                    "media",
+                                    Some(remuxed_media.mime_hint),
+                                    Some(remuxed_media.container_format),
+                                )
+                            } else {
+                                let final_path = path;
+                                let final_path_buf = PathBuf::from(&final_path);
+                                let stream_kind =
+                                    if final_path.to_ascii_lowercase().ends_with(".ts") {
+                                        "mpegts"
+                                    } else {
+                                        "media"
+                                    };
+                                (
+                                    final_path,
+                                    stream_kind,
+                                    infer_media_mime_from_path(&final_path_buf),
+                                    infer_container_format_from_path(&final_path_buf),
+                                )
+                            };
+                        return Ok(build_download_result(
+                            &download_id,
+                            final_path,
+                            OfflineStorageFormat::MediaFile,
+                            stream_kind,
+                            final_mime_hint,
+                            container_format,
+                        ));
                     }
                     Ok(None) => {
-                        return Err(format!(
-                            "Không resolve được nguồn embed để tải offline: {embed_err}"
+                        return Err(offline_error(
+                            "resolve_failed",
+                            OfflineProgressStage::Resolving,
+                            format!("Không resolve được nguồn embed để tải offline: {embed_err}"),
                         ));
                     }
                     Err(ytdlp_err) => {
-                        return Err(format!(
-                            "Không resolve được nguồn embed để tải offline: {embed_err}. yt-dlp cũng thất bại: {ytdlp_err}"
+                        return Err(offline_error(
+                            "resolve_failed",
+                            OfflineProgressStage::Resolving,
+                            format!("Không resolve được nguồn embed để tải offline: {embed_err}. yt-dlp cũng thất bại: {ytdlp_err}"),
                         ));
                     }
                 }
@@ -1061,28 +1612,23 @@ async fn download_video_offline(
         trimmed_url.to_string()
     };
 
-    if needs_embed_resolve && effective_url.to_ascii_lowercase().contains(".m3u8") {
-        match try_download_with_yt_dlp(&app, &effective_url, &file_name, &download_id).await {
-            Ok(Some(path)) => {
-                let remuxed =
-                    remux_transport_stream_file(&app, Path::new(&path), &download_id).await?;
-                return Ok(remuxed.unwrap_or(path));
-            }
-            Ok(None) => {
-                return Err(
-                    "Nguồn embed đã resolve ra HLS, nhưng không thể chuyển sang file media để xem offline."
-                        .to_string(),
-                );
-            }
-            Err(err) => {
-                return Err(format!(
-                    "Nguồn embed đã resolve ra HLS nhưng không thể tải thành file media: {err}"
-                ));
-            }
-        }
-    }
-
     let output_dir = resolve_download_output_dir(&app)?;
+    ensure_writable_directory(&output_dir).map_err(|e| {
+        offline_error(
+            "export_failed",
+            OfflineProgressStage::Preparing,
+            format!("Thư mục Downloads/CyPhim chưa sẵn sàng: {e}"),
+        )
+    })?;
+    if cfg!(target_os = "android") {
+        ensure_ffmpeg_binary(&app).await.map_err(|e| {
+            offline_error(
+                "export_failed",
+                OfflineProgressStage::Preparing,
+                format!("ffmpeg Android chưa sẵn sàng: {e}"),
+            )
+        })?;
+    }
 
     let safe_name = sanitize_filename(file_name.trim());
     let is_hls_source = if is_hls_url {
@@ -1093,13 +1639,6 @@ async fn download_video_offline(
             .unwrap_or(false)
     };
 
-    if cfg!(target_os = "android") && is_hls_source {
-        return Err(
-            "Android chỉ hỗ trợ tải file media trực tiếp về máy. Nguồn hiện tại vẫn là HLS/m3u8 nên không thể tải theo luồng Android tối giản."
-                .to_string(),
-        );
-    }
-
     if is_hls_source {
         let progress_state = Arc::new(Mutex::new(DownloadProgressState::default()));
         let folder_name = if safe_name.is_empty() {
@@ -1107,9 +1646,14 @@ async fn download_video_offline(
         } else {
             format!("{}_hls", safe_name)
         };
-        let hls_dir = output_dir.join(folder_name);
-        fs::create_dir_all(&hls_dir)
-            .map_err(|e| format!("Không tạo được thư mục HLS offline: {e}"))?;
+        let hls_dir = ensure_unique_output_path(offline_temp_root_dir(&app)?.join(&folder_name));
+        fs::create_dir_all(&hls_dir).map_err(|e| {
+            offline_error(
+                "export_failed",
+                OfflineProgressStage::Preparing,
+                format!("Không tạo được thư mục HLS offline: {e}"),
+            )
+        })?;
 
         let manifest_name = download_playlist_tree(
             &client,
@@ -1120,10 +1664,96 @@ async fn download_video_offline(
             Some(&download_id),
             Some(progress_state.clone()),
         )
-        .await?;
+        .await
+        .map_err(map_hls_pipeline_error)?;
         let manifest_path = resolve_preferred_offline_manifest_path(&hls_dir.join(manifest_name));
-        emit_progress_event(&app, &download_id, 100, 100, 100);
-        return Ok(manifest_path.to_string_lossy().to_string());
+
+        let final_media_path =
+            ensure_unique_output_path(output_dir.join(if safe_name.is_empty() {
+                format!("cyphim_offline_{}.mp4", short_hash(&effective_url))
+            } else {
+                format!("{safe_name}.mp4")
+            }));
+
+        match remux_hls_manifest_to_media_file(
+            &app,
+            &manifest_path,
+            &final_media_path,
+            &download_id,
+        )
+        .await
+        {
+            Ok(remuxed_media) => {
+                let _ = fs::remove_dir_all(&hls_dir);
+                emit_progress_event(
+                    &app,
+                    &download_id,
+                    OfflineProgressStage::Finalizing,
+                    99,
+                    "Đang hoàn tất file media...",
+                );
+                emit_progress_event(
+                    &app,
+                    &download_id,
+                    OfflineProgressStage::Completed,
+                    100,
+                    "Đã remux xong và lưu file về máy.",
+                );
+                return Ok(build_download_result(
+                    &download_id,
+                    remuxed_media.path.to_string_lossy().to_string(),
+                    OfflineStorageFormat::MediaFile,
+                    "media",
+                    Some(remuxed_media.mime_hint),
+                    Some(remuxed_media.container_format),
+                ));
+            }
+            Err(remux_error) => {
+                if cfg!(target_os = "android") {
+                    let _ = fs::remove_dir_all(&hls_dir);
+                    return Err(offline_error(
+                        "remux_failed",
+                        OfflineProgressStage::Remuxing,
+                        format!(
+                            "Đã tải dữ liệu HLS nhưng không remux được sang file media để mở bằng ứng dụng Android: {remux_error}"
+                        ),
+                    ));
+                }
+                emit_progress_event(
+                    &app,
+                    &download_id,
+                    OfflineProgressStage::Finalizing,
+                    98,
+                    "Remux không thành công, đang giữ fallback HLS...",
+                );
+                let final_hls_dir = ensure_unique_output_path(output_dir.join(folder_name));
+                move_dir_contents(&hls_dir, &final_hls_dir).map_err(|e| {
+                    offline_error(
+                        "export_failed",
+                        OfflineProgressStage::Finalizing,
+                        format!("Không thể lưu fallback HLS: {e}"),
+                    )
+                })?;
+                let _ = fs::remove_dir_all(&hls_dir);
+                let final_manifest_path =
+                    resolve_preferred_offline_manifest_path(&final_hls_dir.join("index.m3u8"));
+                emit_progress_event(
+                    &app,
+                    &download_id,
+                    OfflineProgressStage::Completed,
+                    100,
+                    "Đã lưu fallback HLS cục bộ.",
+                );
+                return Ok(build_download_result(
+                    &download_id,
+                    final_manifest_path.to_string_lossy().to_string(),
+                    OfflineStorageFormat::HlsFolder,
+                    "hls",
+                    Some("application/vnd.apple.mpegurl"),
+                    None,
+                ));
+            }
+        }
     }
 
     let ext = file_ext_from_url(&effective_url, "mp4");
@@ -1135,6 +1765,13 @@ async fn download_video_offline(
     };
 
     let output_path = ensure_unique_output_path(output_dir.join(final_name));
+    emit_progress_event(
+        &app,
+        &download_id,
+        OfflineProgressStage::Downloading,
+        35,
+        "Đang tải file media về máy...",
+    );
     download_binary_to_file(
         &client,
         &effective_url,
@@ -1143,9 +1780,73 @@ async fn download_video_offline(
         Some(&download_id),
         None,
     )
-    .await?;
+    .await
+    .map_err(|e| offline_error("export_failed", OfflineProgressStage::Downloading, e))?;
 
-    Ok(output_path.to_string_lossy().to_string())
+    let (remuxed_path, stream_kind, final_mime_hint, container_format) =
+        match remux_transport_stream_file(&app, &output_path, &download_id).await {
+            Ok(Some(remuxed_media)) => (
+                remuxed_media.path.to_string_lossy().to_string(),
+                "media",
+                Some(remuxed_media.mime_hint),
+                Some(remuxed_media.container_format),
+            ),
+            Ok(None) => (
+                output_path.to_string_lossy().to_string(),
+                if output_path
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(".ts")
+                {
+                    "mpegts"
+                } else {
+                    "media"
+                },
+                infer_media_mime_from_path(&output_path),
+                infer_container_format_from_path(&output_path),
+            ),
+            Err(remux_error) => {
+                if cfg!(target_os = "android") {
+                    return Err(offline_error(
+                    "remux_failed",
+                    OfflineProgressStage::Remuxing,
+                    format!(
+                        "Đã tải được luồng TS nhưng không remux được sang MP4 để mở bằng ứng dụng Android: {remux_error}"
+                    ),
+                ));
+                }
+                (
+                    output_path.to_string_lossy().to_string(),
+                    if output_path
+                        .to_string_lossy()
+                        .to_ascii_lowercase()
+                        .ends_with(".ts")
+                    {
+                        "mpegts"
+                    } else {
+                        "media"
+                    },
+                    infer_media_mime_from_path(&output_path),
+                    infer_container_format_from_path(&output_path),
+                )
+            }
+        };
+    emit_progress_event(
+        &app,
+        &download_id,
+        OfflineProgressStage::Completed,
+        100,
+        "Đã lưu file offline vào máy.",
+    );
+
+    Ok(build_download_result(
+        &download_id,
+        remuxed_path,
+        OfflineStorageFormat::MediaFile,
+        stream_kind,
+        final_mime_hint,
+        container_format,
+    ))
 }
 
 #[tauri::command]

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   beginOfflineDownload,
+  canOpenOfflineItemExternally,
   completeOfflineDownload,
   getOfflineDownloads,
   inferOfflineDownloadKind,
+  needsOfflineRemuxRedownload,
 } from "./offline-downloads";
 
 describe("offline downloads", () => {
@@ -17,13 +19,20 @@ describe("offline downloads", () => {
       movieName: "Movie A",
       episodeName: "Tap 1",
       sourceUrl: "https://cdn.example/watch?id=123",
+      sourceType: "embed",
       kind: "media",
     });
 
-    completeOfflineDownload(task.id, "C:\\Users\\Admin\\Downloads\\CyPhim\\movie-a_hls\\index.m3u8");
+    completeOfflineDownload(task.id, {
+      filePath: "C:\\Users\\Admin\\Downloads\\CyPhim\\movie-a_hls\\index.m3u8",
+      storageFormat: "hls-folder",
+      streamKind: "hls",
+      playbackMode: "external-only",
+    });
 
     const saved = getOfflineDownloads()[0];
     expect(saved.kind).toBe("hls");
+    expect(saved.storageFormat).toBe("hls-folder");
     expect(saved.filePath).toContain("index.m3u8");
   });
 
@@ -35,5 +44,37 @@ describe("offline downloads", () => {
     });
 
     expect(kind).toBe("hls");
+  });
+
+  it("only allows Android external open for completed media files", () => {
+    expect(canOpenOfflineItemExternally({
+      status: "completed",
+      playbackMode: "external-only",
+      storageFormat: "media-file",
+      streamKind: "media",
+    })).toBe(true);
+
+    expect(canOpenOfflineItemExternally({
+      status: "completed",
+      playbackMode: "external-only",
+      storageFormat: "hls-folder",
+      streamKind: "hls",
+    })).toBe(false);
+  });
+
+  it("marks HLS fallback downloads as needing remux redownload", () => {
+    expect(needsOfflineRemuxRedownload({
+      status: "completed",
+      playbackMode: "external-only",
+      storageFormat: "hls-folder",
+      streamKind: "hls",
+    })).toBe(true);
+
+    expect(needsOfflineRemuxRedownload({
+      status: "completed",
+      playbackMode: "external-only",
+      storageFormat: "media-file",
+      streamKind: "media",
+    })).toBe(false);
   });
 });

@@ -8,15 +8,11 @@ import {
   type OfflineResolverJobStatus,
 } from "./server-assisted-client";
 
-export type OfflineDownloadProviderId = "desktop-local" | "android-direct" | "server-assisted";
+export type OfflineDownloadProviderId = "desktop-local" | "android-native" | "server-assisted";
 
 export interface OfflineDownloadProvider {
   id: OfflineDownloadProviderId;
   startDownload: (request: RuntimeDownloadRequest) => Promise<RuntimeDownloadResult>;
-}
-
-function isDirectMediaUrl(url: string): boolean {
-  return /\.(mp4|webm|mkv|mov)(\?|$)/i.test(url.trim());
 }
 
 async function startDesktopLocalDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
@@ -24,29 +20,15 @@ async function startDesktopLocalDownload(request: RuntimeDownloadRequest): Promi
     throw new Error("Tải offline chỉ hoạt động trong ứng dụng Tauri.");
   }
 
-  const savedPath = await invokeNativeOfflineDownload(request, request.sourceUrl);
-
-  return {
-    downloadId: request.mediaId,
-    savedPath,
-  };
+  return invokeNativeOfflineDownload(request, request.sourceUrl);
 }
 
-async function startAndroidDirectDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
+async function startAndroidNativeDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
   if (!isTauri()) {
     throw new Error("Tải video trên Android chỉ hoạt động trong ứng dụng Tauri.");
   }
 
-  if (!isDirectMediaUrl(request.sourceUrl)) {
-    throw new Error("Android hiện chỉ tải trực tiếp được file media thật. Nguồn này vẫn là embed hoặc HLS/m3u8.");
-  }
-
-  const savedPath = await invokeNativeOfflineDownload(request, request.sourceUrl);
-
-  return {
-    downloadId: request.mediaId,
-    savedPath,
-  };
+  return invokeNativeOfflineDownload(request, request.sourceUrl);
 }
 
 function updateServerAssistedProgress(mediaId: string, status: OfflineResolverJobStatus): void {
@@ -70,8 +52,8 @@ function updateServerAssistedProgress(mediaId: string, status: OfflineResolverJo
   });
 }
 
-async function invokeNativeOfflineDownload(request: RuntimeDownloadRequest, sourceUrl: string): Promise<string> {
-  return invoke<string>("download_video_offline", {
+async function invokeNativeOfflineDownload(request: RuntimeDownloadRequest, sourceUrl: string): Promise<RuntimeDownloadResult> {
+  return invoke<RuntimeDownloadResult>("download_video_offline", {
     url: sourceUrl,
     fileName: `${request.movieSlug}_${request.episodeName}`,
     downloadId: request.mediaId,
@@ -88,12 +70,7 @@ async function startServerAssistedDownload(request: RuntimeDownloadRequest): Pro
   const downloadUrl = await waitForOfflineResolverDownload(resolverUrl, job, (status) => {
     updateServerAssistedProgress(request.mediaId, status);
   });
-  const savedPath = await invokeNativeOfflineDownload(request, downloadUrl);
-
-  return {
-    downloadId: request.mediaId,
-    savedPath,
-  };
+  return invokeNativeOfflineDownload(request, downloadUrl);
 }
 
 export function resolveOfflineDownloadProvider(): OfflineDownloadProvider {
@@ -114,16 +91,16 @@ export function resolveOfflineDownloadProvider(): OfflineDownloadProvider {
     };
   }
 
-  if (provider === "android-direct") {
+  if (provider === "android-native") {
     return {
-      id: "android-direct",
-      startDownload: startAndroidDirectDownload,
+      id: "android-native",
+      startDownload: startAndroidNativeDownload,
     };
   }
 
   throw new Error(
     runtimeStatus?.config.device === "android"
-      ? "Android hiện chỉ hỗ trợ tải file media trực tiếp về máy. Nguồn HLS/m3u8 sẽ không được tải."
+      ? "Android hiện tải video về máy rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline."
       : "Thiết bị hiện tại không có luồng tải offline khả dụng."
   );
 }

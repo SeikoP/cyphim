@@ -10,6 +10,13 @@ import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, toggleFavorite } from "../services/library";
 import { getMovieStatusMeta } from "../services/movie-status";
+import {
+  canOpenOfflineItemExternally,
+  getOfflineDownloads,
+  needsOfflineRemuxRedownload,
+  onOfflineDownloadsUpdated,
+  type OfflineDownloadItem,
+} from "../services/offline-downloads";
 import { chooseOfflineDownloadSource } from "../services/offline-source";
 import { formatEpisodeLabel, normalizeDescription } from "../services/text";
 import { recordView } from "../services/trending";
@@ -21,6 +28,19 @@ const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
 const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
 const RELATED_FALLBACK_CATEGORY_SLUGS = ["hanh-dong", "tam-ly", "tinh-cam", "hoat-hinh"];
+
+type OfflineEpisodeOption = {
+  key: string;
+  label: string;
+  url: string;
+  fileName: string;
+  preferredKind: "hls" | "media";
+  sourceType: "embed" | "hls" | "media";
+  availabilityStatus: "downloadable-via-embed" | "downloadable-direct-media" | "downloadable-hls" | "missing-source";
+  availabilityReason: string;
+  downloadable: boolean;
+  downloadId: string;
+};
 
 function chunkEpisodes<T>(items: T[], chunkSize: number): T[][] {
   const result: T[][] = [];
@@ -127,12 +147,20 @@ export function MovieDetailPage() {
   const [isBatchDownloading, setIsBatchDownloading] = useState(false);
   const [downloadSelectionMode, setDownloadSelectionMode] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState("");
+  const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
+  const [episodeActionBusyKey, setEpisodeActionBusyKey] = useState("");
   const [translatedDescription, setTranslatedDescription] = useState("");
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
   const [isRelatedLoading, setIsRelatedLoading] = useState(false);
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+
+  useEffect(() => {
+    const sync = () => setOfflineDownloads(getOfflineDownloads());
+    sync();
+    return onOfflineDownloadsUpdated(sync);
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
@@ -243,16 +271,17 @@ export function MovieDetailPage() {
 
   const movieSlugForDownload = detail?.movie?.slug || slug;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
-  const androidDirectOnly = runtimeStatus?.config.androidDirectDownloadOnly ?? false;
+  const isAndroidDevice = runtimeStatus?.config.device === "android";
+  const androidExternalDownloadSupported = runtimeStatus?.config.androidExternalDownloadSupported ?? false;
+  const androidRequiresExternalPlayback = runtimeStatus?.config.androidRequiresExternalPlayback ?? false;
 
   const episodeOptions = useMemo(() => {
-    const options: Array<{ key: string; label: string; url: string; fileName: string; preferredKind: "hls" | "media"; sourceType: "embed" | "hls" | "media" }> = [];
+    const options: OfflineEpisodeOption[] = [];
     servers.forEach((server) => {
       server.items.forEach((episode, episodeIndex) => {
         const offlineSource = chooseOfflineDownloadSource(episode, {
-          androidDirectOnly,
+          androidNativeExternalPlayback: isAndroidDevice,
         });
-        if (!offlineSource) return;
         const label = formatEpisodeLabel(episode.name || `Tập ${episodeIndex + 1}`);
         const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
         options.push({
@@ -262,18 +291,34 @@ export function MovieDetailPage() {
           fileName: `${movieSlugForDownload}_${label}`,
           preferredKind: offlineSource.kind,
           sourceType: offlineSource.sourceType,
+          availabilityStatus: offlineSource.status,
+          availabilityReason: offlineSource.reason,
+          downloadable: offlineSource.downloadable,
+          downloadId: `${movieSlugForDownload}_${label}`,
         });
       });
     });
     return options;
-  }, [androidDirectOnly, movieSlugForDownload, servers]);
+  }, [isAndroidDevice, movieSlugForDownload, servers]);
+
+  const episodeOptionMap = useMemo(() => new Map(episodeOptions.map((option) => [option.key, option])), [episodeOptions]);
+  const offlineDownloadsMap = useMemo(() => new Map(offlineDownloads.map((item) => [item.id, item])), [offlineDownloads]);
+  const downloadableEpisodeOptions = useMemo(() => episodeOptions.filter((option) => option.downloadable), [episodeOptions]);
+  const selectableEpisodeOptions = useMemo(
+    () =>
+      downloadableEpisodeOptions.filter((option) => {
+        const item = offlineDownloadsMap.get(option.downloadId);
+        return item?.status !== "completed" && item?.status !== "downloading";
+      }),
+    [downloadableEpisodeOptions, offlineDownloadsMap]
+  );
 
   const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
   const totalPlayableEpisodes = useMemo(
     () => servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0),
     [servers]
   );
-  const totalOfflineEmbeds = episodeOptions.length;
+  const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
   const movie = detail?.movie;
   const poster = movie ? getPosterUrl(movie) : "";
@@ -440,7 +485,7 @@ export function MovieDetailPage() {
   };
 
   const onSelectAllEpisodes = () => {
-    setSelectedEpisodeKeys(episodeOptions.map((option) => option.key));
+    setSelectedEpisodeKeys(selectableEpisodeOptions.map((option) => option.key));
   };
 
   const onClearEpisodeSelection = () => {
@@ -449,11 +494,11 @@ export function MovieDetailPage() {
 
   const onToggleDownloadSelectionMode = () => {
     if (!offlineDownloadAvailable) {
-      setDownloadMessage(
-        runtimeStatus?.config.device === "android"
-          ? "Android hiện chỉ hỗ trợ tải file media trực tiếp về máy. Tập nào chỉ còn HLS/m3u8 sẽ không tải được."
-          : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
-      );
+        setDownloadMessage(
+          runtimeStatus?.config.device === "android"
+            ? "Android hiện tải video về máy rồi mở bằng ứng dụng khác. Nguồn embed, file media trực tiếp và HLS/m3u8 đều sẽ được thử qua native pipeline."
+            : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
+        );
       return;
     }
 
@@ -480,7 +525,7 @@ export function MovieDetailPage() {
       return;
     }
 
-    const selected = episodeOptions.filter((option) => selectedEpisodeSet.has(option.key));
+    const selected = downloadableEpisodeOptions.filter((option) => selectedEpisodeSet.has(option.key));
     if (selected.length === 0) {
       setDownloadMessage("Không tìm thấy tập hợp lệ để tải.");
       return;
@@ -503,6 +548,7 @@ export function MovieDetailPage() {
             episodeName: episode.label,
             posterUrl: poster || "",
             sourceUrl: episode.url,
+            sourceType: episode.sourceType,
             preferredKind: episode.preferredKind,
           });
           success += 1;
@@ -516,6 +562,70 @@ export function MovieDetailPage() {
     } finally {
       setIsBatchDownloading(false);
     }
+  };
+
+  const handleOpenOfflineFile = async (option: OfflineEpisodeOption) => {
+    setEpisodeActionBusyKey(option.key);
+    try {
+      await mediaRuntime.openOfflineItemExternallyById(option.downloadId);
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : "Không thể mở file đã tải.");
+    } finally {
+      setEpisodeActionBusyKey("");
+    }
+  };
+
+  const handleStartOfflineDownload = async (option: OfflineEpisodeOption) => {
+    if (!option.downloadable) {
+      setDownloadMessage(option.availabilityReason);
+      return;
+    }
+
+    setEpisodeActionBusyKey(option.key);
+    try {
+      await mediaRuntime.startOfflineDownload({
+        mediaId: `${movie.slug}__${option.label}`,
+        movieSlug: movie.slug,
+        movieName: movie.name || movie.origin_name || movie.original_name || slug,
+        episodeName: option.label,
+        posterUrl: poster || "",
+        sourceUrl: option.url,
+        sourceType: option.sourceType,
+        preferredKind: option.preferredKind,
+      });
+      setDownloadMessage(`Đã bắt đầu tải ${option.label}.`);
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : `Không thể tải ${option.label}.`);
+    } finally {
+      setEpisodeActionBusyKey("");
+    }
+  };
+
+  const renderOfflineStatus = (option: OfflineEpisodeOption, downloadItem?: OfflineDownloadItem) => {
+    if (downloadItem?.status === "completed") {
+      if (needsOfflineRemuxRedownload(downloadItem)) {
+        return <span className="text-[11px] text-amber-200">Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media mở được trên Android.</span>;
+      }
+      const formatLabel = downloadItem.containerFormat ? downloadItem.containerFormat.toUpperCase() : "MEDIA";
+      return <span className="text-[11px] text-emerald-300">Đã tải xong, sẵn sàng mở file. Định dạng {formatLabel}.</span>;
+    }
+    if (downloadItem?.status === "downloading") {
+      return <span className="text-[11px] text-amber-200">{downloadItem.progressLabel}</span>;
+    }
+    if (downloadItem?.status === "failed") {
+      const failureMeta = [downloadItem.failureCode, downloadItem.failureStep].filter(Boolean).join(" / ");
+      return <span className="text-[11px] text-rose-300">{downloadItem.errorMessage || "Tải thất bại"}{failureMeta ? ` (${failureMeta})` : ""}</span>;
+    }
+    if (option.availabilityStatus === "downloadable-via-embed") {
+      return <span className="text-[11px] text-sky-200">Tải qua nguồn embed</span>;
+    }
+    if (option.availabilityStatus === "downloadable-direct-media") {
+      return <span className="text-[11px] text-emerald-200">Nguồn file media trực tiếp</span>;
+    }
+    if (option.availabilityStatus === "downloadable-hls") {
+      return <span className="text-[11px] text-violet-200">Tải HLS rồi remux ra file media</span>;
+    }
+    return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
   };
 
   return (
@@ -804,28 +914,30 @@ export function MovieDetailPage() {
         </div>
 
         {downloadSelectionMode ? (
-          <p className="mb-3 text-xs text-amber-200">
-            Chế độ tải offline đang bật. Android sẽ chỉ tải các tập resolve được thành file media thật; nếu nguồn cuối vẫn là HLS/m3u8 thì app sẽ báo không hỗ trợ.
-          </p>
-        ) : (
+            <p className="mb-3 text-xs text-amber-200">
+              {isAndroidDevice && androidRequiresExternalPlayback
+                ? "Chế độ tải offline đang bật. Android sẽ ưu tiên resolve từ embed; nếu tập chỉ có HLS/m3u8 thì app sẽ tải dữ liệu nguồn rồi remux ra file media để mở bằng ứng dụng khác."
+                : "Chế độ tải offline đang bật. Chỉ những tập có nguồn phù hợp mới được chọn để tải."}
+            </p>
+          ) : (
           <p className="mb-3 text-xs text-slate-400">
             Bấm trực tiếp vào tập để xem. Chỉ bật chế độ tải khi bạn cần chọn nhiều tập để tải offline.
           </p>
         )}
 
-        {androidDirectOnly && totalOfflineEmbeds === 0 && (
-          <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            Android đang ở chế độ tải trực tiếp về máy, nên chỉ những tập có file media thật mới xuất hiện trong danh sách tải.
-          </p>
-        )}
+          {isAndroidDevice && androidExternalDownloadSupported && totalOfflineEmbeds === 0 && (
+            <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              Android hiện chưa có tập nào tải được. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline rồi remux thành file media nếu nguồn tồn tại.
+            </p>
+          )}
 
         {!offlineDownloadAvailable && (
-          <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            {runtimeStatus?.config.device === "android"
-              ? "Android hiện chỉ hỗ trợ tải file media trực tiếp về máy. Những nguồn chỉ có HLS/m3u8 sẽ không tải được."
-              : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."}
-          </p>
-        )}
+            <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              {runtimeStatus?.config.device === "android"
+                ? "Android hiện tải video về máy, remux thành file media rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline."
+                : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."}
+            </p>
+          )}
 
         {downloadMessage && (
           <p className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
@@ -835,7 +947,7 @@ export function MovieDetailPage() {
 
         {downloadSelectionMode && totalOfflineEmbeds === 0 && (
           <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            Phim này hiện không có tập nào phù hợp để tải offline trực tiếp.
+            Phim này hiện không có tập nào phù hợp để tải về máy.
           </p>
         )}
 
@@ -883,6 +995,8 @@ export function MovieDetailPage() {
                         const canPlay = episode.link_embed || episode.link_m3u8;
                         const episodeLabel = formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`);
                         const episodeKey = `${server.name}__${episode.slug || episodeLabel}__${absoluteIndex}`;
+                        const offlineOption = episodeOptionMap.get(episodeKey);
+                        const downloadItem = offlineOption ? offlineDownloadsMap.get(offlineOption.downloadId) : undefined;
                         if (!canPlay) {
                           return (
                             <span
@@ -904,13 +1018,15 @@ export function MovieDetailPage() {
                           serverName: server.name,
                         });
                         return (
-                          <div key={`${server.name}-${episode.name}-${absoluteIndex}`} className="flex items-center gap-2">
+                          <div key={`${server.name}-${episode.name}-${absoluteIndex}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
                             {downloadSelectionMode && (
-                              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-xs text-slate-200">
+                              <label className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${offlineOption?.downloadable ? "cursor-pointer border-white/10 bg-white/[0.03] text-slate-200" : "cursor-not-allowed border-white/5 bg-white/[0.02] text-slate-500"}`}>
                                 <input
                                   type="checkbox"
                                   checked={selectedEpisodeSet.has(episodeKey)}
                                   onChange={() => onToggleEpisodeSelection(episodeKey)}
+                                  disabled={!offlineOption?.downloadable || downloadItem?.status === "completed" || downloadItem?.status === "downloading"}
                                   className="h-3.5 w-3.5 accent-[#e50914]"
                                 />
                                 Chọn
@@ -922,6 +1038,73 @@ export function MovieDetailPage() {
                             >
                               {episodeLabel}
                             </Link>
+                            {isAndroidDevice && offlineOption && downloadItem?.status === "completed" && canOpenOfflineItemExternally(downloadItem) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleOpenOfflineFile(offlineOption).catch(() => {
+                                    setEpisodeActionBusyKey("");
+                                  });
+                                }}
+                                disabled={episodeActionBusyKey === episodeKey}
+                                className="cp-btn cp-btn-secondary text-xs"
+                              >
+                                {episodeActionBusyKey === episodeKey ? "Đang mở..." : "Mở file"}
+                              </button>
+                            )}
+                            {isAndroidDevice && offlineOption && downloadItem?.status === "completed" && needsOfflineRemuxRedownload(downloadItem) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleStartOfflineDownload(offlineOption).catch(() => {
+                                    setEpisodeActionBusyKey("");
+                                  });
+                                }}
+                                disabled={episodeActionBusyKey === episodeKey}
+                                className="cp-btn cp-btn-ghost text-xs"
+                              >
+                                {episodeActionBusyKey === episodeKey ? "Đang tải lại..." : "Tải lại để remux"}
+                              </button>
+                            )}
+                            {isAndroidDevice && offlineOption && downloadItem?.status === "failed" && offlineOption.downloadable && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleStartOfflineDownload(offlineOption).catch(() => {
+                                    setEpisodeActionBusyKey("");
+                                  });
+                                }}
+                                disabled={episodeActionBusyKey === episodeKey}
+                                className="cp-btn cp-btn-ghost text-xs"
+                              >
+                                {episodeActionBusyKey === episodeKey ? "Đang thử lại..." : "Thử lại"}
+                              </button>
+                            )}
+                            {isAndroidDevice && offlineOption && !downloadItem && offlineOption.downloadable && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleStartOfflineDownload(offlineOption).catch(() => {
+                                    setEpisodeActionBusyKey("");
+                                  });
+                                }}
+                                disabled={episodeActionBusyKey === episodeKey || !offlineDownloadAvailable}
+                                className="cp-btn cp-btn-ghost text-xs"
+                              >
+                                {episodeActionBusyKey === episodeKey ? "Đang tải..." : "Tải về máy"}
+                              </button>
+                            )}
+                            {isAndroidDevice && downloadItem?.status === "downloading" && (
+                              <button type="button" disabled className="cp-btn cp-btn-ghost text-xs">
+                                {typeof downloadItem.progressPercent === "number" ? `${downloadItem.progressPercent}%` : "Đang tải"}
+                              </button>
+                            )}
+                            </div>
+                            {isAndroidDevice && offlineOption && (
+                              <div className="mt-2">
+                                {renderOfflineStatus(offlineOption, downloadItem)}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

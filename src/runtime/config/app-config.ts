@@ -2,7 +2,7 @@ import { getMissingEnvKeys, getOptionalEnv, REQUIRED_APP_ENV_KEYS } from "../../
 
 export type AppRuntimeMode = "tauri" | "web";
 export type AppRuntimeDevice = "desktop" | "android" | "ios" | "web";
-export type OfflineDownloadProviderMode = "desktop-local" | "android-direct" | "server-assisted" | "unavailable";
+export type OfflineDownloadProviderMode = "desktop-local" | "android-native" | "server-assisted" | "unavailable";
 export type AppRuntimeUiProfile = "default" | "android-compact";
 
 export interface AppRuntimeConfig {
@@ -18,6 +18,8 @@ export interface AppRuntimeConfig {
   offlineDownloadProvider: OfflineDownloadProviderMode;
   deferredServices: boolean;
   reducedMotionAndroid: boolean;
+  androidExternalDownloadSupported: boolean;
+  androidRequiresExternalPlayback: boolean;
   androidDirectDownloadOnly: boolean;
 }
 
@@ -43,7 +45,7 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     device === "desktop"
       ? "desktop-local"
       : device === "android"
-        ? "android-direct"
+        ? "android-native"
       : offlineResolverUrl
         ? "server-assisted"
         : "unavailable";
@@ -61,6 +63,8 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     offlineDownloadProvider,
     deferredServices: device === "android",
     reducedMotionAndroid: device === "android",
-    androidDirectDownloadOnly: device === "android",
+    androidExternalDownloadSupported: device === "android",
+    androidRequiresExternalPlayback: device === "android",
+    androidDirectDownloadOnly: false,
   };
 }

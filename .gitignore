@@ -7,3 +7,18 @@ src-tauri/target/
 .env
 .env.*
 !.env.example
+
+# Local environments and secrets
+.nodeenv/
+.venv/
+.offline-resolver/
+.secrets/
+
+# Generated Android/Tauri project files
+src-tauri/gen/android/
+
+# Temporary build/debug artifacts
+.tmp/
+bugreport*.zip
+*.err.log
+*.out.log

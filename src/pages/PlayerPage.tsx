@@ -1,7 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
+import { mediaRuntime } from "../runtime";
+import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
+import { inferOfflineSourceType } from "../services/offline-source";
 import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
@@ -107,6 +110,9 @@ export function PlayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { settings, updateVolume } = useSettings();
   const runtimeStatus = useRuntimeStatus();
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState("");
+  const [offlineDownloads, setOfflineDownloads] = useState(() => getOfflineDownloads());
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
@@ -130,7 +136,6 @@ export function PlayerPage() {
       playerAspectMode,
       controlsVisible,
       isPlayerLocked,
-      isCompactControlMenuOpen,
       isPlaying,
       playbackTime,
       playbackDuration,
@@ -166,10 +171,8 @@ export function PlayerPage() {
       finishMobileGesture,
       cancelMobileGesture,
       togglePlayerLock,
-      toggleFullscreenOrientation,
+      enterLandscapeFullscreen,
       toggleAspectMode,
-      setAspectMode,
-      toggleCompactControlMenu,
       handleQualityChange,
       onSeekChange,
       beginSliderSeek,
@@ -190,7 +193,35 @@ export function PlayerPage() {
   });
 
   const { movieSlug, episodeName, episodeSlug } = routeState;
+  const formattedEpisodeName = formatEpisodeLabel(episodeName);
   const isAndroidTapOverlayEnabled = isAndroidCompact && isVideoPlayerKind(playerKind);
+  const showAndroidCenterTransport = isAndroidCompact && isVideoPlayerKind(playerKind) && controlsVisible;
+  const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
+  const currentDownloadSourceUrl =
+    resolvedMediaUrl ||
+    resolvedMpegtsUrl ||
+    resolvedEmbedUrl ||
+    resolvedM3u8Url ||
+    routeState.mediaUrl ||
+    routeState.mpegtsUrl ||
+    routeState.embedUrl ||
+    routeState.m3u8Url;
+  const currentDownloadSourceType = currentDownloadSourceUrl
+    ? inferOfflineSourceType(
+        currentDownloadSourceUrl,
+        currentDownloadSourceUrl.toLowerCase().includes(".m3u8") || playerKind === "hls" ? "hls" : "media"
+      )
+    : "media";
+  const canDownloadCurrentEpisode = offlineDownloadAvailable && Boolean(currentDownloadSourceUrl) && movieSlug !== "unknown";
+  const currentDownloadId = `${movieSlug}__${formattedEpisodeName}`;
+  const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
+  const canOpenCurrentOfflineItem = currentOfflineItem ? canOpenOfflineItemExternally(currentOfflineItem) : false;
+
+  useEffect(() => {
+    const sync = () => setOfflineDownloads(getOfflineDownloads());
+    sync();
+    return onOfflineDownloadsUpdated(sync);
+  }, []);
 
   const renderGestureHud = () => {
     if (!gestureHud) return null;
@@ -203,6 +234,53 @@ export function PlayerPage() {
         <span className="cp-player-gesture-hud__detail">{gestureHud.detail}</span>
       </div>
     );
+  };
+
+  const handleDownloadCurrentEpisode = async () => {
+    if (!canDownloadCurrentEpisode || !currentDownloadSourceUrl) {
+      setDownloadMessage("Tập hiện tại chưa có nguồn phù hợp để tải.");
+      return;
+    }
+
+    setDownloadBusy(true);
+    try {
+      await mediaRuntime.startOfflineDownload({
+        mediaId: `${movieSlug}__${formattedEpisodeName}`,
+        movieSlug,
+        movieName: routeState.movieName || movieSlug,
+        episodeName: formattedEpisodeName,
+        episodeSlug,
+        posterUrl: routeState.posterUrl,
+        sourceUrl: currentDownloadSourceUrl,
+        sourceType: currentDownloadSourceType,
+        preferredKind: currentDownloadSourceUrl.toLowerCase().includes(".m3u8") || playerKind === "hls" ? "hls" : "media",
+      });
+      setDownloadMessage(`Đã bắt đầu tải ${formattedEpisodeName}.`);
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : "Không thể bắt đầu tải tập hiện tại.");
+    } finally {
+      setDownloadBusy(false);
+    }
+  };
+
+  const handleOpenDownloadedEpisode = async () => {
+    if (!currentOfflineItem) {
+      setDownloadMessage("Chưa tìm thấy file đã tải cho tập này.");
+      return;
+    }
+    if (!canOpenCurrentOfflineItem) {
+      setDownloadMessage("Bản tải cũ chưa ở dạng file media mở được trên Android. Hãy tải lại để remux.");
+      return;
+    }
+
+    setDownloadBusy(true);
+    try {
+      await mediaRuntime.openOfflineItemExternallyById(currentOfflineItem.id);
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : "Không thể mở file đã tải.");
+    } finally {
+      setDownloadBusy(false);
+    }
   };
 
   const renderSeekFlash = () => {
@@ -225,65 +303,19 @@ export function PlayerPage() {
             <>
               <div className="cp-player-mobile-meta" data-player-control="true">
                 <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
-                <span className="cp-player-mobile-meta__hint">Nhấn 2 lần trái/phải để tua 10 giây · {aspectModeLabel}</span>
               </div>
 
-              <div className="cp-player-mobile-center-controls" data-player-control="true">
-                <button type="button" onClick={() => handleSeekControlPress(-10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Nhấn hai lần để tua lùi 10 giây">
-                  <span className="cp-player-mobile-skip__stack" aria-hidden="true">
-                    <span className="cp-player-mobile-skip__icon"><IconSeekBack className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
-                    <span className="cp-player-mobile-skip__label">10</span>
-                  </span>
-                </button>
-                <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
-                  <span className="cp-player-mobile-play__icon" aria-hidden="true">
-                    {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--xl" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" />}
-                  </span>
-                </button>
-                <button type="button" onClick={() => handleSeekControlPress(10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Nhấn hai lần để tua nhanh 10 giây">
-                  <span className="cp-player-mobile-skip__stack" aria-hidden="true">
-                    <span className="cp-player-mobile-skip__icon"><IconSeekForward className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
-                    <span className="cp-player-mobile-skip__label">10</span>
-                  </span>
-                </button>
-              </div>
+              {showAndroidCenterTransport && (
+                <div className="cp-player-mobile-center-controls" data-player-control="true">
+                  <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
+                    <span className="cp-player-mobile-play__icon" aria-hidden="true">
+                      {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--xl" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" />}
+                    </span>
+                  </button>
+                </div>
+              )}
 
               <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
-                {isCompactControlMenuOpen && (
-                  <div className="cp-player-mobile-menu" data-player-control="true">
-                    <div className="cp-player-mobile-menu__section">
-                      <span className="cp-player-mobile-menu__label">Tỷ lệ phát</span>
-                      <div className="cp-player-mobile-menu__chips">
-                        <button type="button" onClick={() => setAspectMode("contain")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "contain" ? "is-active" : ""}`}>
-                          Vừa khung
-                        </button>
-                        <button type="button" onClick={() => setAspectMode("cover")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "cover" ? "is-active" : ""}`}>
-                          Lấp đầy
-                        </button>
-                        <button type="button" onClick={() => setAspectMode("fill")} className={`cp-player-mobile-menu__chip pointer-events-auto ${playerAspectMode === "fill" ? "is-active" : ""}`}>
-                          Kéo giãn
-                        </button>
-                      </div>
-                    </div>
-                    <div className="cp-player-mobile-menu__actions">
-                      {hasCompactOptionsSheet && (
-                        <button type="button" onClick={() => openSidebarSheet()} className="cp-player-mobile-menu__button pointer-events-auto">
-                          Tập và server
-                        </button>
-                      )}
-                      {isFullscreen && (
-                        <button type="button" onClick={() => toggleFullscreenOrientation()} className="cp-player-mobile-menu__button pointer-events-auto">
-                          <span className="cp-player-mobile-menu__button-icon" aria-hidden="true"><IconRotate className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
-                          {fullscreenOrientationMode === "landscape" ? "Xoay dọc" : "Xoay ngang"}
-                        </button>
-                      )}
-                      <button type="button" onClick={() => toggleAspectMode()} className="cp-player-mobile-menu__button pointer-events-auto">
-                        <span className="cp-player-mobile-menu__button-icon" aria-hidden="true"><IconAspect className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
-                        Tỷ lệ tiếp theo
-                      </button>
-                    </div>
-                  </div>
-                )}
                 <div className="cp-player-mobile-time">
                   <span>{formatDuration(playbackTime)}</span>
                   <span className="cp-player-mobile-time__separator">/</span>
@@ -305,11 +337,21 @@ export function PlayerPage() {
                   aria-label="Thanh tua video"
                 />
                 <div className="cp-player-mobile-actions">
-                  <button type="button" onClick={() => toggleCompactControlMenu()} className="cp-player-mobile-action pointer-events-auto" aria-label="Mở tùy chỉnh trình phát">
-                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconMore className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
+                  <button type="button" onClick={() => toggleAspectMode()} className="cp-player-mobile-action pointer-events-auto" aria-label={`Đổi tỷ lệ video, hiện tại ${aspectModeLabel}`}>
+                    <span className="cp-player-mobile-action__icon" aria-hidden="true">
+                      <IconAspect className="cp-player-svg-icon cp-player-svg-icon--md" />
+                    </span>
                   </button>
+                  {hasCompactOptionsSheet && (
+                    <button type="button" onClick={() => openSidebarSheet()} className="cp-player-mobile-action pointer-events-auto" aria-label="Mở danh sách tập và server">
+                      <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconMore className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
+                    </button>
+                  )}
                   <button type="button" onClick={() => togglePlayerLock()} className="cp-player-mobile-action pointer-events-auto" aria-label="Khóa điều khiển">
                     <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconLock className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
+                  </button>
+                  <button type="button" onClick={() => enterLandscapeFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Xoay ngang" : "Xoay ngang và vào toàn màn hình"}>
+                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconRotate className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
                   </button>
                   <button type="button" onClick={() => onToggleFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>
                     <span className="cp-player-mobile-action__icon" aria-hidden="true">
@@ -489,6 +531,11 @@ export function PlayerPage() {
                 <span className="cp-chip">Tiến trình: {Math.floor(progressPercent)}%</span>
               </div>
             </div>
+            {downloadMessage && (
+              <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
+                {downloadMessage}
+              </p>
+            )}
           </div>
 
           <div className="cp-reveal flex flex-wrap items-center gap-2 text-xs" style={{ animationDelay: "45ms" }}>
@@ -498,6 +545,46 @@ export function PlayerPage() {
             <Link to="/" className="cp-btn cp-btn-ghost">
               Về trang chủ
             </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDownloadCurrentEpisode().catch(() => {
+                    setDownloadBusy(false);
+                  });
+                }}
+                disabled={!canDownloadCurrentEpisode || downloadBusy}
+                className="cp-btn cp-btn-secondary"
+              >
+                {downloadBusy ? "Đang chuẩn bị tải..." : "Tải tập đang phát"}
+              </button>
+            {canOpenCurrentOfflineItem && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleOpenDownloadedEpisode().catch(() => {
+                      setDownloadBusy(false);
+                  });
+                }}
+                disabled={downloadBusy}
+                className="cp-btn cp-btn-secondary"
+                >
+                  {downloadBusy ? "Đang mở..." : "Mở file đã tải"}
+                </button>
+              )}
+            {currentOfflineItem?.status === "completed" && needsOfflineRemuxRedownload(currentOfflineItem) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleDownloadCurrentEpisode().catch(() => {
+                      setDownloadBusy(false);
+                    });
+                  }}
+                  disabled={downloadBusy || !canDownloadCurrentEpisode}
+                  className="cp-btn cp-btn-secondary"
+                >
+                  {downloadBusy ? "Đang tải lại..." : "Tải lại để remux"}
+                </button>
+              )}
             {!isAndroidCompact && (
               <button type="button" onClick={() => setSidebarOpen((prev) => !prev)} className="cp-btn cp-btn-ghost">
                 {sidebarOpen ? "Ẩn danh sách tập" : "Mở danh sách tập"}
@@ -621,7 +708,6 @@ export function PlayerPage() {
             )}
           </div>
         </div>
-
         {isAndroidCompact && !isFullscreen && !isVideoPlayerKind(playerKind) && (
           <div className="cp-mobile-player-actions">
             <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-primary">
