@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createResumeController } from "./resume-controller";
+
+const { upsertContinueWatchingMock, cloudUpsertWatchHistoryMock } = vi.hoisted(() => ({
+  upsertContinueWatchingMock: vi.fn(),
+  cloudUpsertWatchHistoryMock: vi.fn(),
+}));
+
+vi.mock("../../services/library", () => ({
+  upsertContinueWatching: upsertContinueWatchingMock,
+}));
+
+vi.mock("../../services/cloud", () => ({
+  cloudUpsertWatchHistory: cloudUpsertWatchHistoryMock,
+}));
+
+import { createPlaybackProgressWriter } from "./progress-writer";
+
+describe("playback progress writer", () => {
+  beforeEach(() => {
+    upsertContinueWatchingMock.mockReset();
+    cloudUpsertWatchHistoryMock.mockReset();
+    cloudUpsertWatchHistoryMock.mockResolvedValue(undefined);
+  });
+
+  it("captures progress locally and only pushes cloud after a meaningful resume delta", () => {
+    const controller = createResumeController();
+    controller.reset(0);
+
+    const writer = createPlaybackProgressWriter({
+      controller,
+      createPayload: (currentTime, duration, resumeTime) => ({
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        currentTime,
+        resumeTime,
+        duration,
+        updatedAt: 1,
+      }),
+    });
+
+    const video = {
+      currentTime: 10.2,
+      duration: 120,
+    } as HTMLVideoElement;
+
+    writer.capture(video, false);
+    expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+
+    video.currentTime = 10.6;
+    writer.capture(video, false);
+    expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+
+    video.currentTime = 12.4;
+    writer.capture(video, false);
+    expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(2);
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("forces keep and cloud sync on explicit flush", () => {
+    const controller = createResumeController();
+    const writer = createPlaybackProgressWriter({
+      controller,
+      createPayload: (currentTime, duration, resumeTime) => ({
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        currentTime,
+        resumeTime,
+        duration,
+        updatedAt: 1,
+      }),
+    });
+
+    const video = {
+      currentTime: 24,
+      duration: 120,
+    } as HTMLVideoElement;
+
+    writer.capture(video, true);
+
+    expect(upsertContinueWatchingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 24,
+        resumeTime: 24,
+        duration: 120,
+      }),
+      { forceKeep: true }
+    );
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 24,
+        resumeTime: 24,
+      })
+    );
+  });
+
+  it("stores the ending duration as the final progress snapshot", () => {
+    const controller = createResumeController();
+    const writer = createPlaybackProgressWriter({
+      controller,
+      createPayload: (currentTime, duration, resumeTime) => ({
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        currentTime,
+        resumeTime,
+        duration,
+        updatedAt: 1,
+      }),
+    });
+
+    const video = {
+      currentTime: 119.8,
+      duration: 120,
+    } as HTMLVideoElement;
+
+    writer.handleEnded(video);
+
+    expect(controller.getLatestProgress()).toEqual({
+      currentTime: 120,
+      duration: 120,
+      resumeTime: 120,
+    });
+    expect(upsertContinueWatchingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 120,
+      }),
+      { forceKeep: undefined }
+    );
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+  });
+});

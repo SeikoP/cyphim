@@ -9,7 +9,7 @@ export function shouldIgnorePlayerHotkey(target: EventTarget | null): boolean {
   };
   const tagName = candidate.tagName?.toLowerCase();
   if (!tagName) return false;
-  if (["input", "select", "textarea", "button"].includes(tagName)) return true;
+  if (["input", "select", "textarea"].includes(tagName)) return true;
   if (candidate.isContentEditable) return true;
   return Boolean(candidate.closest?.("[data-ignore-player-hotkeys='true']"));
 }

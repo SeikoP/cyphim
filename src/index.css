@@ -964,32 +964,42 @@ select optgroup {
 
   .cp-home-hero-visual {
     position: relative;
-    min-height: 20rem;
+    min-height: 22rem;
   }
 
   .cp-home-poster-wall {
     position: relative;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.85rem;
-    transform: rotate(-6deg);
+    gap: 1rem;
+    transform: rotate(-4deg) translateY(-0.2rem);
+    filter: drop-shadow(0 32px 54px rgba(0, 0, 0, 0.46));
   }
 
   .cp-home-poster-tile {
     position: relative;
     overflow: hidden;
     border-radius: 1.55rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: linear-gradient(180deg, rgba(26, 30, 42, 0.94), rgba(12, 15, 22, 0.98));
-    box-shadow: 0 26px 50px -32px rgba(0, 0, 0, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(180deg, rgba(34, 39, 54, 0.96), rgba(12, 15, 22, 0.99));
+    box-shadow:
+      0 28px 58px -28px rgba(0, 0, 0, 0.88),
+      0 0 0 1px rgba(255, 255, 255, 0.05) inset;
   }
 
   .cp-home-poster-tile::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, transparent, rgba(6, 8, 12, 0.55));
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 36%, rgba(6, 8, 12, 0.44) 72%, rgba(6, 8, 12, 0.72) 100%),
+      radial-gradient(circle at 50% 14%, rgba(255, 209, 102, 0.12), transparent 34%);
     pointer-events: none;
+  }
+
+  .cp-home-poster-tile img {
+    transform: scale(1.04);
+    filter: saturate(1.08) contrast(1.05) brightness(1.04);
   }
 
   .cp-home-floating-card {
@@ -1112,18 +1122,19 @@ select optgroup {
     position: relative;
     isolation: isolate;
     justify-self: end;
-    width: min(100%, 15.5rem);
-    min-height: 21rem;
+    width: min(100%, 17.5rem);
+    min-height: 24rem;
     overflow: hidden;
-    border-radius: 1.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 1.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)),
       rgba(9, 12, 18, 0.88);
     box-shadow:
-      0 32px 70px -34px rgba(0, 0, 0, 0.98),
-      0 0 0 1px rgba(255, 255, 255, 0.04) inset;
-    transform: rotate(1.5deg);
+      0 38px 90px -34px rgba(0, 0, 0, 0.98),
+      0 16px 34px rgba(0, 0, 0, 0.28),
+      0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+    transform: rotate(1deg) translateY(-0.35rem);
   }
 
   .cp-home-spotlight-poster-card--trend {
@@ -1144,14 +1155,15 @@ select optgroup {
   .cp-home-spotlight-poster-card img {
     width: 100%;
     height: 100%;
-    min-height: 21rem;
+    min-height: 24rem;
     object-fit: cover;
-    transform: scale(1.015);
+    transform: scale(1.035);
+    filter: saturate(1.08) contrast(1.08);
   }
 
   .cp-home-spotlight-poster-fallback {
     display: grid;
-    min-height: 21rem;
+    min-height: 24rem;
     place-items: center;
     background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(15, 23, 42, 0.94));
     color: rgba(255, 255, 255, 0.78);
@@ -1989,15 +2001,16 @@ select optgroup {
     padding: 0.95rem;
   }
 
-  .cp-player-layout {
-    display: grid;
-    gap: 1.25rem;
-    justify-items: center;
-  }
+.cp-player-layout {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: center;
+  align-items: start;
+}
 
-  .cp-player-main {
-    width: 100%;
-    max-width: 1120px;
+.cp-player-main {
+  width: 100%;
+  max-width: 1120px;
     margin-inline: auto;
   }
 
@@ -2843,9 +2856,9 @@ select optgroup {
     box-shadow: var(--cp-shadow-soft);
   }
 
-  .cp-player-sidebar-compact {
-    max-width: 1120px;
-  }
+.cp-player-sidebar-compact {
+  max-width: 1120px;
+}
 
   .cp-mobile-player-actions {
     display: grid;
@@ -2902,9 +2915,51 @@ select optgroup {
     grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
   }
 
-  .cp-player-layout-expanded {
+.cp-player-layout-expanded {
+  width: 100%;
+}
+
+@media (min-width: 1180px) {
+  .cp-player-layout {
     width: 100%;
+    grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.62fr);
+    justify-items: stretch;
   }
+
+  .cp-player-main {
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  .cp-player-sidebar {
+    position: sticky;
+    top: 1.5rem;
+    max-width: none;
+  }
+
+  .cp-player-layout-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cp-player-layout-expanded .cp-player-main {
+    max-width: min(100%, 1560px);
+    margin-inline: auto;
+  }
+
+  .cp-player-layout-expanded .cp-player-stage {
+    border-radius: 1.9rem;
+  }
+
+  .cp-player-layout-expanded .cp-player-sidebar {
+    position: static;
+    max-width: min(100%, 1560px);
+    margin-inline: auto;
+  }
+
+  .cp-player-sidebar-compact {
+    max-width: min(100%, 1560px);
+  }
+}
 
   .cp-episode-grid {
     display: grid;

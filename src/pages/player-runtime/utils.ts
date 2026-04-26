@@ -1,0 +1,110 @@
+import type { ContinueWatchingItem } from "../../services/library";
+import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
+import type { PlayerKind, TapZone } from "./types";
+
+export type HlsErrorDataLike = {
+  type?: unknown;
+  details?: string;
+  fatal?: boolean;
+  response?: { code?: unknown; text?: unknown };
+  error?: unknown;
+  reason?: unknown;
+};
+
+export type ScreenOrientationWithControls = ScreenOrientation & {
+  lock?: (orientation: string) => Promise<void>;
+  unlock?: () => void;
+};
+
+export interface PlaybackRouteState {
+  embedUrl: string;
+  m3u8Url: string;
+  mpegtsUrl: string;
+  mediaUrl: string;
+  resumeAt: number;
+  movieSlug: string;
+  movieName: string;
+  posterUrl: string;
+  episodeName: string;
+  episodeSlug: string;
+  serverName: string;
+}
+
+export function createPlaybackRouteState(searchParams: URLSearchParams): PlaybackRouteState {
+  return {
+    embedUrl: searchParams.get("embedUrl") || "",
+    m3u8Url: searchParams.get("m3u8Url") || "",
+    mpegtsUrl: searchParams.get("mpegtsUrl") || "",
+    mediaUrl: searchParams.get("mediaUrl") || "",
+    resumeAt: Number(searchParams.get("resumeAt") || "0"),
+    movieSlug: searchParams.get("movieSlug") || "unknown",
+    movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
+    posterUrl: searchParams.get("posterUrl") || "",
+    episodeName: searchParams.get("episodeName") || "tap-1",
+    episodeSlug: searchParams.get("episodeSlug") || "",
+    serverName: searchParams.get("serverName") || "",
+  };
+}
+
+export function isAndroidCompactRuntime(runtimeStatus: AppRuntimeStatus | null): boolean {
+  return runtimeStatus?.config.uiProfile === "android-compact";
+}
+
+export function isVideoPlayerKind(kind: PlayerKind): boolean {
+  return kind === "hls" || kind === "media" || kind === "mpegts";
+}
+
+export function clampNumber(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function getTapZone(clientX: number, rect: DOMRect): TapZone {
+  const relativeX = clientX - rect.left;
+  if (relativeX <= rect.width * 0.32) return "left";
+  if (relativeX >= rect.width * 0.68) return "right";
+  return "center";
+}
+
+export function getScreenOrientationControls(): ScreenOrientationWithControls | null {
+  if (typeof screen === "undefined" || !screen.orientation) return null;
+  return screen.orientation as ScreenOrientationWithControls;
+}
+
+export function getHlsErrorText(data: HlsErrorDataLike): string {
+  const rawError = (data as { error?: unknown }).error;
+  if (typeof rawError === "string" && rawError.trim()) return rawError.trim();
+  const reason = (data as { reason?: unknown }).reason;
+  if (typeof reason === "string" && reason.trim()) return reason.trim();
+  const response = data.response as { code?: unknown; text?: unknown } | undefined;
+  if (response && typeof response.code === "number") return `HTTP ${response.code}`;
+  if (response && typeof response.text === "string" && response.text.trim()) return response.text.trim();
+  return data.details || "Lỗi phát HLS";
+}
+
+export function pickNewestProgress(
+  routeResumeAt: number,
+  localItem: ContinueWatchingItem | null,
+  cloudItem: ContinueWatchingItem | null
+): ContinueWatchingItem | null {
+  const candidates = [localItem, cloudItem].filter((item): item is ContinueWatchingItem => Boolean(item));
+  if (candidates.length === 0) {
+    if (routeResumeAt > 0) {
+      return {
+        movieSlug: "",
+        movieName: "",
+        posterUrl: "",
+        episodeName: "",
+        currentTime: routeResumeAt,
+        resumeTime: routeResumeAt,
+        duration: 0,
+        updatedAt: 0,
+      };
+    }
+    return null;
+  }
+
+  return candidates.sort((left, right) => {
+    if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt;
+    return (right.resumeTime ?? right.currentTime) - (left.resumeTime ?? left.currentTime);
+  })[0];
+}

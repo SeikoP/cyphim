@@ -15,6 +15,12 @@ describe("player hotkeys", () => {
     expect(getPlayerHotkeyAction({ code: "Space", key: " ", target: input })).toBeNull();
   });
 
+  it("still handles hotkeys when a button has focus", () => {
+    const button = { tagName: "BUTTON" } as unknown as EventTarget;
+    expect(shouldIgnorePlayerHotkey(button)).toBe(false);
+    expect(getPlayerHotkeyAction({ code: "ArrowLeft", key: "ArrowLeft", target: button })).toBe("seek-backward");
+  });
+
   it("ignores elements explicitly opted out", () => {
     const child = {
       tagName: "SPAN",
