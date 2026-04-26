@@ -28,7 +28,12 @@ fn sync_android_dir(relative_source: &str, relative_target: &[&str]) {
     let manifest_dir =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("missing CARGO_MANIFEST_DIR"));
     let source_root = manifest_dir.join(relative_source);
-    let mut target_root = manifest_dir.join("gen").join("android").join("app").join("src").join("main");
+    let mut target_root = manifest_dir
+        .join("gen")
+        .join("android")
+        .join("app")
+        .join("src")
+        .join("main");
     for segment in relative_target {
         target_root = target_root.join(segment);
     }
