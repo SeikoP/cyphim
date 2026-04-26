@@ -303,24 +303,52 @@ fn android_ffmpeg_binary_name() -> &'static str {
 fn android_native_library_dir() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     {
-        let ld_library_path = std::env::var_os("LD_LIBRARY_PATH")?;
-        let mut fallback_dir = None;
+        if let Some(ld_library_path) = std::env::var_os("LD_LIBRARY_PATH") {
+            let mut fallback_dir = None;
 
-        for entry in std::env::split_paths(&ld_library_path) {
-            if !entry.is_dir() {
-                continue;
+            for entry in std::env::split_paths(&ld_library_path) {
+                if !entry.is_dir() {
+                    continue;
+                }
+
+                if fallback_dir.is_none() {
+                    fallback_dir = Some(entry.clone());
+                }
+
+                if entry.join("libcyphim_lib.so").is_file()
+                    || entry.join(android_ffmpeg_binary_name()).is_file()
+                {
+                    return Some(entry);
+                }
             }
 
-            if fallback_dir.is_none() {
-                fallback_dir = Some(entry.clone());
-            }
-
-            if entry.join("libcyphim_lib.so").is_file() {
-                return Some(entry);
+            if fallback_dir.is_some() {
+                return fallback_dir;
             }
         }
 
-        fallback_dir
+        if let Ok(maps) = fs::read_to_string("/proc/self/maps") {
+            for line in maps.lines() {
+                let Some(path) = line.split_whitespace().last() else {
+                    continue;
+                };
+                if !path.starts_with('/') {
+                    continue;
+                }
+                if !path.ends_with("/libcyphim_lib.so") && !path.ends_with("/libffmpeg_exec.so") {
+                    continue;
+                }
+
+                let candidate = Path::new(path).parent().map(PathBuf::from);
+                if let Some(dir) = candidate {
+                    if dir.join(android_ffmpeg_binary_name()).is_file() {
+                        return Some(dir);
+                    }
+                }
+            }
+        }
+
+        None
     }
 
     #[cfg(not(target_os = "android"))]
