@@ -2044,6 +2044,9 @@ select optgroup {
     position: fixed;
     inset: 0;
     z-index: 1200;
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
     width: var(--cp-player-viewport-width, 100vw);
     height: var(--cp-player-viewport-height, 100dvh);
     min-height: 0;
@@ -2059,7 +2062,7 @@ select optgroup {
     aspect-ratio: auto;
     border-radius: 0;
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     align-items: center;
     justify-content: center;
     min-height: 0;
@@ -2074,7 +2077,7 @@ select optgroup {
     max-height: 100%;
     border-radius: 0;
     aspect-ratio: auto;
-    object-fit: contain;
+    object-fit: cover;
     object-position: center center;
   }
 
@@ -2112,10 +2115,12 @@ select optgroup {
 
   .cp-player-progress {
     width: 100%;
-    height: 0.42rem;
+    height: 0.52rem;
     appearance: none;
     border-radius: 999px;
-    background: linear-gradient(90deg, rgba(255, 92, 69, 0.88), rgba(216, 162, 76, 0.92));
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.34);
     cursor: pointer;
   }
 
@@ -2169,6 +2174,16 @@ select optgroup {
     font-weight: 700;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
+  }
+
+  .cp-player-icon-compact {
+    min-height: 3rem;
+    min-width: 3rem;
+  }
+
+  .cp-player-icon-large {
+    min-height: 4.35rem;
+    min-width: 4.35rem;
   }
 
   .cp-player-icon:hover {
@@ -2361,7 +2376,7 @@ select optgroup {
     display: flex;
     flex-direction: column;
     gap: 0.56rem;
-    padding: 4.6rem 0.85rem max(0.88rem, env(safe-area-inset-bottom));
+    padding: 3.8rem 0.85rem max(0.88rem, env(safe-area-inset-bottom));
     background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.14) 10%, rgba(4, 6, 10, 0.82) 52%, rgba(4, 6, 10, 0.96));
   }
 
@@ -2702,6 +2717,123 @@ select optgroup {
     letter-spacing: 0.01em;
   }
 
+  .cp-player-desktop-overlay {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1rem 1.1rem 1.1rem;
+    background:
+      linear-gradient(180deg, rgba(5, 7, 11, 0.7) 0%, rgba(5, 7, 11, 0.18) 16%, transparent 30%, transparent 58%, rgba(5, 7, 11, 0.18) 76%, rgba(5, 7, 11, 0.84) 100%);
+  }
+
+  .cp-player-desktop-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-inline: 0.1rem;
+  }
+
+  .cp-player-desktop-badge {
+    display: inline-flex;
+    max-width: min(42rem, 68%);
+    flex-direction: column;
+    gap: 0.18rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(7, 10, 16, 0.52);
+    padding: 0.72rem 0.9rem;
+    color: #fff;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .cp-player-desktop-badge__title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .cp-player-desktop-badge__meta {
+    color: #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  .cp-player-desktop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .cp-player-chip-button {
+    display: inline-flex;
+    min-height: 2.45rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(7, 10, 16, 0.62);
+    color: #fff;
+    padding: 0.56rem 0.95rem;
+    font-size: 0.78rem;
+    font-weight: 800;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+  }
+
+  .cp-player-chip-button:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+  }
+
+  .cp-player-desktop-center {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transform: translate(-50%, -58%);
+  }
+
+  .cp-player-desktop-skip {
+    position: relative;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.28);
+  }
+
+  .cp-player-desktop-skip__label {
+    position: absolute;
+    right: 0.56rem;
+    bottom: 0.48rem;
+    color: #fff7ed;
+    font-size: 0.64rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .cp-player-desktop-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 0.58rem;
+    margin-top: auto;
+    padding-inline: 0.1rem;
+    padding-bottom: 0.1rem;
+  }
+
+  .cp-player-desktop-progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
   .cp-player-sidebar {
     width: 100%;
     max-width: 1120px;
@@ -2853,6 +2985,18 @@ select optgroup {
   }
 
   @media (min-width: 1024px) {
+    .cp-player-desktop-overlay {
+      padding: 1.15rem 1.2rem 1.2rem;
+    }
+
+    .cp-player-desktop-badge {
+      max-width: min(44rem, 66%);
+    }
+
+    .cp-player-desktop-center {
+      gap: 1.15rem;
+    }
+
     .cp-home-hero-shell {
       display: grid;
       grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr);
