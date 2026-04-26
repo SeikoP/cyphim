@@ -1,0 +1,76 @@
+name: Build Desktop
+description: Build and package CyPhim Windows desktop artifacts for CI or release workflows.
+
+inputs:
+  version:
+    description: Version string to sync into the workspace before the build.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: "24"
+        cache: npm
+
+    - name: Setup Rust (Windows x64)
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: x86_64-pc-windows-msvc
+
+    - name: Rust cache
+      uses: swatinem/rust-cache@v2
+      with:
+        workspaces: "./src-tauri -> target"
+
+    - name: Install npm dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Sync release version into workspace
+      shell: bash
+      run: npm run version:sync -- "${{ inputs.version }}"
+
+    - name: Validate desktop build env
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -n "${VITE_SUPABASE_URL:-}" || { echo "Missing environment var VITE_SUPABASE_URL"; exit 1; }
+        test -n "${VITE_SUPABASE_ANON_KEY:-}" || { echo "Missing environment var VITE_SUPABASE_ANON_KEY"; exit 1; }
+        test -n "${VITE_TMDB_TOKEN:-}" || { echo "Missing environment var VITE_TMDB_TOKEN"; exit 1; }
+
+    - name: Build Tauri desktop (Windows)
+      shell: bash
+      run: npm run desktop:build
+
+    - name: Package desktop artifacts
+      shell: pwsh
+      run: |
+        $artifactDir = Join-Path $PWD "ci-artifacts/desktop"
+        New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+
+        $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $msi = Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+        if (-not $exe -and -not $msi) {
+          throw "Desktop build did not produce EXE or MSI artifacts."
+        }
+
+        if ($exe) {
+          Copy-Item $exe.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe") -Force
+        }
+
+        if ($msi) {
+          Copy-Item $msi.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi") -Force
+        }
+
+        if ($env:GITHUB_STEP_SUMMARY) {
+          Add-Content $env:GITHUB_STEP_SUMMARY "## Desktop build"
+          Add-Content $env:GITHUB_STEP_SUMMARY ""
+          Get-ChildItem $artifactDir | ForEach-Object {
+            Add-Content $env:GITHUB_STEP_SUMMARY "- $($_.Name)"
+          }
+          Add-Content $env:GITHUB_STEP_SUMMARY ""
+        }

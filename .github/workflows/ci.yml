@@ -7,13 +7,41 @@ on:
       - develop
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    name: quality
+    runs-on: ubuntu-22.04
+    env:
+      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Setup system packages for Tauri checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -21,8 +49,27 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Validate dev environment vars
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${VITE_SUPABASE_URL:-}" || { echo "Missing repository var VITE_SUPABASE_URL"; exit 1; }
+          test -n "${VITE_SUPABASE_ANON_KEY:-}" || { echo "Missing repository var VITE_SUPABASE_ANON_KEY"; exit 1; }
+          test -n "${VITE_TMDB_TOKEN:-}" || { echo "Missing repository var VITE_TMDB_TOKEN"; exit 1; }
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Lint
         run: npm run lint
@@ -32,3 +79,17 @@ jobs:
 
       - name: Build frontend
         run: npm run vite:build
+
+      - name: Cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Append summary
+        shell: bash
+        run: |
+          {
+            echo "## CI summary"
+            echo ""
+            echo "- Branch/ref: \`${GITHUB_REF_NAME}\`"
+            echo "- Frontend checks: typecheck, lint, test, vite build"
+            echo "- Rust check: \`cargo check --manifest-path src-tauri/Cargo.toml\`"
+          } >> "$GITHUB_STEP_SUMMARY"
