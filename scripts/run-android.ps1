@@ -86,7 +86,8 @@ $env:ANDROID_HOME = $androidHome
 $env:ANDROID_SDK_ROOT = $androidHome
 $env:NDK_HOME = $ndkHome
 $env:ANDROID_NDK_HOME = $ndkHome
-$env:PATH = "$javaHome\bin;$androidHome\platform-tools;$cmdlineToolsBin;$nodeScripts;$nodeModulesBin;$cargoBin;$env:PATH"
+$ndkToolchainBin = Join-Path $ndkHome "toolchains\llvm\prebuilt\windows-x86_64\bin"
+$env:PATH = "$javaHome\bin;$androidHome\platform-tools;$cmdlineToolsBin;$ndkToolchainBin;$nodeScripts;$nodeModulesBin;$cargoBin;$env:PATH"
 
 Push-Location $projectRoot
 try {
