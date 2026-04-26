@@ -4,6 +4,10 @@ import path from "node:path";
 const projectRoot = process.cwd();
 const sourceRoot = path.join(projectRoot, "src-tauri", "icons", "android");
 const targetRoot = path.join(projectRoot, "src-tauri", "gen", "android", "app", "src", "main", "res");
+const staleGeneratedResources = [
+  path.join(targetRoot, "drawable", "ic_launcher_background.xml"),
+  path.join(targetRoot, "drawable-v24", "ic_launcher_foreground.xml")
+];
 
 function copyDirectory(sourceDir, targetDir) {
   fs.mkdirSync(targetDir, { recursive: true });
@@ -32,6 +36,11 @@ function main() {
   }
 
   copyDirectory(sourceRoot, targetRoot);
+  for (const staleResourcePath of staleGeneratedResources) {
+    if (fs.existsSync(staleResourcePath)) {
+      fs.rmSync(staleResourcePath, { force: true });
+    }
+  }
   console.log(`Đã đồng bộ Android launcher icons từ ${sourceRoot} -> ${targetRoot}`);
 }
 

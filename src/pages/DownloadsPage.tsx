@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { mediaRuntime } from "../runtime";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { getOfflineDownloads, inferOfflineDownloadKind, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
+import {
+  canOpenOfflineItemExternally,
+  getOfflineDownloads,
+  inferOfflineDownloadKind,
+  needsOfflineRemuxRedownload,
+  onOfflineDownloadsUpdated,
+  type OfflineDownloadItem,
+} from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
 import { formatEpisodeLabel } from "../services/text";
 
@@ -48,11 +55,6 @@ export function DownloadsPage() {
 
   const retryOfflineDownload = async (item: OfflineDownloadItem) => {
     const resolvedKind = inferOfflineDownloadKind(item);
-    const sourceType = inferOfflineSourceType(item.sourceUrl, resolvedKind);
-
-    if (sourceType === "hls") {
-      throw new Error("Bản tải cũ đang dùng nguồn HLS, không còn được thử lại. Hãy xóa và tải lại từ chi tiết phim bằng nguồn embed.");
-    }
 
     setBusyId(item.id);
     try {
@@ -63,7 +65,8 @@ export function DownloadsPage() {
         episodeName: item.episodeName,
         posterUrl: item.posterUrl,
         sourceUrl: item.sourceUrl,
-        preferredKind: "media",
+        sourceType: item.sourceType || inferOfflineSourceType(item.sourceUrl, resolvedKind),
+        preferredKind: resolvedKind,
       });
     } finally {
       setBusyId("");
@@ -80,7 +83,12 @@ export function DownloadsPage() {
   };
 
   const renderCard = (item: OfflineDownloadItem) => {
-    const sourceType = inferOfflineSourceType(item.sourceUrl, inferOfflineDownloadKind(item));
+    const sourceType = item.sourceType || inferOfflineSourceType(item.sourceUrl, inferOfflineDownloadKind(item));
+    const storageFormatLabel = item.storageFormat === "hls-folder" ? "HLS folder fallback" : "File media";
+    const containerLabel = item.containerFormat ? item.containerFormat.toUpperCase() : "";
+    const failureMeta = [item.failureCode, item.failureStep].filter(Boolean).join(" / ");
+    const canOpenCompletedItem = item.status === "completed" && (!isAndroid || canOpenOfflineItemExternally(item));
+    const needsRedownloadAsMedia = Boolean(isAndroid && needsOfflineRemuxRedownload(item));
 
     return (
       <article key={item.id} className={`cp-soft-row flex gap-3 ${isAndroidCompact ? "p-2.5" : ""}`}>
@@ -111,11 +119,23 @@ export function DownloadsPage() {
           )}
 
           {item.status !== "downloading" && <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>}
+          <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-500">
+            <span>Nguồn: {sourceType}</span>
+            {item.status === "completed" && <span>Dạng lưu: {storageFormatLabel}</span>}
+            {containerLabel && <span>Định dạng: {containerLabel}</span>}
+            {item.streamKind && <span>Stream: {item.streamKind}</span>}
+          </div>
 
           {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
           {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
+          {failureMeta && <p className="mt-1 text-[11px] text-rose-200">Lỗi: {failureMeta}</p>}
+          {needsRedownloadAsMedia && (
+            <p className="mt-1 text-[11px] text-amber-200">
+              Bản tải cũ đang ở dạng HLS folder. Android Files/Gallery thường không mở được kiểu này. Hãy tải lại để remux ra file media.
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
-            {item.status === "completed" && (
+            {canOpenCompletedItem && (
               isAndroid ? (
                 <button
                   type="button"
@@ -147,7 +167,21 @@ export function DownloadsPage() {
                 </>
               )
             )}
-            {item.status === "failed" && sourceType !== "hls" && (
+            {needsRedownloadAsMedia && (
+              <button
+                type="button"
+                onClick={() => {
+                  retryOfflineDownload(item).catch(() => {
+                    setBusyId("");
+                  });
+                }}
+                disabled={busyId === item.id}
+                className="cp-btn cp-btn-secondary text-xs"
+              >
+                {busyId === item.id ? "Đang tải lại..." : "Tải lại để remux"}
+              </button>
+            )}
+            {item.status === "failed" && (
               <button
                 type="button"
                 onClick={() => {
@@ -160,9 +194,6 @@ export function DownloadsPage() {
               >
                 {busyId === item.id ? "Đang thử lại..." : "Thử lại"}
               </button>
-            )}
-            {item.status === "failed" && sourceType === "hls" && (
-              <span className="text-xs text-amber-200">Bản tải cũ dùng HLS, hãy xóa và tải lại từ nguồn embed.</span>
             )}
             {item.status === "downloading" && (
               <span className="text-xs text-amber-200">{isAndroid ? "Đang tải... tránh để hệ thống dừng app." : "Đang tải... (không đóng app)"}</span>
@@ -220,7 +251,7 @@ export function DownloadsPage() {
                         {activeItems.length === 0 ? <div className="cp-control-slab text-sm text-slate-400">Không có tác vụ tải đang chạy.</div> : <div className="cp-soft-list">{activeItems.map(renderCard)}</div>}
                     </section>
                     <section className="space-y-3 lg:col-span-1">
-                        <h2 className="cp-title-section">Sẵn sàng xem</h2>
+                        <h2 className="cp-title-section">Sẵn sàng mở</h2>
                         {readyItems.length === 0 ? <div className="cp-control-slab text-sm text-slate-400">Chưa có phim tải xong.</div> : <div className="cp-soft-list">{readyItems.map(renderCard)}</div>}
                     </section>
                     <section className="space-y-3 lg:col-span-1">

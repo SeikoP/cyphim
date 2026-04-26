@@ -2066,12 +2066,13 @@ select optgroup {
     border-radius: 0;
     border: none;
     background: #000;
-    padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left));
+    overflow: hidden;
+    padding: 0;
   }
 
   .cp-player-shell-fullscreen .cp-player-media-frame {
-    width: 100%;
-    height: 100%;
+    width: var(--cp-player-viewport-width, 100vw);
+    height: var(--cp-player-viewport-height, 100dvh);
     aspect-ratio: auto;
     border-radius: 0;
     display: flex;
@@ -2084,15 +2085,27 @@ select optgroup {
 
   .cp-player-shell-fullscreen .cp-player-media-frame video,
   .cp-player-shell-fullscreen .cp-player-media-frame iframe {
-    width: 100%;
-    height: 100%;
-    max-width: 100%;
-    max-height: 100%;
-    border-radius: 0;
-    aspect-ratio: auto;
-    object-fit: cover;
-    object-position: center center;
-  }
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 0;
+      aspect-ratio: auto;
+      object-fit: contain;
+      object-position: center center;
+    }
+
+  .cp-player-shell-fullscreen .cp-player-media-frame .cp-player-video--aspect-contain {
+      object-fit: contain;
+    }
+
+  .cp-player-shell-fullscreen .cp-player-media-frame .cp-player-video--aspect-cover {
+      object-fit: cover;
+    }
+
+  .cp-player-shell-fullscreen .cp-player-media-frame .cp-player-video--aspect-fill {
+      object-fit: fill;
+    }
 
   .cp-player-video {
     transition: object-fit 0.18s ease;
@@ -2113,6 +2126,11 @@ select optgroup {
   .cp-player-shell-fullscreen-landscape {
     align-items: stretch;
     justify-content: stretch;
+  }
+
+  .cp-player-shell-fullscreen-landscape .cp-player-media-frame {
+    width: 100vw;
+    height: 100dvh;
   }
 
   .cp-player-shell-fullscreen-portrait {
@@ -2384,14 +2402,14 @@ select optgroup {
   }
 
   .cp-player-controls-mobile {
-    position: absolute;
-    inset: auto 0 0 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.56rem;
-    padding: 3.8rem 0.85rem max(0.88rem, env(safe-area-inset-bottom));
-    background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.14) 10%, rgba(4, 6, 10, 0.82) 52%, rgba(4, 6, 10, 0.96));
-  }
+      position: absolute;
+      inset: auto 0 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.48rem;
+      padding: 1.7rem max(0.7rem, env(safe-area-inset-right)) max(0.8rem, env(safe-area-inset-bottom)) max(0.7rem, env(safe-area-inset-left));
+      background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.14) 10%, rgba(4, 6, 10, 0.82) 52%, rgba(4, 6, 10, 0.96));
+    }
 
   .cp-player-controls-mobile-fullscreen {
     padding-bottom: max(0.95rem, env(safe-area-inset-bottom));
@@ -2451,26 +2469,6 @@ select optgroup {
 
   .cp-player-mobile-overlay.is-visible .cp-player-controls-mobile {
     transform: translateY(0) scale(1);
-  }
-
-  .cp-player-mobile-menu {
-    position: absolute;
-    right: max(0.8rem, env(safe-area-inset-right));
-    bottom: calc(max(0.88rem, env(safe-area-inset-bottom)) + 4.8rem);
-    z-index: 14;
-    display: flex;
-    width: min(19rem, calc(100vw - 1.6rem));
-    flex-direction: column;
-    gap: 0.75rem;
-    border-radius: 1.15rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(7, 10, 16, 0.86);
-    padding: 0.9rem;
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.36);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    transform-origin: bottom right;
-    animation: cp-player-menu-pop 240ms cubic-bezier(.18,.88,.22,1) both;
   }
 
   .cp-player-mobile-menu__section {
@@ -2582,11 +2580,12 @@ select optgroup {
     align-items: center;
     gap: 0.8rem;
     z-index: 12;
+    pointer-events: none;
   }
 
   .cp-player-mobile-center-button {
-    min-height: 3.2rem;
-    min-width: 3.2rem;
+    min-height: 2.9rem;
+    min-width: 2.9rem;
     background: rgba(6, 8, 14, 0.58);
     box-shadow: 0 22px 52px rgba(0, 0, 0, 0.34);
     backdrop-filter: blur(16px);
@@ -2601,9 +2600,9 @@ select optgroup {
   }
 
   .cp-player-mobile-center-button-primary {
-    min-height: 4rem;
-    min-width: 4rem;
-    background: rgba(229, 9, 20, 0.3);
+    min-height: 3.35rem;
+    min-width: 3.35rem;
+    background: rgba(9, 11, 16, 0.72);
     border-color: rgba(255, 255, 255, 0.18);
   }
 
@@ -2631,8 +2630,8 @@ select optgroup {
 
   .cp-player-mobile-play__icon {
     display: inline-flex;
-    width: 1.42rem;
-    height: 1.42rem;
+    width: 1.2rem;
+    height: 1.2rem;
     align-items: center;
     justify-content: center;
   }
@@ -2658,37 +2657,42 @@ select optgroup {
 
   .cp-player-mobile-actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.48rem;
+    gap: 0.2rem;
+    align-self: flex-end;
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(6, 8, 13, 0.78);
+    padding: 0.18rem;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .cp-player-mobile-action {
     display: inline-flex;
-    min-height: 2.55rem;
-    min-width: 2.55rem;
+    min-height: 2.22rem;
+    min-width: 2.22rem;
     align-items: center;
     justify-content: center;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(9, 11, 16, 0.78);
+    border: 1px solid transparent;
+    background: transparent;
     color: #fff7ed;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
   }
 
   .cp-player-mobile-action:hover {
     background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.22);
-    transform: translateY(-1px);
+    border-color: rgba(255, 255, 255, 0.14);
   }
 
   .cp-player-mobile-action__icon {
     display: inline-flex;
-    width: 1.05rem;
-    height: 1.05rem;
+    width: 0.98rem;
+    height: 0.98rem;
     align-items: center;
     justify-content: center;
   }

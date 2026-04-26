@@ -32,16 +32,19 @@ export type SeekFlash = {
 } | null;
 
 export interface PlaybackPlatformProfile {
+  platformTarget: "android" | "desktop";
   startupTimeoutMs: number;
   startupRetryIntervalMs: number;
   startupRetryAttempts: number;
   autoHideDelayMs: number;
   defaultAspectMode: PlayerAspectMode;
-  fullscreenAspectMode: PlayerAspectMode;
+  fullscreenAspectModeLandscape: PlayerAspectMode;
+  fullscreenAspectModePortrait: PlayerAspectMode;
   initialSidebarOpen: boolean;
   theaterModeDefault: boolean;
   allowVideoFullscreenFallback: boolean;
   compactUi: boolean;
+  showCenterTransportWhilePlaying: boolean;
 }
 
 export interface PlaybackStartupGateResult {

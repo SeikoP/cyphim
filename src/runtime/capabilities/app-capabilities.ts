@@ -5,7 +5,7 @@ export interface AppRuntimeCapabilities {
   notifications: boolean;
   offlineDownload: boolean;
   offlineLocalPipeline: boolean;
-  offlineAndroidDirect: boolean;
+  offlineAndroidNative: boolean;
   offlineServerPipeline: boolean;
   directHls: boolean;
   nativeHls: boolean;
@@ -37,15 +37,15 @@ function canUseNativeHls(): boolean {
 
 export function detectAppRuntimeCapabilities(config: AppRuntimeConfig): AppRuntimeCapabilities {
   const offlineLocalPipeline = config.offlineDownloadProvider === "desktop-local";
-  const offlineAndroidDirect = config.offlineDownloadProvider === "android-direct";
+  const offlineAndroidNative = config.offlineDownloadProvider === "android-native";
   const offlineServerPipeline = config.offlineDownloadProvider === "server-assisted";
 
   return {
     tauri: config.mode === "tauri",
     notifications: typeof Notification !== "undefined" || config.mode === "tauri",
-    offlineDownload: offlineLocalPipeline || offlineAndroidDirect || offlineServerPipeline,
+    offlineDownload: offlineLocalPipeline || offlineAndroidNative || offlineServerPipeline,
     offlineLocalPipeline,
-    offlineAndroidDirect,
+    offlineAndroidNative,
     offlineServerPipeline,
     directHls: typeof MediaSource !== "undefined",
     nativeHls: canUseNativeHls(),

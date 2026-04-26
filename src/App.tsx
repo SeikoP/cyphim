@@ -3,23 +3,24 @@ import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
+import { importWithRetry } from "./lib/lazy-with-retry";
 import { startAppRuntimeServices } from "./runtime/bootstrap/app-bootstrap";
 
-const Header = lazy(() => import("./components/Header").then((module) => ({ default: module.Header })));
-const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })));
-const CatalogPage = lazy(() => import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })));
-const ActorPage = lazy(() => import("./pages/ActorPage").then((module) => ({ default: module.ActorPage })));
-const MovieDetailPage = lazy(() => import("./pages/MovieDetailPage").then((module) => ({ default: module.MovieDetailPage })));
-const PlayerPage = lazy(() => import("./pages/PlayerPage").then((module) => ({ default: module.PlayerPage })));
-const DownloadsPage = lazy(() => import("./pages/DownloadsPage").then((module) => ({ default: module.DownloadsPage })));
-const HistoryPage = lazy(() => import("./pages/HistoryPage").then((module) => ({ default: module.HistoryPage })));
-const WatchlistPage = lazy(() => import("./pages/WatchlistPage").then((module) => ({ default: module.WatchlistPage })));
-const SearchPage = lazy(() => import("./pages/SearchPage").then((module) => ({ default: module.SearchPage })));
-const KeywordPage = lazy(() => import("./pages/KeywordPage").then((module) => ({ default: module.KeywordPage })));
-const SettingsPage = lazy(() => import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
-const CategoryPage = lazy(() => import("./pages/CategoryPage").then((module) => ({ default: module.CategoryPage })));
-const AuthPage = lazy(() => import("./pages/AuthPage").then((module) => ({ default: module.AuthPage })));
-const RankingPage = lazy(() => import("./pages/RankingPage").then((module) => ({ default: module.RankingPage })));
+const Header = lazy(() => importWithRetry("Header", () => import("./components/Header")).then((module) => ({ default: module.Header })));
+const HomePage = lazy(() => importWithRetry("HomePage", () => import("./pages/HomePage")).then((module) => ({ default: module.HomePage })));
+const CatalogPage = lazy(() => importWithRetry("CatalogPage", () => import("./pages/CatalogPage")).then((module) => ({ default: module.CatalogPage })));
+const ActorPage = lazy(() => importWithRetry("ActorPage", () => import("./pages/ActorPage")).then((module) => ({ default: module.ActorPage })));
+const MovieDetailPage = lazy(() => importWithRetry("MovieDetailPage", () => import("./pages/MovieDetailPage")).then((module) => ({ default: module.MovieDetailPage })));
+const PlayerPage = lazy(() => importWithRetry("PlayerPage", () => import("./pages/PlayerPage")).then((module) => ({ default: module.PlayerPage })));
+const DownloadsPage = lazy(() => importWithRetry("DownloadsPage", () => import("./pages/DownloadsPage")).then((module) => ({ default: module.DownloadsPage })));
+const HistoryPage = lazy(() => importWithRetry("HistoryPage", () => import("./pages/HistoryPage")).then((module) => ({ default: module.HistoryPage })));
+const WatchlistPage = lazy(() => importWithRetry("WatchlistPage", () => import("./pages/WatchlistPage")).then((module) => ({ default: module.WatchlistPage })));
+const SearchPage = lazy(() => importWithRetry("SearchPage", () => import("./pages/SearchPage")).then((module) => ({ default: module.SearchPage })));
+const KeywordPage = lazy(() => importWithRetry("KeywordPage", () => import("./pages/KeywordPage")).then((module) => ({ default: module.KeywordPage })));
+const SettingsPage = lazy(() => importWithRetry("SettingsPage", () => import("./pages/SettingsPage")).then((module) => ({ default: module.SettingsPage })));
+const CategoryPage = lazy(() => importWithRetry("CategoryPage", () => import("./pages/CategoryPage")).then((module) => ({ default: module.CategoryPage })));
+const AuthPage = lazy(() => importWithRetry("AuthPage", () => import("./pages/AuthPage")).then((module) => ({ default: module.AuthPage })));
+const RankingPage = lazy(() => importWithRetry("RankingPage", () => import("./pages/RankingPage")).then((module) => ({ default: module.RankingPage })));
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
   constructor(props: { children: ReactNode }) {

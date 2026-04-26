@@ -2,6 +2,13 @@ import { addAppNotification } from "./app-notifications";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import { formatEpisodeLabel } from "./text";
+import type { OfflineSourceType } from "./offline-source";
+import type {
+    RuntimeOfflinePlaybackMode,
+    RuntimeOfflineProgressStage,
+    RuntimeOfflineStorageFormat,
+    RuntimeStreamKind,
+} from "../runtime/api/types";
 
 const OFFLINE_DOWNLOADS_KEY = "cyphim_offline_downloads_v1";
 const OFFLINE_DOWNLOADS_EVENT = "cyphim:offline-downloads-updated";
@@ -16,14 +23,47 @@ export interface OfflineDownloadItem {
     episodeName: string;
     posterUrl?: string;
     sourceUrl: string;
+    sourceType: OfflineSourceType;
     filePath?: string;
     kind: OfflineDownloadKind;
+    streamKind?: RuntimeStreamKind;
+    storageFormat?: RuntimeOfflineStorageFormat;
+    playbackMode?: RuntimeOfflinePlaybackMode;
+    containerFormat?: "mp4" | "mkv";
     status: OfflineDownloadStatus;
+    progressStage?: RuntimeOfflineProgressStage;
     progressLabel: string;
     progressPercent?: number; // 0-100
     errorMessage?: string;
+    finalMimeHint?: string;
+    failureCode?: string;
+    failureStep?: RuntimeOfflineProgressStage;
     createdAt: number;
     updatedAt: number;
+}
+
+export function canOpenOfflineItemExternally(item: Pick<OfflineDownloadItem, "status" | "playbackMode" | "storageFormat" | "streamKind">): boolean {
+    if (item.status !== "completed") {
+        return false;
+    }
+
+    if (item.playbackMode && item.playbackMode !== "external-only") {
+        return false;
+    }
+
+    return item.storageFormat === "media-file" && item.streamKind !== "hls";
+}
+
+export function needsOfflineRemuxRedownload(item: Pick<OfflineDownloadItem, "status" | "storageFormat" | "streamKind" | "playbackMode">): boolean {
+    if (item.status !== "completed") {
+        return false;
+    }
+
+    if (item.playbackMode && item.playbackMode !== "external-only") {
+        return false;
+    }
+
+    return item.storageFormat === "hls-folder" || item.streamKind === "hls";
 }
 
 function looksLikeHlsPath(path: string): boolean {
@@ -65,6 +105,7 @@ export function beginOfflineDownload(input: {
     episodeName: string;
     posterUrl?: string;
     sourceUrl: string;
+    sourceType: OfflineSourceType;
     kind: OfflineDownloadKind;
 }) {
     const items = getOfflineDownloads().filter(
@@ -76,8 +117,14 @@ export function beginOfflineDownload(input: {
         updatedAt: Date.now(),
         filePath: "",
         errorMessage: "",
+        failureCode: "",
+        failureStep: undefined,
         progressLabel: "Đang chuẩn bị tải...",
         progressPercent: 0,
+        progressStage: "preparing",
+        playbackMode: "in-app",
+        storageFormat: input.kind === "hls" ? "hls-folder" : "media-file",
+        streamKind: input.kind === "hls" ? "hls" : "media",
         status: "downloading",
         ...input,
     };
@@ -93,7 +140,17 @@ export function updateOfflineDownload(id: string, patch: Partial<OfflineDownload
     );
 }
 
-export function completeOfflineDownload(id: string, filePath: string) {
+export function completeOfflineDownload(
+    id: string,
+    result: {
+        filePath: string;
+        storageFormat: RuntimeOfflineStorageFormat;
+        streamKind: RuntimeStreamKind;
+        playbackMode: RuntimeOfflinePlaybackMode;
+        finalMimeHint?: string;
+        containerFormat?: "mp4" | "mkv";
+    }
+) {
     const items = getOfflineDownloads();
     const target = items.find((item) => item.id === id);
     writeOfflineDownloads(
@@ -101,12 +158,20 @@ export function completeOfflineDownload(id: string, filePath: string) {
             item.id === id
                 ? {
                     ...item,
-                    filePath,
-                    kind: looksLikeHlsPath(filePath) ? "hls" : "media",
+                    filePath: result.filePath,
+                    kind: result.streamKind === "hls" ? "hls" : "media",
+                    streamKind: result.streamKind,
+                    storageFormat: result.storageFormat,
+                    playbackMode: result.playbackMode,
+                    finalMimeHint: result.finalMimeHint,
+                    containerFormat: result.containerFormat,
                     status: "completed",
                     progressLabel: "Đã tải xong",
                     progressPercent: 100,
+                    progressStage: "completed",
                     errorMessage: "",
+                    failureCode: "",
+                    failureStep: undefined,
                     updatedAt: Date.now(),
                 }
                 : item
@@ -127,7 +192,14 @@ export function completeOfflineDownload(id: string, filePath: string) {
     }
 }
 
-export function failOfflineDownload(id: string, errorMessage: string) {
+export function failOfflineDownload(
+    id: string,
+    error: {
+        message: string;
+        code?: string;
+        step?: RuntimeOfflineProgressStage;
+    }
+) {
     const items = getOfflineDownloads();
     const target = items.find((item) => item.id === id);
     writeOfflineDownloads(
@@ -137,7 +209,10 @@ export function failOfflineDownload(id: string, errorMessage: string) {
                     ...item,
                     status: "failed",
                     progressLabel: "Tải thất bại",
-                    errorMessage,
+                    progressStage: "failed",
+                    errorMessage: error.message,
+                    failureCode: error.code,
+                    failureStep: error.step,
                     updatedAt: Date.now(),
                 }
                 : item
@@ -147,7 +222,7 @@ export function failOfflineDownload(id: string, errorMessage: string) {
         addAppNotification({
             type: "download",
             title: "Tải phim thất bại",
-            message: `${target.movieName} - ${formatEpisodeLabel(target.episodeName)}: ${errorMessage}`,
+            message: `${target.movieName} - ${formatEpisodeLabel(target.episodeName)}: ${error.message}`,
             movieSlug: target.movieSlug,
             episodeName: target.episodeName,
             movieName: target.movieName,
@@ -174,7 +249,10 @@ export function recoverStaleOfflineDownloads(maxAgeMs = 30 * 60 * 1000) {
         return {
             ...item,
             status: "failed" as const,
+            progressStage: "failed" as const,
             progressLabel: "Tác vụ tải bị gián đoạn. Hãy thử lại.",
+            failureCode: item.failureCode || "interrupted",
+            failureStep: item.failureStep || "downloading",
             errorMessage: item.errorMessage || "Ứng dụng đã khởi động lại hoặc tác vụ tải bị dừng giữa chừng.",
             updatedAt: now,
         };
