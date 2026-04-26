@@ -65,11 +65,11 @@ function buildIssues(config: AppRuntimeConfig, capabilities: AppRuntimeCapabilit
     });
   }
 
-  if (config.device === "android" && config.offlineDownloadProvider === "android-direct") {
+  if (config.device === "android" && config.offlineDownloadProvider === "android-native") {
     issues.push({
-      code: "offline-android-direct-only",
+      code: "offline-android-external-playback",
       severity: "warning",
-      message: "Android chỉ tải trực tiếp file media về máy. Những nguồn cuối cùng vẫn là HLS/m3u8 sẽ không được hỗ trợ tải.",
+      message: "Android tải file về máy qua native resolve pipeline, remux ra file media rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 nếu nguồn còn dùng được.",
     });
   }
 

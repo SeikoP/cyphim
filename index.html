@@ -3,7 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090b10" />
     <title>CYPHIM Player</title>
+    <style>
+      html {
+        background: #090b10;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(circle at top, rgba(255, 92, 69, 0.12), transparent 22%),
+          radial-gradient(circle at 85% 12%, rgba(216, 162, 76, 0.11), transparent 18%),
+          linear-gradient(180deg, #090b10 0%, #0d1119 34%, #0a0d14 100%);
+        color: #f3efe6;
+      }
+
+      #root {
+        min-height: 100vh;
+        background: transparent;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

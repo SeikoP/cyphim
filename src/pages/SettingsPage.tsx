@@ -122,7 +122,7 @@ export function SettingsPage() {
                     </p>
                     {runtimeStatus.config.device === "android" && (
                         <div className="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
-                            Android dùng luồng tải trực tiếp về máy. App chỉ tải các nguồn resolve được thành file media thật; nếu nguồn cuối vẫn là HLS/m3u8 thì sẽ bị chặn để tránh tạo file không hữu ích.
+                            Android ưu tiên resolve từ embed để tải file về máy, remux thành MP4/MKV rồi mở bằng ứng dụng khác. Khi chỉ còn HLS/m3u8, app sẽ tải dữ liệu nguồn và cố remux ra file media qua native pipeline.
                         </div>
                     )}
                     {runtimeStatus.issues.length > 0 ? (

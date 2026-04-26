@@ -32,6 +32,20 @@ CyPhim là ứng dụng xem phim xây trên `Tauri + React + TypeScript + Tailwi
 - `scripts/`: script hỗ trợ build, Android signing, offline resolver
 - `.github/workflows/`: CI, staging, release
 
+## Repo hygiene
+
+Repo chỉ giữ `source-of-truth` và một phần nhỏ vendor runtime bắt buộc.
+
+Generated hoặc artifact không được track:
+- `dist/`
+- `.tmp/`
+- `src-tauri/target/`
+- `src-tauri/gen/android/`
+- bugreport zip, log dev/debug, screenshot tạm
+
+Hiện tại `src-tauri/android-jniLibs/` vẫn được giữ trong repo vì Android offline/remux đang phụ thuộc `libffmpeg_exec.so` được đóng gói sẵn lúc build.
+`src-tauri/gen/schemas/` vẫn được giữ vì capability/config hiện tham chiếu trực tiếp tới các file schema này.
+
 ## Yêu cầu môi trường
 
 Tối thiểu cần:
@@ -56,10 +70,12 @@ npm install
 Repo chỉ giữ file mẫu:
 
 ```bash
-copy .env.example .env
+npm run env:local:init
 ```
 
-Điền các giá trị cần thiết trong `.env`:
+Lệnh trên sẽ tạo `.env.local` từ `.env.example`.
+
+Điền các giá trị cần thiết trong `.env.local`:
 
 ```env
 VITE_OPHIM_BASE_URL=https://ophim1.com
@@ -70,7 +86,8 @@ VITE_OFFLINE_RESOLVER_URL=http://127.0.0.1:4319
 ```
 
 Lưu ý:
-- `.env` và `.env.production` không còn được track trong repo
+- `.env`, `.env.local` và `.env.production` không còn được track trong repo
+- local dev nên dùng `.env.local`
 - Staging/production trên GitHub Actions dùng `Repository variables` và `Repository secrets`
 
 ## Chạy dự án
@@ -105,6 +122,10 @@ npm run desktop:build
 npm run android:init
 ```
 
+Lệnh này sẽ:
+- regenerate `src-tauri/gen/android/`
+- đồng bộ Android launcher icons từ `src-tauri/icons/android/`
+
 ### Chạy Android dev
 
 ```bash
@@ -129,9 +150,11 @@ npm run android:build:release
 - `npm run lint`: chạy ESLint
 - `npm run test`: chạy test
 - `npm run vite:build`: build frontend
+- `npm run android:prepare`: đảm bảo Android generated project đã tồn tại và icon đã sync
 - `npm run version:sync -- <x.y.z>`: đồng bộ version cho app
 - `npm run android:signing:setup`: setup signing Android release
 - `npm run android:icons:sync`: đồng bộ icon Android
+- `npm run android:ffmpeg:build:wsl -- <abi> [ffmpeg-version]`: rebuild `libffmpeg_exec.so` cho Android bằng script WSL
 - `npm run offline:resolver`: chạy offline resolver local
 - `npm run offline:resolver:lan`: chạy offline resolver qua PowerShell
 
@@ -143,6 +166,23 @@ Luồng Android hiện tại ưu tiên:
 
 Tài liệu liên quan:
 - [docs/android-offline-resolver.md](docs/android-offline-resolver.md)
+
+### Android generated project
+
+- `src-tauri/gen/android/` là generated tree, không còn được track.
+- Khi thư mục này chưa tồn tại, dùng `npm run android:prepare` hoặc `npm run android:init`.
+- `npm run android:init` dùng khi muốn regenerate sạch toàn bộ Android project files.
+
+### Android ffmpeg vendor binary
+
+- Nguồn vendor binary nằm ở `src-tauri/android-jniLibs/<abi>/libffmpeg_exec.so`
+- Các file này hiện được build từ script `scripts/build-android-ffmpeg-wsl.sh`
+- Script tải FFmpeg chính thức, cross-compile theo ABI, rồi xuất ra `src-tauri/android-jniLibs/`
+- Chỉ rebuild khi:
+  - thay đổi pipeline remux/offline native
+  - cần thêm ABI
+  - cần nâng version FFmpeg
+  - binary hiện tại không còn chạy ổn trên Android target
 
 ## CI/CD
 

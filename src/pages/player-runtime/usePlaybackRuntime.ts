@@ -67,6 +67,11 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   seekFlash: null,
 });
 
+function resolveFullscreenOrientationMode(): FullscreenOrientationMode {
+  if (typeof window === "undefined") return "landscape";
+  return window.innerWidth >= window.innerHeight ? "landscape" : "portrait";
+}
+
 export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
@@ -83,6 +88,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const playbackAttachmentRef = useRef<PlaybackSourceAttachment | null>(null);
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
   const wasFullscreenRef = useRef(false);
+  const postFullscreenExitOrientationRef = useRef<FullscreenOrientationMode | null>(null);
   const switchedServerKeysRef = useRef<Set<string>>(new Set());
   const mobileGestureRef = useRef<{
     active: boolean;
@@ -143,6 +149,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (state.playerAspectMode === "fill") return "Kéo giãn";
     return "Vừa khung";
   }, [state.playerAspectMode]);
+  const getFullscreenAspectMode = useCallback((mode: FullscreenOrientationMode): PlayerAspectMode => {
+    return mode === "portrait"
+      ? platformProfile.fullscreenAspectModePortrait
+      : platformProfile.fullscreenAspectModeLandscape;
+  }, [platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait]);
 
   const clearControlsTimer = useCallback(() => {
     if (hideControlsTimerRef.current !== null) {
@@ -297,19 +308,28 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
   }, []);
 
-  const exitPlayerFullscreen = useCallback(async () => {
+  const exitPlayerFullscreen = useCallback(async (options?: { lockOrientationMode?: FullscreenOrientationMode | null }) => {
+    const nextOrientationMode = options?.lockOrientationMode ?? null;
+    postFullscreenExitOrientationRef.current = nextOrientationMode;
+
+    if (nextOrientationMode) {
+      lockOrientation(nextOrientationMode);
+    }
+
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
     }
     setSessionState({
       isFullscreen: false,
       isPlayerLocked: false,
-      fullscreenOrientationMode: "landscape",
+      fullscreenOrientationMode: nextOrientationMode ?? "landscape",
       sidebarOpen: false,
     });
-    unlockOrientation();
+    if (!document.fullscreenElement && !nextOrientationMode) {
+      unlockOrientation();
+    }
     syncPlayerViewport();
-  }, [setSessionState, syncPlayerViewport, unlockOrientation]);
+  }, [lockOrientation, setSessionState, syncPlayerViewport, unlockOrientation]);
 
   const requestFullscreen = useCallback(async () => {
     const element = playerContainerRef.current;
@@ -331,16 +351,63 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     });
 
     if (!entered) return;
+    const nextOrientationMode = resolveFullscreenOrientationMode();
 
     setSessionState({
       isPlayerLocked: false,
-      fullscreenOrientationMode: "landscape",
+      fullscreenOrientationMode: nextOrientationMode,
       sidebarOpen: false,
+      playerAspectMode: getFullscreenAspectMode(nextOrientationMode),
       isFullscreen: entered === "video",
     });
-    lockOrientation("landscape");
+    lockOrientation(nextOrientationMode);
     syncPlayerViewport();
-  }, [exitPlayerFullscreen, lockOrientation, platformProfile.allowVideoFullscreenFallback, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport]);
+  }, [exitPlayerFullscreen, getFullscreenAspectMode, lockOrientation, platformProfile.allowVideoFullscreenFallback, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport]);
+
+  const enterLandscapeFullscreen = useCallback(async () => {
+    const targetMode: FullscreenOrientationMode = "landscape";
+
+    if (state.isFullscreen && state.fullscreenOrientationMode === "landscape") {
+      await exitPlayerFullscreen({ lockOrientationMode: "portrait" });
+      revealControls();
+      return;
+    }
+
+    if (!state.isFullscreen) {
+      const element = playerContainerRef.current;
+      if (!element) return;
+
+      if (document.fullscreenElement && document.fullscreenElement !== element) {
+        await document.exitFullscreen().catch(() => {});
+      }
+
+      const entered = await tryEnterPlayerFullscreen({
+        element,
+        video: videoRef.current as FullscreenVideoLike | null,
+        allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
+      });
+
+      if (!entered) return;
+
+      setSessionState({
+        isPlayerLocked: false,
+        fullscreenOrientationMode: targetMode,
+        sidebarOpen: false,
+        playerAspectMode: getFullscreenAspectMode(targetMode),
+        isFullscreen: entered === "video",
+      });
+    } else {
+      setSessionState({
+        fullscreenOrientationMode: targetMode,
+        playerAspectMode: getFullscreenAspectMode(targetMode),
+        isCompactControlMenuOpen: false,
+      });
+    }
+
+    lockOrientation(targetMode);
+    syncPlayerViewport();
+    revealControls();
+  }, [exitPlayerFullscreen, getFullscreenAspectMode, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
 
   const onToggleFullscreen = useCallback(() => {
     void requestFullscreen();
@@ -657,7 +724,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const nextMode: FullscreenOrientationMode = state.fullscreenOrientationMode === "landscape" ? "portrait" : "landscape";
     setSessionState({
       fullscreenOrientationMode: nextMode,
-      playerAspectMode: isAndroidCompact ? (nextMode === "portrait" ? "contain" : "cover") : state.playerAspectMode,
+      playerAspectMode: isAndroidCompact ? getFullscreenAspectMode(nextMode) : state.playerAspectMode,
       isCompactControlMenuOpen: isAndroidCompact ? false : state.isCompactControlMenuOpen,
     });
     if (state.isFullscreen) {
@@ -665,7 +732,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       syncPlayerViewport();
       revealControls();
     }
-  }, [isAndroidCompact, lockOrientation, revealControls, setSessionState, state.fullscreenOrientationMode, state.isCompactControlMenuOpen, state.isFullscreen, state.playerAspectMode, syncPlayerViewport]);
+  }, [getFullscreenAspectMode, isAndroidCompact, lockOrientation, revealControls, setSessionState, state.fullscreenOrientationMode, state.isCompactControlMenuOpen, state.isFullscreen, state.playerAspectMode, syncPlayerViewport]);
 
   const toggleAspectMode = useCallback(() => {
     const nextMode: PlayerAspectMode = state.playerAspectMode === "contain" ? "cover" : state.playerAspectMode === "cover" ? "fill" : "contain";
@@ -889,12 +956,19 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const onFullscreenChange = () => {
       const fullscreenElement = document.fullscreenElement;
       const active = fullscreenElement === playerContainerRef.current;
+      const postExitOrientation = postFullscreenExitOrientationRef.current;
       setSessionState({
         isFullscreen: active,
+        fullscreenOrientationMode: active ? stateRef.current.fullscreenOrientationMode : postExitOrientation ?? stateRef.current.fullscreenOrientationMode,
         sidebarOpen: active ? false : stateRef.current.sidebarOpen,
       });
       if (!active) {
-        unlockOrientation();
+        if (postExitOrientation) {
+          lockOrientation(postExitOrientation);
+          postFullscreenExitOrientationRef.current = null;
+        } else {
+          unlockOrientation();
+        }
       }
       revealControls();
       syncPlayerViewport();
@@ -902,7 +976,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [revealControls, setSessionState, syncPlayerViewport, unlockOrientation]);
+  }, [lockOrientation, revealControls, setSessionState, syncPlayerViewport, unlockOrientation]);
 
   useEffect(() => {
     if (!state.isFullscreen) return;
@@ -941,14 +1015,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!isAndroidCompact) return;
 
     if (state.isFullscreen && !wasFullscreenRef.current) {
+      const nextMode = resolveFullscreenOrientationMode();
       setSessionState({
-        playerAspectMode: platformProfile.fullscreenAspectMode,
-        fullscreenOrientationMode: "landscape",
+        playerAspectMode: getFullscreenAspectMode(nextMode),
+        fullscreenOrientationMode: nextMode,
       });
     }
 
     wasFullscreenRef.current = state.isFullscreen;
-  }, [isAndroidCompact, platformProfile.fullscreenAspectMode, setSessionState, state.isFullscreen]);
+  }, [getFullscreenAspectMode, isAndroidCompact, setSessionState, state.isFullscreen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1381,6 +1456,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       finishMobileGesture,
       cancelMobileGesture,
       togglePlayerLock,
+      enterLandscapeFullscreen,
       toggleFullscreenOrientation,
       toggleAspectMode,
       setAspectMode,
