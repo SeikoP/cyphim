@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { buildPlaybackRecoveryKey, clearPlaybackRecoveryRecord, registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
+import { buildPlaybackRecoveryKey, registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
@@ -12,8 +12,8 @@ import { getPlaybackPlatformProfile } from "./platform-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { attachDirectMediaSource, attachHlsJsSource, attachMpegTsSource, attachNativeHlsSource } from "./source-adapters";
-import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, PlayerServer, PlayerKind, QualityOption, SeekFlash, TapZone } from "./types";
-import { clampNumber, createPlaybackRouteState, getScreenOrientationControls, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type HlsErrorDataLike, type PlaybackRouteState } from "./utils";
+import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, QualityOption, TapZone } from "./types";
+import { clampNumber, getScreenOrientationControls, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { EpisodeItem } from "../../types/movie";
 
@@ -71,8 +71,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
   const platformProfile = useMemo(() => getPlaybackPlatformProfile(isAndroidCompact), [isAndroidCompact]);
-  const storeRef = useRef(createSessionStore<PlaybackRuntimeState>(createInitialState(routeState, isAndroidCompact)));
-  const state = useSessionStoreValue(storeRef.current);
+  const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(createInitialState(routeState, isAndroidCompact)));
+  const state = useSessionStoreValue(store);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -102,14 +102,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   } | null>(null);
   const lastTapRef = useRef<{ at: number; zone: TapZone; x: number; y: number } | null>(null);
   const seekConfirmRef = useRef<{ delta: number; at: number } | null>(null);
-  const resumeControllerRef = useRef(createResumeController());
-  const resumeController = resumeControllerRef.current;
+  const resumeController = useMemo(() => createResumeController(), []);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const setSessionState = useCallback((patch: Partial<PlaybackRuntimeState> | ((current: PlaybackRuntimeState) => Partial<PlaybackRuntimeState>)) => {
-    storeRef.current.setState(patch);
-  }, []);
+    store.setState(patch);
+  }, [store]);
 
   const recoveryKey = useMemo(
     () => buildPlaybackRecoveryKey(routeState.movieSlug, routeState.episodeName, state.resolvedServerName || routeState.serverName),
@@ -369,22 +370,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
   }, [currentQualityLabel, routeState, settings.subtitle_lang, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl]);
 
-  const progressWriterRef = useRef(createPlaybackProgressWriter({
+  const progressWriter = useMemo(() => createPlaybackProgressWriter({
     controller: resumeController,
     createPayload: createWatchProgressPayload,
-  }));
-
-  useEffect(() => {
-    progressWriterRef.current = createPlaybackProgressWriter({
-      controller: resumeController,
-      createPayload: createWatchProgressPayload,
-    });
-  }, [createWatchProgressPayload, resumeController]);
+  }), [createWatchProgressPayload, resumeController]);
 
   const persistPlaybackProgress = useCallback((persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     if (!isVideoPlayerKind(state.playerKind)) return;
-    progressWriterRef.current.persist(videoRef.current, persistOptions);
-  }, [state.playerKind]);
+    progressWriter.persist(videoRef.current, persistOptions);
+  }, [progressWriter, state.playerKind]);
 
   const showGestureHud = useCallback((nextHud: Exclude<MobileGestureHud, null>, autoHide = false) => {
     clearGestureHudTimer();
@@ -718,11 +712,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
     nextState.sidebarOpen = platformProfile.initialSidebarOpen;
     nextState.isTheaterMode = platformProfile.theaterModeDefault;
-    storeRef.current.replaceState(nextState);
+    store.replaceState(nextState);
     resumeController.reset(routeState.resumeAt);
     switchedServerKeysRef.current.clear();
     startupPlayRequestRef.current = null;
-  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, routeState]);
+  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, routeState, store]);
 
   useEffect(() => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return;
@@ -1244,11 +1238,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const onTimeUpdate = () => {
       applyResumePosition(video);
       if (!stateRef.current.isSeekingSlider) syncVisualState();
-      progressWriterRef.current.capture(video, false);
+      progressWriter.capture(video, false);
     };
     const onPause = () => {
       syncVisualState();
-      progressWriterRef.current.capture(video, true);
+      progressWriter.capture(video, true);
       setSessionState({ controlsVisible: true, phase: "paused" });
     };
     const onPlay = () => {
@@ -1259,7 +1253,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
     const onSeeked = () => {
       syncVisualState();
-      progressWriterRef.current.capture(video, true);
+      progressWriter.capture(video, true);
     };
     const onLoadedMetadata = () => {
       applyResumePosition(video);
@@ -1270,14 +1264,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       syncVisualState();
     };
     const onEnded = () => {
-      progressWriterRef.current.handleEnded(video);
+      progressWriter.handleEnded(video);
       syncVisualState();
       setSessionState({ controlsVisible: true, phase: "ended" });
     };
-    const onPageHide = () => progressWriterRef.current.capture(video, true);
+    const onPageHide = () => progressWriter.capture(video, true);
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        progressWriterRef.current.capture(video, true);
+        progressWriter.capture(video, true);
       }
     };
 
@@ -1293,7 +1287,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      progressWriterRef.current.capture(video, true);
+      progressWriter.capture(video, true);
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("play", onPlay);
@@ -1305,7 +1299,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       window.removeEventListener("beforeunload", onPageHide);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [applyResumePosition, scheduleControlsHide, setSessionState, state.playerKind, syncVisualState]);
+  }, [applyResumePosition, progressWriter, scheduleControlsHide, setSessionState, state.playerKind, syncVisualState]);
 
   useEffect(() => {
     if (state.controlsVisible) {
