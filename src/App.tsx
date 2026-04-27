@@ -18,6 +18,7 @@ const WatchlistPage = lazy(() => importWithRetry("WatchlistPage", () => import("
 const SearchPage = lazy(() => importWithRetry("SearchPage", () => import("./pages/SearchPage")).then((module) => ({ default: module.SearchPage })));
 const KeywordPage = lazy(() => importWithRetry("KeywordPage", () => import("./pages/KeywordPage")).then((module) => ({ default: module.KeywordPage })));
 const SettingsPage = lazy(() => importWithRetry("SettingsPage", () => import("./pages/SettingsPage")).then((module) => ({ default: module.SettingsPage })));
+const AccountHubPage = lazy(() => importWithRetry("AccountHubPage", () => import("./pages/AccountHubPage")).then((module) => ({ default: module.AccountHubPage })));
 const CategoryPage = lazy(() => importWithRetry("CategoryPage", () => import("./pages/CategoryPage")).then((module) => ({ default: module.CategoryPage })));
 const AuthPage = lazy(() => importWithRetry("AuthPage", () => import("./pages/AuthPage")).then((module) => ({ default: module.AuthPage })));
 const RankingPage = lazy(() => importWithRetry("RankingPage", () => import("./pages/RankingPage")).then((module) => ({ default: module.RankingPage })));
@@ -93,6 +94,7 @@ function AppShell() {
           <Route path="/tim-kiem" element={<SearchPage />} />
           <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
           <Route path="/cai-dat" element={<SettingsPage />} />
+          <Route path="/tai-khoan" element={<AccountHubPage />} />
           <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
           <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
           <Route path="/auth" element={<AuthPage />} />

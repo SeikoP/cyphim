@@ -157,6 +157,12 @@ export function SearchPage() {
     .slice(0, 6);
   const searchIntent = keyword.trim();
   const resultLabel = searchIntent ? `"${searchIntent}"` : "không có từ khóa";
+  const heroSummary = isAndroidCompact
+    ? "Nhập tên phim để mở nhanh. Lọc sâu và dạo theo gu được giữ ở khu Khám phá."
+    : "Khi đã biết mình muốn xem gì, chỉ cần nhập tên phim. Luồng này được giữ gọn để bạn mở đúng phim nhanh hơn, còn phần lọc sâu được chuyển sang khu khám phá.";
+  const exploreSummary = isAndroidCompact
+    ? "Nếu chưa nhớ rõ tên phim, hãy sang Khám phá để đi theo thể loại, quốc gia và nhịp cập nhật."
+    : "Tìm kiếm dùng để tới đích nhanh. Khám phá là nơi bạn đi vòng, đổi gu, lọc theo quốc gia, thể loại, năm và nhịp cập nhật như đang dạo một thư viện phim.";
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
@@ -164,11 +170,9 @@ export function SearchPage() {
         <div className="cp-search-hero__backdrop" aria-hidden="true" />
         <div className="cp-search-hero__content">
           <div>
-            <p className="cp-eyebrow">Kho tìm kiếm điện ảnh</p>
+            <p className="cp-eyebrow">{isAndroidCompact ? "Mở phim nhanh" : "Kho tìm kiếm điện ảnh"}</p>
             <h1 className="cp-title-page mt-2">Tìm kiếm phim</h1>
-            <p className="cp-search-hero__summary">
-              Khi đã biết mình muốn xem gì, chỉ cần nhập tên phim. Luồng này được giữ gọn để bạn mở đúng phim nhanh hơn, còn phần lọc sâu được chuyển sang khu khám phá.
-            </p>
+            <p className="cp-search-hero__summary">{heroSummary}</p>
           </div>
 
           <form onSubmit={onSubmit} className="cp-search-command">
@@ -183,10 +187,10 @@ export function SearchPage() {
               />
             </div>
             <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-5">
-              Tìm phim
+              {isAndroidCompact ? "Tìm" : "Tìm phim"}
             </button>
             <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost shrink-0">
-              Mở khám phá
+              {isAndroidCompact ? "Khám phá" : "Mở khám phá"}
             </Link>
           </form>
 
@@ -203,31 +207,33 @@ export function SearchPage() {
             ))}
           </div>
 
-          <div className="cp-search-stat-strip">
-            <div>
-              <span>Tổng kết quả</span>
-              <strong>{movies.length}</strong>
+          {(!isAndroidCompact || searchIntent) && (
+            <div className="cp-search-stat-strip">
+              <div>
+                <span>Tổng kết quả</span>
+                <strong>{movies.length}</strong>
+              </div>
+              <div>
+                <span>Sau lọc</span>
+                <strong>{filtered.length}</strong>
+              </div>
+              <div>
+                <span>Điểm đến duyệt</span>
+                <strong>{featuredCategories.length + featuredCountries.length}</strong>
+              </div>
             </div>
-            <div>
-              <span>Sau lọc</span>
-              <strong>{filtered.length}</strong>
-            </div>
-            <div>
-              <span>Điểm đến duyệt</span>
-              <strong>{featuredCategories.length + featuredCountries.length}</strong>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
       <div className="cp-detail-section cp-reveal mb-5 p-4 sm:p-5" style={{ animationDelay: "35ms" }}>
-        <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className={`grid gap-4 ${isAndroidCompact ? "" : "lg:grid-cols-[1.15fr_0.85fr]"}`}>
           <div>
             <p className="cp-eyebrow">Khám phá có chiều sâu hơn</p>
-            <h2 className="mt-2 text-xl font-semibold text-white">Duyệt phim theo nhánh thay vì nhồi bộ lọc vào tìm kiếm</h2>
-            <p className="mt-2 text-sm text-slate-300">
-              Tìm kiếm dùng để tới đích nhanh. Khám phá là nơi bạn đi vòng, đổi gu, lọc theo quốc gia, thể loại, năm và nhịp cập nhật như đang dạo một thư viện phim.
-            </p>
+            <h2 className="mt-2 text-xl font-semibold text-white">
+              {isAndroidCompact ? "Chưa nhớ rõ tên phim?" : "Duyệt phim theo nhánh thay vì nhồi bộ lọc vào tìm kiếm"}
+            </h2>
+            <p className="mt-2 text-sm text-slate-300">{exploreSummary}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link to={defaultCatalogHref} className="cp-btn cp-btn-primary text-sm">
                 Duyệt phim mới cập nhật
@@ -238,7 +244,7 @@ export function SearchPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className={`grid gap-3 ${isAndroidCompact ? "" : "sm:grid-cols-2"}`}>
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Thể loại nổi bật</p>
               <div className="mt-3 flex flex-wrap gap-2">
