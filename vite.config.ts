@@ -6,6 +6,18 @@ const tauriDevHost = process.env.TAURI_DEV_HOST;
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom", "react-router-dom"],
+          "supabase-vendor": ["@supabase/supabase-js"],
+          "hls-vendor": ["hls.js/light"],
+          "mpegts-vendor": ["mpegts.js"],
+        },
+      },
+    },
+  },
   server: {
     host: "0.0.0.0",
     port: 1420,

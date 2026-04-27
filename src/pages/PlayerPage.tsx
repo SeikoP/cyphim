@@ -112,6 +112,8 @@ export function PlayerPage() {
   const runtimeStatus = useRuntimeStatus();
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState("");
+  const [embedResumeHintDismissed, setEmbedResumeHintDismissed] = useState(false);
+  const [embedResumeMessage, setEmbedResumeMessage] = useState("");
   const [offlineDownloads, setOfflineDownloads] = useState(() => getOfflineDownloads());
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
@@ -163,7 +165,6 @@ export function PlayerPage() {
       revealControls,
       hideControls,
       syncPlayerViewport,
-      handleSeekControlPress,
       openSidebarSheet,
       closeSidebarSheet,
       handleGesturePointerDown,
@@ -197,15 +198,27 @@ export function PlayerPage() {
   const isAndroidTapOverlayEnabled = isAndroidCompact && isVideoPlayerKind(playerKind);
   const showAndroidCenterTransport = isAndroidCompact && isVideoPlayerKind(playerKind) && controlsVisible;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
-  const currentDownloadSourceUrl =
-    resolvedMediaUrl ||
-    resolvedMpegtsUrl ||
-    resolvedEmbedUrl ||
-    resolvedM3u8Url ||
-    routeState.mediaUrl ||
-    routeState.mpegtsUrl ||
-    routeState.embedUrl ||
-    routeState.m3u8Url;
+  const isAndroidDevice = runtimeStatus?.config.device === "android";
+  const currentDownloadSourceUrl = isAndroidDevice
+    ? (
+        resolvedM3u8Url ||
+        routeState.m3u8Url ||
+        resolvedMediaUrl ||
+        routeState.mediaUrl ||
+        resolvedMpegtsUrl ||
+        routeState.mpegtsUrl ||
+        ""
+      )
+    : (
+        resolvedMediaUrl ||
+        resolvedMpegtsUrl ||
+        resolvedEmbedUrl ||
+        resolvedM3u8Url ||
+        routeState.mediaUrl ||
+        routeState.mpegtsUrl ||
+        routeState.embedUrl ||
+        routeState.m3u8Url
+      );
   const currentDownloadSourceType = currentDownloadSourceUrl
     ? inferOfflineSourceType(
         currentDownloadSourceUrl,
@@ -216,12 +229,19 @@ export function PlayerPage() {
   const currentDownloadId = `${movieSlug}__${formattedEpisodeName}`;
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
   const canOpenCurrentOfflineItem = currentOfflineItem ? canOpenOfflineItemExternally(currentOfflineItem) : false;
+  const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
+  const showEmbedResumeHint = playerKind === "embed" && rememberedEmbedResumeTime > 0 && !embedResumeHintDismissed;
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
     sync();
     return onOfflineDownloadsUpdated(sync);
   }, []);
+
+  useEffect(() => {
+    setEmbedResumeHintDismissed(false);
+    setEmbedResumeMessage("");
+  }, [movieSlug, episodeName, episodeSlug]);
 
   const renderGestureHud = () => {
     if (!gestureHud) return null;
@@ -238,7 +258,11 @@ export function PlayerPage() {
 
   const handleDownloadCurrentEpisode = async () => {
     if (!canDownloadCurrentEpisode || !currentDownloadSourceUrl) {
-      setDownloadMessage("Tập hiện tại chưa có nguồn phù hợp để tải.");
+      setDownloadMessage(
+        isAndroidDevice
+          ? "Tập hiện tại chưa có nguồn m3u8 hoặc file media phù hợp để tải offline trên Android."
+          : "Tập hiện tại chưa có nguồn phù hợp để tải."
+      );
       return;
     }
 
@@ -536,6 +560,11 @@ export function PlayerPage() {
                 {downloadMessage}
               </p>
             )}
+            {embedResumeMessage && (
+              <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
+                {embedResumeMessage}
+              </p>
+            )}
           </div>
 
           <div className="cp-reveal flex flex-wrap items-center gap-2 text-xs" style={{ animationDelay: "45ms" }}>
@@ -621,7 +650,7 @@ export function PlayerPage() {
               </div>
 
               <div className="mt-3 h-2 overflow-hidden rounded-full border border-white/15 bg-white/10">
-                <div className="h-full rounded-full bg-[linear-gradient(90deg,#f59e0b,#e50914)] transition-all duration-1000" style={{ width: `${autoplayProgressPercent}%` }} />
+                <div className="cp-progress-fill h-full rounded-full transition-all duration-1000" style={{ width: `${autoplayProgressPercent}%` }} />
               </div>
             </div>
           )}
@@ -667,26 +696,64 @@ export function PlayerPage() {
             ) : resolvedEmbedUrl ? (
               <div className="cp-player-media-frame">
                 <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 p-3 transition-opacity ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/45 px-3 py-2 backdrop-blur">
-                    <div className="text-xs text-slate-200">
-                      <p className="font-semibold text-white">{formatEpisodeLabel(episodeName)}</p>
-                      <p>Nguồn embed, chỉ hỗ trợ fullscreen ở mức app.</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {!isAndroidCompact && (
-                        <button type="button" onClick={() => setIsTheaterMode((prev) => !prev)} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
-                          {isTheaterMode ? "Thu nhỏ player" : "Mở rộng player"}
+                  <div className="rounded-2xl bg-black/45 px-3 py-2 backdrop-blur">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs text-slate-200">
+                        <p className="font-semibold text-white">{formatEpisodeLabel(episodeName)}</p>
+                        <p>Nguồn embed, chỉ hỗ trợ fullscreen ở mức app.</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {!isAndroidCompact && (
+                          <button type="button" onClick={() => setIsTheaterMode((prev) => !prev)} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
+                            {isTheaterMode ? "Thu nhỏ player" : "Mở rộng player"}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
+                          {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
                         </button>
-                      )}
-                      <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
-                        {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-                      </button>
-                      {isAndroidCompact && isFullscreen && hasCompactOptionsSheet && (
-                        <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
-                          {compactOptionsLabel}
-                        </button>
-                      )}
+                        {isAndroidCompact && isFullscreen && hasCompactOptionsSheet && (
+                          <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost pointer-events-auto text-xs">
+                            {compactOptionsLabel}
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    {showEmbedResumeHint && (
+                      <div className="pointer-events-auto mt-3 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 py-3 text-left">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-200">Mốc xem lại</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full border border-amber-300/25 bg-black/25 px-3 py-1 text-sm font-bold text-white">
+                            {formatDuration(rememberedEmbedResumeTime)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const timestamp = formatDuration(rememberedEmbedResumeTime);
+                              if (navigator.clipboard?.writeText) {
+                                void navigator.clipboard.writeText(timestamp)
+                                  .then(() => setEmbedResumeMessage(`Đã sao chép mốc ${timestamp}. Bạn có thể dán hoặc đối chiếu để tua tay trong player nhúng.`))
+                                  .catch(() => setEmbedResumeMessage(`Mốc xem lại: ${timestamp}. Hãy tua tay tới mốc này trong player nhúng.`));
+                              } else {
+                                setEmbedResumeMessage(`Mốc xem lại: ${timestamp}. Hãy tua tay tới mốc này trong player nhúng.`);
+                              }
+                            }}
+                            className="cp-btn cp-btn-ghost text-xs"
+                          >
+                            Sao chép mốc
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEmbedResumeHintDismissed(true)}
+                            className="cp-btn cp-btn-ghost text-xs"
+                          >
+                            Ẩn
+                          </button>
+                        </div>
+                        <p className="mt-2 text-xs leading-5 text-amber-50/85">
+                          Nguồn embed chạy trong iframe nên app không thể tua tự động theo lịch sử xem như HLS hoặc media trực tiếp. Hãy dùng thanh tua của player nhúng và nhảy tới mốc này.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <iframe

@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     // Sync ngay khi đăng nhập
-    syncCloudLibrary().catch(() => {
+    syncCloudLibrary({ includeUserSettings: true }).catch(() => {
       // Không chặn trải nghiệm nếu sync cloud thất bại.
     });
 
@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Setup periodic sync như đường fallback nếu realtime bị gián đoạn.
     const intervalId = setInterval(() => {
-      syncCloudLibrary().catch(() => { });
+      syncCloudLibrary({ includeUserSettings: false }).catch(() => { });
     }, 10000);
 
     return () => {

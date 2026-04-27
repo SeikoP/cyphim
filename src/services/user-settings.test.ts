@@ -24,8 +24,18 @@ describe('User Settings Service - Local Storage', () => {
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('language', 'vi');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('subtitle_lang', 'vi');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay', true);
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('resume_behavior', 'auto');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay_countdown_seconds', 15);
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('theme', 'dark');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('app_tone', 'ember');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('volume', 100);
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('home_spotlight_source', 'continue');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('home_preview_density', 'comfortable');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('catalog_default_list_type', 'phim-moi-cap-nhat');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('catalog_default_sort_field', 'modified.time');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('catalog_default_sort_type', 'desc');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('catalog_default_country', '');
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('catalog_default_category', '');
     });
   });
 
@@ -37,12 +47,23 @@ describe('User Settings Service - Local Storage', () => {
 
     it('should return stored settings from localStorage', () => {
       const customSettings = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '720p' as const,
         language: 'en',
         subtitle_lang: 'off',
         autoplay: false,
+        resume_behavior: 'restart' as const,
+        autoplay_countdown_seconds: 5 as const,
         theme: 'dark' as const,
+        app_tone: 'gold' as const,
         volume: 80,
+        home_spotlight_source: 'favorites' as const,
+        home_preview_density: 'compact' as const,
+        catalog_default_list_type: 'phim-bo' as const,
+        catalog_default_sort_field: '_id' as const,
+        catalog_default_sort_type: 'asc' as const,
+        catalog_default_country: 'trung-quoc',
+        catalog_default_category: 'hanh-dong',
       };
 
       localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify(customSettings));
@@ -52,8 +73,18 @@ describe('User Settings Service - Local Storage', () => {
       expect(settings.language).toBe('en');
       expect(settings.subtitle_lang).toBe('off');
       expect(settings.autoplay).toBe(false);
+      expect(settings.resume_behavior).toBe('restart');
+      expect(settings.autoplay_countdown_seconds).toBe(5);
       expect(settings.theme).toBe('dark');
+      expect(settings.app_tone).toBe('gold');
       expect(settings.volume).toBe(80);
+      expect(settings.home_spotlight_source).toBe('favorites');
+      expect(settings.home_preview_density).toBe('compact');
+      expect(settings.catalog_default_list_type).toBe('phim-bo');
+      expect(settings.catalog_default_sort_field).toBe('_id');
+      expect(settings.catalog_default_sort_type).toBe('asc');
+      expect(settings.catalog_default_country).toBe('trung-quoc');
+      expect(settings.catalog_default_category).toBe('hanh-dong');
     });
 
     it('should merge stored settings with defaults for backward compatibility', () => {
@@ -83,12 +114,23 @@ describe('User Settings Service - Local Storage', () => {
   describe('setLocalUserSettings', () => {
     it('should save settings to localStorage', () => {
       const customSettings = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '480p' as const,
         language: 'ja',
         subtitle_lang: 'en',
         autoplay: true,
+        resume_behavior: 'restart' as const,
+        autoplay_countdown_seconds: 10 as const,
         theme: 'dark' as const,
+        app_tone: 'ocean' as const,
         volume: 75,
+        home_spotlight_source: 'favorites' as const,
+        home_preview_density: 'compact' as const,
+        catalog_default_list_type: 'phim-le' as const,
+        catalog_default_sort_field: '_id' as const,
+        catalog_default_sort_type: 'desc' as const,
+        catalog_default_country: 'han-quoc',
+        catalog_default_category: 'tinh-cam',
       };
 
       setLocalUserSettings(customSettings);
@@ -176,21 +218,28 @@ describe('User Settings Service - Local Storage', () => {
   describe('mergeUserSettings', () => {
     it('should prefer cloud settings over local', () => {
       const local = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '480p' as const,
-        language: 'vi',
-        subtitle_lang: 'vi',
-        autoplay: true,
-        theme: 'dark' as const,
         volume: 80,
       };
 
       const cloud = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '1080p' as const,
         language: 'en',
         subtitle_lang: 'en',
         autoplay: false,
-        theme: 'dark' as const,
+        resume_behavior: 'restart' as const,
+        autoplay_countdown_seconds: 5 as const,
+        app_tone: 'jade' as const,
         volume: 100,
+        home_spotlight_source: 'favorites' as const,
+        home_preview_density: 'compact' as const,
+        catalog_default_list_type: 'phim-bo' as const,
+        catalog_default_sort_field: '_id' as const,
+        catalog_default_sort_type: 'asc' as const,
+        catalog_default_country: 'trung-quoc',
+        catalog_default_category: 'hanh-dong',
       };
 
       const merged = mergeUserSettings(local, cloud);
@@ -200,20 +249,19 @@ describe('User Settings Service - Local Storage', () => {
 
     it('should preserve local settings when cloud has partial data', () => {
       const local = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '480p' as const,
-        language: 'vi',
-        subtitle_lang: 'vi',
-        autoplay: true,
-        theme: 'dark' as const,
         volume: 80,
       };
 
       const cloud = {
+        ...DEFAULT_USER_SETTINGS,
         quality: '1080p' as const,
         language: 'en',
         subtitle_lang: 'en',
         autoplay: false,
-        theme: 'dark' as const,
+        resume_behavior: 'restart' as const,
+        autoplay_countdown_seconds: 5 as const,
         volume: 100,
       };
 
@@ -227,12 +275,7 @@ describe('User Settings Service - Local Storage', () => {
     it('should handle empty cloud settings', () => {
       const local = DEFAULT_USER_SETTINGS;
       const cloud = {
-        quality: 'auto' as const,
-        language: 'vi',
-        subtitle_lang: 'vi',
-        autoplay: true,
-        theme: 'dark' as const,
-        volume: 100,
+        ...DEFAULT_USER_SETTINGS,
       };
 
       const merged = mergeUserSettings(local, cloud);
@@ -306,6 +349,57 @@ describe('User Settings Service - Local Storage', () => {
         const settings = getLocalUserSettings();
         expect(settings.subtitle_lang).toBe(lang);
       });
+    });
+  });
+
+  describe('Personalization And Playback Defaults', () => {
+    it('should update catalog default preferences and home personalization', () => {
+      updateLocalUserSetting('home_spotlight_source', 'favorites');
+      updateLocalUserSetting('app_tone', 'ocean');
+      updateLocalUserSetting('home_preview_density', 'compact');
+      updateLocalUserSetting('catalog_default_list_type', 'phim-bo');
+      updateLocalUserSetting('catalog_default_sort_field', '_id');
+      updateLocalUserSetting('catalog_default_sort_type', 'asc');
+      updateLocalUserSetting('catalog_default_country', 'han-quoc');
+      updateLocalUserSetting('catalog_default_category', 'co-trang');
+
+      const settings = getLocalUserSettings();
+      expect(settings.app_tone).toBe('ocean');
+      expect(settings.home_spotlight_source).toBe('favorites');
+      expect(settings.home_preview_density).toBe('compact');
+      expect(settings.catalog_default_list_type).toBe('phim-bo');
+      expect(settings.catalog_default_sort_field).toBe('_id');
+      expect(settings.catalog_default_sort_type).toBe('asc');
+      expect(settings.catalog_default_country).toBe('han-quoc');
+      expect(settings.catalog_default_category).toBe('co-trang');
+    });
+
+    it('should normalize invalid new settings back to defaults', () => {
+      localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify({
+        ...DEFAULT_USER_SETTINGS,
+        resume_behavior: 'later',
+        autoplay_countdown_seconds: 8,
+        app_tone: 'violet',
+        home_spotlight_source: 'trending',
+        home_preview_density: 'dense',
+        catalog_default_list_type: 'unknown',
+        catalog_default_sort_field: 'name',
+        catalog_default_sort_type: 'up',
+        catalog_default_country: 123,
+        catalog_default_category: null,
+      }));
+
+      const settings = getLocalUserSettings();
+      expect(settings.resume_behavior).toBe('auto');
+      expect(settings.autoplay_countdown_seconds).toBe(15);
+      expect(settings.app_tone).toBe('ember');
+      expect(settings.home_spotlight_source).toBe('continue');
+      expect(settings.home_preview_density).toBe('comfortable');
+      expect(settings.catalog_default_list_type).toBe('phim-moi-cap-nhat');
+      expect(settings.catalog_default_sort_field).toBe('modified.time');
+      expect(settings.catalog_default_sort_type).toBe('desc');
+      expect(settings.catalog_default_country).toBe('');
+      expect(settings.catalog_default_category).toBe('');
     });
   });
 });

@@ -20,9 +20,9 @@ module.exports = {
           border: "#d6e2ff29",
           text: "#f8fafc",
           muted: "#94a3b8",
-          accent: "#e50914",
-          accentSoft: "#ff5a5a",
-          amber: "#f59e0b"
+          accent: "rgb(var(--cp-accent-strong-rgb) / <alpha-value>)",
+          accentSoft: "rgb(var(--cp-accent-soft-rgb) / <alpha-value>)",
+          amber: "rgb(var(--cp-accent-2-rgb) / <alpha-value>)"
         }
       },
       boxShadow: {

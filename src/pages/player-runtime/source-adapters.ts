@@ -28,7 +28,7 @@ function normalizeHlsLevels(levels: Array<{ height: number; bitrate: number }>):
 }
 
 export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<PlaybackSourceAttachment | null> {
-  const HlsModule = await import("hls.js");
+  const HlsModule = await import("hls.js/light");
   const HlsCtor = HlsModule.default;
   if (!HlsCtor.isSupported()) {
     return null;

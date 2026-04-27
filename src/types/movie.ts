@@ -81,6 +81,20 @@ export interface PaginatedResponse<T> {
 
 export type VideoQuality = 'auto' | '360p' | '480p' | '720p' | '1080p' | '2160p';
 export type Theme = 'dark';
+export type AppTone = 'ember' | 'gold' | 'ocean' | 'jade';
+export type ResumeBehavior = 'auto' | 'restart';
+export type AutoplayCountdownSeconds = 5 | 10 | 15;
+export type HomeSpotlightSource = 'continue' | 'favorites';
+export type HomePreviewDensity = 'compact' | 'comfortable';
+export type CatalogDefaultListType =
+  | 'phim-moi-cap-nhat'
+  | 'phim-bo'
+  | 'phim-le'
+  | 'hoat-hinh'
+  | 'tv-shows'
+  | 'subteam';
+export type CatalogDefaultSortField = 'modified.time' | '_id' | 'year';
+export type CatalogDefaultSortType = 'asc' | 'desc';
 
 export interface UserSettings {
   user_id: string;
@@ -88,8 +102,18 @@ export interface UserSettings {
   language: string;
   subtitle_lang: string; // ISO 639-1: 'vi', 'en', 'off'
   autoplay: boolean;
+  resume_behavior: ResumeBehavior;
+  autoplay_countdown_seconds: AutoplayCountdownSeconds;
   theme: Theme;
+  app_tone: AppTone;
   volume: number; // 0-100
+  home_spotlight_source: HomeSpotlightSource;
+  home_preview_density: HomePreviewDensity;
+  catalog_default_list_type: CatalogDefaultListType;
+  catalog_default_sort_field: CatalogDefaultSortField;
+  catalog_default_sort_type: CatalogDefaultSortType;
+  catalog_default_country: string;
+  catalog_default_category: string;
   updated_at?: string;
 }
 

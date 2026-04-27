@@ -84,6 +84,10 @@ async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
 
 export { withRetry };
 
+export interface SyncCloudLibraryOptions {
+  includeUserSettings?: boolean;
+}
+
 function getRuntimeDeviceName(): string {
   if (typeof window === "undefined" || typeof navigator === "undefined") {
     return "Unknown";
@@ -404,13 +408,14 @@ export async function syncFavoritesWithCloud(): Promise<void> {
 }
 
 // Điểm vào đồng bộ tổng, dùng cho login bootstrap và mở rộng tính năng mới sau này.
-export async function syncCloudLibrary(): Promise<void> {
+export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): Promise<void> {
+  const { includeUserSettings = true } = options;
   const { data: { user } } = await supabase.auth.getUser();
 
   const results = await Promise.allSettled([
     syncWatchHistoryWithCloud(),
     syncFavoritesWithCloud(),
-    user ? syncUserSettings(user.id) : Promise.resolve(),
+    user && includeUserSettings ? syncUserSettings(user.id) : Promise.resolve(),
     syncNotificationPrefsWithCloud(),
     syncWatchlistsWithCloud(),
   ]);

@@ -17,7 +17,7 @@ import {
   onOfflineDownloadsUpdated,
   type OfflineDownloadItem,
 } from "../services/offline-downloads";
-import { chooseOfflineDownloadSource } from "../services/offline-source";
+import { chooseOfflineDownloadSource, type OfflineDownloadAvailabilityStatus } from "../services/offline-source";
 import { formatEpisodeLabel, normalizeDescription } from "../services/text";
 import { recordView } from "../services/trending";
 import { translateToVietnamese } from "../services/translation";
@@ -36,7 +36,7 @@ type OfflineEpisodeOption = {
   fileName: string;
   preferredKind: "hls" | "media";
   sourceType: "embed" | "hls" | "media";
-  availabilityStatus: "downloadable-via-embed" | "downloadable-direct-media" | "downloadable-hls" | "missing-source";
+  availabilityStatus: OfflineDownloadAvailabilityStatus;
   availabilityReason: string;
   downloadable: boolean;
   downloadId: string;
@@ -494,11 +494,11 @@ export function MovieDetailPage() {
 
   const onToggleDownloadSelectionMode = () => {
     if (!offlineDownloadAvailable) {
-        setDownloadMessage(
-          runtimeStatus?.config.device === "android"
-            ? "Android hiện tải video về máy rồi mở bằng ứng dụng khác. Nguồn embed, file media trực tiếp và HLS/m3u8 đều sẽ được thử qua native pipeline."
-            : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
-        );
+      setDownloadMessage(
+        runtimeStatus?.config.device === "android"
+          ? "Android offline hiện chỉ ưu tiên nguồn m3u8 để tải và remux ra file media mở bằng ứng dụng khác."
+          : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
+      );
       return;
     }
 
@@ -616,14 +616,17 @@ export function MovieDetailPage() {
       const failureMeta = [downloadItem.failureCode, downloadItem.failureStep].filter(Boolean).join(" / ");
       return <span className="text-[11px] text-rose-300">{downloadItem.errorMessage || "Tải thất bại"}{failureMeta ? ` (${failureMeta})` : ""}</span>;
     }
-    if (option.availabilityStatus === "downloadable-via-embed") {
-      return <span className="text-[11px] text-sky-200">Tải qua nguồn embed</span>;
-    }
     if (option.availabilityStatus === "downloadable-direct-media") {
       return <span className="text-[11px] text-emerald-200">Nguồn file media trực tiếp</span>;
     }
     if (option.availabilityStatus === "downloadable-hls") {
       return <span className="text-[11px] text-violet-200">Tải HLS rồi remux ra file media</span>;
+    }
+    if (option.availabilityStatus === "unsupported-android-embed") {
+      return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
+    }
+    if (option.availabilityStatus === "downloadable-via-embed") {
+      return <span className="text-[11px] text-sky-200">Tải qua nguồn embed</span>;
     }
     return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
   };
@@ -767,7 +770,7 @@ export function MovieDetailPage() {
                       <Link
                         key={item.slug}
                         to={`/the-loai/${encodeURIComponent(item.slug)}`}
-                        className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                        className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
                       >
                         {decodeUnicode(item.name)}
                       </Link>
@@ -782,7 +785,7 @@ export function MovieDetailPage() {
                       <Link
                         key={item.slug}
                         to={`/quoc-gia/${encodeURIComponent(item.slug)}`}
-                        className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                        className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
                       >
                         {decodeUnicode(item.name)}
                       </Link>
@@ -800,7 +803,7 @@ export function MovieDetailPage() {
                     <img src={heroBackdrop} alt={movie.name} className="aspect-[16/10] w-full object-cover" />
                     <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent,rgba(2,6,23,0.72))]" />
                     <div className="absolute inset-x-0 bottom-0 p-4">
-                      <p className="text-xs uppercase tracking-[0.28em] text-amber-200/80">Spotlight</p>
+                      <p className="text-xs uppercase tracking-[0.28em] text-cinema-amber/80">Spotlight</p>
                       <p className="mt-2 text-sm font-semibold text-white">
                         {statusMeta.statusLabel}{statusMeta.totalEpisodesLabel ? ` • ${statusMeta.totalEpisodesLabel}` : ""}
                       </p>
@@ -836,7 +839,7 @@ export function MovieDetailPage() {
                     <Link
                       key={actor}
                       to={`/dien-vien/${encodeURIComponent(actor)}`}
-                      className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                      className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
                     >
                       {actor}
                     </Link>
@@ -859,7 +862,7 @@ export function MovieDetailPage() {
                 <Link
                   key={keyword}
                   to={`/tu-khoa/${encodeURIComponent(keyword)}`}
-                  className="cp-chip transition hover:border-[#e50914]/60 hover:text-white"
+                  className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
                 >
                   {keyword}
                 </Link>
@@ -916,7 +919,7 @@ export function MovieDetailPage() {
         {downloadSelectionMode ? (
             <p className="mb-3 text-xs text-amber-200">
               {isAndroidDevice && androidRequiresExternalPlayback
-                ? "Chế độ tải offline đang bật. Android sẽ ưu tiên resolve từ embed; nếu tập chỉ có HLS/m3u8 thì app sẽ tải dữ liệu nguồn rồi remux ra file media để mở bằng ứng dụng khác."
+                ? "Chế độ tải offline đang bật. Android sẽ ưu tiên nguồn m3u8, tải dữ liệu HLS rồi remux ra file media để mở bằng ứng dụng khác."
                 : "Chế độ tải offline đang bật. Chỉ những tập có nguồn phù hợp mới được chọn để tải."}
             </p>
           ) : (
@@ -927,14 +930,14 @@ export function MovieDetailPage() {
 
           {isAndroidDevice && androidExternalDownloadSupported && totalOfflineEmbeds === 0 && (
             <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              Android hiện chưa có tập nào tải được. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline rồi remux thành file media nếu nguồn tồn tại.
+              Android hiện chưa có tập nào có nguồn m3u8 phù hợp để tải và remux ra file media.
             </p>
           )}
 
         {!offlineDownloadAvailable && (
             <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               {runtimeStatus?.config.device === "android"
-                ? "Android hiện tải video về máy, remux thành file media rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline."
+                ? "Android offline hiện chỉ ổn định với nguồn m3u8 có thể remux ra file media rồi mở bằng ứng dụng khác."
                 : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."}
             </p>
           )}
@@ -947,7 +950,7 @@ export function MovieDetailPage() {
 
         {downloadSelectionMode && totalOfflineEmbeds === 0 && (
           <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            Phim này hiện không có tập nào phù hợp để tải về máy.
+            Phim này hiện không có tập nào có nguồn m3u8 phù hợp để tải về máy trên Android.
           </p>
         )}
 
@@ -980,7 +983,7 @@ export function MovieDetailPage() {
                                 key={`${server.name}-group-${groupIndex}`}
                                 type="button"
                                 onClick={() => onSelectEpisodeGroup(server.name, groupIndex)}
-                                className={`cp-chip border text-xs transition ${isActive ? "border-[#e50914]/60 bg-[#e50914]/15 text-white" : "hover:border-white/30 hover:text-white"}`}
+                                className={`cp-chip border text-xs transition ${isActive ? "border-cinema-accent/60 bg-cinema-accent/15 text-white" : "hover:border-white/30 hover:text-white"}`}
                               >
                                 {firstEpisode === lastEpisode ? firstEpisode : `${firstEpisode} - ${lastEpisode}`}
                               </button>
@@ -1027,7 +1030,7 @@ export function MovieDetailPage() {
                                   checked={selectedEpisodeSet.has(episodeKey)}
                                   onChange={() => onToggleEpisodeSelection(episodeKey)}
                                   disabled={!offlineOption?.downloadable || downloadItem?.status === "completed" || downloadItem?.status === "downloading"}
-                                  className="h-3.5 w-3.5 accent-[#e50914]"
+                                  className="h-3.5 w-3.5 accent-cinema-accent"
                                 />
                                 Chọn
                               </label>

@@ -221,7 +221,7 @@ export function RankingPage() {
                 key={movie.id}
                 type="button"
                 onClick={() => handleSearch(movie)}
-                className="cp-reveal group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914] rounded-xl"
+                className="cp-reveal group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cinema-accent rounded-xl"
                 style={{ animationDelay: `${60 + index * 30}ms` }}
                 aria-label={`Tìm phim ${title}`}
               >
@@ -243,7 +243,7 @@ export function RankingPage() {
                       {movie.overview && (
                       <p className="mt-1 line-clamp-3 text-[9px] leading-snug text-slate-200">{translatedOverviews[movie.id] || normalizeDescription(movie.overview)}</p>
                     )}
-                    <span className="mt-2 block rounded-lg bg-[#e50914] py-1 text-center text-[9px] font-bold uppercase tracking-wide text-white">
+                    <span className="mt-2 block rounded-lg bg-cinema-accent py-1 text-center text-[9px] font-bold uppercase tracking-wide text-white">
                       Tìm kiếm
                     </span>
                   </div>
@@ -251,7 +251,7 @@ export function RankingPage() {
 
                 {/* Title + meta */}
                 <div className="mt-2 px-0.5">
-                  <p className="line-clamp-2 text-[0.75rem] font-semibold leading-snug text-white transition group-hover:text-[#ff5a5a]">
+                  <p className="line-clamp-2 text-[0.75rem] font-semibold leading-snug text-white transition group-hover:text-cinema-accentSoft">
                     {title}
                   </p>
                   <p className="mt-0.5 text-[0.68rem] text-slate-500">
