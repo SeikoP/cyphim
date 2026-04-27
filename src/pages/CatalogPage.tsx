@@ -243,6 +243,12 @@ export function CatalogPage() {
     countryOptions.find((item) => item.slug === country)?.name,
     year ? `Năm ${year}` : "",
   ].filter(Boolean) as string[];
+  const catalogSummary = isAndroidCompact
+    ? "Vào thẳng các lối duyệt nhanh theo gu rồi tinh tiếp bằng chip thể loại, quốc gia và năm."
+    : "Đây là khu duyệt phim theo nhịp thư viện: đổi danh mục, quét theo thể loại, quốc gia, năm phát hành và nhịp cập nhật thay vì chỉ gõ tên phim.";
+  const quickBrowseSummary = isAndroidCompact
+    ? "Chọn một nhánh gần với ý định xem rồi cuộn tiếp trong cùng màn."
+    : "Thay vì tự phối từng bộ lọc, chọn thẳng một lối vào gần với ý định xem rồi tinh tiếp ở sidebar.";
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
@@ -260,9 +266,7 @@ export function CatalogPage() {
             <div>
               <p className="cp-eyebrow">Không gian khám phá</p>
               <h1 className="cp-title-page mt-1">{LIST_TYPE_LABELS[listType]}</h1>
-              <p className="cp-subtitle mt-2 max-w-2xl">
-                Đây là khu duyệt phim theo nhịp thư viện: đổi danh mục, quét theo thể loại, quốc gia, năm phát hành và nhịp cập nhật thay vì chỉ gõ tên phim.
-              </p>
+              <p className="cp-subtitle mt-2 max-w-2xl">{catalogSummary}</p>
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {LIST_TYPE_OPTIONS.map(([value, label]) => (
@@ -290,40 +294,65 @@ export function CatalogPage() {
 
             <div>
               {spotlightMovie ? (
-                <article className="cp-home-favorite-hero cp-catalog-favorite-hero group">
-                  <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getPosterUrl(spotlightMovie)})` }} aria-hidden="true" />
-                  <div className="cp-home-favorite-hero__poster">
-                    <img
-                      src={getPosterUrl(spotlightMovie)}
-                      alt={spotlightTitle}
-                      loading="lazy"
-                    />
-                  </div>
-                  <div className="cp-home-favorite-hero__body cp-catalog-favorite-hero__body">
-                    <span className="cp-home-favorite-badge">Spotlight của lượt duyệt</span>
-                    <h3>{spotlightTitle}</h3>
-                    <div className="cp-home-favorite-meta-row">
-                      {getMovieDisplayYear(spotlightMovie) && <span>{getMovieDisplayYear(spotlightMovie)}</span>}
-                      {spotlightMovie.quality && <span>{decodeUnicode(spotlightMovie.quality)}</span>}
-                      {spotlightMovie.lang && <span>{decodeUnicode(spotlightMovie.lang)}</span>}
-                      {spotlightEpisode && <span>{spotlightEpisode}</span>}
-                      {spotlightMovie.country?.[0]?.name && <span>{spotlightMovie.country[0].name}</span>}
+                isAndroidCompact ? (
+                  <Link
+                    to={`/phim/${spotlightMovie.slug}`}
+                    className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 transition hover:border-white/20"
+                  >
+                    <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl">
+                      <img
+                        src={getPosterUrl(spotlightMovie)}
+                        alt={spotlightTitle}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
                     </div>
-                    <p>
-                      {spotlightOrigin
-                        ? `Tên gốc: ${spotlightOrigin}. Mở nhanh để xem chi tiết và tiếp tục duyệt.`
-                        : "Tiêu đề đang đứng đầu lượt duyệt hiện tại. Mở nhanh để xem chi tiết và tiếp tục khám phá."}
-                    </p>
-                    <div className="cp-home-favorite-actions">
-                      <Link to={`/phim/${spotlightMovie.slug}`} className="cp-btn cp-btn-primary text-sm">
-                        Mở chi tiết
-                      </Link>
-                      <Link to={`/tim-kiem?keyword=${encodeURIComponent(spotlightTitle)}`} className="cp-btn cp-btn-ghost text-sm">
-                        Tìm theo tên
-                      </Link>
+                    <div className="min-w-0 flex-1">
+                      <span className="cp-home-favorite-badge">Spotlight</span>
+                      <h3 className="mt-2 line-clamp-2 text-sm font-semibold text-white group-hover:text-cinema-accentSoft">{spotlightTitle}</h3>
+                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-400">
+                        {spotlightEpisode && <span>{spotlightEpisode}</span>}
+                        {getMovieDisplayYear(spotlightMovie) && <span>{getMovieDisplayYear(spotlightMovie)}</span>}
+                        {spotlightMovie.country?.[0]?.name && <span>{spotlightMovie.country[0].name}</span>}
+                      </div>
                     </div>
-                  </div>
-                </article>
+                  </Link>
+                ) : (
+                  <article className="cp-home-favorite-hero cp-catalog-favorite-hero group">
+                    <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getPosterUrl(spotlightMovie)})` }} aria-hidden="true" />
+                    <div className="cp-home-favorite-hero__poster">
+                      <img
+                        src={getPosterUrl(spotlightMovie)}
+                        alt={spotlightTitle}
+                        loading="lazy"
+                      />
+                    </div>
+                    <div className="cp-home-favorite-hero__body cp-catalog-favorite-hero__body">
+                      <span className="cp-home-favorite-badge">Spotlight của lượt duyệt</span>
+                      <h3>{spotlightTitle}</h3>
+                      <div className="cp-home-favorite-meta-row">
+                        {getMovieDisplayYear(spotlightMovie) && <span>{getMovieDisplayYear(spotlightMovie)}</span>}
+                        {spotlightMovie.quality && <span>{decodeUnicode(spotlightMovie.quality)}</span>}
+                        {spotlightMovie.lang && <span>{decodeUnicode(spotlightMovie.lang)}</span>}
+                        {spotlightEpisode && <span>{spotlightEpisode}</span>}
+                        {spotlightMovie.country?.[0]?.name && <span>{spotlightMovie.country[0].name}</span>}
+                      </div>
+                      <p>
+                        {spotlightOrigin
+                          ? `Tên gốc: ${spotlightOrigin}. Mở nhanh để xem chi tiết và tiếp tục duyệt.`
+                          : "Tiêu đề đang đứng đầu lượt duyệt hiện tại. Mở nhanh để xem chi tiết và tiếp tục khám phá."}
+                      </p>
+                      <div className="cp-home-favorite-actions">
+                        <Link to={`/phim/${spotlightMovie.slug}`} className="cp-btn cp-btn-primary text-sm">
+                          Mở chi tiết
+                        </Link>
+                        <Link to={`/tim-kiem?keyword=${encodeURIComponent(spotlightTitle)}`} className="cp-btn cp-btn-ghost text-sm">
+                          Tìm theo tên
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                )
               ) : (
                 <p className="mt-3 text-sm text-slate-400">Spotlight sẽ hiện khi danh sách phim tải xong.</p>
               )}
@@ -337,12 +366,10 @@ export function CatalogPage() {
           <div>
             <p className="cp-eyebrow">Duyệt nhanh</p>
             <h2 className="mt-1 text-lg font-semibold text-white">Lối vào theo nhu cầu xem</h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-300">
-              Thay vì tự phối từng bộ lọc, chọn thẳng một lối vào gần với ý định xem rồi tinh tiếp ở sidebar.
-            </p>
+            <p className="mt-2 max-w-2xl text-sm text-slate-300">{quickBrowseSummary}</p>
           </div>
           <Link to="/tim-kiem" className="cp-btn cp-btn-ghost text-sm">
-            Biết tên phim rồi
+            {isAndroidCompact ? "Biết tên phim" : "Biết tên phim rồi"}
           </Link>
         </div>
         <div className="cp-catalog-quick-grid mt-4">

@@ -1,7 +1,9 @@
 import { safeLocalStorageKeys, safeLocalStorageRemove } from "./local-store";
+import { getScopedStorageKeyForUser } from "./user-scope";
 
 const STORAGE_SCHEMA_KEY = "cyphim_storage_schema_v1";
-const CURRENT_STORAGE_SCHEMA_VERSION = 1;
+const CURRENT_STORAGE_SCHEMA_VERSION = 2;
+const LEGACY_EPISODE_TRACKER_KEY = "cyphim_episode_tracker_v1";
 
 interface StorageSchemaSnapshot {
   version: number;
@@ -43,6 +45,23 @@ function migrateToV1(): void {
   staleKeys.forEach((key) => safeLocalStorageRemove(key));
 }
 
+function migrateToV2(): void {
+  const guestScopedEpisodeTrackerKey = getScopedStorageKeyForUser(LEGACY_EPISODE_TRACKER_KEY, null);
+
+  try {
+    const legacyPayload = localStorage.getItem(LEGACY_EPISODE_TRACKER_KEY);
+    const guestPayload = localStorage.getItem(guestScopedEpisodeTrackerKey);
+
+    if (legacyPayload && !guestPayload) {
+      localStorage.setItem(guestScopedEpisodeTrackerKey, legacyPayload);
+    }
+  } catch {
+    // Ignore localStorage failures during migrations.
+  }
+
+  safeLocalStorageRemove(LEGACY_EPISODE_TRACKER_KEY);
+}
+
 export function runStorageMigrations(): void {
   const currentVersion = readSchemaVersion();
   if (currentVersion >= CURRENT_STORAGE_SCHEMA_VERSION) return;
@@ -50,6 +69,8 @@ export function runStorageMigrations(): void {
   for (let version = currentVersion + 1; version <= CURRENT_STORAGE_SCHEMA_VERSION; version += 1) {
     if (version === 1) {
       migrateToV1();
+    } else if (version === 2) {
+      migrateToV2();
     }
   }
 

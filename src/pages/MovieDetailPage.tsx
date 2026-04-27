@@ -8,7 +8,7 @@ import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/co
 import { decodeUnicode, getCategoryMovies, getMovieDetail, getNewMovies, getPosterUrl, searchMovies } from "../services/api";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
-import { isFavorite, toggleFavorite } from "../services/library";
+import { isFavorite, onLibraryUpdated, toggleFavorite } from "../services/library";
 import { getMovieStatusMeta } from "../services/movie-status";
 import {
   canOpenOfflineItemExternally,
@@ -250,6 +250,17 @@ export function MovieDetailPage() {
       cancelled = true;
     };
   }, [detail?.movie?.content]);
+
+  useEffect(() => {
+    if (!detail?.movie?.slug) return;
+
+    const syncFavoriteState = () => {
+      setFavorite(isFavorite(detail.movie.slug));
+    };
+
+    syncFavoriteState();
+    return onLibraryUpdated(syncFavoriteState);
+  }, [detail?.movie?.slug]);
 
   const servers = useMemo(() => {
     if (!detail) return [] as Array<{ name: string; items: EpisodeItem[] }>;
