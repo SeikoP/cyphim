@@ -354,8 +354,27 @@ jobs:
           ANDROID_DIR="artifacts/android-release"
           DESKTOP_TAG="${TAG}"
           ANDROID_TAG="${TAG}-android"
-          MIRROR_DEFAULT_BRANCH="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.default_branch // "main"')"
-          MIRROR_REPO_SIZE="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.size // 0')"
+
+          fail_softly() {
+            local message="$1"
+            {
+              echo "## Public mirror"
+              echo ""
+              echo "- Status: warning"
+              echo "- Repository: \`${PUBLIC_RELEASES_REPOSITORY}\`"
+              echo "- Reason: ${message}"
+              echo "- Release pipeline continues with primary repository assets only."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+
+          if ! MIRROR_DEFAULT_BRANCH="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.default_branch // "main"' 2>/tmp/cyphim_mirror_error.log)"; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
+
+          if ! MIRROR_REPO_SIZE="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.size // 0' 2>/tmp/cyphim_mirror_error.log)"; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
 
           mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' \) | sort)
           mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
@@ -416,19 +435,35 @@ jobs:
             if ! gh release view "$tag_name" --repo "$PUBLIC_RELEASES_REPOSITORY" >/dev/null 2>&1; then
               gh release create "$tag_name" \
                 --repo "$PUBLIC_RELEASES_REPOSITORY" \
+                --target "$MIRROR_DEFAULT_BRANCH" \
                 --title "$title" \
                 --notes "$notes"
             fi
           }
 
-          ensure_release "$DESKTOP_TAG" "CyPhim Desktop ${TAG}" "Binary release mirror cho desktop ${VERSION}."
-          ensure_release "$ANDROID_TAG" "CyPhim Android ${TAG}" "Binary release mirror cho Android ${VERSION}."
+          if ! ensure_release "$DESKTOP_TAG" "CyPhim Desktop ${TAG}" "Binary release mirror cho desktop ${VERSION}." 2>/tmp/cyphim_mirror_error.log; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
 
-          gh release upload "$DESKTOP_TAG" "${DESKTOP_FILES[@]}" "$DESKTOP_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber
-          gh release upload "$ANDROID_TAG" "${ANDROID_FILES[@]}" "$ANDROID_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber
+          if ! ensure_release "$ANDROID_TAG" "CyPhim Android ${TAG}" "Binary release mirror cho Android ${VERSION}." 2>/tmp/cyphim_mirror_error.log; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
 
-          DESKTOP_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${DESKTOP_TAG}")"
-          ANDROID_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${ANDROID_TAG}")"
+          if ! gh release upload "$DESKTOP_TAG" "${DESKTOP_FILES[@]}" "$DESKTOP_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber 2>/tmp/cyphim_mirror_error.log; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
+
+          if ! gh release upload "$ANDROID_TAG" "${ANDROID_FILES[@]}" "$ANDROID_DIR/SHA256SUMS.txt" --repo "$PUBLIC_RELEASES_REPOSITORY" --clobber 2>/tmp/cyphim_mirror_error.log; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
+
+          if ! DESKTOP_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${DESKTOP_TAG}" 2>/tmp/cyphim_mirror_error.log)"; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
+
+          if ! ANDROID_RELEASE_JSON="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}/releases/tags/${ANDROID_TAG}" 2>/tmp/cyphim_mirror_error.log)"; then
+            fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+          fi
 
           resolve_asset_url() {
             local release_json="$1"
