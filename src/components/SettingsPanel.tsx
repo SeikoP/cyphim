@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { useSettings } from '../contexts/SettingsContext';
-import { VideoQuality } from '../types/movie';
+import { AutoplayCountdownSeconds, ResumeBehavior, VideoQuality } from '../types/movie';
 
 const QUALITY_OPTIONS: VideoQuality[] = [
   'auto',
@@ -17,19 +17,15 @@ const QUALITY_OPTIONS: VideoQuality[] = [
   '2160p',
 ];
 
-const LANGUAGE_OPTIONS = [
-  { code: 'vi', label: 'Tiếng Việt' },
-  { code: 'en', label: 'English' },
-  { code: 'ja', label: 'Tiếng Nhật' },
-  { code: 'zh', label: 'Tiếng Trung' },
+const RESUME_OPTIONS: Array<{ value: ResumeBehavior; label: string; desc: string }> = [
+  { value: 'auto', label: 'Tiếp tục từ mốc cũ', desc: 'Tự mở lại từ tiến độ đã lưu nếu có.' },
+  { value: 'restart', label: 'Luôn phát từ đầu', desc: 'Bỏ qua mốc xem cũ khi mở một tập.' },
 ];
 
-const SUBTITLE_OPTIONS = [
-  { code: 'off', label: 'Không' },
-  { code: 'vi', label: 'Tiếng Việt' },
-  { code: 'en', label: 'English' },
-  { code: 'ja', label: 'Tiếng Nhật' },
-  { code: 'zh', label: 'Tiếng Trung' },
+const AUTOPLAY_COUNTDOWN_OPTIONS: Array<{ value: AutoplayCountdownSeconds; label: string }> = [
+  { value: 5, label: '5 giây' },
+  { value: 10, label: '10 giây' },
+  { value: 15, label: '15 giây' },
 ];
 
 interface SettingsPanelProps {
@@ -49,9 +45,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const {
     settings,
     updateQuality,
-    updateLanguage,
-    updateSubtitleLang,
     updateAutoplay,
+    updateResumeBehavior,
+    updateAutoplayCountdownSeconds,
     updateVolume,
     resetSettings,
     loading,
@@ -70,16 +66,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     onChange?.('quality', quality);
   };
 
-  const handleLanguageChange = async (lang: string) => {
-    await updateLanguage(lang);
-    onChange?.('language', lang);
-  };
-
-  const handleSubtitleChange = async (lang: string) => {
-    await updateSubtitleLang(lang);
-    onChange?.('subtitle_lang', lang);
-  };
-
   const handleAutoplayChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -94,6 +80,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     const volume = parseInt(e.target.value, 10);
     await updateVolume(volume);
     onChange?.('volume', volume);
+  };
+
+  const handleResumeBehaviorChange = async (behavior: ResumeBehavior) => {
+    await updateResumeBehavior(behavior);
+    onChange?.('resume_behavior', behavior);
+  };
+
+  const handleAutoplayCountdownChange = async (seconds: AutoplayCountdownSeconds) => {
+    await updateAutoplayCountdownSeconds(seconds);
+    onChange?.('autoplay_countdown_seconds', seconds);
   };
 
   const handleReset = async () => {
@@ -111,88 +107,94 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <div
       className={`cp-panel space-y-5 p-4 text-white sm:p-5 ${className}`}
     >
-      {/* Quality Setting */}
-      <div className="cp-reveal space-y-2">
-        <label htmlFor="quality-select" className="block text-sm font-medium text-slate-200">
-          Chất lượng video
-        </label>
-        <select
-          id="quality-select"
-          value={settings.quality}
-          onChange={(e) => handleQualityChange(e.target.value as VideoQuality)}
-          className="cp-select"
-        >
-          {QUALITY_OPTIONS.map((q) => (
-            <option key={q} value={q}>
-              {q === 'auto' ? 'Tự động' : q}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-slate-400">
-          Chọn chất lượng mặc định khi phát video
-        </p>
-      </div>
+      <div className="cp-reveal rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Khởi chạy phát lại</p>
+        <div className="mt-3 space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="quality-select" className="block text-sm font-medium text-slate-200">
+              Chất lượng video
+            </label>
+            <select
+              id="quality-select"
+              value={settings.quality}
+              onChange={(e) => handleQualityChange(e.target.value as VideoQuality)}
+              className="cp-select"
+            >
+              {QUALITY_OPTIONS.map((q) => (
+                <option key={q} value={q}>
+                  {q === 'auto' ? 'Tự động' : q}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400">
+              Chọn chất lượng mặc định khi phát video.
+            </p>
+          </div>
 
-      {/* Subtitle Setting */}
-      <div className="cp-reveal space-y-2" style={{ animationDelay: '35ms' }}>
-        <label htmlFor="subtitle-select" className="block text-sm font-medium text-slate-200">
-          Phụ đề
-        </label>
-        <select
-          id="subtitle-select"
-          value={settings.subtitle_lang}
-          onChange={(e) => handleSubtitleChange(e.target.value)}
-          className="cp-select"
-        >
-          {SUBTITLE_OPTIONS.map((opt) => (
-            <option key={opt.code} value={opt.code}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Language Setting */}
-      <div className="cp-reveal space-y-2" style={{ animationDelay: '70ms' }}>
-        <label htmlFor="language-select" className="block text-sm font-medium text-slate-200">
-          Ngôn ngữ
-        </label>
-        <select
-          id="language-select"
-          value={settings.language}
-          onChange={(e) => handleLanguageChange(e.target.value)}
-          className="cp-select"
-        >
-          {LANGUAGE_OPTIONS.map((opt) => (
-            <option key={opt.code} value={opt.code}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Autoplay Setting */}
-      <div className="cp-reveal flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2" style={{ animationDelay: '105ms' }}>
-        <div>
-          <label htmlFor="autoplay-toggle" className="text-sm font-medium text-slate-100">
-            Phát video tiếp theo tự động
-          </label>
-          <p className="mt-1 text-xs text-slate-400">
-            Tự động phát episode tiếp theo sau 15 giây
-          </p>
+          <div className="space-y-2">
+            <label htmlFor="resume-behavior-select" className="block text-sm font-medium text-slate-200">
+              Hành vi mở lại
+            </label>
+            <select
+              id="resume-behavior-select"
+              value={settings.resume_behavior}
+              onChange={(e) => handleResumeBehaviorChange(e.target.value as ResumeBehavior)}
+              className="cp-select"
+            >
+              {RESUME_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400">
+              {RESUME_OPTIONS.find((option) => option.value === settings.resume_behavior)?.desc}
+            </p>
+          </div>
         </div>
-        <input
-          id="autoplay-toggle"
-          type="checkbox"
-          checked={settings.autoplay}
-          onChange={handleAutoplayChange}
-          className="h-5 w-5 cursor-pointer accent-emerald-400"
-        />
       </div>
 
-      {/* Volume Setting */}
-      {!compact && (
-        <div className="cp-reveal space-y-2" style={{ animationDelay: '140ms' }}>
+      <div className="cp-reveal rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-4" style={{ animationDelay: '70ms' }}>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Tự động phát</p>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+          <div>
+            <label htmlFor="autoplay-toggle" className="text-sm font-medium text-slate-100">
+              Phát tập tiếp theo tự động
+            </label>
+            <p className="mt-1 text-xs text-slate-400">
+              Tự động chuyển tập khi đang xem theo server video trực tiếp.
+            </p>
+          </div>
+          <input
+            id="autoplay-toggle"
+            type="checkbox"
+            checked={settings.autoplay}
+            onChange={handleAutoplayChange}
+            className="h-5 w-5 cursor-pointer accent-emerald-400"
+          />
+        </div>
+        <div className="mt-4 space-y-2">
+          <label htmlFor="autoplay-countdown-select" className="block text-sm font-medium text-slate-200">
+            Thời gian đếm trước khi tự chuyển tập
+          </label>
+          <select
+            id="autoplay-countdown-select"
+            value={settings.autoplay_countdown_seconds}
+            onChange={(e) => handleAutoplayCountdownChange(Number(e.target.value) as AutoplayCountdownSeconds)}
+            className="cp-select"
+          >
+            {AUTOPLAY_COUNTDOWN_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="cp-reveal rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-4" style={{ animationDelay: '105ms' }}>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Thiết bị hiện tại</p>
+        <div className="mt-3 space-y-2">
           <div className="flex justify-between items-center">
             <label htmlFor="volume-slider" className="text-sm font-medium text-slate-200">
               Âm lượng mặc định
@@ -208,19 +210,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             onChange={handleVolumeChange}
             className="cp-range"
           />
+          {compact && (
+            <p className="text-xs text-slate-400">
+              Thiết lập này cũng được dùng làm mốc âm lượng khởi đầu cho player trên thiết bị đang dùng.
+            </p>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* Reset Button */}
-      {!compact && (
-        <button
-          onClick={handleReset}
-          className="cp-reveal cp-btn cp-btn-ghost w-full"
-          style={{ animationDelay: '175ms' }}
-        >
-          Khôi phục mặc định
-        </button>
-      )}
+      <button
+        onClick={handleReset}
+        className="cp-reveal cp-btn cp-btn-ghost w-full"
+        style={{ animationDelay: '140ms' }}
+      >
+        Khôi phục mặc định
+      </button>
     </div>
   );
 };

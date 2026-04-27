@@ -280,7 +280,7 @@ export function WatchlistPage() {
                 onClick={() => setSelectedIcon(icon)}
                 className={`flex h-10 w-10 items-center justify-center rounded-2xl border text-lg transition ${
                   selectedIcon === icon
-                    ? "border-[#e50914]/55 bg-[#e50914]/12 text-white"
+                    ? "border-cinema-accent/55 bg-cinema-accent/12 text-white"
                     : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
               >
@@ -372,7 +372,7 @@ export function WatchlistPage() {
                 onClick={() => setStatusFilter(key)}
                 className={`cp-chip border text-xs transition ${
                   statusFilter === key
-                    ? "border-[#e50914]/60 bg-[#e50914]/15 text-white"
+                    ? "border-cinema-accent/60 bg-cinema-accent/15 text-white"
                     : "border-white/10 hover:border-white/30 hover:text-white"
                 }`}
               >

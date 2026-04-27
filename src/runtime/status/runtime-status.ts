@@ -69,7 +69,7 @@ function buildIssues(config: AppRuntimeConfig, capabilities: AppRuntimeCapabilit
     issues.push({
       code: "offline-android-external-playback",
       severity: "warning",
-      message: "Android tải file về máy qua native resolve pipeline, remux ra file media rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 nếu nguồn còn dùng được.",
+      message: "Android offline hiện chỉ ổn định với nguồn m3u8 hoặc file media trực tiếp. App sẽ tải dữ liệu nguồn, remux ra file media rồi mở bằng ứng dụng khác.",
     });
   }
 

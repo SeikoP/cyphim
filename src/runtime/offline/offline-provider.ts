@@ -100,7 +100,7 @@ export function resolveOfflineDownloadProvider(): OfflineDownloadProvider {
 
   throw new Error(
     runtimeStatus?.config.device === "android"
-      ? "Android hiện tải video về máy rồi mở bằng ứng dụng khác. App sẽ thử cả embed, file media trực tiếp và HLS/m3u8 qua native pipeline."
+      ? "Android offline hiện chỉ ổn định với nguồn m3u8 hoặc file media trực tiếp để tải và mở bằng ứng dụng khác."
       : "Thiết bị hiện tại không có luồng tải offline khả dụng."
   );
 }

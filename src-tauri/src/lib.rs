@@ -12,6 +12,12 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+#[cfg(target_os = "android")]
+use jni::{
+    objects::{JObject, JString},
+    JavaVM,
+};
+
 const OFFLINE_ERROR_PREFIX: &str = "offline_error::";
 
 #[derive(Clone, Copy, Serialize)]
@@ -300,9 +306,50 @@ fn android_ffmpeg_binary_name() -> &'static str {
     }
 }
 
+#[cfg(target_os = "android")]
+fn android_context_native_library_dir() -> Option<PathBuf> {
+    let context = ndk_context::android_context();
+    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let app_context = unsafe { JObject::from_raw(context.context().cast()) };
+
+    let application_info = env
+        .call_method(
+            &app_context,
+            "getApplicationInfo",
+            "()Landroid/content/pm/ApplicationInfo;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    std::mem::forget(app_context);
+
+    let native_library_dir = env
+        .get_field(
+            &application_info,
+            "nativeLibraryDir",
+            "Ljava/lang/String;",
+        )
+        .ok()?
+        .l()
+        .ok()?;
+
+    let native_library_dir = JString::from(native_library_dir);
+    let native_library_dir_java = env.get_string(&native_library_dir).ok()?;
+    let native_library_dir = native_library_dir_java.to_str().ok()?;
+    Some(PathBuf::from(native_library_dir))
+}
+
 fn android_native_library_dir() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     {
+        if let Some(native_library_dir) = android_context_native_library_dir() {
+            if native_library_dir.is_dir() {
+                return Some(native_library_dir);
+            }
+        }
+
         if let Some(ld_library_path) = std::env::var_os("LD_LIBRARY_PATH") {
             let mut fallback_dir = None;
 

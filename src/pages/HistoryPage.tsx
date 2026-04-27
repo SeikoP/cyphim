@@ -351,7 +351,7 @@ export function HistoryPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="cp-chip border-[#ff5c45]/35 bg-[#ff5c45]/10 text-[var(--cp-text-strong)]">
+                        <span className="cp-chip border-cinema-accentSoft/35 bg-cinema-accent/10 text-[var(--cp-text-strong)]">
                           {formatEpisodeLabel(latestItem.episodeName)}
                         </span>
                         {hasNewEpisode && tracker?.lastKnownEpisode && (
@@ -538,7 +538,7 @@ export function HistoryPage() {
                                             [stateKey]: groupIndex,
                                           }))
                                         }
-                                        className={`cp-chip border text-xs transition ${isActive ? "border-[#e50914]/60 bg-[#e50914]/15 text-white" : "hover:border-white/30 hover:text-white"}`}
+                                        className={`cp-chip border text-xs transition ${isActive ? "border-cinema-accent/60 bg-cinema-accent/15 text-white" : "hover:border-white/30 hover:text-white"}`}
                                       >
                                         {firstLabel === lastLabel ? firstLabel : `${firstLabel} - ${lastLabel}`}
                                       </button>

@@ -6,6 +6,7 @@ export type OfflineDownloadAvailabilityStatus =
   | "downloadable-via-embed"
   | "downloadable-direct-media"
   | "downloadable-hls"
+  | "unsupported-android-embed"
   | "missing-source";
 
 export interface OfflineDownloadAvailability {
@@ -38,17 +39,6 @@ export function chooseOfflineDownloadSource(
   const mediaUrl = normalizeUrl(episode.link_m3u8);
 
   if (options.androidNativeExternalPlayback) {
-    if (embedUrl) {
-      return {
-        status: "downloadable-via-embed",
-        reason: "Có thể resolve từ embed rồi tải và remux file media về máy.",
-        downloadable: true,
-        sourceUrl: embedUrl,
-        kind: "media",
-        sourceType: "embed",
-      };
-    }
-
     if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
       return {
         status: "downloadable-direct-media",
@@ -68,6 +58,17 @@ export function chooseOfflineDownloadSource(
         sourceUrl: mediaUrl,
         kind: "hls",
         sourceType: "hls",
+      };
+    }
+
+    if (embedUrl) {
+      return {
+        status: "unsupported-android-embed",
+        reason: "Android offline hiện chưa hỗ trợ ổn định nguồn chỉ có embed. Cần m3u8 để tải và remux ra file media.",
+        downloadable: false,
+        sourceUrl: embedUrl,
+        kind: "media",
+        sourceType: "embed",
       };
     }
 

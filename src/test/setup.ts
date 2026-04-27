@@ -35,25 +35,33 @@ class CustomEventMock<T = unknown> extends Event {
 	}
 }
 
-const windowTarget = new EventTarget();
+const hasDomWindow = typeof globalThis.window !== "undefined" && typeof globalThis.document !== "undefined";
 
-Object.defineProperty(globalThis, "localStorage", {
-	value: new LocalStorageMock(),
-	configurable: true
-});
+if (!globalThis.localStorage) {
+	Object.defineProperty(globalThis, "localStorage", {
+		value: new LocalStorageMock(),
+		configurable: true
+	});
+}
 
-Object.defineProperty(globalThis, "CustomEvent", {
-	value: CustomEventMock,
-	configurable: true
-});
+if (!globalThis.CustomEvent) {
+	Object.defineProperty(globalThis, "CustomEvent", {
+		value: CustomEventMock,
+		configurable: true
+	});
+}
 
-Object.defineProperty(globalThis, "window", {
-	value: {
-		dispatchEvent: (event: Event) => windowTarget.dispatchEvent(event),
-		addEventListener: (type: string, listener: EventListenerOrEventListenerObject) =>
-			windowTarget.addEventListener(type, listener as EventListener),
-		removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) =>
-			windowTarget.removeEventListener(type, listener as EventListener)
-	},
-	configurable: true
-});
+if (!hasDomWindow) {
+	const windowTarget = new EventTarget();
+
+	Object.defineProperty(globalThis, "window", {
+		value: {
+			dispatchEvent: (event: Event) => windowTarget.dispatchEvent(event),
+			addEventListener: (type: string, listener: EventListenerOrEventListenerObject) =>
+				windowTarget.addEventListener(type, listener as EventListener),
+			removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) =>
+				windowTarget.removeEventListener(type, listener as EventListener)
+		},
+		configurable: true
+	});
+}
