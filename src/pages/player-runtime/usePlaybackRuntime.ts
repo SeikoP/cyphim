@@ -8,6 +8,7 @@ import { findContinueWatchingItem, type ContinueWatchingItem } from "../../servi
 import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection, tryEnterPlayerFullscreen, type FullscreenVideoLike } from "../player-playback";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
 import { createPlaybackProgressWriter } from "./progress-writer";
+import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
@@ -25,6 +26,8 @@ interface UsePlaybackRuntimeOptions {
   settings: {
     volume: number;
     autoplay: boolean;
+    resume_behavior: "auto" | "restart";
+    autoplay_countdown_seconds: number;
     quality?: string;
     subtitle_lang?: string;
   };
@@ -34,7 +37,7 @@ interface UsePlaybackRuntimeOptions {
 type FullscreenOrientationMode = "landscape" | "portrait";
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 
-const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: boolean): PlaybackRuntimeState => ({
+const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: boolean, initialResumeAt = routeState.resumeAt): PlaybackRuntimeState => ({
   phase: "idle",
   startupIssue: null,
   playerError: null,
@@ -59,7 +62,7 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   isPlayerLocked: false,
   isCompactControlMenuOpen: false,
   isPlaying: true,
-  playbackTime: routeState.resumeAt > 0 ? routeState.resumeAt : 0,
+  playbackTime: initialResumeAt > 0 ? initialResumeAt : 0,
   playbackDuration: 0,
   isSeekingSlider: false,
   brightnessLevel: 1,
@@ -76,7 +79,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
   const platformProfile = useMemo(() => getPlaybackPlatformProfile(isAndroidCompact), [isAndroidCompact]);
-  const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(createInitialState(routeState, isAndroidCompact)));
+  const resumeSeed = useMemo(() => resolveResumeSeed(routeState.resumeAt, settings.resume_behavior), [routeState.resumeAt, settings.resume_behavior]);
+  const autoplayCountdownSeconds = useMemo(
+    () => resolveAutoplayCountdownSeconds(settings.autoplay_countdown_seconds),
+    [settings.autoplay_countdown_seconds]
+  );
+  const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(createInitialState(routeState, isAndroidCompact, resumeSeed)));
   const state = useSessionStoreValue(store);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -350,7 +358,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
     });
 
-    if (!entered) return;
+    if (!entered && !isAndroidCompact) return;
     const nextOrientationMode = resolveFullscreenOrientationMode();
 
     setSessionState({
@@ -358,11 +366,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       fullscreenOrientationMode: nextOrientationMode,
       sidebarOpen: false,
       playerAspectMode: getFullscreenAspectMode(nextOrientationMode),
-      isFullscreen: entered === "video",
+      isFullscreen: true,
     });
     lockOrientation(nextOrientationMode);
     syncPlayerViewport();
-  }, [exitPlayerFullscreen, getFullscreenAspectMode, lockOrientation, platformProfile.allowVideoFullscreenFallback, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport]);
+  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport]);
 
   const enterLandscapeFullscreen = useCallback(async () => {
     const targetMode: FullscreenOrientationMode = "landscape";
@@ -387,14 +395,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
       });
 
-      if (!entered) return;
+      if (!entered && !isAndroidCompact) return;
 
       setSessionState({
         isPlayerLocked: false,
         fullscreenOrientationMode: targetMode,
         sidebarOpen: false,
         playerAspectMode: getFullscreenAspectMode(targetMode),
-        isFullscreen: entered === "video",
+        isFullscreen: true,
       });
     } else {
       setSessionState({
@@ -407,7 +415,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     lockOrientation(targetMode);
     syncPlayerViewport();
     revealControls();
-  }, [exitPlayerFullscreen, getFullscreenAspectMode, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
+  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
 
   const onToggleFullscreen = useCallback(() => {
     void requestFullscreen();
@@ -775,18 +783,19 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [recoveryKey, setSessionState]);
 
   useEffect(() => {
-    const nextState = createInitialState(routeState, isAndroidCompact);
+    const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed);
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
     nextState.sidebarOpen = platformProfile.initialSidebarOpen;
     nextState.isTheaterMode = platformProfile.theaterModeDefault;
     store.replaceState(nextState);
-    resumeController.reset(routeState.resumeAt);
+    resumeController.reset(resumeSeed);
     switchedServerKeysRef.current.clear();
     startupPlayRequestRef.current = null;
-  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, routeState, store]);
+  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
 
   useEffect(() => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return;
+    if (!shouldResolveStoredResume(settings.resume_behavior)) return;
     let cancelled = false;
 
     async function resolveLatestResume() {
@@ -794,7 +803,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       const cloudItem = await cloudGetLatestWatchHistoryEntry(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug).catch(() => null);
       if (cancelled) return;
 
-      const latestItem = resumeController.resolveNewestProgress(routeState.resumeAt, localItem, cloudItem);
+      const latestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, cloudItem);
       if (!latestItem) return;
 
       const nextResume = latestItem.resumeTime ?? latestItem.currentTime;
@@ -824,7 +833,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     return () => {
       cancelled = true;
     };
-  }, [resumeController, routeState, setSessionState]);
+  }, [resumeController, resumeSeed, routeState, setSessionState, settings.resume_behavior]);
 
   useEffect(() => {
     let cancelled = false;
@@ -833,7 +842,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       if (!routeState.movieSlug || routeState.movieSlug === "unknown") return;
 
       const current = stateRef.current;
-      const shouldResolveSource = !(current.resolvedEmbedUrl || current.resolvedM3u8Url || current.resolvedMpegtsUrl || current.resolvedMediaUrl);
+      const hasPreferredDirectSource = Boolean(current.resolvedM3u8Url || current.resolvedMpegtsUrl || current.resolvedMediaUrl);
+      const shouldResolveSource = !hasPreferredDirectSource;
       if (shouldResolveSource) {
         setSessionState({ isResolvingSource: true, phase: "resolving-source" });
       }
@@ -1273,13 +1283,13 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       const currentIndex = currentServer.items.findIndex((episode) => episode.name === routeState.episodeName || episode.slug === routeState.episodeSlug);
       const nextEpisode = currentIndex >= 0 ? currentServer.items[currentIndex + 1] : null;
       if (!nextEpisode || (!nextEpisode.link_embed && !nextEpisode.link_m3u8)) return;
-      setSessionState({ nextEpisode, autoplayCountdown: 15 });
+      setSessionState({ nextEpisode, autoplayCountdown: autoplayCountdownSeconds });
       revealControls();
     };
 
     video.addEventListener("ended", handleVideoEnd);
     return () => video.removeEventListener("ended", handleVideoEnd);
-  }, [currentServer, revealControls, routeState.episodeName, routeState.episodeSlug, setSessionState, settings.autoplay, state.playerKind]);
+  }, [autoplayCountdownSeconds, currentServer, revealControls, routeState.episodeName, routeState.episodeSlug, setSessionState, settings.autoplay, state.playerKind]);
 
   useEffect(() => {
     if (state.autoplayCountdown <= 0 || !state.nextEpisode || !currentServer) return;
@@ -1402,7 +1412,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const progressPercent = state.playbackDuration > 0 ? Math.min(100, Math.max(0, (state.playbackTime / state.playbackDuration) * 100)) : 0;
   const progressTrackStyle: { background: string } = {
-    background: `linear-gradient(90deg, rgba(255, 92, 69, 0.98) 0%, rgba(255, 153, 0, 0.92) ${progressPercent}%, rgba(255, 255, 255, 0.18) ${progressPercent}%, rgba(255, 255, 255, 0.08) 100%)`,
+    background: `linear-gradient(90deg, rgb(var(--cp-accent-rgb) / 0.98) 0%, rgb(var(--cp-accent-2-rgb) / 0.92) ${progressPercent}%, rgba(255, 255, 255, 0.18) ${progressPercent}%, rgba(255, 255, 255, 0.08) 100%)`,
   };
 
   const onSeekChange = useCallback((value: number) => {
@@ -1436,7 +1446,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     progressPercent,
     progressTrackStyle,
     playbackDurationLabel: formatDurationSafe(state.playbackDuration),
-    autoplayProgressPercent: Math.max(0, Math.min(100, (state.autoplayCountdown / 15) * 100)),
+    autoplayProgressPercent: getAutoplayProgressPercent(state.autoplayCountdown, autoplayCountdownSeconds),
     compactOptionsLabel,
     aspectModeLabel,
     hasCompactOptionsSheet,

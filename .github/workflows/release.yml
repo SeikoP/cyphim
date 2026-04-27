@@ -354,6 +354,8 @@ jobs:
           ANDROID_DIR="artifacts/android-release"
           DESKTOP_TAG="${TAG}"
           ANDROID_TAG="${TAG}-android"
+          MIRROR_DEFAULT_BRANCH="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.default_branch // "main"')"
+          MIRROR_REPO_SIZE="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.size // 0')"
 
           mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' \) | sort)
           mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
@@ -380,6 +382,32 @@ jobs:
             cd "$ANDROID_DIR"
             sha256sum "${android_hash_args[@]}" > SHA256SUMS.txt
           )
+
+          bootstrap_empty_repository() {
+            local temp_dir="$1"
+            local default_branch="$2"
+
+            git init "$temp_dir" >/dev/null 2>&1
+            (
+              cd "$temp_dir"
+              git checkout -b "$default_branch" >/dev/null 2>&1
+              cat > README.md <<EOF
+          # CyPhim Releases
+
+          Public binary release mirror for CyPhim.
+          EOF
+              git add README.md
+              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Initialize release mirror repository" >/dev/null 2>&1
+              git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_RELEASES_REPOSITORY}.git"
+              git push --set-upstream origin "$default_branch" >/dev/null 2>&1
+            )
+          }
+
+          if [ "${MIRROR_REPO_SIZE}" = "0" ]; then
+            bootstrap_dir="$(mktemp -d)"
+            trap 'rm -rf "$bootstrap_dir"' EXIT
+            bootstrap_empty_repository "$bootstrap_dir" "$MIRROR_DEFAULT_BRANCH"
+          fi
 
           ensure_release() {
             local tag_name="$1"

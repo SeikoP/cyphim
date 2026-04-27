@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useSettings } from "../contexts/SettingsContext";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
@@ -19,6 +20,7 @@ import {
 } from "../services/api";
 import { cloudRemoveFavorite } from "../services/cloud";
 import { getContinueWatching, getFavorites, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
@@ -27,7 +29,7 @@ type TrendingType = "tv" | "movie";
 const TRENDING_CACHE_PREFIX = "home_trending_v1";
 const TRENDING_CACHE_TTL = 30 * 60 * 1000;
 
-const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "JP"].includes(region.code));
+const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "CN", "JP"].includes(region.code));
 
 function readTrendingCache(key: string): TmdbMovie[] | null {
   return readRuntimeCache<TmdbMovie[]>(`${TRENDING_CACHE_PREFIX}_${key}`, TRENDING_CACHE_TTL);
@@ -72,7 +74,22 @@ function getMovieDisplayYear(movie: Movie): string {
 export function HomePage() {
   useEpisodeTrackerSnapshot();
   const runtimeStatus = useRuntimeStatus();
+  const { settings } = useSettings();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const homePreviewLimit = useMemo(() => getHomePreviewLimit(Boolean(isAndroidCompact), settings.home_preview_density), [isAndroidCompact, settings.home_preview_density]);
+  const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
+    listType: settings.catalog_default_list_type,
+    sortField: settings.catalog_default_sort_field,
+    sortType: settings.catalog_default_sort_type,
+    country: settings.catalog_default_country,
+    category: settings.catalog_default_category,
+  }), [
+    settings.catalog_default_category,
+    settings.catalog_default_country,
+    settings.catalog_default_list_type,
+    settings.catalog_default_sort_field,
+    settings.catalog_default_sort_type,
+  ]);
   const [favorites, setFavorites] = useState<Movie[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -88,9 +105,9 @@ export function HomePage() {
   const navigate = useNavigate();
 
   const loadLibrary = useCallback(() => {
-    setFavorites(getFavorites().slice(0, isAndroidCompact ? 4 : 6));
-    setContinueItems(getContinueWatching().slice(0, isAndroidCompact ? 4 : 6));
-  }, [isAndroidCompact]);
+    setFavorites(getFavorites().slice(0, homePreviewLimit));
+    setContinueItems(getContinueWatching().slice(0, homePreviewLimit));
+  }, [homePreviewLimit]);
 
   const handleFavoriteToggle = useCallback((movie: Movie) => {
     const next = toggleFavorite(movie);
@@ -187,13 +204,13 @@ export function HomePage() {
       });
 
       setStoredFavorites(nextFavorites);
-      setFavorites(nextFavorites.slice(0, isAndroidCompact ? 4 : 6));
+      setFavorites(nextFavorites.slice(0, homePreviewLimit));
     });
 
     return () => {
       cancelled = true;
     };
-  }, [favorites, isAndroidCompact]);
+  }, [favorites, homePreviewLimit]);
 
   useEffect(() => {
     if (!isAndroidCompact) {
@@ -262,8 +279,9 @@ export function HomePage() {
     () => trending.slice(0, isAndroidCompact ? 4 : HOME_TRENDING_PREVIEW_LIMIT),
     [isAndroidCompact, trending]
   );
-  const heroContinueSpotlight = continueItems[0] ?? null;
-  const heroMovieSpotlight = heroContinueSpotlight ? null : favorites[0] ?? null;
+  const preferredHomeSpotlight = pickHomeSpotlightSource(settings.home_spotlight_source, continueItems.length, favorites.length);
+  const heroContinueSpotlight = preferredHomeSpotlight === "continue" ? continueItems[0] ?? null : null;
+  const heroMovieSpotlight = preferredHomeSpotlight === "favorites" ? favorites[0] ?? null : null;
   const favoriteSpotlight = favorites[0] ?? null;
   const favoriteSecondary = favorites.slice(1);
   const heroPosterWall = useMemo(() => {
@@ -693,7 +711,7 @@ export function HomePage() {
                       )}
                       {/* Progress bar over poster */}
                       <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div className="h-full bg-[#e50914]" style={{ width: `${progress}%` }} />
+                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
                       </div>
                     </div>
                     <div className="min-w-0 flex-1 py-0.5">
@@ -738,9 +756,9 @@ export function HomePage() {
           {favorites.length === 0 ? (
             <div className="cp-panel py-14 text-center">
               <p className="text-sm text-slate-500">Bạn chưa có phim yêu thích nào.</p>
-              <Link to="/tim-kiem" className="cp-btn cp-btn-primary mt-5 inline-flex text-xs">
-                Khám phá phim ngay
-              </Link>
+            <Link to={defaultCatalogHref} className="cp-btn cp-btn-primary mt-5 inline-flex text-xs">
+              Khám phá phim ngay
+            </Link>
             </div>
           ) : favoriteSpotlight ? (
             <div className="cp-home-favorites-layout">

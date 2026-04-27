@@ -15,6 +15,17 @@ import { UserSettings } from '../types/movie';
 import { withRetry } from './cloud';
 
 const SETTINGS_STORAGE_KEY = 'cyphim_user_settings_v1';
+export const USER_SETTINGS_SYNCED_EVENT = 'cyphim:user-settings-synced';
+
+export interface UserSettingsSyncResult {
+    userId: string;
+    settings: Omit<UserSettings, 'user_id'>;
+    source: 'local' | 'cloud' | 'merged';
+    localUpdatedAt: string | null;
+    cloudUpdatedAt: string | null;
+    didUpdateLocal: boolean;
+    didWriteCloud: boolean;
+}
 
 /**
  * Default user settings
@@ -24,9 +35,28 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
     language: 'vi',
     subtitle_lang: 'vi',
     autoplay: true,
+    resume_behavior: 'auto',
+    autoplay_countdown_seconds: 15,
     theme: 'dark',
+    app_tone: 'ember',
     volume: 100,
+    home_spotlight_source: 'continue',
+    home_preview_density: 'comfortable',
+    catalog_default_list_type: 'phim-moi-cap-nhat',
+    catalog_default_sort_field: 'modified.time',
+    catalog_default_sort_type: 'desc',
+    catalog_default_country: '',
+    catalog_default_category: '',
 };
+
+const RESUME_BEHAVIORS = new Set(['auto', 'restart']);
+const AUTOPLAY_COUNTDOWN_SECONDS = new Set([5, 10, 15]);
+const APP_TONES = new Set(['ember', 'gold', 'ocean', 'jade']);
+const HOME_SPOTLIGHT_SOURCES = new Set(['continue', 'favorites']);
+const HOME_PREVIEW_DENSITIES = new Set(['compact', 'comfortable']);
+const CATALOG_LIST_TYPES = new Set(['phim-moi-cap-nhat', 'phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows', 'subteam']);
+const CATALOG_SORT_FIELDS = new Set(['modified.time', '_id', 'year']);
+const CATALOG_SORT_TYPES = new Set(['asc', 'desc']);
 
 function isAndroidTauriRuntime(): boolean {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -40,6 +70,56 @@ function normalizeTheme(theme: unknown): 'dark' {
     return theme === 'dark' ? 'dark' : 'dark';
 }
 
+function normalizeUpdatedAt(value: unknown): string | undefined {
+    if (typeof value !== 'string' || !value.trim()) {
+        return undefined;
+    }
+
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+        return undefined;
+    }
+
+    return parsed.toISOString();
+}
+
+function normalizeResumeBehavior(value: unknown): Omit<UserSettings, 'user_id'>['resume_behavior'] {
+    return RESUME_BEHAVIORS.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['resume_behavior'] : 'auto';
+}
+
+function normalizeAppTone(value: unknown): Omit<UserSettings, 'user_id'>['app_tone'] {
+    return APP_TONES.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['app_tone'] : 'ember';
+}
+
+function normalizeAutoplayCountdownSeconds(value: unknown): Omit<UserSettings, 'user_id'>['autoplay_countdown_seconds'] {
+    const parsed = Number(value);
+    return AUTOPLAY_COUNTDOWN_SECONDS.has(parsed) ? parsed as Omit<UserSettings, 'user_id'>['autoplay_countdown_seconds'] : 15;
+}
+
+function normalizeHomeSpotlightSource(value: unknown): Omit<UserSettings, 'user_id'>['home_spotlight_source'] {
+    return HOME_SPOTLIGHT_SOURCES.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['home_spotlight_source'] : 'continue';
+}
+
+function normalizeHomePreviewDensity(value: unknown): Omit<UserSettings, 'user_id'>['home_preview_density'] {
+    return HOME_PREVIEW_DENSITIES.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['home_preview_density'] : 'comfortable';
+}
+
+function normalizeCatalogDefaultListType(value: unknown): Omit<UserSettings, 'user_id'>['catalog_default_list_type'] {
+    return CATALOG_LIST_TYPES.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['catalog_default_list_type'] : 'phim-moi-cap-nhat';
+}
+
+function normalizeCatalogDefaultSortField(value: unknown): Omit<UserSettings, 'user_id'>['catalog_default_sort_field'] {
+    return CATALOG_SORT_FIELDS.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['catalog_default_sort_field'] : 'modified.time';
+}
+
+function normalizeCatalogDefaultSortType(value: unknown): Omit<UserSettings, 'user_id'>['catalog_default_sort_type'] {
+    return CATALOG_SORT_TYPES.has(String(value)) ? value as Omit<UserSettings, 'user_id'>['catalog_default_sort_type'] : 'desc';
+}
+
+function normalizeOptionalText(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+}
+
 function normalizeUserSettings(
     settings: Partial<Omit<UserSettings, 'user_id'>>
 ): Omit<UserSettings, 'user_id'> {
@@ -48,6 +128,91 @@ function normalizeUserSettings(
         ...defaults,
         ...settings,
         theme: normalizeTheme(settings.theme),
+        app_tone: normalizeAppTone(settings.app_tone),
+        resume_behavior: normalizeResumeBehavior(settings.resume_behavior),
+        autoplay_countdown_seconds: normalizeAutoplayCountdownSeconds(settings.autoplay_countdown_seconds),
+        home_spotlight_source: normalizeHomeSpotlightSource(settings.home_spotlight_source),
+        home_preview_density: normalizeHomePreviewDensity(settings.home_preview_density),
+        catalog_default_list_type: normalizeCatalogDefaultListType(settings.catalog_default_list_type),
+        catalog_default_sort_field: normalizeCatalogDefaultSortField(settings.catalog_default_sort_field),
+        catalog_default_sort_type: normalizeCatalogDefaultSortType(settings.catalog_default_sort_type),
+        catalog_default_country: normalizeOptionalText(settings.catalog_default_country),
+        catalog_default_category: normalizeOptionalText(settings.catalog_default_category),
+        updated_at: normalizeUpdatedAt(settings.updated_at),
+    };
+}
+
+function toComparableSettings(settings: Partial<Omit<UserSettings, 'user_id'>>): Omit<UserSettings, 'user_id' | 'updated_at'> {
+    const comparable = { ...normalizeUserSettings(settings) };
+    delete comparable.updated_at;
+    return comparable;
+}
+
+function getSettingsTimestamp(settings: Partial<Omit<UserSettings, 'user_id'>> | null | undefined): number {
+    if (!settings) {
+        return 0;
+    }
+
+    const normalized = normalizeUpdatedAt(settings.updated_at);
+    return normalized ? Date.parse(normalized) : 0;
+}
+
+function compareSettingsFreshness(
+    local: Partial<Omit<UserSettings, 'user_id'>> | null | undefined,
+    cloud: Partial<Omit<UserSettings, 'user_id'>> | null | undefined
+): number {
+    const localTimestamp = getSettingsTimestamp(local);
+    const cloudTimestamp = getSettingsTimestamp(cloud);
+
+    if (localTimestamp && cloudTimestamp) {
+        if (localTimestamp === cloudTimestamp) return 0;
+        return localTimestamp > cloudTimestamp ? 1 : -1;
+    }
+
+    if (localTimestamp) return 1;
+    if (cloudTimestamp) return -1;
+    return 0;
+}
+
+function areUserSettingsEquivalent(
+    left: Partial<Omit<UserSettings, 'user_id'>> | null | undefined,
+    right: Partial<Omit<UserSettings, 'user_id'>> | null | undefined
+): boolean {
+    if (!left || !right) {
+        return false;
+    }
+
+    return JSON.stringify(toComparableSettings(left)) === JSON.stringify(toComparableSettings(right));
+}
+
+function emitUserSettingsSynced(result: UserSettingsSyncResult): void {
+    if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') {
+        return;
+    }
+
+    window.dispatchEvent(new CustomEvent<UserSettingsSyncResult>(USER_SETTINGS_SYNCED_EVENT, {
+        detail: result,
+    }));
+}
+
+export function subscribeToUserSettingsSync(
+    listener: (result: UserSettingsSyncResult) => void
+): () => void {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+        return () => {};
+    }
+
+    const handler = (event: Event) => {
+        const customEvent = event as CustomEvent<UserSettingsSyncResult>;
+        if (!customEvent.detail) {
+            return;
+        }
+        listener(customEvent.detail);
+    };
+
+    window.addEventListener(USER_SETTINGS_SYNCED_EVENT, handler as EventListener);
+    return () => {
+        window.removeEventListener(USER_SETTINGS_SYNCED_EVENT, handler as EventListener);
     };
 }
 
@@ -95,7 +260,11 @@ export function updateLocalUserSetting(
     value: unknown
 ): void {
     const current = getLocalUserSettings();
-    setLocalUserSettings({ ...current, [key]: value });
+    setLocalUserSettings({
+        ...current,
+        [key]: value,
+        updated_at: new Date().toISOString(),
+    });
 }
 
 /**
@@ -103,10 +272,31 @@ export function updateLocalUserSetting(
  */
 export function mergeUserSettings(
     local: Omit<UserSettings, 'user_id'>,
-    cloud: Omit<UserSettings, 'user_id' | 'updated_at'>
+    cloud: Omit<UserSettings, 'user_id'>
 ): Omit<UserSettings, 'user_id'> {
-    // Cloud settings have final say
-    return normalizeUserSettings({ ...local, ...cloud });
+    const freshness = compareSettingsFreshness(local, cloud);
+
+    if (freshness > 0) {
+        return normalizeUserSettings({
+            ...cloud,
+            ...local,
+            updated_at: normalizeUpdatedAt(local.updated_at),
+        });
+    }
+
+    if (freshness < 0) {
+        return normalizeUserSettings({
+            ...local,
+            ...cloud,
+            updated_at: normalizeUpdatedAt(cloud.updated_at),
+        });
+    }
+
+    return normalizeUserSettings({
+        ...local,
+        ...cloud,
+        updated_at: normalizeUpdatedAt(cloud.updated_at) || normalizeUpdatedAt(local.updated_at),
+    });
 }
 
 // ============================================================================
@@ -141,7 +331,6 @@ export async function cloudGetUserSettings(
         if (data) {
             const settings = { ...(data as UserSettings) } as Partial<UserSettings>;
             delete settings.user_id;
-            delete settings.updated_at;
             return normalizeUserSettings(settings as Partial<Omit<UserSettings, 'user_id'>>);
         }
 
@@ -221,8 +410,8 @@ export async function cloudResetUserSettings(
  * Sync user settings: fetch cloud and merge with local
  * Called during login in AuthContext
  */
-export async function syncUserSettings(userId: string): Promise<void> {
-    if (!userId) return;
+export async function syncUserSettings(userId: string): Promise<UserSettingsSyncResult | null> {
+    if (!userId) return null;
 
     // Fetch cloud settings
     const cloudSettings = await cloudGetUserSettings(userId);
@@ -230,20 +419,51 @@ export async function syncUserSettings(userId: string): Promise<void> {
     // Get local settings
     const localSettings = getLocalUserSettings();
 
-    // Merge: cloud takes precedence
     const merged = cloudSettings
         ? mergeUserSettings(localSettings, cloudSettings)
         : localSettings;
+    const freshness = compareSettingsFreshness(localSettings, cloudSettings);
+    const didUpdateLocal = !areUserSettingsEquivalent(localSettings, merged)
+        || normalizeUpdatedAt(localSettings.updated_at) !== normalizeUpdatedAt(merged.updated_at);
 
     // Update local with merged result
     setLocalUserSettings(merged);
+    if (didUpdateLocal) {
+        emitUserSettingsSynced({
+            userId,
+            settings: merged,
+            source: cloudSettings ? (freshness > 0 ? 'merged' : 'cloud') : 'local',
+            localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
+            cloudUpdatedAt: normalizeUpdatedAt(cloudSettings?.updated_at) || null,
+            didUpdateLocal: true,
+            didWriteCloud: false,
+        });
+    }
 
-    // Sync local back to cloud (in case local had newer values)
-    // Fire and forget - don't block on this
-    cloudUpsertUserSettings(userId, merged).catch((err) => {
-        console.error('Background sync of user settings failed:', err);
-        // This is non-critical; local is already updated
-    });
+    let didWriteCloud = false;
+    const shouldWriteCloud = cloudSettings
+        ? freshness > 0 && !areUserSettingsEquivalent(merged, cloudSettings)
+        : getSettingsTimestamp(localSettings) > 0;
+
+    if (shouldWriteCloud) {
+        didWriteCloud = await cloudUpsertUserSettings(userId, merged);
+    }
+
+    const result: UserSettingsSyncResult = {
+        userId,
+        settings: merged,
+        source: cloudSettings ? (freshness > 0 ? 'merged' : 'cloud') : 'local',
+        localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
+        cloudUpdatedAt: normalizeUpdatedAt(cloudSettings?.updated_at) || null,
+        didUpdateLocal,
+        didWriteCloud,
+    };
+
+    if (!didUpdateLocal && didWriteCloud) {
+        emitUserSettingsSynced(result);
+    }
+
+    return result;
 }
 
 /**

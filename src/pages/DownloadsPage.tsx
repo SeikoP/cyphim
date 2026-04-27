@@ -220,7 +220,7 @@ export function DownloadsPage() {
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
             <div className="cp-detail-section cp-reveal p-5 sm:p-6">
                 <h1 className="cp-title-page">Phim đã tải</h1>
-                <p className="cp-subtitle mt-1">{isAndroid ? "Theo dõi tiến trình tải và quản lý file đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
+                <p className="cp-subtitle mt-1">{isAndroid ? "Theo dõi tiến trình tải m3u8, remux và quản lý file media đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
                 <div className="cp-stat-grid mt-5">
                   <article className="cp-stat-card">
                     <p className="cp-stat-label">Đang tải</p>

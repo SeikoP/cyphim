@@ -50,7 +50,7 @@ describe("offline source selection", () => {
     });
   });
 
-  it("keeps android native download on embed-first flow", () => {
+  it("prefers m3u8 on android when both embed and hls are available", () => {
     const source = chooseOfflineDownloadSource(
       {
         link_embed: "https://embed.example/watch/123",
@@ -60,16 +60,16 @@ describe("offline source selection", () => {
     );
 
     expect(source).toEqual({
-      status: "downloadable-via-embed",
-      reason: "Có thể resolve từ embed rồi tải và remux file media về máy.",
+      status: "downloadable-hls",
+      reason: "Sẽ tải dữ liệu HLS rồi remux thành file media để mở bằng ứng dụng khác.",
       downloadable: true,
-      sourceUrl: "https://embed.example/watch/123",
-      kind: "media",
-      sourceType: "embed",
+      sourceUrl: "https://cdn.example/master.m3u8",
+      kind: "hls",
+      sourceType: "hls",
     });
   });
 
-  it("accepts direct media url for android native download", () => {
+  it("prefers direct media over embed on android when m3u8 field is already a media file", () => {
     const source = chooseOfflineDownloadSource(
       {
         link_embed: "https://embed.example/watch/123",
@@ -79,12 +79,12 @@ describe("offline source selection", () => {
     );
 
     expect(source).toEqual({
-      status: "downloadable-via-embed",
-      reason: "Có thể resolve từ embed rồi tải và remux file media về máy.",
+      status: "downloadable-direct-media",
+      reason: "Nguồn đã là file media trực tiếp.",
       downloadable: true,
-      sourceUrl: "https://embed.example/watch/123",
+      sourceUrl: "https://cdn.example/video.mp4?download=1",
       kind: "media",
-      sourceType: "embed",
+      sourceType: "media",
     });
   });
 
@@ -123,6 +123,25 @@ describe("offline source selection", () => {
       sourceUrl: "https://cdn.example/master.m3u8",
       kind: "hls",
       sourceType: "hls",
+    });
+  });
+
+  it("disables android offline when only embed is available", () => {
+    const source = chooseOfflineDownloadSource(
+      {
+        link_embed: "https://embed.example/watch/123",
+        link_m3u8: "",
+      },
+      { androidNativeExternalPlayback: true }
+    );
+
+    expect(source).toEqual({
+      status: "unsupported-android-embed",
+      reason: "Android offline hiện chưa hỗ trợ ổn định nguồn chỉ có embed. Cần m3u8 để tải và remux ra file media.",
+      downloadable: false,
+      sourceUrl: "https://embed.example/watch/123",
+      kind: "media",
+      sourceType: "embed",
     });
   });
 

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { useSettings } from "../contexts/SettingsContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { formatEpisodeLabel } from "../services/text";
+import { buildCatalogBrowseHref } from "../services/personalization";
 import {
   getAppNotifications,
   getUnreadAppNotificationsCount,
@@ -96,6 +98,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export function Header() {
   useEpisodeTrackerSnapshot();
   const { user, signOut } = useAuth();
+  const { settings } = useSettings();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -339,6 +342,19 @@ export function Header() {
     if (notificationFilter === "system") return merged.filter((item) => item.isStoredNotification);
     return merged.filter((item) => item.category === notificationFilter);
   }, [activeDownloads, favoriteSlugSet, newEpisodeEntries, notificationFilter, notifications, resolveMovieLabel, resolveMoviePoster]);
+  const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
+    listType: settings.catalog_default_list_type,
+    sortField: settings.catalog_default_sort_field,
+    sortType: settings.catalog_default_sort_type,
+    country: settings.catalog_default_country,
+    category: settings.catalog_default_category,
+  }), [
+    settings.catalog_default_category,
+    settings.catalog_default_country,
+    settings.catalog_default_list_type,
+    settings.catalog_default_sort_field,
+    settings.catalog_default_sort_type,
+  ]);
 
   const updateNotificationOverlayPosition = useCallback(() => {
     const desktopAnchor = desktopNotificationButtonRef.current;
@@ -625,62 +641,56 @@ export function Header() {
   return (
     <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
       <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-5">
           <div className="flex items-center gap-3">
             <Link to="/" className="cp-brand-mark">
-              <span className="cp-brand-seal" aria-hidden="true">C</span>
-              <span className="flex flex-col">
-                <span className="cp-brand-wordmark">CyPhim</span>
+              <span className="cp-brand-copy">
+                <span className="cp-brand-wordmark">
+                  <span className="cp-brand-wordmark__accent">Cy</span>Phim
+                </span>
                 <span className="cp-brand-submark">Cinema Library</span>
               </span>
             </Link>
           </div>
 
-          <nav className="hidden items-center gap-2 text-sm font-medium text-slate-100 md:flex">
-            <NavLink to="/" end className={navClassName}>
-              Trang chủ
-            </NavLink>
-            <NavLink to="/danh-sach/phim-moi-cap-nhat" className={navClassName}>
-              Khám phá
-            </NavLink>
-            <NavLink to="/lich-su" className={navClassName}>
-              Lịch sử xem
-            </NavLink>
-            <NavLink to="/danh-sach-xem" className={navClassName}>
-              Danh sách xem
-            </NavLink>
-          </nav>
+          <div className="hidden min-w-0 items-center gap-4 md:flex">
+            <nav className="cp-topbar-nav min-w-0 items-center gap-2 text-sm font-medium text-slate-100">
+              <NavLink to="/" end className={navClassName}>
+                Trang chủ
+              </NavLink>
+              <NavLink to={defaultCatalogHref} className={navClassName}>
+                Khám phá
+              </NavLink>
+              <NavLink to="/lich-su" className={navClassName}>
+                Lịch sử xem
+              </NavLink>
+            </nav>
+
+            <div className="cp-topbar-center-tools">
+              <button
+                type="button"
+                onClick={openSearch}
+                className="cp-btn cp-nav-pill cp-topbar-search"
+                aria-label="Mở tìm kiếm nhanh"
+                title="Tìm kiếm nhanh (Ctrl/Cmd+K)"
+              >
+                <span className="cp-topbar-search__icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+                    <circle cx="11" cy="11" r="6" />
+                  </svg>
+                </span>
+                <span className="cp-topbar-search__copy">
+                  Tìm phim hoặc diễn viên
+                </span>
+                <span className="cp-topbar-search__kbd">
+                  <span className="cp-kbd-chip">Ctrl K</span>
+                </span>
+              </button>
+            </div>
+          </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={openSearch}
-              className="hidden cp-btn cp-nav-pill gap-2 px-3 md:inline-flex"
-              aria-label="Mở tìm kiếm nhanh"
-              title="Tìm kiếm nhanh (Ctrl/Cmd+K)"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
-                <circle cx="11" cy="11" r="6" />
-              </svg>
-              <span>Tìm kiếm</span>
-              <span className="cp-kbd-chip">Ctrl K</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountOpen(false);
-                setNotificationsOpen(false);
-                setShortcutsOpen((prev) => !prev);
-              }}
-              className="hidden cp-btn cp-btn-ghost px-3 md:inline-flex"
-              aria-label="Xem phím tắt desktop"
-              title="Phím tắt desktop"
-            >
-              ?
-            </button>
-
             <div className="relative hidden md:block">
               <button
                 ref={desktopNotificationButtonRef}
@@ -698,7 +708,7 @@ export function Header() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
                 </svg>
                 {totalNotificationCount > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-[#e50914] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
                     {totalNotificationCount}
                   </span>
                 )}
@@ -719,7 +729,7 @@ export function Header() {
                   <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-72 space-y-3 p-3">
                     <div className="grid grid-cols-3 gap-2">
                       <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-amber-200">Xu hướng</p>
+                        <p className="text-xs font-semibold text-cinema-accentSoft">Xu hướng</p>
                         <p className="mt-1 text-sm font-bold text-white">Top 10</p>
                       </article>
                       <article className="cp-compact-info-card p-2 text-center">
@@ -731,7 +741,7 @@ export function Header() {
                         <p className="mt-1 text-sm font-bold text-white">{favoriteCount}</p>
                       </article>
                       <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-amber-200">Tập mới</p>
+                        <p className="text-xs font-semibold text-cinema-accentSoft">Tập mới</p>
                         <p className="mt-1 text-sm font-bold text-white">{newEpisodeCount}</p>
                       </article>
                     </div>
@@ -739,12 +749,26 @@ export function Header() {
                     <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Bảng xếp hạng quốc tế
                     </Link>
+                    <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                      Danh sách xem
+                    </Link>
                     <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Phim đã tải
                     </Link>
                     <Link to="/cai-dat" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Cài đặt
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setNotificationsOpen(false);
+                        setShortcutsOpen(true);
+                      }}
+                      className="cp-btn cp-btn-ghost w-full justify-start text-sm"
+                    >
+                      Phím tắt
+                    </button>
                     <button
                       type="button"
                       onClick={() => signOut()}
@@ -775,7 +799,7 @@ export function Header() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
               </svg>
               {totalNotificationCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-[#e50914] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {totalNotificationCount}
                 </span>
               )}
@@ -802,7 +826,7 @@ export function Header() {
               <NavLink to="/lich-su" className={navClassName}>
                 Lịch sử
               </NavLink>
-              <NavLink to="/danh-sach/phim-moi-cap-nhat" className={navClassName}>
+              <NavLink to={defaultCatalogHref} className={navClassName}>
                 Khám phá
               </NavLink>
               <NavLink to="/danh-sach-xem" className={navClassName}>

@@ -7,3 +7,8 @@ interface ImportMetaEnv {
 interface Window {
   __CYPHIM_BOOTSTRAP_WARNING__?: string;
 }
+
+declare module "hls.js/light" {
+  import Hls from "hls.js";
+  export default Hls;
+}
