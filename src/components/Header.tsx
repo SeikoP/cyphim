@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
+import { getAppChromeRouteState } from "../lib/app-chrome";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -100,6 +101,7 @@ export function Header() {
   const { user, signOut } = useAuth();
   const { settings } = useSettings();
   const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const isAndroidGuest = runtimeStatus?.config.device === "android" && !user;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -123,6 +125,8 @@ export function Header() {
   const mobileNotificationPanelRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const routeChrome = getAppChromeRouteState(location.pathname);
+  const showAndroidStickySearch = isAndroidCompact && routeChrome.showAndroidStickySearch;
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -651,432 +655,580 @@ export function Header() {
   const navClassName = ({ isActive }: { isActive: boolean }) =>
     isActive ? "cp-btn cp-nav-pill cp-nav-pill-active" : "cp-btn cp-nav-pill";
 
+  const androidNavItems = [
+    {
+      id: "home" as const,
+      href: "/",
+      label: "Trang chủ",
+      icon: (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5 12 3l9 7.5" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5.5 9.5V20h13V9.5" />
+        </svg>
+      ),
+    },
+    {
+      id: "browse" as const,
+      href: defaultCatalogHref,
+      label: "Khám phá",
+      icon: (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+          <circle cx="12" cy="12" r="7" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8.5v7" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="m8.8 15.2 6.4-6.4" />
+        </svg>
+      ),
+    },
+    {
+      id: "search" as const,
+      href: "/tim-kiem",
+      label: "Tìm kiếm",
+      icon: (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+          <circle cx="11" cy="11" r="6" />
+        </svg>
+      ),
+    },
+    {
+      id: "library" as const,
+      href: "/danh-sach-xem",
+      label: "Thư viện",
+      icon: (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 5.5h11a3 3 0 0 1 3 3V20l-3-1.8L13 20l-3-1.8L7 20V8.5a3 3 0 0 0-2-2.82Z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 5.5a2.5 2.5 0 1 0 0 5h11" />
+        </svg>
+      ),
+    },
+  ];
+
+  const notificationPortal =
+    notificationsOpen && typeof document !== "undefined"
+      ? createPortal(
+          <div className="cp-notification-overlay" onClick={closeNotifications}>
+            <div className="cp-notification-overlay__backdrop" />
+            {!isAndroidCompact && (
+              <div
+                id="notification-overlay-panel"
+                ref={desktopNotificationPanelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Trung tâm thông báo"
+                tabIndex={-1}
+                className="cp-notification-overlay__panel cp-notification-overlay__panel--desktop"
+                style={{
+                  top: `${notificationOverlayPosition.top}px`,
+                  left: `${notificationOverlayPosition.left}px`,
+                  width: `${notificationOverlayPosition.width}px`,
+                }}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="cp-notification-panel-head">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
+                    <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động thiết bị" : "Trung tâm thông báo"}</h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+                      {isAndroidGuest
+                        ? "Trên Android guest, khu này chỉ giữ tiến trình tải xuống và các trạng thái thuần thiết bị."
+                        : "Tập mới và tải xuống được gom thành một feed điện ảnh dễ quét."}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => markAllAppNotificationsRead()} className="cp-notification-mark-all">
+                    Đã đọc tất cả
+                  </button>
+                </div>
+
+                <div className="cp-notification-stats">
+                  <span><strong>{newEpisodeCount}</strong> Tập mới</span>
+                  <span><strong>{activeDownloads.length}</strong> Đang tải</span>
+                  <span><strong>{unreadCount}</strong> Chưa đọc</span>
+                </div>
+
+                <div className="cp-notification-filters">
+                  {[
+                    { key: "all", label: "Tất cả" },
+                    { key: "episodes", label: `Tập mới (${newEpisodeCount})` },
+                    { key: "downloads", label: `Tải xuống (${activeDownloads.length})` },
+                    { key: "system", label: `Thông báo (${visibleNotifications.length})` },
+                  ].map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setNotificationFilter(item.key as NotificationFilter)}
+                      className={notificationFilter === item.key ? "is-active" : ""}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="cp-notification-overlay__scroll">
+                  {renderNotificationFeed(false)}
+                </div>
+
+                <div className="cp-notification-footer">
+                  <Link to="/tai-xuong" onClick={closeNotifications}>
+                    Mở tải xuống
+                  </Link>
+                  <Link to="/cai-dat" onClick={closeNotifications}>
+                    Mở cài đặt
+                  </Link>
+                </div>
+              </div>
+            )}
+            <div
+              ref={mobileNotificationPanelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Trung tâm thông báo"
+              tabIndex={-1}
+              className={`cp-notification-mobile-sheet ${isAndroidCompact ? "cp-notification-mobile-sheet--android" : ""}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="cp-notification-mobile-grip" aria-hidden="true" />
+              <div className="cp-notification-panel-head">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
+                  <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động" : "Thông báo"}</h3>
+                </div>
+                <button type="button" onClick={closeNotifications} className="cp-notification-close" aria-label="Đóng thông báo">
+                  ×
+                </button>
+              </div>
+              <div className="cp-notification-stats">
+                <span><strong>{newEpisodeCount}</strong> Tập mới</span>
+                <span><strong>{activeDownloads.length}</strong> Tải</span>
+                <span><strong>{unreadCount}</strong> Chưa đọc</span>
+              </div>
+              <div className="cp-notification-filters cp-notification-filters--mobile">
+                {[
+                  { key: "all", label: "Tất cả" },
+                  { key: "episodes", label: "Tập mới" },
+                  { key: "downloads", label: "Tải xuống" },
+                  { key: "system", label: isAndroidGuest ? "Hoạt động" : "Thông báo" },
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setNotificationFilter(item.key as NotificationFilter)}
+                    className={notificationFilter === item.key ? "is-active" : ""}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="cp-notification-overlay__scroll">
+                {renderNotificationFeed(true)}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  const shortcutsPortal =
+    !isAndroidCompact && shortcutsOpen && typeof document !== "undefined"
+      ? createPortal(
+          <div className="cp-shortcuts-overlay" onClick={() => setShortcutsOpen(false)}>
+            <div className="cp-shortcuts-overlay__backdrop" />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Phím tắt desktop"
+              tabIndex={-1}
+              className="cp-shortcuts-panel"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="cp-shortcuts-panel__head">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">Desktop Flow</p>
+                  <h3 className="mt-1 text-lg font-semibold text-white">Phím tắt nhanh</h3>
+                  <p className="mt-1 text-xs text-slate-400">Tập trung vào các thao tác mở màn hình và feed nhanh trên desktop.</p>
+                </div>
+                <button type="button" onClick={() => setShortcutsOpen(false)} className="cp-notification-close" aria-label="Đóng phím tắt">
+                  ×
+                </button>
+              </div>
+
+              <div className="cp-shortcuts-list">
+                {[
+                  { keys: "Ctrl/Cmd + K", label: "Mở tìm kiếm" },
+                  { keys: "N", label: "Mở hoặc đóng trung tâm thông báo" },
+                  { keys: "Alt + 1", label: "Về trang chủ" },
+                  { keys: "Alt + 2", label: "Mở lịch sử xem" },
+                  { keys: "Alt + 3", label: "Mở danh sách xem" },
+                  { keys: "Alt + 4", label: "Mở tải xuống" },
+                  { keys: "Shift + /", label: "Hiện bảng phím tắt này" },
+                  { keys: "Esc", label: "Đóng panel đang mở" },
+                ].map((item) => (
+                  <div key={item.keys} className="cp-shortcuts-row">
+                    <span className="cp-shortcuts-row__label">{item.label}</span>
+                    <span className="cp-shortcuts-row__keys">{item.keys}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
-    <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
-      <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
-        <div className="flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-5">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="cp-brand-mark">
-              <span className="cp-brand-copy">
-                <span className="cp-brand-wordmark">
-                  <span className="cp-brand-wordmark__accent">Cy</span>Phim
+    <>
+      <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
+        {isAndroidCompact ? (
+          <div className="cp-android-header-shell">
+            <div className="cp-android-appbar">
+              <Link to="/" className="cp-brand-mark">
+                <span className="cp-brand-copy">
+                  <span className="cp-brand-wordmark">
+                    <span className="cp-brand-wordmark__accent">Cy</span>Phim
+                  </span>
+                  <span className="cp-brand-submark">Cinema Library</span>
                 </span>
-                <span className="cp-brand-submark">Cinema Library</span>
-              </span>
-            </Link>
+              </Link>
+
+              <div className="flex items-center gap-2">
+                <button
+                  ref={mobileNotificationButtonRef}
+                  type="button"
+                  onClick={() => setNotificationsOpen((prev) => !prev)}
+                  className="cp-btn cp-btn-ghost cp-android-appbar-button relative"
+                  aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
+                  aria-haspopup="dialog"
+                  aria-expanded={notificationsOpen}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
+                  </svg>
+                  {totalNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {totalNotificationCount}
+                    </span>
+                  )}
+                </button>
+
+                <Link to={user ? "/tai-khoan" : "/auth"} className="cp-btn cp-btn-ghost cp-android-account-button">
+                  <span className="cp-android-account-badge" aria-hidden="true">
+                    {user?.email?.[0]?.toUpperCase() || "C"}
+                  </span>
+                  <span>{user ? "Tài khoản" : "Đăng nhập"}</span>
+                </Link>
+              </div>
+            </div>
+
+            {showAndroidStickySearch && (
+              <div className="cp-android-search-strip">
+                <button
+                  type="button"
+                  onClick={openSearch}
+                  className="cp-android-search-entry"
+                  aria-label="Mở tìm kiếm nhanh"
+                >
+                  <span className="cp-android-search-entry__icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+                      <circle cx="11" cy="11" r="6" />
+                    </svg>
+                  </span>
+                  <span className="cp-android-search-entry__copy">
+                    {routeChrome.activeAndroidNav === "home" ? "Tìm phim, diễn viên hoặc thể loại" : "Tìm nhanh trong kho phim"}
+                  </span>
+                </button>
+                {routeChrome.activeAndroidNav === "home" && (
+                  <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost cp-android-search-cta">
+                    Khám phá
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
+        ) : (
+          <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
+            <div className="flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-5">
+              <div className="flex items-center gap-3">
+                <Link to="/" className="cp-brand-mark">
+                  <span className="cp-brand-copy">
+                    <span className="cp-brand-wordmark">
+                      <span className="cp-brand-wordmark__accent">Cy</span>Phim
+                    </span>
+                    <span className="cp-brand-submark">Cinema Library</span>
+                  </span>
+                </Link>
+              </div>
 
-          <div className="hidden min-w-0 items-center gap-4 md:flex">
-            <nav className="cp-topbar-nav min-w-0 items-center gap-2 text-sm font-medium text-slate-100">
-              <NavLink to="/" end className={navClassName}>
-                Trang chủ
-              </NavLink>
-              <NavLink to={defaultCatalogHref} className={navClassName}>
+              <div className="hidden min-w-0 items-center gap-4 md:flex">
+                <nav className="cp-topbar-nav min-w-0 items-center gap-2 text-sm font-medium text-slate-100">
+                  <NavLink to="/" end className={navClassName}>
+                    Trang chủ
+                  </NavLink>
+                  <NavLink to={defaultCatalogHref} className={navClassName}>
+                    Khám phá
+                  </NavLink>
+                  <NavLink to="/lich-su" className={navClassName}>
+                    Lịch sử xem
+                  </NavLink>
+                </nav>
+
+                <div className="cp-topbar-center-tools">
+                  <button
+                    type="button"
+                    onClick={openSearch}
+                    className="cp-btn cp-nav-pill cp-topbar-search"
+                    aria-label="Mở tìm kiếm nhanh"
+                    title="Tìm kiếm nhanh (Ctrl/Cmd+K)"
+                  >
+                    <span className="cp-topbar-search__icon">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
+                        <circle cx="11" cy="11" r="6" />
+                      </svg>
+                    </span>
+                    <span className="cp-topbar-search__copy">
+                      Tìm phim hoặc diễn viên
+                    </span>
+                    <span className="cp-topbar-search__kbd">
+                      <span className="cp-kbd-chip">Ctrl K</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative hidden md:block">
+                  <button
+                    ref={desktopNotificationButtonRef}
+                    type="button"
+                    onClick={() => setNotificationsOpen((prev) => !prev)}
+                    className="cp-btn cp-nav-pill relative px-3"
+                    aria-label="Mở thông báo và tiến trình tải"
+                    title="Thông báo"
+                    aria-haspopup="dialog"
+                    aria-expanded={notificationsOpen}
+                    aria-controls="notification-overlay-panel"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
+                    </svg>
+                    {totalNotificationCount > 0 && (
+                      <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {totalNotificationCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {user ? (
+                  <div className="relative hidden md:block">
+                    <button
+                      type="button"
+                      onClick={() => setAccountOpen((prev) => !prev)}
+                      className="cp-btn cp-nav-pill"
+                    >
+                      <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
+                    </button>
+                    {accountOpen && (
+                      <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-72 space-y-3 p-3">
+                        <div className="grid grid-cols-3 gap-2">
+                          <article className="cp-compact-info-card p-2 text-center">
+                            <p className="text-xs font-semibold text-cinema-accentSoft">Xu hướng</p>
+                            <p className="mt-1 text-sm font-bold text-white">Top 10</p>
+                          </article>
+                          <article className="cp-compact-info-card p-2 text-center">
+                            <p className="text-xs font-semibold text-emerald-200">Xem tiếp</p>
+                            <p className="mt-1 text-sm font-bold text-white">{continueCount}</p>
+                          </article>
+                          <article className="cp-compact-info-card p-2 text-center">
+                            <p className="text-xs font-semibold text-sky-200">Yêu thích</p>
+                            <p className="mt-1 text-sm font-bold text-white">{favoriteCount}</p>
+                          </article>
+                          <article className="cp-compact-info-card p-2 text-center">
+                            <p className="text-xs font-semibold text-cinema-accentSoft">Tập mới</p>
+                            <p className="mt-1 text-sm font-bold text-white">{newEpisodeCount}</p>
+                          </article>
+                        </div>
+
+                        <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                          Bảng xếp hạng quốc tế
+                        </Link>
+                        <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                          Danh sách xem
+                        </Link>
+                        <Link to="/tai-khoan" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                          Account Hub
+                        </Link>
+                        <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                          Phim đã tải
+                        </Link>
+                        <Link to="/cai-dat" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                          Cài đặt
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            setNotificationsOpen(false);
+                            setShortcutsOpen(true);
+                          }}
+                          className="cp-btn cp-btn-ghost w-full justify-start text-sm"
+                        >
+                          Phím tắt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => signOut()}
+                          className="cp-btn cp-btn-ghost w-full justify-start text-sm"
+                        >
+                          Đăng xuất
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <Link to="/auth" className="hidden cp-btn cp-btn-primary md:inline-flex">
+                    Đăng nhập
+                  </Link>
+                )}
+
+                <button
+                  ref={mobileNotificationButtonRef}
+                  type="button"
+                  onClick={() => setNotificationsOpen((prev) => !prev)}
+                  className="cp-btn cp-btn-ghost relative md:hidden"
+                  aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
+                  aria-haspopup="dialog"
+                  aria-expanded={notificationsOpen}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
+                  </svg>
+                  {totalNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {totalNotificationCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  aria-label={mobileNavOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+                  aria-expanded={mobileNavOpen}
+                  onClick={() => setMobileNavOpen((prev) => !prev)}
+                  className="cp-btn cp-btn-ghost md:hidden"
+                >
+                  {mobileNavOpen ? "Đóng" : "Menu"}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2 md:hidden">
+              <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm">
                 Khám phá
-              </NavLink>
-              <NavLink to="/lich-su" className={navClassName}>
-                Lịch sử xem
-              </NavLink>
-            </nav>
-
-            <div className="cp-topbar-center-tools">
+              </Link>
               <button
                 type="button"
                 onClick={openSearch}
-                className="cp-btn cp-nav-pill cp-topbar-search"
-                aria-label="Mở tìm kiếm nhanh"
-                title="Tìm kiếm nhanh (Ctrl/Cmd+K)"
+                className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm"
               >
-                <span className="cp-topbar-search__icon">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
-                    <circle cx="11" cy="11" r="6" />
-                  </svg>
-                </span>
-                <span className="cp-topbar-search__copy">
-                  Tìm phim hoặc diễn viên
-                </span>
-                <span className="cp-topbar-search__kbd">
-                  <span className="cp-kbd-chip">Ctrl K</span>
-                </span>
+                Tìm phim
               </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative hidden md:block">
-              <button
-                ref={desktopNotificationButtonRef}
-                type="button"
-                onClick={() => setNotificationsOpen((prev) => !prev)}
-                className="cp-btn cp-nav-pill relative px-3"
-                aria-label="Mở thông báo và tiến trình tải"
-                title="Thông báo"
-                aria-haspopup="dialog"
-                aria-expanded={notificationsOpen}
-                aria-controls="notification-overlay-panel"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
-                </svg>
-                {totalNotificationCount > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {totalNotificationCount}
-                  </span>
-                )}
-              </button>
-
+              <Link to="/tai-khoan" className="cp-btn cp-btn-primary min-h-11 justify-center text-sm">
+                Tài khoản
+              </Link>
             </div>
 
-            {user ? (
-              <div className="relative hidden md:block">
-                <button
-                  type="button"
-                  onClick={() => setAccountOpen((prev) => !prev)}
-                  className="cp-btn cp-nav-pill"
-                >
-                  <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
-                </button>
-                {accountOpen && (
-                  <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-72 space-y-3 p-3">
-                    <div className="grid grid-cols-3 gap-2">
-                      <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-cinema-accentSoft">Xu hướng</p>
-                        <p className="mt-1 text-sm font-bold text-white">Top 10</p>
-                      </article>
-                      <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-emerald-200">Xem tiếp</p>
-                        <p className="mt-1 text-sm font-bold text-white">{continueCount}</p>
-                      </article>
-                      <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-sky-200">Yêu thích</p>
-                        <p className="mt-1 text-sm font-bold text-white">{favoriteCount}</p>
-                      </article>
-                      <article className="cp-compact-info-card p-2 text-center">
-                        <p className="text-xs font-semibold text-cinema-accentSoft">Tập mới</p>
-                        <p className="mt-1 text-sm font-bold text-white">{newEpisodeCount}</p>
-                      </article>
+            {mobileNavOpen && (
+              <div className="cp-panel mt-3 space-y-3 p-3 md:hidden">
+                <nav className="grid grid-cols-2 gap-2 text-sm font-medium text-slate-100">
+                  <NavLink to="/" end className={navClassName}>
+                    Trang chủ
+                  </NavLink>
+                  <NavLink to="/lich-su" className={navClassName}>
+                    Lịch sử
+                  </NavLink>
+                  <NavLink to={defaultCatalogHref} className={navClassName}>
+                    Khám phá
+                  </NavLink>
+                  <NavLink to="/danh-sach-xem" className={navClassName}>
+                    Danh sách xem
+                  </NavLink>
+                  <NavLink to="/xep-hang" className={navClassName}>
+                    Xếp hạng
+                  </NavLink>
+                  <NavLink to="/tai-khoan" className={navClassName}>
+                    Tài khoản
+                  </NavLink>
+                  <NavLink to="/tai-xuong" className={navClassName}>
+                    Phim đã tải
+                  </NavLink>
+                  <NavLink to="/cai-dat" className={navClassName}>
+                    Cài đặt
+                  </NavLink>
+                </nav>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                      {isAndroidGuest ? "Hoạt động thiết bị" : "Thông báo nhanh"}
+                    </p>
+                    <span className="cp-chip">{totalNotificationCount}</span>
+                  </div>
+                  {notificationFeedItems.length > 0 ? (
+                    notificationFeedItems.slice(0, 3).map((item) => renderNotificationCard(item, "compact"))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">
+                      {isAndroidGuest ? "Guest Android chỉ hiện hoạt động tải xuống tại đây." : "Chưa có thông báo mới."}
                     </div>
+                  )}
+                </div>
 
-                    <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Bảng xếp hạng quốc tế
-                    </Link>
-                    <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Danh sách xem
-                    </Link>
-                    <Link to="/tai-khoan" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Account Hub
-                    </Link>
-                    <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Phim đã tải
-                    </Link>
-                    <Link to="/cai-dat" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                      Cài đặt
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        setNotificationsOpen(false);
-                        setShortcutsOpen(true);
-                      }}
-                      className="cp-btn cp-btn-ghost w-full justify-start text-sm"
-                    >
-                      Phím tắt
-                    </button>
+                {user ? (
+                  <div className="space-y-2">
+                    <p className="truncate text-xs text-slate-300">{user.email}</p>
                     <button
                       type="button"
                       onClick={() => signOut()}
-                      className="cp-btn cp-btn-ghost w-full justify-start text-sm"
+                      className="cp-btn cp-btn-ghost w-full"
                     >
                       Đăng xuất
                     </button>
                   </div>
+                ) : (
+                  <Link to="/auth" className="cp-btn cp-btn-primary w-full">
+                    Đăng nhập
+                  </Link>
                 )}
               </div>
-            ) : (
-              <Link to="/auth" className="hidden cp-btn cp-btn-primary md:inline-flex">
-                Đăng nhập
-              </Link>
-            )}
-
-            <button
-              ref={mobileNotificationButtonRef}
-              type="button"
-              onClick={() => setNotificationsOpen((prev) => !prev)}
-              className="cp-btn cp-btn-ghost relative md:hidden"
-              aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
-              aria-haspopup="dialog"
-              aria-expanded={notificationsOpen}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
-              </svg>
-              {totalNotificationCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {totalNotificationCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              aria-label={mobileNavOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
-              aria-expanded={mobileNavOpen}
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              className="cp-btn cp-btn-ghost md:hidden"
-            >
-              {mobileNavOpen ? "Đóng" : "Menu"}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 grid grid-cols-3 gap-2 md:hidden">
-          <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm">
-            Khám phá
-          </Link>
-          <button
-            type="button"
-            onClick={openSearch}
-            className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm"
-          >
-            Tìm phim
-          </button>
-          <Link to="/tai-khoan" className="cp-btn cp-btn-primary min-h-11 justify-center text-sm">
-            Tài khoản
-          </Link>
-        </div>
-
-        {mobileNavOpen && (
-          <div className="cp-panel mt-3 space-y-3 p-3 md:hidden">
-            <nav className="grid grid-cols-2 gap-2 text-sm font-medium text-slate-100">
-              <NavLink to="/" end className={navClassName}>
-                Trang chủ
-              </NavLink>
-              <NavLink to="/lich-su" className={navClassName}>
-                Lịch sử
-              </NavLink>
-              <NavLink to={defaultCatalogHref} className={navClassName}>
-                Khám phá
-              </NavLink>
-              <NavLink to="/danh-sach-xem" className={navClassName}>
-                Danh sách xem
-              </NavLink>
-              <NavLink to="/xep-hang" className={navClassName}>
-                Xếp hạng
-              </NavLink>
-              <NavLink to="/tai-khoan" className={navClassName}>
-                Tài khoản
-              </NavLink>
-              <NavLink to="/tai-xuong" className={navClassName}>
-                Phim đã tải
-              </NavLink>
-              <NavLink to="/cai-dat" className={navClassName}>
-                Cài đặt
-              </NavLink>
-            </nav>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  {isAndroidGuest ? "Hoạt động thiết bị" : "Thông báo nhanh"}
-                </p>
-                <span className="cp-chip">{totalNotificationCount}</span>
-              </div>
-              {notificationFeedItems.length > 0 ? (
-                notificationFeedItems.slice(0, 3).map((item) => renderNotificationCard(item, "compact"))
-              ) : (
-                <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">
-                  {isAndroidGuest ? "Guest Android chỉ hiện hoạt động tải xuống tại đây." : "Chưa có thông báo mới."}
-                </div>
-              )}
-            </div>
-
-            {user ? (
-              <div className="space-y-2">
-                <p className="truncate text-xs text-slate-300">{user.email}</p>
-                <button
-                  type="button"
-                  onClick={() => signOut()}
-                  className="cp-btn cp-btn-ghost w-full"
-                >
-                  Đăng xuất
-                </button>
-              </div>
-            ) : (
-              <Link to="/auth" className="cp-btn cp-btn-primary w-full">
-                Đăng nhập
-              </Link>
             )}
           </div>
         )}
-      </div>
-      {notificationsOpen && typeof document !== "undefined" && createPortal(
-        <div
-          className="cp-notification-overlay"
-          onClick={closeNotifications}
-        >
-          <div className="cp-notification-overlay__backdrop" />
-          <div
-            id="notification-overlay-panel"
-            ref={desktopNotificationPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Trung tâm thông báo"
-            tabIndex={-1}
-            className="cp-notification-overlay__panel cp-notification-overlay__panel--desktop"
-            style={{
-              top: `${notificationOverlayPosition.top}px`,
-              left: `${notificationOverlayPosition.left}px`,
-              width: `${notificationOverlayPosition.width}px`,
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="cp-notification-panel-head">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
-                <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động thiết bị" : "Trung tâm thông báo"}</h3>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-400">
-                  {isAndroidGuest
-                    ? "Trên Android guest, khu này chỉ giữ tiến trình tải xuống và các trạng thái thuần thiết bị."
-                    : "Tập mới và tải xuống được gom thành một feed điện ảnh dễ quét."}
-                </p>
-              </div>
-              <button type="button" onClick={() => markAllAppNotificationsRead()} className="cp-notification-mark-all">
-                Đã đọc tất cả
-              </button>
-            </div>
+      </header>
 
-            <div className="cp-notification-stats">
-              <span><strong>{newEpisodeCount}</strong> Tập mới</span>
-              <span><strong>{activeDownloads.length}</strong> Đang tải</span>
-              <span><strong>{unreadCount}</strong> Chưa đọc</span>
-            </div>
-
-            <div className="cp-notification-filters">
-              {[
-                { key: "all", label: "Tất cả" },
-                { key: "episodes", label: `Tập mới (${newEpisodeCount})` },
-                { key: "downloads", label: `Tải xuống (${activeDownloads.length})` },
-                { key: "system", label: `Thông báo (${visibleNotifications.length})` },
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setNotificationFilter(item.key as NotificationFilter)}
-                  className={notificationFilter === item.key ? "is-active" : ""}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="cp-notification-overlay__scroll">
-              {renderNotificationFeed(false)}
-            </div>
-
-            <div className="cp-notification-footer">
-              <Link to="/tai-xuong" onClick={closeNotifications}>
-                Mở tải xuống
+      {isAndroidCompact && routeChrome.showBottomNav && (
+        <nav className="cp-android-bottom-nav" aria-label="Điều hướng chính Android">
+          {androidNavItems.map((item) => {
+            const active = routeChrome.activeAndroidNav === item.id;
+            return (
+              <Link
+                key={item.id}
+                to={item.href}
+                className={`cp-android-bottom-nav__item ${active ? "is-active" : ""}`}
+                aria-current={active ? "page" : undefined}
+              >
+                <span className="cp-android-bottom-nav__icon">{item.icon}</span>
+                <span className="cp-android-bottom-nav__label">{item.label}</span>
               </Link>
-              <Link to="/cai-dat" onClick={closeNotifications}>
-                Mở cài đặt
-              </Link>
-            </div>
-          </div>
-          <div
-            ref={mobileNotificationPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Trung tâm thông báo"
-            tabIndex={-1}
-            className="cp-notification-mobile-sheet"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="cp-notification-mobile-grip" aria-hidden="true" />
-            <div className="cp-notification-panel-head">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
-                <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động" : "Thông báo"}</h3>
-              </div>
-              <button type="button" onClick={closeNotifications} className="cp-notification-close" aria-label="Đóng thông báo">
-                ×
-              </button>
-            </div>
-            <div className="cp-notification-stats">
-              <span><strong>{newEpisodeCount}</strong> Tập mới</span>
-              <span><strong>{activeDownloads.length}</strong> Tải</span>
-              <span><strong>{unreadCount}</strong> Chưa đọc</span>
-            </div>
-            <div className="cp-notification-filters cp-notification-filters--mobile">
-              {[
-                { key: "all", label: "Tất cả" },
-                { key: "episodes", label: "Tập mới" },
-                { key: "downloads", label: "Tải xuống" },
-                { key: "system", label: isAndroidGuest ? "Hoạt động" : "Thông báo" },
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setNotificationFilter(item.key as NotificationFilter)}
-                  className={notificationFilter === item.key ? "is-active" : ""}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="cp-notification-overlay__scroll">
-              {renderNotificationFeed(true)}
-            </div>
-          </div>
-        </div>,
-        document.body
+            );
+          })}
+        </nav>
       )}
-      {shortcutsOpen && typeof document !== "undefined" && createPortal(
-        <div className="cp-shortcuts-overlay" onClick={() => setShortcutsOpen(false)}>
-          <div className="cp-shortcuts-overlay__backdrop" />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Phím tắt desktop"
-            tabIndex={-1}
-            className="cp-shortcuts-panel"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="cp-shortcuts-panel__head">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">Desktop Flow</p>
-                <h3 className="mt-1 text-lg font-semibold text-white">Phím tắt nhanh</h3>
-                <p className="mt-1 text-xs text-slate-400">Tập trung vào các thao tác mở màn hình và feed nhanh trên desktop.</p>
-              </div>
-              <button type="button" onClick={() => setShortcutsOpen(false)} className="cp-notification-close" aria-label="Đóng phím tắt">
-                ×
-              </button>
-            </div>
 
-            <div className="cp-shortcuts-list">
-              {[
-                { keys: "Ctrl/Cmd + K", label: "Mở tìm kiếm" },
-                { keys: "N", label: "Mở hoặc đóng trung tâm thông báo" },
-                { keys: "Alt + 1", label: "Về trang chủ" },
-                { keys: "Alt + 2", label: "Mở lịch sử xem" },
-                { keys: "Alt + 3", label: "Mở danh sách xem" },
-                { keys: "Alt + 4", label: "Mở tải xuống" },
-                { keys: "Shift + /", label: "Hiện bảng phím tắt này" },
-                { keys: "Esc", label: "Đóng panel đang mở" },
-              ].map((item) => (
-                <div key={item.keys} className="cp-shortcuts-row">
-                  <span className="cp-shortcuts-row__label">{item.label}</span>
-                  <span className="cp-shortcuts-row__keys">{item.keys}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-    </header>
+      {notificationPortal}
+      {shortcutsPortal}
+    </>
   );
 }

@@ -6,9 +6,13 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, "..");
+const srcTauriRoot = path.join(projectRoot, "src-tauri");
 const androidRoot = path.join(projectRoot, "src-tauri", "gen", "android");
 const androidResRoot = path.join(androidRoot, "app", "src", "main", "res");
+const androidMainRoot = path.join(androidRoot, "app", "src", "main");
+const androidOverlayRoot = path.join(srcTauriRoot, "android");
 const androidGradleWrapper = path.join(androidRoot, "gradlew");
+const androidAppGradle = path.join(androidRoot, "app", "build.gradle.kts");
 const androidBuildTaskSource = path.join(
   androidRoot,
   "buildSrc",
@@ -83,6 +87,57 @@ function patchAndroidBuildTask() {
   console.log("Đã vá Android buildSrc để dùng wrapper Tauri CLI tuyệt đối.");
 }
 
+function copyDirRecursive(sourceRoot, targetRoot) {
+  if (!fs.existsSync(sourceRoot)) {
+    return;
+  }
+
+  for (const entry of fs.readdirSync(sourceRoot, { withFileTypes: true })) {
+    const sourcePath = path.join(sourceRoot, entry.name);
+    const targetPath = path.join(targetRoot, entry.name);
+
+    if (entry.isDirectory()) {
+      fs.mkdirSync(targetPath, { recursive: true });
+      copyDirRecursive(sourcePath, targetPath);
+      continue;
+    }
+
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.copyFileSync(sourcePath, targetPath);
+  }
+}
+
+function syncAndroidOverlay() {
+  if (!fs.existsSync(androidOverlayRoot)) {
+    return;
+  }
+
+  copyDirRecursive(androidOverlayRoot, androidMainRoot);
+  console.log("Đã đồng bộ Android source-of-truth vào generated app/src/main.");
+}
+
+function ensureMedia3Dependencies() {
+  if (!fs.existsSync(androidAppGradle)) {
+    return;
+  }
+
+  const source = fs.readFileSync(androidAppGradle, "utf8");
+  if (source.includes("androidx.media3:media3-exoplayer")) {
+    return;
+  }
+
+  const match = source.match(/dependencies\s*\{\r?\n/);
+  if (!match) {
+    throw new Error("Không tìm thấy khối dependencies trong app/build.gradle.kts để chèn Media3.");
+  }
+
+  const lineBreak = match[0].includes("\r\n") ? "\r\n" : "\n";
+  const dependencyBlock = `dependencies {${lineBreak}    implementation("androidx.media3:media3-common:1.5.1")${lineBreak}    implementation("androidx.media3:media3-exoplayer:1.5.1")${lineBreak}    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")${lineBreak}    implementation("androidx.media3:media3-ui:1.5.1")${lineBreak}`;
+
+  fs.writeFileSync(androidAppGradle, source.replace(match[0], dependencyBlock));
+  console.log("Đã thêm Media3 dependencies vào Android app build.gradle.kts.");
+}
+
 function main() {
   if (force && fs.existsSync(androidRoot)) {
     fs.rmSync(androidRoot, { recursive: true, force: true });
@@ -99,6 +154,8 @@ function main() {
   }
 
   patchAndroidBuildTask();
+  syncAndroidOverlay();
+  ensureMedia3Dependencies();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
 

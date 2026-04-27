@@ -1,10 +1,12 @@
 import { Component, Suspense, lazy, useEffect, type ErrorInfo, type ReactNode } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { importWithRetry } from "./lib/lazy-with-retry";
+import { getAppChromeRouteState } from "./lib/app-chrome";
 import { startAppRuntimeServices } from "./runtime/bootstrap/app-bootstrap";
+import { useRuntimeStatus } from "./runtime/status/runtime-status";
 
 const Header = lazy(() => importWithRetry("Header", () => import("./components/Header")).then((module) => ({ default: module.Header })));
 const HomePage = lazy(() => importWithRetry("HomePage", () => import("./pages/HomePage")).then((module) => ({ default: module.HomePage })));
@@ -66,42 +68,59 @@ function RouteFallback() {
 function AppShell() {
   const bootstrapWarning =
     typeof window !== "undefined" ? window.__CYPHIM_BOOTSTRAP_WARNING__ : undefined;
+  const runtimeStatus = useRuntimeStatus();
+  const location = useLocation();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const routeChrome = getAppChromeRouteState(location.pathname);
+  const showBottomNav = isAndroidCompact && routeChrome.showBottomNav;
+  const shellStyle = isAndroidCompact
+    ? {
+        ["--cp-android-header-offset" as string]: routeChrome.showAndroidStickySearch ? "8.15rem" : "4.85rem",
+      }
+    : undefined;
 
   useEffect(() => {
     return startAppRuntimeServices();
   }, []);
 
   return (
-    <div className="min-h-screen bg-transparent">
+    <div
+      className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell"} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
+      style={shellStyle}
+    >
       {bootstrapWarning ? (
         <div style={{ padding: "10px 16px", background: "rgba(92,51,24,.82)", color: "#f8ddb0", borderBottom: "1px solid rgba(216,162,76,.25)", fontSize: 13 }}>
           {bootstrapWarning} Cần có đầy đủ các biến: {REQUIRED_APP_ENV_KEYS.join(", ")}
         </div>
       ) : null}
-      <Suspense fallback={<div className="h-16" />}>
-        <Header />
-      </Suspense>
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
-          <Route path="/dien-vien/:name" element={<ActorPage />} />
-          <Route path="/phim/:slug" element={<MovieDetailPage />} />
-          <Route path="/player" element={<PlayerPage />} />
-          <Route path="/tai-xuong" element={<DownloadsPage />} />
-          <Route path="/lich-su" element={<HistoryPage />} />
-          <Route path="/danh-sach-xem" element={<WatchlistPage />} />
-          <Route path="/tim-kiem" element={<SearchPage />} />
-          <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
-          <Route path="/cai-dat" element={<SettingsPage />} />
-          <Route path="/tai-khoan" element={<AccountHubPage />} />
-          <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
-          <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
-          <Route path="/auth" element={<AuthPage />} />
-          <Route path="/xep-hang" element={<RankingPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+      {!routeChrome.hideHeader && (
+        <Suspense fallback={<div className="h-16" />}>
+          <Header />
+        </Suspense>
+      )}
+      <main className={showBottomNav ? "cp-app-shell__content cp-app-shell__content--with-bottom-nav" : "cp-app-shell__content"}>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+            <Route path="/dien-vien/:name" element={<ActorPage />} />
+            <Route path="/phim/:slug" element={<MovieDetailPage />} />
+            <Route path="/player" element={<PlayerPage />} />
+            <Route path="/tai-xuong" element={<DownloadsPage />} />
+            <Route path="/lich-su" element={<HistoryPage />} />
+            <Route path="/danh-sach-xem" element={<WatchlistPage />} />
+            <Route path="/tim-kiem" element={<SearchPage />} />
+            <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
+            <Route path="/cai-dat" element={<SettingsPage />} />
+            <Route path="/tai-khoan" element={<AccountHubPage />} />
+            <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
+            <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/xep-hang" element={<RankingPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </main>
     </div>
   );
 }
