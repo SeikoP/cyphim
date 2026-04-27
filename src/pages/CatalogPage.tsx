@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { MovieCard } from "../components/MovieCard";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -62,6 +63,7 @@ export function CatalogPage() {
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [totalPages, setTotalPages] = useState(1);
+  const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -153,6 +155,16 @@ export function CatalogPage() {
       cancelled = true;
     };
   }, [appliedFilters, listType, page]);
+
+  useEffect(() => {
+    if (!isAndroidCompact || mobileSheetState === "closed") return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isAndroidCompact, mobileSheetState]);
 
   const setFilterParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
@@ -249,6 +261,15 @@ export function CatalogPage() {
   const quickBrowseSummary = isAndroidCompact
     ? "Chọn một nhánh gần với ý định xem rồi cuộn tiếp trong cùng màn."
     : "Thay vì tự phối từng bộ lọc, chọn thẳng một lối vào gần với ý định xem rồi tinh tiếp ở sidebar.";
+  const sortLabel = sortField === "modified.time"
+    ? "Mới cập nhật"
+    : sortField === "_id"
+      ? "Mới thêm"
+      : sortType === "desc"
+        ? "Năm mới nhất"
+        : "Năm cũ nhất";
+  const isMobileSheetOpen = isAndroidCompact && mobileSheetState !== "closed";
+  const closeMobileSheet = () => setMobileSheetState("closed");
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
@@ -445,108 +466,145 @@ export function CatalogPage() {
         </div>
       </div>
 
-      <div className={`grid gap-5 ${isAndroidCompact ? "lg:grid-cols-1" : "lg:grid-cols-[280px_1fr] lg:items-start"}`}>
-        <aside className={`cp-studio-sidebar cp-reveal p-4 ${isAndroidCompact ? "" : "lg:sticky lg:top-24"}`} style={{ animationDelay: "40ms" }}>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <p className="cp-eyebrow">Bảng điều hướng</p>
-              <h2 className="cp-title-section mt-1 text-base">Tùy chỉnh lượt duyệt</h2>
+      <div className={`grid gap-5 ${isAndroidCompact ? "" : "lg:grid-cols-[280px_1fr] lg:items-start"}`}>
+        {!isAndroidCompact && (
+          <aside className="cp-studio-sidebar cp-reveal p-4 lg:sticky lg:top-24" style={{ animationDelay: "40ms" }}>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <p className="cp-eyebrow">Bảng điều hướng</p>
+                <h2 className="cp-title-section mt-1 text-base">Tùy chỉnh lượt duyệt</h2>
+              </div>
+              {activeFilterCount > 0 && (
+                <button type="button" onClick={clearFilters} className="cp-btn cp-btn-ghost text-xs">
+                  Xóa lọc
+                </button>
+              )}
             </div>
-            {activeFilterCount > 0 && (
-              <button type="button" onClick={clearFilters} className="cp-btn cp-btn-ghost text-xs">
-                Xóa lọc
-              </button>
-            )}
-          </div>
 
-          <div className="cp-catalog-session-card mb-3">
-            <p className="cp-catalog-session-card__eyebrow">Phiên duyệt hiện tại</p>
-            <h3>{LIST_TYPE_LABELS[listType]}</h3>
-            <p>
-              {activeFilterLabels.length > 0
-                ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
-                : "Bạn đang ở chế độ duyệt rộng, phù hợp để quét nhanh nhiều phim hơn."}
-            </p>
-            <div className="cp-catalog-session-card__chips">
-              <span className="cp-chip">Sắp xếp: {sortField === "modified.time" ? "Mới cập nhật" : sortField === "_id" ? "Mới thêm" : sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất"}</span>
-              {activeFilterLabels.map((item) => (
-                <span key={item} className="cp-chip">{item}</span>
-              ))}
+            <div className="cp-catalog-session-card mb-3">
+              <p className="cp-catalog-session-card__eyebrow">Phiên duyệt hiện tại</p>
+              <h3>{LIST_TYPE_LABELS[listType]}</h3>
+              <p>
+                {activeFilterLabels.length > 0
+                  ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
+                  : "Bạn đang ở chế độ duyệt rộng, phù hợp để quét nhanh nhiều phim hơn."}
+              </p>
+              <div className="cp-catalog-session-card__chips">
+                <span className="cp-chip">Sắp xếp: {sortLabel}</span>
+                {activeFilterLabels.map((item) => (
+                  <span key={item} className="cp-chip">{item}</span>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-3">
-            <select
-              value={`${sortField}:${sortType}`}
-              onChange={(event) => {
-                const [nextField, nextType] = event.target.value.split(":");
-                setFilterParams({
-                  sort_field: nextField,
-                  sort_type: nextType,
-                });
-              }}
-              className="cp-select"
-              aria-label="Sắp xếp danh sách"
-            >
-              <option value="modified.time:desc">Mới cập nhật</option>
-              <option value="_id:desc">Mới thêm</option>
-              <option value="year:desc">Năm mới nhất</option>
-              <option value="year:asc">Năm cũ nhất</option>
-            </select>
+            <div className="space-y-3">
+              <select
+                value={`${sortField}:${sortType}`}
+                onChange={(event) => {
+                  const [nextField, nextType] = event.target.value.split(":");
+                  setFilterParams({
+                    sort_field: nextField,
+                    sort_type: nextType,
+                  });
+                }}
+                className="cp-select"
+                aria-label="Sắp xếp danh sách"
+              >
+                <option value="modified.time:desc">Mới cập nhật</option>
+                <option value="_id:desc">Mới thêm</option>
+                <option value="year:desc">Năm mới nhất</option>
+                <option value="year:asc">Năm cũ nhất</option>
+              </select>
 
-            <select
-              value={year}
-              onChange={(event) => setFilterParams({ year: event.target.value })}
-              className="cp-select"
-              aria-label="Lọc theo năm phát hành"
-            >
-              <option value="">Tất cả năm</option>
-              {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
-                <option key={yearOption} value={String(yearOption)}>
-                  {yearOption}
-                </option>
-              ))}
-            </select>
+              <select
+                value={year}
+                onChange={(event) => setFilterParams({ year: event.target.value })}
+                className="cp-select"
+                aria-label="Lọc theo năm phát hành"
+              >
+                <option value="">Tất cả năm</option>
+                {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                  <option key={yearOption} value={String(yearOption)}>
+                    {yearOption}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={category}
-              onChange={(event) => setFilterParams({ category: event.target.value })}
-              className="cp-select"
-              aria-label="Lọc theo thể loại"
-            >
-              <option value="">Tất cả thể loại</option>
-              {categoryOptions.map((item) => (
-                <option key={item.slug} value={item.slug}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              <select
+                value={category}
+                onChange={(event) => setFilterParams({ category: event.target.value })}
+                className="cp-select"
+                aria-label="Lọc theo thể loại"
+              >
+                <option value="">Tất cả thể loại</option>
+                {categoryOptions.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={country}
-              onChange={(event) => setFilterParams({ country: event.target.value })}
-              className="cp-select"
-              aria-label="Lọc theo quốc gia"
-            >
-              <option value="">Tất cả quốc gia</option>
-              {countryOptions.map((item) => (
-                <option key={item.slug} value={item.slug}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              <select
+                value={country}
+                onChange={(event) => setFilterParams({ country: event.target.value })}
+                className="cp-select"
+                aria-label="Lọc theo quốc gia"
+              >
+                <option value="">Tất cả quốc gia</option>
+                {countryOptions.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
 
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Chuyển luồng</p>
-              <p className="mt-2">Nếu bạn đã biết tên phim, quay về khu tìm kiếm để mở nhanh hơn.</p>
-              <Link to="/tim-kiem" className="cp-btn cp-btn-ghost mt-3 w-full justify-center text-sm">
-                Mở tìm kiếm gọn
-              </Link>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Chuyển luồng</p>
+                <p className="mt-2">Nếu bạn đã biết tên phim, quay về khu tìm kiếm để mở nhanh hơn.</p>
+                <Link to="/tim-kiem" className="cp-btn cp-btn-ghost mt-3 w-full justify-center text-sm">
+                  Mở tìm kiếm gọn
+                </Link>
+              </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        )}
 
-        <div>
+        <div className="min-w-0">
+          {isAndroidCompact && (
+            <>
+              <div className="cp-catalog-session-card cp-reveal mb-4" style={{ animationDelay: "38ms" }}>
+                <p className="cp-catalog-session-card__eyebrow">Phiên duyệt hiện tại</p>
+                <h3>{LIST_TYPE_LABELS[listType]}</h3>
+                <p>
+                  {activeFilterLabels.length > 0
+                    ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
+                    : "Đang duyệt rộng để quét nhanh nhiều phim hơn."}
+                </p>
+                <div className="cp-catalog-session-card__chips">
+                  <span className="cp-chip">Sắp xếp: {sortLabel}</span>
+                  <span className="cp-chip">Trang {page}/{totalPages}</span>
+                  {activeFilterLabels.map((item) => (
+                    <span key={item} className="cp-chip">{item}</span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="cp-android-sticky-controls cp-reveal" style={{ animationDelay: "42ms" }}>
+                <div className="cp-detail-section flex items-center gap-2 p-2">
+                  <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                    Loại: {LIST_TYPE_LABELS[listType]}
+                  </button>
+                  <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                    {activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : "Lọc"}
+                  </button>
+                  <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                    Sắp xếp
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
           <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
             <div>
               <p className="text-sm text-slate-300">
@@ -610,7 +668,7 @@ export function CatalogPage() {
                 </div>
               </div>
               {isAndroidCompact ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3">
                   {movies.map((movie) => (
                     <MovieCard key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} compact />
                   ))}
@@ -659,6 +717,127 @@ export function CatalogPage() {
           )}
         </div>
       </div>
+
+      {isMobileSheetOpen && (
+        <div className="cp-android-sheet-backdrop" role="presentation" onClick={closeMobileSheet}>
+          <div className="cp-android-sheet" role="dialog" aria-modal="true" aria-label="Bộ điều khiển duyệt phim" onClick={(event) => event.stopPropagation()}>
+            <div className="cp-android-sheet__grip" aria-hidden="true" />
+            <div className="cp-android-sheet__head">
+              <div>
+                <p className="cp-eyebrow">Android browse</p>
+                <h2 className="cp-android-sheet__title">
+                  {mobileSheetState === "type" ? "Chọn luồng duyệt" : mobileSheetState === "sort" ? "Sắp xếp danh sách" : "Lọc danh sách"}
+                </h2>
+              </div>
+              <button type="button" onClick={closeMobileSheet} className="cp-notification-close" aria-label="Đóng bộ điều khiển duyệt phim">
+                ×
+              </button>
+            </div>
+
+            {mobileSheetState === "type" && (
+              <div className="space-y-2">
+                {LIST_TYPE_OPTIONS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => {
+                      navigate(`/danh-sach/${value}`);
+                      closeMobileSheet();
+                    }}
+                    className={`cp-android-sheet-option ${listType === value ? "is-active" : ""}`}
+                  >
+                    <span>{label}</span>
+                    <span>{listType === value ? "Đang dùng" : "Mở"}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {mobileSheetState === "sort" && (
+              <div className="space-y-2">
+                {[
+                  { value: "modified.time:desc", label: "Mới cập nhật" },
+                  { value: "_id:desc", label: "Mới thêm" },
+                  { value: "year:desc", label: "Năm mới nhất" },
+                  { value: "year:asc", label: "Năm cũ nhất" },
+                ].map((option) => {
+                  const active = `${sortField}:${sortType}` === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => {
+                        const [nextField, nextType] = option.value.split(":");
+                        setFilterParams({ sort_field: nextField, sort_type: nextType });
+                        closeMobileSheet();
+                      }}
+                      className={`cp-android-sheet-option ${active ? "is-active" : ""}`}
+                    >
+                      <span>{option.label}</span>
+                      <span>{active ? "Đang dùng" : "Chọn"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {mobileSheetState === "filters" && (
+              <div className="space-y-3">
+                <select
+                  value={year}
+                  onChange={(event) => setFilterParams({ year: event.target.value })}
+                  className="cp-select"
+                  aria-label="Lọc theo năm phát hành"
+                >
+                  <option value="">Tất cả năm</option>
+                  {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                    <option key={yearOption} value={String(yearOption)}>
+                      {yearOption}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={category}
+                  onChange={(event) => setFilterParams({ category: event.target.value })}
+                  className="cp-select"
+                  aria-label="Lọc theo thể loại"
+                >
+                  <option value="">Tất cả thể loại</option>
+                  {categoryOptions.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={country}
+                  onChange={(event) => setFilterParams({ country: event.target.value })}
+                  className="cp-select"
+                  aria-label="Lọc theo quốc gia"
+                >
+                  <option value="">Tất cả quốc gia</option>
+                  {countryOptions.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex gap-2">
+                  <button type="button" onClick={clearFilters} className="cp-btn cp-btn-ghost flex-1 justify-center">
+                    Xóa lọc
+                  </button>
+                  <button type="button" onClick={closeMobileSheet} className="cp-btn cp-btn-primary flex-1 justify-center">
+                    Xong
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

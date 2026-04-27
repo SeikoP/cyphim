@@ -100,6 +100,51 @@ describe("playback progress writer", () => {
     );
   });
 
+  it("persists snapshot checkpoints from non-video runtimes such as the Android native player", () => {
+    const controller = createResumeController();
+    controller.reset(0);
+
+    const writer = createPlaybackProgressWriter({
+      controller,
+      createPayload: (currentTime, duration, resumeTime) => ({
+        movieSlug: "phim-a",
+        movieName: "Phim A",
+        posterUrl: "",
+        episodeName: "1",
+        currentTime,
+        resumeTime,
+        duration,
+        updatedAt: 1,
+      }),
+    });
+
+    writer.persistSnapshot(
+      {
+        currentTime: 33,
+        duration: 120,
+        resumeTime: 33,
+      },
+      {
+        forceCloud: true,
+      }
+    );
+
+    expect(controller.getLatestProgress()).toEqual({
+      currentTime: 33,
+      duration: 120,
+      resumeTime: 33,
+    });
+    expect(upsertContinueWatchingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 33,
+        resumeTime: 33,
+        duration: 120,
+      }),
+      { forceKeep: undefined }
+    );
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+  });
+
   it("stores the ending duration as the final progress snapshot", () => {
     const controller = createResumeController();
     const writer = createPlaybackProgressWriter({

@@ -129,6 +129,8 @@ export function PlayerPage() {
       autoplayCountdown,
       nextEpisode,
       playerKind,
+      playbackSurface,
+      isNativePlayerActive,
       qualityOptions,
       selectedQualityLevel,
       sidebarOpen,
@@ -178,6 +180,7 @@ export function PlayerPage() {
       onSeekChange,
       beginSliderSeek,
       finishSliderSeek,
+      relaunchNativePlayer,
       clearAutoplay,
       onChangeServer,
       jumpToEpisode,
@@ -195,8 +198,10 @@ export function PlayerPage() {
 
   const { movieSlug, episodeName, episodeSlug } = routeState;
   const formattedEpisodeName = formatEpisodeLabel(episodeName);
-  const isAndroidTapOverlayEnabled = isAndroidCompact && isVideoPlayerKind(playerKind);
-  const showAndroidCenterTransport = isAndroidCompact && isVideoPlayerKind(playerKind) && controlsVisible;
+  const isInlineVideoSurface = playbackSurface === "web" && isVideoPlayerKind(playerKind);
+  const isNativeAndroidSurface = playbackSurface === "native" && (playerKind === "hls" || playerKind === "media");
+  const isAndroidTapOverlayEnabled = isAndroidCompact && isInlineVideoSurface;
+  const showAndroidCenterTransport = isAndroidCompact && isInlineVideoSurface && controlsVisible;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
   const isAndroidDevice = runtimeStatus?.config.device === "android";
   const currentDownloadSourceUrl = isAndroidDevice
@@ -318,7 +323,7 @@ export function PlayerPage() {
   };
 
   const renderVideoControls = () => {
-    if (!isVideoPlayerKind(playerKind)) return null;
+    if (!isInlineVideoSurface) return null;
 
     if (isAndroidCompact) {
       return (
@@ -663,7 +668,33 @@ export function PlayerPage() {
               if (!isAndroidCompact) revealControls();
             }}
           >
-            {(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
+            {isNativeAndroidSurface ? (
+              <div className="cp-player-media-frame">
+                <div className="flex h-full min-h-[18rem] flex-col items-center justify-center gap-4 bg-black px-6 text-center">
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">Android Native Player</p>
+                    <h2 className="text-lg font-semibold text-white">{formatEpisodeLabel(episodeName)}</h2>
+                    <p className="text-sm text-slate-300">
+                      {isNativePlayerActive
+                        ? "Đang phát bằng player native toàn màn hình. Khi thoát player, tiến trình xem sẽ được đồng bộ lại trong app."
+                        : "Tập này đang dùng player native riêng trên Android để có fullscreen, gesture và điều khiển ổn định hơn."}
+                    </p>
+                    <p className="text-xs text-slate-500">Nguồn: {currentSourceLabel} · Server: {resolvedServerName || routeState.serverName || "Mặc định"}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => relaunchNativePlayer()}
+                      disabled={isNativePlayerActive}
+                      className="cp-btn cp-btn-primary"
+                    >
+                      {isNativePlayerActive ? "Player đang mở..." : "Mở lại player native"}
+                    </button>
+                    <span className="cp-chip">Tiến trình gần nhất: {formatDuration(playbackTime)} / {playbackDurationLabel}</span>
+                  </div>
+                </div>
+              </div>
+            ) : (resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
               <div className={`cp-player-media-frame cp-player-media-frame--aspect-${playerAspectMode}`}>
                 <video
                   ref={videoRef}

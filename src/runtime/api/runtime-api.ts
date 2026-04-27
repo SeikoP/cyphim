@@ -1,5 +1,9 @@
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { getOfflineDownloads } from "../../services/offline-downloads";
 import type {
+  AndroidNativePlayerCheckpoint,
+  AndroidNativePlayerLaunchPayload,
+  AndroidNativePlayerResult,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
   RuntimeOfflinePlayableItem,
@@ -33,6 +37,25 @@ class MediaRuntimeApi {
       throw new Error("Không tìm thấy bản tải offline.");
     }
     await openRuntimeOfflineItemExternally(item);
+  }
+
+  async launchAndroidNativePlayer(
+    payload: AndroidNativePlayerLaunchPayload,
+    options?: { onCheckpoint?: (checkpoint: AndroidNativePlayerCheckpoint) => void }
+  ): Promise<AndroidNativePlayerResult> {
+    if (!isTauri()) {
+      throw new Error("Android native player chỉ hoạt động trong ứng dụng Tauri.");
+    }
+
+    const progressChannel = new Channel<AndroidNativePlayerCheckpoint>();
+    if (options?.onCheckpoint) {
+      progressChannel.onmessage = options.onCheckpoint;
+    }
+
+    return invoke<AndroidNativePlayerResult>("launch_android_native_player", {
+      payload,
+      progressChannel,
+    });
   }
 }
 

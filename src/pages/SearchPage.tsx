@@ -166,48 +166,121 @@ export function SearchPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
-      <div className="cp-search-hero cp-reveal">
-        <div className="cp-search-hero__backdrop" aria-hidden="true" />
-        <div className="cp-search-hero__content">
-          <div>
-            <p className="cp-eyebrow">{isAndroidCompact ? "Mở phim nhanh" : "Kho tìm kiếm điện ảnh"}</p>
+      {isAndroidCompact ? (
+        <>
+          <div className="cp-detail-section cp-reveal p-4">
+            <p className="cp-eyebrow">Mở phim nhanh</p>
             <h1 className="cp-title-page mt-2">Tìm kiếm phim</h1>
-            <p className="cp-search-hero__summary">{heroSummary}</p>
+            <p className="cp-subtitle mt-2">{heroSummary}</p>
           </div>
 
-          <form onSubmit={onSubmit} className="cp-search-command">
-            <div className="cp-search-command__input-wrap">
-              <span className="cp-search-command__icon">⌕</span>
-              <input
-                value={inputKeyword}
-                onChange={(event) => setInputKeyword(event.target.value)}
-                placeholder="Tên Việt hoặc tên gốc..."
-                className="cp-input cp-search-command__input"
-                aria-label="Từ khóa tìm kiếm"
-              />
-            </div>
-            <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-5">
-              {isAndroidCompact ? "Tìm" : "Tìm phim"}
-            </button>
-            <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost shrink-0">
-              {isAndroidCompact ? "Khám phá" : "Mở khám phá"}
-            </Link>
-          </form>
+          <div className="cp-android-sticky-controls cp-reveal mt-4" style={{ animationDelay: "30ms" }}>
+            <div className="cp-detail-section p-3">
+              <form onSubmit={onSubmit} className="flex items-center gap-2">
+                <div className="cp-search-command__input-wrap flex-1">
+                  <span className="cp-search-command__icon">⌕</span>
+                  <input
+                    value={inputKeyword}
+                    onChange={(event) => setInputKeyword(event.target.value)}
+                    placeholder="Tên Việt hoặc tên gốc..."
+                    className="cp-input cp-search-command__input"
+                    aria-label="Từ khóa tìm kiếm"
+                  />
+                </div>
+                <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-4">
+                  Tìm
+                </button>
+                <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost shrink-0 px-4">
+                  Khám phá
+                </Link>
+              </form>
 
-          <div className="cp-search-suggestions">
-            {SEARCH_SUGGESTIONS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`)}
-                className="cp-chip"
+              <div className="cp-android-chip-row mt-3">
+                {SEARCH_SUGGESTIONS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`)}
+                    className="cp-chip whitespace-nowrap"
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
+                {TYPE_TABS.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeType === tab.key}
+                    onClick={() => setActiveType(tab.key)}
+                    className={`cp-btn min-h-11 transition ${activeType === tab.key ? "cp-btn-primary" : "bg-white/[0.06] text-slate-100 hover:bg-white/10"}`}
+                  >
+                    {tab.label}
+                    <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeType === tab.key ? "bg-white/20" : "bg-white/10 text-slate-400"}`}>
+                      {typeCounts[tab.key]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as SortBy)}
+                className="cp-select mt-3"
+                aria-label="Sắp xếp kết quả"
               >
-                {item}
-              </button>
-            ))}
+                <option value="lien-quan">Liên quan nhất</option>
+                <option value="moi-nhat">Mới nhất</option>
+                <option value="ten-az">Tên A→Z</option>
+              </select>
+            </div>
           </div>
+        </>
+      ) : (
+        <div className="cp-search-hero cp-reveal">
+          <div className="cp-search-hero__backdrop" aria-hidden="true" />
+          <div className="cp-search-hero__content">
+            <div>
+              <p className="cp-eyebrow">Kho tìm kiếm điện ảnh</p>
+              <h1 className="cp-title-page mt-2">Tìm kiếm phim</h1>
+              <p className="cp-search-hero__summary">{heroSummary}</p>
+            </div>
 
-          {(!isAndroidCompact || searchIntent) && (
+            <form onSubmit={onSubmit} className="cp-search-command">
+              <div className="cp-search-command__input-wrap">
+                <span className="cp-search-command__icon">⌕</span>
+                <input
+                  value={inputKeyword}
+                  onChange={(event) => setInputKeyword(event.target.value)}
+                  placeholder="Tên Việt hoặc tên gốc..."
+                  className="cp-input cp-search-command__input"
+                  aria-label="Từ khóa tìm kiếm"
+                />
+              </div>
+              <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-5">
+                Tìm phim
+              </button>
+              <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost shrink-0">
+                Mở khám phá
+              </Link>
+            </form>
+
+            <div className="cp-search-suggestions">
+              {SEARCH_SUGGESTIONS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`)}
+                  className="cp-chip"
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+
             <div className="cp-search-stat-strip">
               <div>
                 <span>Tổng kết quả</span>
@@ -222,9 +295,9 @@ export function SearchPage() {
                 <strong>{featuredCategories.length + featuredCountries.length}</strong>
               </div>
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="cp-detail-section cp-reveal mb-5 p-4 sm:p-5" style={{ animationDelay: "35ms" }}>
         <div className={`grid gap-4 ${isAndroidCompact ? "" : "lg:grid-cols-[1.15fr_0.85fr]"}`}>
@@ -283,44 +356,48 @@ export function SearchPage() {
                 {filtered.length !== movies.length ? `${movies.length} kết quả gốc, đã thu gọn theo loại phim.` : "Danh sách đang để gọn, ưu tiên độ liên quan và khả năng mở phim nhanh."}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={sortBy}
-                onChange={(event) => setSortBy(event.target.value as SortBy)}
-                className="cp-select min-w-[160px]"
-                aria-label="Sắp xếp kết quả"
-              >
-                <option value="lien-quan">Liên quan nhất</option>
-                <option value="moi-nhat">Mới nhất</option>
-                <option value="ten-az">Tên A→Z</option>
-              </select>
-              <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-sm">
-                Muốn lọc sâu hơn? Sang khám phá
-              </Link>
-            </div>
+            {!isAndroidCompact && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(event) => setSortBy(event.target.value as SortBy)}
+                  className="cp-select min-w-[160px]"
+                  aria-label="Sắp xếp kết quả"
+                >
+                  <option value="lien-quan">Liên quan nhất</option>
+                  <option value="moi-nhat">Mới nhất</option>
+                  <option value="ten-az">Tên A→Z</option>
+                </select>
+                <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-sm">
+                  Muốn lọc sâu hơn? Sang khám phá
+                </Link>
+              </div>
+            )}
           </div>
 
-          <div
-            className="mb-4 mt-4 flex flex-wrap gap-2"
-            role="tablist"
-            aria-label="Lọc theo loại phim"
-          >
-            {TYPE_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={activeType === tab.key}
-                onClick={() => setActiveType(tab.key)}
-                className={`cp-btn transition ${activeType === tab.key ? "cp-btn-primary" : "bg-white/[0.06] text-slate-100 hover:bg-white/10"}`}
-              >
-                {tab.label}
-                <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeType === tab.key ? "bg-white/20" : "bg-white/10 text-slate-400"}`}>
-                  {typeCounts[tab.key]}
-                </span>
-              </button>
-            ))}
-          </div>
+          {!isAndroidCompact && (
+            <div
+              className="mb-4 mt-4 flex flex-wrap gap-2"
+              role="tablist"
+              aria-label="Lọc theo loại phim"
+            >
+              {TYPE_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeType === tab.key}
+                  onClick={() => setActiveType(tab.key)}
+                  className={`cp-btn transition ${activeType === tab.key ? "cp-btn-primary" : "bg-white/[0.06] text-slate-100 hover:bg-white/10"}`}
+                >
+                  {tab.label}
+                  <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeType === tab.key ? "bg-white/20" : "bg-white/10 text-slate-400"}`}>
+                    {typeCounts[tab.key]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {filtered.length === 0 ? (
             <div className="cp-search-empty px-4 py-5 text-sm text-slate-300">
