@@ -5,12 +5,12 @@ import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { formatEpisodeLabel } from "../services/text";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import {
   getAppNotifications,
-  getUnreadAppNotificationsCount,
   markAllAppNotificationsRead,
   markAppNotificationRead,
   markAppNotificationsRead,
@@ -99,6 +99,8 @@ export function Header() {
   useEpisodeTrackerSnapshot();
   const { user, signOut } = useAuth();
   const { settings } = useSettings();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidGuest = runtimeStatus?.config.device === "android" && !user;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -193,8 +195,15 @@ export function Header() {
     return favoriteMatch ? getPosterUrl(favoriteMatch) : "";
   }, [continueItems, favoriteItems]);
 
-  const unreadCount = getUnreadAppNotificationsCount();
   const activeDownloads = useMemo(() => downloads.filter((item) => item.status === "downloading"), [downloads]);
+  const visibleNotifications = useMemo(
+    () => (isAndroidGuest ? notifications.filter((item) => item.type === "download") : notifications),
+    [isAndroidGuest, notifications]
+  );
+  const unreadCount = useMemo(
+    () => visibleNotifications.filter((item) => !item.read).length,
+    [visibleNotifications]
+  );
   const favoriteSlugSet = useMemo(
     () => new Set(favoriteItems.map((movie) => movie.slug).filter(Boolean)),
     [favoriteItems]
@@ -206,7 +215,7 @@ export function Header() {
 
   const notificationFeedItems = useMemo(() => {
     const episodeNotificationMovieSlugs = new Set(
-      notifications
+      visibleNotifications
         .filter((item) => item.type === "episode" && item.movieSlug && favoriteSlugSet.has(item.movieSlug))
         .map((item) => item.movieSlug as string)
     );
@@ -257,7 +266,7 @@ export function Header() {
       canMarkRead: false,
     }));
 
-    const rawAppItems: NotificationFeedItem[] = notifications
+    const rawAppItems: NotificationFeedItem[] = visibleNotifications
       .filter((item) => item.type !== "episode" || (item.movieSlug && favoriteSlugSet.has(item.movieSlug)))
       .map((item) => {
       const category: NotificationFeedItem["category"] =
@@ -341,7 +350,7 @@ export function Header() {
     if (notificationFilter === "all") return merged;
     if (notificationFilter === "system") return merged.filter((item) => item.isStoredNotification);
     return merged.filter((item) => item.category === notificationFilter);
-  }, [activeDownloads, favoriteSlugSet, newEpisodeEntries, notificationFilter, notifications, resolveMovieLabel, resolveMoviePoster]);
+  }, [activeDownloads, favoriteSlugSet, newEpisodeEntries, notificationFilter, resolveMovieLabel, resolveMoviePoster, visibleNotifications]);
   const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
     listType: settings.catalog_default_list_type,
     sortField: settings.catalog_default_sort_field,
@@ -605,7 +614,11 @@ export function Header() {
       return (
         <div className="cp-notification-empty">
           <p className="text-sm font-medium text-white">Chưa có mục nào trong nhóm này.</p>
-          <p className="mt-1 text-xs text-slate-400">Thông báo mới sẽ xuất hiện ở đây khi có tập mới hoặc tiến trình tải.</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {isAndroidGuest
+              ? "Guest Android chỉ hiện hoạt động tải xuống trong khu này."
+              : "Thông báo mới sẽ xuất hiện ở đây khi có tập mới hoặc tiến trình tải."}
+          </p>
         </div>
       );
     }
@@ -752,6 +765,9 @@ export function Header() {
                     <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Danh sách xem
                     </Link>
+                    <Link to="/tai-khoan" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
+                      Account Hub
+                    </Link>
                     <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                       Phim đã tải
                     </Link>
@@ -790,7 +806,7 @@ export function Header() {
               type="button"
               onClick={() => setNotificationsOpen((prev) => !prev)}
               className="cp-btn cp-btn-ghost relative md:hidden"
-              aria-label="Mở thông báo"
+              aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
               aria-haspopup="dialog"
               aria-expanded={notificationsOpen}
             >
@@ -817,6 +833,22 @@ export function Header() {
           </div>
         </div>
 
+        <div className="mt-3 grid grid-cols-3 gap-2 md:hidden">
+          <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm">
+            Khám phá
+          </Link>
+          <button
+            type="button"
+            onClick={openSearch}
+            className="cp-btn cp-btn-ghost min-h-11 justify-center text-sm"
+          >
+            Tìm phim
+          </button>
+          <Link to="/tai-khoan" className="cp-btn cp-btn-primary min-h-11 justify-center text-sm">
+            Tài khoản
+          </Link>
+        </div>
+
         {mobileNavOpen && (
           <div className="cp-panel mt-3 space-y-3 p-3 md:hidden">
             <nav className="grid grid-cols-2 gap-2 text-sm font-medium text-slate-100">
@@ -835,6 +867,9 @@ export function Header() {
               <NavLink to="/xep-hang" className={navClassName}>
                 Xếp hạng
               </NavLink>
+              <NavLink to="/tai-khoan" className={navClassName}>
+                Tài khoản
+              </NavLink>
               <NavLink to="/tai-xuong" className={navClassName}>
                 Phim đã tải
               </NavLink>
@@ -845,14 +880,16 @@ export function Header() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Thông báo nhanh</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  {isAndroidGuest ? "Hoạt động thiết bị" : "Thông báo nhanh"}
+                </p>
                 <span className="cp-chip">{totalNotificationCount}</span>
               </div>
-              {notificationFeedItems.slice(0, 4).length > 0 ? (
+              {notificationFeedItems.length > 0 ? (
                 notificationFeedItems.slice(0, 3).map((item) => renderNotificationCard(item, "compact"))
               ) : (
                 <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.03] p-3 text-xs text-slate-400">
-                  Chưa có thông báo mới.
+                  {isAndroidGuest ? "Guest Android chỉ hiện hoạt động tải xuống tại đây." : "Chưa có thông báo mới."}
                 </div>
               )}
             </div>
@@ -900,8 +937,12 @@ export function Header() {
             <div className="cp-notification-panel-head">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
-                <h3 className="mt-1 text-lg font-semibold text-white">Trung tâm thông báo</h3>
-                <p className="mt-1 line-clamp-2 text-xs text-slate-400">Tập mới và tải xuống được gom thành một feed điện ảnh dễ quét.</p>
+                <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động thiết bị" : "Trung tâm thông báo"}</h3>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+                  {isAndroidGuest
+                    ? "Trên Android guest, khu này chỉ giữ tiến trình tải xuống và các trạng thái thuần thiết bị."
+                    : "Tập mới và tải xuống được gom thành một feed điện ảnh dễ quét."}
+                </p>
               </div>
               <button type="button" onClick={() => markAllAppNotificationsRead()} className="cp-notification-mark-all">
                 Đã đọc tất cả
@@ -919,7 +960,7 @@ export function Header() {
                 { key: "all", label: "Tất cả" },
                 { key: "episodes", label: `Tập mới (${newEpisodeCount})` },
                 { key: "downloads", label: `Tải xuống (${activeDownloads.length})` },
-                { key: "system", label: `Thông báo (${notifications.length})` },
+                { key: "system", label: `Thông báo (${visibleNotifications.length})` },
               ].map((item) => (
                 <button
                   key={item.key}
@@ -958,7 +999,7 @@ export function Header() {
             <div className="cp-notification-panel-head">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accent">CyPhim Feed</p>
-                <h3 className="mt-1 text-lg font-semibold text-white">Thông báo</h3>
+                <h3 className="mt-1 text-lg font-semibold text-white">{isAndroidGuest ? "Hoạt động" : "Thông báo"}</h3>
               </div>
               <button type="button" onClick={closeNotifications} className="cp-notification-close" aria-label="Đóng thông báo">
                 ×
@@ -974,7 +1015,7 @@ export function Header() {
                 { key: "all", label: "Tất cả" },
                 { key: "episodes", label: "Tập mới" },
                 { key: "downloads", label: "Tải xuống" },
-                { key: "system", label: "Thông báo" },
+                { key: "system", label: isAndroidGuest ? "Hoạt động" : "Thông báo" },
               ].map((item) => (
                 <button
                   key={item.key}

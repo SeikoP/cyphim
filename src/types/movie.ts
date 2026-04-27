@@ -145,3 +145,15 @@ export interface NotificationPrefs {
   push_enabled: boolean;
   updated_at?: string;
 }
+
+export interface SharedFavoriteMovie {
+  movieSlug: string;
+  movieName: string;
+  originName?: string;
+  posterUrl?: string;
+  thumbUrl?: string;
+  currentEpisode?: string;
+  episodeCurrent?: string;
+  favoriteCount: number;
+  latestFavoritedAt?: string;
+}

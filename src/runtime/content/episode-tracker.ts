@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../storage/local-store";
+import { getRuntimeStatus } from "../status/runtime-status";
+import { getActiveStorageUserId, getScopedStorageKey, subscribeToStorageScope } from "../storage/user-scope";
 
 const EPISODE_TRACKER_KEY = "cyphim_episode_tracker_v1";
 const EPISODE_TRACKER_EVENT = "cyphim:episode-tracker-updated";
@@ -16,22 +18,65 @@ type EpisodeTrackerStore = Record<string, EpisodeTrackerEntry>;
 
 const listeners = new Set<() => void>();
 let currentStore: EpisodeTrackerStore | null = null;
+let currentStoreKey = "";
 
 function normalizeEpisodeName(value: string): string {
   return value.trim().toLocaleLowerCase("vi");
 }
 
-function readTrackerStore(): EpisodeTrackerStore {
-  if (currentStore) {
+function getTrackerStorageKey(): string {
+  return getScopedStorageKey(EPISODE_TRACKER_KEY);
+}
+
+function shouldHidePersonalEpisodeSignals(): boolean {
+  const runtimeStatus = getRuntimeStatus();
+  return runtimeStatus?.config.device === "android" && !getActiveStorageUserId();
+}
+
+function maskEntry(entry: EpisodeTrackerEntry): EpisodeTrackerEntry {
+  if (!shouldHidePersonalEpisodeSignals() || !entry.hasNewEpisode) {
+    return entry;
+  }
+
+  return {
+    ...entry,
+    hasNewEpisode: false,
+  };
+}
+
+function readRawTrackerStore(): EpisodeTrackerStore {
+  const storageKey = getTrackerStorageKey();
+  if (currentStore && currentStoreKey === storageKey) {
     return currentStore;
   }
-  currentStore = safeLocalStorageGet<EpisodeTrackerStore>(EPISODE_TRACKER_KEY, {});
+  currentStoreKey = storageKey;
+  currentStore = safeLocalStorageGet<EpisodeTrackerStore>(storageKey, {});
   return currentStore;
+}
+
+function readTrackerStore(): EpisodeTrackerStore {
+  const store = readRawTrackerStore();
+  if (!shouldHidePersonalEpisodeSignals()) {
+    return store;
+  }
+
+  let changed = false;
+  const maskedStore: EpisodeTrackerStore = {};
+  Object.entries(store).forEach(([movieSlug, entry]) => {
+    const maskedEntry = maskEntry(entry);
+    maskedStore[movieSlug] = maskedEntry;
+    if (maskedEntry !== entry) {
+      changed = true;
+    }
+  });
+
+  return changed ? maskedStore : store;
 }
 
 function writeTrackerStore(store: EpisodeTrackerStore): void {
   currentStore = store;
-  safeLocalStorageSet(EPISODE_TRACKER_KEY, store);
+  currentStoreKey = getTrackerStorageKey();
+  safeLocalStorageSet(currentStoreKey, store);
   window.dispatchEvent(new CustomEvent(EPISODE_TRACKER_EVENT));
   listeners.forEach((listener) => listener());
 }
@@ -43,7 +88,8 @@ export function getEpisodeTrackerSnapshot(): EpisodeTrackerStore {
 export function getEpisodeTrackerEntry(movieSlug: string): EpisodeTrackerEntry | null {
   const slug = movieSlug.trim();
   if (!slug) return null;
-  return readTrackerStore()[slug] || null;
+  const entry = readRawTrackerStore()[slug] || null;
+  return entry ? maskEntry(entry) : null;
 }
 
 export function syncLatestEpisode(movieSlug: string, latestEpisode: string): EpisodeTrackerEntry | null {
@@ -51,7 +97,7 @@ export function syncLatestEpisode(movieSlug: string, latestEpisode: string): Epi
   const latest = latestEpisode.trim();
   if (!slug || !latest) return null;
 
-  const store = readTrackerStore();
+  const store = readRawTrackerStore();
   const existing = store[slug];
 
   if (!existing) {
@@ -93,7 +139,7 @@ export function markEpisodeAsSeen(movieSlug: string, episodeName: string): Episo
   const seen = episodeName.trim();
   if (!slug || !seen) return null;
 
-  const store = readTrackerStore();
+  const store = readRawTrackerStore();
   const existing = store[slug];
   const lastKnownEpisode = existing?.lastKnownEpisode || seen;
   const hasNewEpisode = normalizeEpisodeName(lastKnownEpisode) !== normalizeEpisodeName(seen);
@@ -136,22 +182,34 @@ export function subscribeEpisodeTracker(listener: () => void): () => void {
   listeners.add(listener);
 
   const onStorage = (event: StorageEvent) => {
-    if (!event.key || event.key === EPISODE_TRACKER_KEY) {
-      currentStore = safeLocalStorageGet<EpisodeTrackerStore>(EPISODE_TRACKER_KEY, {});
+    const currentStorageKey = getTrackerStorageKey();
+    if (!event.key || event.key === EPISODE_TRACKER_KEY || event.key === currentStorageKey) {
+      currentStoreKey = currentStorageKey;
+      currentStore = safeLocalStorageGet<EpisodeTrackerStore>(currentStorageKey, {});
       listener();
     }
   };
 
   const onCustomUpdate = () => {
-    currentStore = safeLocalStorageGet<EpisodeTrackerStore>(EPISODE_TRACKER_KEY, {});
+    const storageKey = getTrackerStorageKey();
+    currentStoreKey = storageKey;
+    currentStore = safeLocalStorageGet<EpisodeTrackerStore>(storageKey, {});
     listener();
   };
+
+  const unsubscribeScope = subscribeToStorageScope(() => {
+    const storageKey = getTrackerStorageKey();
+    currentStoreKey = storageKey;
+    currentStore = safeLocalStorageGet<EpisodeTrackerStore>(storageKey, {});
+    listener();
+  });
 
   window.addEventListener("storage", onStorage);
   window.addEventListener(EPISODE_TRACKER_EVENT, onCustomUpdate);
 
   return () => {
     listeners.delete(listener);
+    unsubscribeScope();
     window.removeEventListener("storage", onStorage);
     window.removeEventListener(EPISODE_TRACKER_EVENT, onCustomUpdate);
   };
