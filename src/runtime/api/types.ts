@@ -9,6 +9,10 @@ export type RuntimeOfflineProgressStage =
   | "finalizing"
   | "completed"
   | "failed";
+export type AndroidNativePlayerSourceKind = "hls" | "media";
+export type AndroidNativePlayerRequestedAction = "next" | "prev" | null;
+export type AndroidNativePlayerResultStatus = "close" | "ended" | "error";
+export type AndroidNativePlayerCheckpointReason = "progress" | "pause" | "close" | "ended" | "error";
 
 export interface MediaRuntimeIdentity {
   mediaId: string;
@@ -53,4 +57,41 @@ export interface RuntimeOfflinePlayableItem extends MediaRuntimeIdentity {
   filePath: string;
   streamKind: RuntimeStreamKind;
   streamUrl: string;
+}
+
+export interface AndroidNativePlayerEpisodeRouteTarget {
+  episodeName: string;
+  episodeSlug?: string;
+  serverName: string;
+  embedUrl?: string;
+  m3u8Url?: string;
+  mediaUrl?: string;
+  mpegtsUrl?: string;
+}
+
+export interface AndroidNativePlayerLaunchPayload extends MediaRuntimeIdentity {
+  sourceKind: AndroidNativePlayerSourceKind;
+  sourceUrl: string;
+  title: string;
+  resumeAt: number;
+  serverName: string;
+  nextEpisode?: AndroidNativePlayerEpisodeRouteTarget | null;
+  prevEpisode?: AndroidNativePlayerEpisodeRouteTarget | null;
+}
+
+export interface AndroidNativePlayerCheckpoint {
+  position: number;
+  duration: number;
+  ended: boolean;
+  isPlaying: boolean;
+  reason: AndroidNativePlayerCheckpointReason;
+}
+
+export interface AndroidNativePlayerResult {
+  status: AndroidNativePlayerResultStatus;
+  position: number;
+  duration: number;
+  ended: boolean;
+  requestedAction: AndroidNativePlayerRequestedAction;
+  error?: string | null;
 }

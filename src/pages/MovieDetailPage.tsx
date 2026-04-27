@@ -486,6 +486,34 @@ export function MovieDetailPage() {
     setWatchlistMessage("Đã thêm phim vào danh sách.");
   };
 
+  const buildEpisodePlayerHref = (serverName: string, episode: EpisodeItem) => {
+    const params = new URLSearchParams({
+      embedUrl: episode.link_embed || "",
+      m3u8Url: episode.link_m3u8 || "",
+      movieSlug: movie.slug,
+      episodeName: episode.name,
+      episodeSlug: episode.slug || "",
+      movieName: movie.name || movie.origin_name || movie.original_name || slug,
+      posterUrl: poster || "",
+      serverName,
+    });
+    return `/player?${params.toString()}`;
+  };
+
+  const firstPlayableEpisodeTarget = (() => {
+    for (const server of servers) {
+      const episode = server.items.find((item) => item.link_embed || item.link_m3u8);
+      if (episode) {
+        return {
+          serverName: server.name,
+          episode,
+        };
+      }
+    }
+
+    return null;
+  })();
+
   const onToggleEpisodeSelection = (key: string) => {
     setSelectedEpisodeKeys((prev) => {
       if (prev.includes(key)) {
@@ -678,6 +706,17 @@ export function MovieDetailPage() {
             )}
           </div>
           <div className="cp-detail-content space-y-3 p-3">
+            {firstPlayableEpisodeTarget && (
+              <Link
+                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
+                className="cp-btn cp-btn-primary w-full"
+              >
+                Xem ngay {formatEpisodeLabel(firstPlayableEpisodeTarget.episode.name || "Tập đầu")}
+              </Link>
+            )}
+            <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost w-full justify-center">
+              Chọn tập để xem
+            </a>
             <button
               type="button"
               aria-pressed={favorite}
@@ -746,6 +785,19 @@ export function MovieDetailPage() {
           </div>
 
           {watchlistMessage && <p className="mt-2 inline-flex rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">{watchlistMessage}</p>}
+          {isAndroidCompact && firstPlayableEpisodeTarget && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
+                className="cp-btn cp-btn-primary text-sm"
+              >
+                Xem ngay
+              </Link>
+              <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost text-sm">
+                Danh sách tập
+              </a>
+            </div>
+          )}
           <div className={`mt-6 grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"}`}>
             <div>
               <p className="whitespace-pre-line text-sm leading-7 text-slate-300">
@@ -864,7 +916,7 @@ export function MovieDetailPage() {
         </div>
       </div>
 
-      <div className="cp-detail-section p-4 sm:p-6">
+      <div id="danh-sach-tap" className="cp-detail-section p-4 sm:p-6">
         {relatedKeywords.length > 0 && (
           <div className="mb-5">
             <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
@@ -1021,16 +1073,6 @@ export function MovieDetailPage() {
                             </span>
                           );
                         }
-                        const params = new URLSearchParams({
-                          embedUrl: episode.link_embed || "",
-                          m3u8Url: episode.link_m3u8 || "",
-                          movieSlug: movie.slug,
-                          episodeName: episode.name,
-                          episodeSlug: episode.slug || "",
-                          movieName: movie.name || movie.origin_name || movie.original_name || slug,
-                          posterUrl: poster || "",
-                          serverName: server.name,
-                        });
                         return (
                           <div key={`${server.name}-${episode.name}-${absoluteIndex}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1048,7 +1090,7 @@ export function MovieDetailPage() {
                             )}
                             <Link
                               className="cp-btn cp-btn-primary text-xs sm:text-sm"
-                              to={`/player?${params.toString()}`}
+                              to={buildEpisodePlayerHref(server.name, episode)}
                             >
                               {episodeLabel}
                             </Link>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CyPhim</string>
+    <string name="main_activity_title">CyPhim</string>
+    <string name="native_player_activity_title">CyPhim Player</string>
+</resources>

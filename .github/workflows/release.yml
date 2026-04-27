@@ -372,7 +372,9 @@ jobs:
             fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
           fi
 
-          if ! MIRROR_REPO_SIZE="$(gh api "repos/${PUBLIC_RELEASES_REPOSITORY}" --jq '.size // 0' 2>/tmp/cyphim_mirror_error.log)"; then
+          MIRROR_REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_RELEASES_REPOSITORY}.git"
+
+          if ! MIRROR_DEFAULT_BRANCH_REF="$(git ls-remote --heads "$MIRROR_REPO_URL" "$MIRROR_DEFAULT_BRANCH" 2>/tmp/cyphim_mirror_error.log)"; then
             fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
           fi
 
@@ -406,26 +408,28 @@ jobs:
             local temp_dir="$1"
             local default_branch="$2"
 
-            git init "$temp_dir" >/dev/null 2>&1
+            git init "$temp_dir" >/dev/null
             (
               cd "$temp_dir"
-              git checkout -b "$default_branch" >/dev/null 2>&1
+              git checkout -b "$default_branch" >/dev/null
               cat > README.md <<EOF
           # CyPhim Releases
 
           Public binary release mirror for CyPhim.
           EOF
               git add README.md
-              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Initialize release mirror repository" >/dev/null 2>&1
-              git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_RELEASES_REPOSITORY}.git"
-              git push --set-upstream origin "$default_branch" >/dev/null 2>&1
+              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Initialize release mirror repository" >/dev/null
+              git remote add origin "$MIRROR_REPO_URL"
+              git push --set-upstream origin "$default_branch" >/dev/null
             )
           }
 
-          if [ "${MIRROR_REPO_SIZE}" = "0" ]; then
+          if [ -z "$MIRROR_DEFAULT_BRANCH_REF" ]; then
             bootstrap_dir="$(mktemp -d)"
             trap 'rm -rf "$bootstrap_dir"' EXIT
-            bootstrap_empty_repository "$bootstrap_dir" "$MIRROR_DEFAULT_BRANCH"
+            if ! bootstrap_empty_repository "$bootstrap_dir" "$MIRROR_DEFAULT_BRANCH" 2>/tmp/cyphim_mirror_error.log; then
+              fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
+            fi
           fi
 
           ensure_release() {

@@ -1,3 +1,5 @@
+mod android_native_player;
+
 use async_recursion::async_recursion;
 use reqwest::header::{CONTENT_TYPE, RANGE};
 use serde::Serialize;
@@ -501,6 +503,15 @@ fn parse_progress_percent(line: &str) -> Option<u8> {
         .collect::<String>();
     let value = numeric.parse::<f64>().ok()?;
     Some(value.clamp(0.0, 100.0).round() as u8)
+}
+
+#[tauri::command]
+async fn launch_android_native_player(
+    app: tauri::AppHandle,
+    payload: android_native_player::AndroidNativePlayerLaunchPayload,
+    progress_channel: tauri::ipc::Channel<android_native_player::AndroidNativePlayerCheckpoint>,
+) -> Result<android_native_player::AndroidNativePlayerResult, String> {
+    android_native_player::launch(&app, payload, progress_channel).await
 }
 
 async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
@@ -2025,11 +2036,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(android_native_player::init())
         .invoke_handler(tauri::generate_handler![
             download_video_offline,
             delete_offline_download,
             resolve_offline_playback_path,
-            inspect_offline_media_kind
+            inspect_offline_media_kind,
+            launch_android_native_player
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

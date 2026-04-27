@@ -54,6 +54,7 @@ fn sync_android_dir(relative_source: &str, relative_target: &[&str]) {
 }
 
 fn main() {
+    sync_android_dir("android", &[]);
     sync_android_dir("android-jniLibs", &["jniLibs"]);
     tauri_build::build()
 }

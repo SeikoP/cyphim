@@ -371,96 +371,152 @@ export function HomePage() {
 
   return (
     <div className="w-full">
-
-      {/* ═══════════════════════════════════════════════════════════
-          HERO — full-bleed cinematic, dominates the page
-      ═══════════════════════════════════════════════════════════ */}
       <div className="cp-home-hero cp-reveal">
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-12 sm:px-10 sm:py-16 lg:py-18">
-          <div className="cp-home-hero-shell">
-            <div>
-              <p className="cp-eyebrow">Dành cho bạn</p>
-
-              <h1 className="cp-title-hero mt-5 max-w-2xl">
-                Kho phim riêng của bạn,<br className="hidden sm:block" />
-                theo nhịp xem của chính bạn.
-              </h1>
-
-              <p className="cp-hero-kicker mt-5">
-                Theo dõi series đang xem, mở lại đúng tập đang dở, tải video về máy và khám phá các bộ phim mới theo cách gọn gàng, đậm chất điện ảnh.
+        <div className={`relative z-10 mx-auto w-full max-w-7xl ${isAndroidCompact ? "px-4 py-7" : "px-6 py-12 sm:px-10 sm:py-16 lg:py-18"}`}>
+          {isAndroidCompact ? (
+            <div className="cp-home-android-hub">
+              <p className="cp-eyebrow">Android Flow</p>
+              <h1 className="cp-title-page mt-2">Mở nhanh bộ phim tiếp theo của bạn.</h1>
+              <p className="cp-subtitle mt-3">
+                Tìm phim ngay, quay lại đúng tập đang dở hoặc đi thẳng vào luồng khám phá được tối ưu cho thao tác một tay.
               </p>
 
-              <form onSubmit={onSearch} className="mt-7 max-w-lg">
-                <div className="flex items-center gap-3">
-                  <div className="relative flex-1">
-                    <input
-                      value={searchKeyword}
-                      onChange={(event) => setSearchKeyword(event.target.value)}
-                      className="cp-input h-13 px-4"
-                      placeholder="Tìm phim, diễn viên, thể loại..."
-                      aria-label="Tìm phim"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate("/tim-kiem")}
-                    className="cp-btn cp-btn-ghost shrink-0"
-                  >
-                    Nâng cao
+              <form onSubmit={onSearch} className="mt-5">
+                <div className="flex items-center gap-2">
+                  <input
+                    value={searchKeyword}
+                    onChange={(event) => setSearchKeyword(event.target.value)}
+                    className="cp-input h-12 flex-1 px-4"
+                    placeholder="Tìm phim, diễn viên, thể loại..."
+                    aria-label="Tìm phim"
+                  />
+                  <button type="submit" className="cp-btn cp-btn-primary shrink-0">
+                    Tìm
                   </button>
                 </div>
               </form>
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link
+                  to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight) }) : "/lich-su"}
+                  className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
+                >
+                  {heroContinueSpotlight ? "Xem tiếp" : "Mở lịch sử"}
+                </Link>
+                <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm">
+                  Khám phá
+                </Link>
+              </div>
+
+              <div className="cp-android-chip-row mt-3">
                 {HOME_QUICK_LINKS.map((chip) => (
-                  <Link key={chip.href} to={chip.href} className="cp-chip">
+                  <Link key={chip.href} to={chip.href} className="cp-chip whitespace-nowrap">
                     {chip.label}
                   </Link>
                 ))}
               </div>
 
-            </div>
-
-            <div className={`cp-home-hero-visual ${isAndroidCompact ? "hidden" : "hidden lg:block"}`}>
-              <div className="cp-home-poster-wall px-8 pt-6">
-                {heroPosterWall.map((entry, index) => (
-                  <div
-                    key={entry.key}
-                    className="cp-home-poster-tile"
-                    style={{ marginTop: index % 2 === 0 ? "2rem" : "0" }}
-                  >
-                    <img src={entry.image} alt={entry.title} className="aspect-[3/4] h-full w-full object-cover" loading="lazy" />
-                  </div>
-                ))}
-              </div>
-
               {(heroContinueSpotlight || heroMovieSpotlight) && (
-                <div className="cp-home-floating-card p-4">
-                  <p className="cp-eyebrow">Đang xem gần đây</p>
-                  <p className="mt-3 line-clamp-2 text-lg font-semibold text-white">
-                    {heroContinueSpotlight
-                      ? heroContinueSpotlight.movieName
-                      : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "")}
-                  </p>
-                  {heroContinueSpotlight && (
-                    <p className="mt-2 text-sm text-slate-300">{formatEpisodeLabel(heroContinueSpotlight.episodeName)}</p>
+                <div className="cp-detail-section mt-4 flex items-center gap-3 p-3">
+                  {spotlightPosterUrl ? (
+                    <img src={spotlightPosterUrl} alt={spotlightTitle} className="h-24 w-16 shrink-0 rounded-xl object-cover" loading="lazy" />
+                  ) : (
+                    <div className="flex h-24 w-16 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-xs text-slate-500">CyPhim</div>
                   )}
-                  <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
-                    <span>{continueItems.length > 0 ? `${continueItems.length} mục xem tiếp` : `${favorites.length} phim yêu thích`}</span>
-                    <span>{trendingRows.length} xu hướng</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="cp-home-favorite-badge">Tiếp tục nhanh</p>
+                    <p className="mt-2 line-clamp-2 text-sm font-semibold text-white">{spotlightTitle}</p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {heroContinueSpotlight
+                        ? `${formatEpisodeLabel(heroContinueSpotlight.episodeName)} • ${formatTime(heroContinueSpotlight.currentTime)}`
+                        : "Mở chi tiết để quay lại nhanh."}
+                    </p>
                   </div>
                 </div>
               )}
             </div>
-          </div>
+          ) : (
+            <div className="cp-home-hero-shell">
+              <div>
+                <p className="cp-eyebrow">Dành cho bạn</p>
+
+                <h1 className="cp-title-hero mt-5 max-w-2xl">
+                  Kho phim riêng của bạn,<br className="hidden sm:block" />
+                  theo nhịp xem của chính bạn.
+                </h1>
+
+                <p className="cp-hero-kicker mt-5">
+                  Theo dõi series đang xem, mở lại đúng tập đang dở, tải video về máy và khám phá các bộ phim mới theo cách gọn gàng, đậm chất điện ảnh.
+                </p>
+
+                <form onSubmit={onSearch} className="mt-7 max-w-lg">
+                  <div className="flex items-center gap-3">
+                    <div className="relative flex-1">
+                      <input
+                        value={searchKeyword}
+                        onChange={(event) => setSearchKeyword(event.target.value)}
+                        className="cp-input h-13 px-4"
+                        placeholder="Tìm phim, diễn viên, thể loại..."
+                        aria-label="Tìm phim"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/tim-kiem")}
+                      className="cp-btn cp-btn-ghost shrink-0"
+                    >
+                      Nâng cao
+                    </button>
+                  </div>
+                </form>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {HOME_QUICK_LINKS.map((chip) => (
+                    <Link key={chip.href} to={chip.href} className="cp-chip">
+                      {chip.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hidden lg:block cp-home-hero-visual">
+                <div className="cp-home-poster-wall px-8 pt-6">
+                  {heroPosterWall.map((entry, index) => (
+                    <div
+                      key={entry.key}
+                      className="cp-home-poster-tile"
+                      style={{ marginTop: index % 2 === 0 ? "2rem" : "0" }}
+                    >
+                      <img src={entry.image} alt={entry.title} className="aspect-[3/4] h-full w-full object-cover" loading="lazy" />
+                    </div>
+                  ))}
+                </div>
+
+                {(heroContinueSpotlight || heroMovieSpotlight) && (
+                  <div className="cp-home-floating-card p-4">
+                    <p className="cp-eyebrow">Đang xem gần đây</p>
+                    <p className="mt-3 line-clamp-2 text-lg font-semibold text-white">
+                      {heroContinueSpotlight
+                        ? heroContinueSpotlight.movieName
+                        : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "")}
+                    </p>
+                    {heroContinueSpotlight && (
+                      <p className="mt-2 text-sm text-slate-300">{formatEpisodeLabel(heroContinueSpotlight.episodeName)}</p>
+                    )}
+                    <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+                      <span>{continueItems.length > 0 ? `${continueItems.length} mục xem tiếp` : `${favorites.length} phim yêu thích`}</span>
+                      <span>{trendingRows.length} xu hướng</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════
-          CONTENT — calm, air between sections does the work
-      ═══════════════════════════════════════════════════════════ */}
-      <div className="mx-auto w-full max-w-7xl space-y-14 px-6 py-14 sm:px-10">
-        {(heroContinueSpotlight || heroMovieSpotlight) && (
+      <div className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "space-y-8 px-4 py-8" : "space-y-14 px-6 py-14 sm:px-10"}`}>
+        {!isAndroidCompact && (heroContinueSpotlight || heroMovieSpotlight) && (
           <section className="cp-home-spotlight cp-reveal p-4 sm:p-5" style={{ animationDelay: "50ms" }}>
             <div
               className="cp-home-spotlight-media"
@@ -537,7 +593,60 @@ export function HomePage() {
           </section>
         )}
 
-        {/* ── XU HƯỚNG QUỐC TẾ ─────────────────────────────────── */}
+        {continueItems.length > 0 && (
+          <section id="xem-tiep-chi-tiet" className="cp-reveal" style={{ animationDelay: "80ms" }}>
+            <div className="cp-section-header">
+              <h2 className="cp-title-section">Xem tiếp</h2>
+              <Link to="/lich-su" className="cp-section-link">Xem tất cả →</Link>
+            </div>
+            <div className={`grid gap-3 ${isAndroidCompact ? "sm:grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
+              {continueItems.map((item) => {
+                const progress = getWatchProgress(item);
+                const poster = getContinuePoster(item);
+                const tracker = getEpisodeTrackerEntry(item.movieSlug);
+                const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
+                return (
+                  <Link
+                    key={`${item.movieSlug}_${item.episodeName}`}
+                    to={buildResumePlayerLink(item, { posterUrl: poster })}
+                    className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
+                  >
+                    <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
+                      {poster ? (
+                        <img src={poster} alt={item.movieName} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-slate-600">—</div>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1 py-0.5">
+                      <p className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{item.movieName}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <p className="text-xs text-slate-500">{formatEpisodeLabel(item.episodeName)}</p>
+                        {hasNewEpisode && tracker?.lastKnownEpisode && (
+                          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                            Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`mt-1 ${UI_CLASSNAMES.subtleMetaText}`}>
+                        {formatUpdatedTime(item.updatedAt)} • Dừng ở {formatTime(item.currentTime)}
+                        {item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}
+                      </p>
+                      <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{progress}% tiến trình</span>
+                        <span>Mở lại</span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         <section id="xu-huong-quoc-te" className="cp-reveal" style={{ animationDelay: "60ms" }}>
           <div className="cp-section-header">
             <div>
@@ -683,62 +792,6 @@ export function HomePage() {
             </div>
           )}
         </section>
-
-        {/* ── XEM TIẾP ─────────────────────────────────────────── */}
-        {continueItems.length > 0 && (
-          <section id="xem-tiep-chi-tiet" className="cp-reveal" style={{ animationDelay: "80ms" }}>
-            <div className="cp-section-header">
-              <h2 className="cp-title-section">Xem tiếp</h2>
-              <Link to="/lich-su" className="cp-section-link">Xem tất cả →</Link>
-            </div>
-            <div className={`grid gap-3 ${isAndroidCompact ? "sm:grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
-              {continueItems.map((item) => {
-                const progress = getWatchProgress(item);
-                const poster = getContinuePoster(item);
-                const tracker = getEpisodeTrackerEntry(item.movieSlug);
-                const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
-                return (
-                  <Link
-                    key={`${item.movieSlug}_${item.episodeName}`}
-                    to={buildResumePlayerLink(item, { posterUrl: poster })}
-                    className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
-                  >
-                    <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
-                      {poster ? (
-                        <img src={poster} alt={item.movieName} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-slate-600">—</div>
-                      )}
-                      {/* Progress bar over poster */}
-                      <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
-                      </div>
-                    </div>
-                    <div className="min-w-0 flex-1 py-0.5">
-                      <p className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 group-hover:text-white">{item.movieName}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <p className="text-xs text-slate-500">{formatEpisodeLabel(item.episodeName)}</p>
-                        {hasNewEpisode && tracker?.lastKnownEpisode && (
-                          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-                            Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}
-                          </span>
-                        )}
-                      </div>
-                      <p className={`mt-1 ${UI_CLASSNAMES.subtleMetaText}`}>
-                        {formatUpdatedTime(item.updatedAt)} • Dừng ở {formatTime(item.currentTime)}
-                        {item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}
-                      </p>
-                      <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>{progress}% tiến trình</span>
-                        <span>Mở lại</span>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         {/* ── YÊU THÍCH ────────────────────────────────────────── */}
         <section className="cp-reveal" style={{ animationDelay: "100ms" }}>

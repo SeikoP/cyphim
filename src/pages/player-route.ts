@@ -1,4 +1,5 @@
 import type { ContinueWatchingItem } from "../services/library";
+import type { AndroidNativePlayerEpisodeRouteTarget } from "../runtime/api/types";
 
 type ResumeSourceFields = Pick<
   ContinueWatchingItem,
@@ -46,4 +47,21 @@ export function buildResumePlayerLink(
   options?: { posterUrl?: string }
 ): string {
   return `/player?${createResumePlayerSearchParams(item, options).toString()}`;
+}
+
+export function applyEpisodeRouteTargetToSearchParams(
+  currentParams: URLSearchParams,
+  target: AndroidNativePlayerEpisodeRouteTarget,
+  options?: { resumeAt?: number }
+): URLSearchParams {
+  const next = new URLSearchParams(currentParams);
+  next.set("episodeName", target.episodeName);
+  next.set("episodeSlug", target.episodeSlug || "");
+  next.set("serverName", target.serverName);
+  next.set("embedUrl", target.embedUrl || "");
+  next.set("m3u8Url", target.m3u8Url || "");
+  next.set("mediaUrl", target.mediaUrl || "");
+  next.set("mpegtsUrl", target.mpegtsUrl || "");
+  next.set("resumeAt", String(options?.resumeAt ?? 0));
+  return next;
 }

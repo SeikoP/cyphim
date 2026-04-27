@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { mediaRuntime } from "../../runtime";
 import { buildPlaybackRecoveryKey, registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
+import { applyEpisodeRouteTargetToSearchParams } from "../player-route";
 import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection, tryEnterPlayerFullscreen, type FullscreenVideoLike } from "../player-playback";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
+import {
+  createAndroidNativePlayerLaunchPayload,
+  resolveAndroidNativeEpisodeNavigation,
+  shouldUseAndroidNativePlayer,
+} from "./android-native-player";
 import { createPlaybackProgressWriter } from "./progress-writer";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
@@ -51,6 +58,8 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   autoplayCountdown: 0,
   nextEpisode: null,
   playerKind: "none",
+  playbackSurface: "none",
+  isNativePlayerActive: false,
   qualityOptions: [],
   selectedQualityLevel: -1,
   sidebarOpen: !isAndroidCompact,
@@ -94,10 +103,13 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const seekFlashTimerRef = useRef<number | null>(null);
   const viewportSyncFrameRef = useRef<number | null>(null);
   const playbackAttachmentRef = useRef<PlaybackSourceAttachment | null>(null);
+  const forceWebPlaybackKeysRef = useRef<Set<string>>(new Set());
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
   const wasFullscreenRef = useRef(false);
   const postFullscreenExitOrientationRef = useRef<FullscreenOrientationMode | null>(null);
   const switchedServerKeysRef = useRef<Set<string>>(new Set());
+  const [nativePlaybackRevision, setNativePlaybackRevision] = useState(0);
+  const [nativeWebFallbackRevision, setNativeWebFallbackRevision] = useState(0);
   const mobileGestureRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -135,6 +147,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!state.availableServers.length) return undefined;
     return state.availableServers.find((server) => server.name === state.resolvedServerName) || state.availableServers[0];
   }, [state.availableServers, state.resolvedServerName]);
+
+  const nativePlayerNavigation = useMemo(
+    () => resolveAndroidNativeEpisodeNavigation(currentServer, routeState),
+    [currentServer, routeState]
+  );
 
   const currentQualityLabel = useMemo(() => {
     const quality = state.selectedQualityLevel >= 0 ? state.qualityOptions[state.selectedQualityLevel] : undefined;
@@ -449,6 +466,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     controller: resumeController,
     createPayload: createWatchProgressPayload,
   }), [createWatchProgressPayload, resumeController]);
+
+  const persistProgressSnapshot = useCallback((snapshot: {
+    currentTime: number;
+    duration: number;
+    resumeTime: number;
+  }, persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
+    progressWriter.persistSnapshot(snapshot, persistOptions);
+  }, [progressWriter]);
 
   const persistPlaybackProgress = useCallback((persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     if (!isVideoPlayerKind(state.playerKind)) return;
@@ -898,6 +923,18 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
   }, [routeState, setSessionState]);
 
+  const jumpToEpisodeTarget = useCallback((targetEpisode: Parameters<typeof applyEpisodeRouteTargetToSearchParams>[1]) => {
+    clearPendingResume();
+    const next = applyEpisodeRouteTargetToSearchParams(searchParams, targetEpisode);
+    setSearchParams(next);
+    setSessionState({
+      controlsVisible: true,
+      startupIssue: null,
+      playerError: null,
+      isNativePlayerActive: false,
+    });
+  }, [clearPendingResume, searchParams, setSearchParams, setSessionState]);
+
   const jumpToEpisode = useCallback((targetEpisode: EpisodeItem, targetServerName: string) => {
     if (!targetEpisode.link_embed && !targetEpisode.link_m3u8) return;
 
@@ -912,7 +949,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     next.set("serverName", targetServerName);
     next.set("resumeAt", "0");
     setSearchParams(next);
-    setSessionState({ controlsVisible: true, startupIssue: null });
+    setSessionState({
+      controlsVisible: true,
+      startupIssue: null,
+      playerError: null,
+      isNativePlayerActive: false,
+    });
   }, [clearPendingResume, searchParams, setSearchParams, setSessionState]);
 
   const findAlternativeHlsEpisode = useCallback((): { episode: EpisodeItem; serverName: string } | null => {
@@ -957,6 +999,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       resolvedMpegtsUrl: "",
       resolvedMediaUrl: "",
       playerKind: "embed",
+      playbackSurface: "web",
+      isNativePlayerActive: false,
       phase: "ready",
     });
     return true;
@@ -1081,13 +1125,144 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       playerError: null,
       startupIssue: null,
       phase: "idle",
+      playbackSurface: "none",
+      isNativePlayerActive: false,
     });
 
     const attachSource = async () => {
+      const activeServerName = state.resolvedServerName || routeState.serverName || currentServer?.name || "";
+      const nativeSourceKind = state.resolvedM3u8Url
+        ? "hls"
+        : state.resolvedMediaUrl
+          ? "media"
+          : null;
+      const nativeSourceUrl = state.resolvedM3u8Url || state.resolvedMediaUrl || "";
+      const nativeSessionKey = nativeSourceKind && nativeSourceUrl
+        ? `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${activeServerName}::${nativeSourceKind}::${nativeSourceUrl}`
+        : "";
+      const shouldForceWebPlayback = nativeSessionKey
+        ? forceWebPlaybackKeysRef.current.has(nativeSessionKey)
+        : false;
+
+      if (
+        nativeSourceKind &&
+        nativeSourceUrl &&
+        shouldUseAndroidNativePlayer(runtimeStatus, nativeSourceKind) &&
+        !shouldForceWebPlayback
+      ) {
+        setSessionState({
+          playerKind: nativeSourceKind,
+          playbackSurface: "native",
+          isNativePlayerActive: true,
+          phase: "attaching",
+          controlsVisible: false,
+          playerError: null,
+        });
+
+        try {
+          const result = await mediaRuntime.launchAndroidNativePlayer(
+            createAndroidNativePlayerLaunchPayload({
+              routeState,
+              sourceKind: nativeSourceKind,
+              sourceUrl: nativeSourceUrl,
+              serverName: activeServerName,
+              nextEpisode: nativePlayerNavigation.nextEpisode,
+              prevEpisode: nativePlayerNavigation.prevEpisode,
+            }),
+            {
+              onCheckpoint: (checkpoint) => {
+                if (cancelled) return;
+                const resumeTime = checkpoint.ended ? checkpoint.duration : checkpoint.position;
+                persistProgressSnapshot(
+                  {
+                    currentTime: checkpoint.position,
+                    duration: checkpoint.duration,
+                    resumeTime,
+                  },
+                  {
+                    forceKeep: checkpoint.reason !== "progress",
+                    forceCloud: checkpoint.reason !== "progress",
+                  }
+                );
+                setSessionState({
+                  playbackTime: checkpoint.position,
+                  playbackDuration: checkpoint.duration,
+                  isPlaying: checkpoint.isPlaying,
+                  phase: checkpoint.ended ? "ended" : checkpoint.isPlaying ? "playing" : "paused",
+                });
+              },
+            }
+          );
+
+          if (cancelled) return;
+
+          const finalResumeTime = result.ended ? result.duration : result.position;
+          persistProgressSnapshot(
+            {
+              currentTime: result.position,
+              duration: result.duration,
+              resumeTime: finalResumeTime,
+            },
+            {
+              forceKeep: true,
+              forceCloud: true,
+            }
+          );
+
+          setSessionState({
+            playbackTime: result.position,
+            playbackDuration: result.duration,
+            isPlaying: false,
+            phase: result.ended ? "ended" : result.status === "error" ? "failed" : "paused",
+            playerError: result.status === "error" ? (result.error || "Android native player gặp lỗi.") : null,
+            playbackSurface: "native",
+            isNativePlayerActive: false,
+            controlsVisible: true,
+          });
+
+          if (result.requestedAction === "next" && nativePlayerNavigation.nextEpisode) {
+            jumpToEpisodeTarget(nativePlayerNavigation.nextEpisode);
+            return;
+          }
+
+          if (result.requestedAction === "prev" && nativePlayerNavigation.prevEpisode) {
+            jumpToEpisodeTarget(nativePlayerNavigation.prevEpisode);
+            return;
+          }
+
+          if (result.status === "error") {
+            forceWebPlaybackKeysRef.current.add(nativeSessionKey);
+            setSessionState({
+              playerError: `${result.error || "Android native player gặp lỗi."} Đang chuyển sang web player dự phòng.`,
+              playbackSurface: "web",
+              isNativePlayerActive: false,
+              phase: "recovering",
+            });
+            setNativeWebFallbackRevision((revision) => revision + 1);
+          }
+        } catch (error) {
+          if (cancelled) return;
+          forceWebPlaybackKeysRef.current.add(nativeSessionKey);
+          setSessionState({
+            playerError: `${error instanceof Error ? error.message : "Không thể mở Android native player."} Đang chuyển sang web player dự phòng.`,
+            playbackSurface: "web",
+            isNativePlayerActive: false,
+            phase: "recovering",
+          });
+          setNativeWebFallbackRevision((revision) => revision + 1);
+        }
+        return;
+      }
+
       if (!video) return;
 
       if (state.resolvedM3u8Url) {
-        setSessionState({ playerKind: "hls", phase: "attaching" });
+        setSessionState({
+          playerKind: "hls",
+          playbackSurface: "web",
+          isNativePlayerActive: false,
+          phase: "attaching",
+        });
         const hooks = {
           onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
           onQualityOptionsChange: (qualityOptions: QualityOption[]) => setSessionState({ qualityOptions, selectedQualityLevel: -1 }),
@@ -1149,7 +1324,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       }
 
       if (state.resolvedMediaUrl) {
-        setSessionState({ playerKind: "media", phase: "attaching" });
+        setSessionState({
+          playerKind: "media",
+          playbackSurface: "web",
+          isNativePlayerActive: false,
+          phase: "attaching",
+        });
         const hooks = {
           onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
           onMetadataReady: () => {
@@ -1179,7 +1359,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       }
 
       if (state.resolvedMpegtsUrl) {
-        setSessionState({ playerKind: "mpegts", phase: "attaching" });
+        setSessionState({
+          playerKind: "mpegts",
+          playbackSurface: "web",
+          isNativePlayerActive: false,
+          phase: "attaching",
+        });
         const hooks = {
           onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
           onMetadataReady: () => {
@@ -1209,14 +1394,24 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       }
 
       if (state.resolvedEmbedUrl) {
-        setSessionState({ playerKind: "embed", phase: "ready" });
+        setSessionState({
+          playerKind: "embed",
+          playbackSurface: "web",
+          isNativePlayerActive: false,
+          phase: "ready",
+        });
         video.pause();
         video.removeAttribute("src");
         video.load();
         return;
       }
 
-      setSessionState({ playerKind: "none", phase: "idle" });
+      setSessionState({
+        playerKind: "none",
+        playbackSurface: "none",
+        isNativePlayerActive: false,
+        phase: "idle",
+      });
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -1230,7 +1425,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       playbackAttachmentRef.current?.detach();
       playbackAttachmentRef.current = null;
     };
-  }, [applyResumePosition, handlePlaybackFailure, platformProfile.startupTimeoutMs, recoveryKey, resumeController, setSessionState, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl, switchToAlternativeHls, switchToEmbedFallback, syncVisualState, tryStartPlaybackAfterResume]);
+  }, [applyResumePosition, currentServer?.name, handlePlaybackFailure, jumpToEpisodeTarget, nativePlayerNavigation.nextEpisode, nativePlayerNavigation.prevEpisode, nativePlaybackRevision, nativeWebFallbackRevision, persistProgressSnapshot, platformProfile.startupTimeoutMs, recoveryKey, resumeController, routeState, runtimeStatus, setSessionState, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl, state.resolvedServerName, switchToAlternativeHls, switchToEmbedFallback, syncVisualState, tryStartPlaybackAfterResume]);
 
   useEffect(() => {
     if (!isVideoPlayerKind(state.playerKind)) return;
@@ -1436,6 +1631,26 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     revealControls();
   }, [persistPlaybackProgress, revealControls, setSessionState, syncVisualState]);
 
+  const relaunchNativePlayer = useCallback(() => {
+    const nativeSourceKind = state.resolvedM3u8Url ? "hls" : state.resolvedMediaUrl ? "media" : null;
+    const nativeSourceUrl = state.resolvedM3u8Url || state.resolvedMediaUrl || "";
+    const activeServerName = state.resolvedServerName || routeState.serverName || currentServer?.name || "";
+    const nativeSessionKey = nativeSourceKind && nativeSourceUrl
+      ? `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${activeServerName}::${nativeSourceKind}::${nativeSourceUrl}`
+      : "";
+
+    if (nativeSessionKey) {
+      forceWebPlaybackKeysRef.current.delete(nativeSessionKey);
+    }
+
+    setSessionState({
+      playerError: null,
+      startupIssue: null,
+      isNativePlayerActive: false,
+    });
+    setNativePlaybackRevision((revision) => revision + 1);
+  }, [currentServer?.name, routeState, setSessionState, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedServerName]);
+
   return {
     state,
     playerContainerRef,
@@ -1475,6 +1690,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       onSeekChange,
       beginSliderSeek,
       finishSliderSeek,
+      relaunchNativePlayer,
       clearAutoplay: () => setSessionState({ autoplayCountdown: 0, nextEpisode: null }),
       onChangeServer,
       jumpToEpisode,
