@@ -93,48 +93,22 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <LinearLayout
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/nativePlayerMore"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/cp_player_group"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="4dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/nativePlayerPrev"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="38dp"
-                android:minWidth="0dp"
-                android:paddingLeft="14dp"
-                android:paddingRight="14dp"
-                android:text="Trước"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="13sp"
-                app:backgroundTint="@android:color/transparent"
-                app:cornerRadius="19dp"
-                app:strokeColor="@android:color/transparent" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/nativePlayerNext"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="38dp"
-                android:minWidth="0dp"
-                android:paddingLeft="14dp"
-                android:paddingRight="14dp"
-                android:text="Tiếp"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="13sp"
-                app:backgroundTint="@color/cp_player_accent"
-                app:cornerRadius="19dp"
-                app:strokeColor="@android:color/transparent" />
-        </LinearLayout>
+            android:minHeight="38dp"
+            android:minWidth="0dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:text="Thêm"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            app:backgroundTint="#18000000"
+            app:cornerRadius="19dp"
+            app:strokeColor="@color/cp_player_group_border" />
     </LinearLayout>
 
     <LinearLayout
@@ -158,52 +132,49 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekBack"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingRight="16dp"
-                android:text="-10"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Tua lùi 10 giây"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:text=""
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="21dp"
+                app:icon="@drawable/cp_player_ic_seek_back"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
                 app:strokeColor="@android:color/transparent" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerPlayPause"
                 style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:layout_marginHorizontal="4dp"
-                android:minHeight="46dp"
-                android:minWidth="0dp"
-                android:paddingLeft="20dp"
-                android:paddingRight="20dp"
-                android:text="Tạm dừng"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
+                android:contentDescription="Tạm dừng"
+                android:minHeight="56dp"
+                android:minWidth="56dp"
+                android:text=""
                 app:backgroundTint="@color/cp_player_accent"
-                app:cornerRadius="23dp" />
+                app:cornerRadius="28dp"
+                app:icon="@drawable/cp_player_ic_pause"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekForward"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingRight="16dp"
-                android:text="+10"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Tua tới 10 giây"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:text=""
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="21dp"
+                app:icon="@drawable/cp_player_ic_seek_forward"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
                 app:strokeColor="@android:color/transparent" />
         </LinearLayout>
     </LinearLayout>
@@ -276,73 +247,141 @@
                 android:thumbTint="@color/cp_player_accent" />
         </LinearLayout>
 
+    </LinearLayout>
+
+    <View
+        android:id="@+id/nativePlayerOptionsBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#7A020617"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/nativePlayerOptionsSheet"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/cp_player_panel"
+        android:orientation="vertical"
+        android:paddingLeft="16dp"
+        android:paddingTop="16dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="18dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Tùy chọn phát"
+            android:textColor="@android:color/white"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/nativePlayerOptionsMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/cp_player_text_muted"
+            android:textSize="12sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:gravity="end|center_vertical"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="wrap_content"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerPrev"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:background="@drawable/cp_player_group"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="4dp">
+                android:layout_weight="1"
+                android:minHeight="42dp"
+                android:minWidth="0dp"
+                android:text="Tập trước"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/cp_player_group_border" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/nativePlayerLock"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:minWidth="0dp"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:text="Khóa"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="13sp"
-                    app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="19dp"
-                    app:strokeColor="@android:color/transparent" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerNext"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_weight="1"
+                android:minHeight="42dp"
+                android:minWidth="0dp"
+                android:text="Tập tiếp"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                app:backgroundTint="@color/cp_player_accent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@android:color/transparent" />
+        </LinearLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/nativePlayerAspectRatio"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="4dp"
-                    android:minHeight="38dp"
-                    android:minWidth="0dp"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:text="Khung"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="13sp"
-                    app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="19dp"
-                    app:strokeColor="@android:color/transparent" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/nativePlayerRotate"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="38dp"
-                    android:minWidth="0dp"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:text="Ngang"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="13sp"
-                    app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="19dp"
-                    app:strokeColor="@android:color/transparent" />
-            </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerAspectRatio"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="42dp"
+                android:minWidth="0dp"
+                android:text="Khung"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/cp_player_group_border" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerRotate"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_weight="1"
+                android:minHeight="42dp"
+                android:minWidth="0dp"
+                android:text="Ngang"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/cp_player_group_border" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerLock"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_weight="1"
+                android:minHeight="42dp"
+                android:minWidth="0dp"
+                android:text="Khóa"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/cp_player_group_border" />
         </LinearLayout>
     </LinearLayout>
 

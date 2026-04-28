@@ -11,6 +11,8 @@ import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection
 import { getPlayerHotkeyAction } from "../player-hotkeys";
 import {
   createAndroidNativePlayerLaunchPayload,
+  createAndroidNativePlayerSessionKey,
+  launchSharedAndroidNativePlayer,
   resolveAndroidNativeEpisodeNavigation,
   shouldUseAndroidNativePlayer,
 } from "./android-native-player";
@@ -167,8 +169,17 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     return "Chưa có";
   }, [state.playerKind]);
 
-  const hasCompactOptionsSheet = isAndroidCompact && (state.availableServers.length > 0 || (state.playerKind === "hls" && state.qualityOptions.length > 1));
-  const compactOptionsLabel = state.availableServers.length > 0 ? "Tập và server" : "Tùy chọn";
+  const hasCompactPlaybackSheet = isAndroidCompact && (isVideoPlayerKind(state.playerKind) || state.playbackSurface === "native");
+  const hasCompactOptionsSheet = isAndroidCompact && (
+    hasCompactPlaybackSheet ||
+    state.availableServers.length > 0 ||
+    (state.playerKind === "hls" && state.qualityOptions.length > 1)
+  );
+  const compactOptionsLabel = hasCompactPlaybackSheet
+    ? "Tùy chọn phát"
+    : state.availableServers.length > 0
+      ? "Tập và server"
+      : "Tùy chọn";
   const aspectModeLabel = useMemo(() => {
     if (state.playerAspectMode === "cover") return "Lấp đầy";
     if (state.playerAspectMode === "fill") return "Kéo giãn";
@@ -1138,7 +1149,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
           : null;
       const nativeSourceUrl = state.resolvedM3u8Url || state.resolvedMediaUrl || "";
       const nativeSessionKey = nativeSourceKind && nativeSourceUrl
-        ? `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${activeServerName}::${nativeSourceKind}::${nativeSourceUrl}`
+        ? createAndroidNativePlayerSessionKey({
+            routeState,
+            sourceKind: nativeSourceKind,
+            sourceUrl: nativeSourceUrl,
+            serverName: activeServerName,
+          })
         : "";
       const shouldForceWebPlayback = nativeSessionKey
         ? forceWebPlaybackKeysRef.current.has(nativeSessionKey)
@@ -1160,39 +1176,50 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         });
 
         try {
-          const result = await mediaRuntime.launchAndroidNativePlayer(
-            createAndroidNativePlayerLaunchPayload({
-              routeState,
-              sourceKind: nativeSourceKind,
-              sourceUrl: nativeSourceUrl,
-              serverName: activeServerName,
-              nextEpisode: nativePlayerNavigation.nextEpisode,
-              prevEpisode: nativePlayerNavigation.prevEpisode,
-            }),
-            {
-              onCheckpoint: (checkpoint) => {
-                if (cancelled) return;
-                const resumeTime = checkpoint.ended ? checkpoint.duration : checkpoint.position;
-                persistProgressSnapshot(
-                  {
-                    currentTime: checkpoint.position,
-                    duration: checkpoint.duration,
-                    resumeTime,
-                  },
-                  {
-                    forceKeep: checkpoint.reason !== "progress",
-                    forceCloud: checkpoint.reason !== "progress",
-                  }
-                );
-                setSessionState({
-                  playbackTime: checkpoint.position,
-                  playbackDuration: checkpoint.duration,
-                  isPlaying: checkpoint.isPlaying,
-                  phase: checkpoint.ended ? "ended" : checkpoint.isPlaying ? "playing" : "paused",
-                });
-              },
+          const sharedNativeLaunch = launchSharedAndroidNativePlayer({
+            sessionKey: nativeSessionKey,
+            launch: (onCheckpoint) => mediaRuntime.launchAndroidNativePlayer(
+              createAndroidNativePlayerLaunchPayload({
+                routeState,
+                sourceKind: nativeSourceKind,
+                sourceUrl: nativeSourceUrl,
+                serverName: activeServerName,
+                nextEpisode: nativePlayerNavigation.nextEpisode,
+                prevEpisode: nativePlayerNavigation.prevEpisode,
+              }),
+              {
+                onCheckpoint,
+              }
+            ),
+            onCheckpoint: (checkpoint) => {
+              if (cancelled) return;
+              const resumeTime = checkpoint.ended ? checkpoint.duration : checkpoint.position;
+              persistProgressSnapshot(
+                {
+                  currentTime: checkpoint.position,
+                  duration: checkpoint.duration,
+                  resumeTime,
+                },
+                {
+                  forceKeep: checkpoint.reason !== "progress",
+                  forceCloud: checkpoint.reason !== "progress",
+                }
+              );
+              setSessionState({
+                playbackTime: checkpoint.position,
+                playbackDuration: checkpoint.duration,
+                isPlaying: checkpoint.isPlaying,
+                phase: checkpoint.ended ? "ended" : checkpoint.isPlaying ? "playing" : "paused",
+              });
+            },
+          });
+          const result = await (async () => {
+            try {
+              return await sharedNativeLaunch.promise;
+            } finally {
+              sharedNativeLaunch.unsubscribe();
             }
-          );
+          })();
 
           if (cancelled) return;
 
@@ -1636,7 +1663,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const nativeSourceUrl = state.resolvedM3u8Url || state.resolvedMediaUrl || "";
     const activeServerName = state.resolvedServerName || routeState.serverName || currentServer?.name || "";
     const nativeSessionKey = nativeSourceKind && nativeSourceUrl
-      ? `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${activeServerName}::${nativeSourceKind}::${nativeSourceUrl}`
+      ? createAndroidNativePlayerSessionKey({
+          routeState,
+          sourceKind: nativeSourceKind,
+          sourceUrl: nativeSourceUrl,
+          serverName: activeServerName,
+        })
       : "";
 
     if (nativeSessionKey) {
