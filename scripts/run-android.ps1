@@ -95,9 +95,50 @@ try {
   if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
   }
-  & $tauriCmd android dev
-  if ($LASTEXITCODE -ne 0) {
-    exit $LASTEXITCODE
+
+  $androidDevLog = Join-Path $env:TEMP "cyphim-android-dev.log"
+  if (Test-Path $androidDevLog) {
+    Remove-Item $androidDevLog -Force
+  }
+
+  & $tauriCmd android dev *>&1 | Tee-Object -FilePath $androidDevLog
+  $tauriExitCode = $LASTEXITCODE
+  if ($tauriExitCode -ne 0) {
+    $logContent = if (Test-Path $androidDevLog) {
+      Get-Content $androidDevLog -Raw
+    } else {
+      ""
+    }
+
+    $missingBaseActivity =
+      $logContent -match "Activity class \{com\.cyphim\.app/com\.cyphim\.app\.MainActivity\} does not exist"
+
+    if ($missingBaseActivity) {
+      $adbPath = Join-Path $androidHome "platform-tools\adb.exe"
+      $deviceSerial = $null
+
+      try {
+        $deviceSerial = & $adbPath devices | Select-String "device$" | ForEach-Object {
+          ($_ -split "\s+")[0]
+        } | Select-Object -First 1
+      } catch {
+        $deviceSerial = $null
+      }
+
+      if ($deviceSerial) {
+        $hasDevPackage = & $adbPath -s $deviceSerial shell pm list packages com.cyphim.app.dev
+        if ($hasDevPackage -match "package:com\.cyphim\.app\.dev") {
+          Write-Host "Tauri da cai xong ban dev, nhung buoc auto-launch van goi package release cu. Dang mo CyPhim Dev thu cong..."
+          & $adbPath -s $deviceSerial shell am start -n com.cyphim.app.dev/com.cyphim.app.MainActivity
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Da mo CyPhim Dev thanh cong."
+            exit 0
+          }
+        }
+      }
+    }
+
+    exit $tauriExitCode
   }
 } finally {
   Pop-Location
