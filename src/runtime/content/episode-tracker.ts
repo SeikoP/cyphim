@@ -19,6 +19,9 @@ type EpisodeTrackerStore = Record<string, EpisodeTrackerEntry>;
 const listeners = new Set<() => void>();
 let currentStore: EpisodeTrackerStore | null = null;
 let currentStoreKey = "";
+let maskedStoreSource: EpisodeTrackerStore | null = null;
+let maskedStoreKey = "";
+let maskedStoreCache: EpisodeTrackerStore | null = null;
 
 function normalizeEpisodeName(value: string): string {
   return value.trim().toLocaleLowerCase("vi");
@@ -60,6 +63,11 @@ function readTrackerStore(): EpisodeTrackerStore {
     return store;
   }
 
+  const storageKey = getTrackerStorageKey();
+  if (maskedStoreCache && maskedStoreSource === store && maskedStoreKey === storageKey) {
+    return maskedStoreCache;
+  }
+
   let changed = false;
   const maskedStore: EpisodeTrackerStore = {};
   Object.entries(store).forEach(([movieSlug, entry]) => {
@@ -70,12 +78,25 @@ function readTrackerStore(): EpisodeTrackerStore {
     }
   });
 
-  return changed ? maskedStore : store;
+  if (!changed) {
+    maskedStoreSource = store;
+    maskedStoreKey = storageKey;
+    maskedStoreCache = store;
+    return store;
+  }
+
+  maskedStoreSource = store;
+  maskedStoreKey = storageKey;
+  maskedStoreCache = maskedStore;
+  return maskedStore;
 }
 
 function writeTrackerStore(store: EpisodeTrackerStore): void {
   currentStore = store;
   currentStoreKey = getTrackerStorageKey();
+  maskedStoreSource = null;
+  maskedStoreKey = "";
+  maskedStoreCache = null;
   safeLocalStorageSet(currentStoreKey, store);
   window.dispatchEvent(new CustomEvent(EPISODE_TRACKER_EVENT));
   listeners.forEach((listener) => listener());

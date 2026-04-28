@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AppRuntimeStatus } from "../status/runtime-status";
 import { setRuntimeStatus } from "../status/runtime-status";
 import { setActiveStorageUserId } from "../storage/user-scope";
-import { getEpisodeTrackerEntry, hasTrackedNewEpisode, markEpisodeAsSeen, syncLatestEpisode } from "./episode-tracker";
+import { getEpisodeTrackerEntry, getEpisodeTrackerSnapshot, hasTrackedNewEpisode, markEpisodeAsSeen, syncLatestEpisode } from "./episode-tracker";
 
 function setMockRuntime(device: "android" | "desktop") {
   setRuntimeStatus({
@@ -57,5 +57,18 @@ describe("episode tracker", () => {
 
     expect(getEpisodeTrackerEntry("movie-user")?.hasNewEpisode).toBe(true);
     expect(hasTrackedNewEpisode("movie-user")).toBe(true);
+  });
+
+  it("returns a stable masked snapshot for guest Android subscribers", () => {
+    setMockRuntime("android");
+
+    syncLatestEpisode("movie-guest", "Tập 20");
+    markEpisodeAsSeen("movie-guest", "Tập 19");
+
+    const firstSnapshot = getEpisodeTrackerSnapshot();
+    const secondSnapshot = getEpisodeTrackerSnapshot();
+
+    expect(firstSnapshot).toBe(secondSnapshot);
+    expect(firstSnapshot["movie-guest"]?.hasNewEpisode).toBe(false);
   });
 });
