@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { mediaRuntime } from "../runtime";
 import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
@@ -47,6 +47,10 @@ function IconSeekBack({ className }: IconProps) {
 
 function IconSeekForward({ className }: IconProps) {
   return <PlayerSvg className={className}><path d="m14 7 6 5-6 5" /><path d="m4 7 6 5-6 5" /></PlayerSvg>;
+}
+
+function IconBack({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="m15 18-6-6 6-6" /></PlayerSvg>;
 }
 
 function IconMore({ className }: IconProps) {
@@ -107,6 +111,7 @@ function clampNumber(value: number, min: number, max: number): number {
 }
 
 export function PlayerPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { settings, updateVolume } = useSettings();
   const runtimeStatus = useRuntimeStatus();
@@ -175,6 +180,7 @@ export function PlayerPage() {
       cancelMobileGesture,
       togglePlayerLock,
       enterLandscapeFullscreen,
+      toggleFullscreenOrientation,
       toggleAspectMode,
       handleQualityChange,
       onSeekChange,
@@ -236,6 +242,9 @@ export function PlayerPage() {
   const canOpenCurrentOfflineItem = currentOfflineItem ? canOpenOfflineItemExternally(currentOfflineItem) : false;
   const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
   const showEmbedResumeHint = playerKind === "embed" && rememberedEmbedResumeTime > 0 && !embedResumeHintDismissed;
+  const detailHref = movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/";
+  const androidBackLabel = isFullscreen ? "Thoát toàn màn hình" : "Quay lại chi tiết phim";
+  const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -322,6 +331,84 @@ export function PlayerPage() {
     );
   };
 
+  const handleAndroidBack = () => {
+    if (isFullscreen) {
+      onToggleFullscreen();
+      return;
+    }
+    navigate(detailHref);
+  };
+
+  const runAndroidSheetAction = (action: () => void) => {
+    action();
+    closeSidebarSheet();
+  };
+
+  const renderAndroidPlaybackActions = (mode: "inline" | "native") => {
+    if (mode === "native") {
+      return (
+        <div className="cp-control-slab space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Điều khiển phát</p>
+            <span className="text-[11px] text-slate-500">{isNativePlayerActive ? "Native đang mở" : "Native đã đóng"}</span>
+          </div>
+          <div className="cp-player-mobile-menu__actions">
+            <button
+              type="button"
+              onClick={() => runAndroidSheetAction(() => relaunchNativePlayer())}
+              disabled={isNativePlayerActive}
+              className="cp-player-mobile-menu__button"
+            >
+              <span className="cp-player-mobile-menu__button-icon" aria-hidden="true">
+                <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--sm" />
+              </span>
+              <span>{isNativePlayerActive ? "Player đang mở..." : "Mở player native"}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const fullscreenActionLabel = isFullscreen
+      ? fullscreenOrientationMode === "landscape" ? "Xoay dọc" : "Xoay ngang"
+      : "Toàn màn hình";
+
+    return (
+      <div className="cp-control-slab space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Điều khiển phát</p>
+          <span className="text-[11px] text-slate-500">{isFullscreen ? "Đang fullscreen" : "Trong khung"}</span>
+        </div>
+        <div className="cp-player-mobile-menu__actions">
+          <button type="button" onClick={() => runAndroidSheetAction(() => {
+            if (isFullscreen) {
+              toggleFullscreenOrientation();
+              return;
+            }
+            enterLandscapeFullscreen();
+          })} className="cp-player-mobile-menu__button">
+            <span className="cp-player-mobile-menu__button-icon" aria-hidden="true">
+              {isFullscreen ? <IconRotate className="cp-player-svg-icon cp-player-svg-icon--sm" /> : <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--sm" />}
+            </span>
+            <span>{fullscreenActionLabel}</span>
+          </button>
+          <button type="button" onClick={() => runAndroidSheetAction(() => toggleAspectMode())} className="cp-player-mobile-menu__button">
+            <span className="cp-player-mobile-menu__button-icon" aria-hidden="true">
+              <IconAspect className="cp-player-svg-icon cp-player-svg-icon--sm" />
+            </span>
+            <span>Tỷ lệ video: {aspectModeLabel}</span>
+          </button>
+          <button type="button" onClick={() => runAndroidSheetAction(() => togglePlayerLock())} className="cp-player-mobile-menu__button">
+            <span className="cp-player-mobile-menu__button-icon" aria-hidden="true">
+              <IconLock className="cp-player-svg-icon cp-player-svg-icon--sm" />
+            </span>
+            <span>Khóa điều khiển</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const renderVideoControls = () => {
     if (!isInlineVideoSurface) return null;
 
@@ -331,24 +418,58 @@ export function PlayerPage() {
           {!isPlayerLocked && (
             <>
               <div className="cp-player-mobile-meta" data-player-control="true">
-                <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
+                <button
+                  type="button"
+                  onClick={() => handleAndroidBack()}
+                  className="cp-player-mobile-topbutton pointer-events-auto"
+                  aria-label={androidBackLabel}
+                >
+                  <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
+                    <IconBack className="cp-player-svg-icon cp-player-svg-icon--md" />
+                  </span>
+                </button>
+                <div className="cp-player-mobile-meta__copy">
+                  <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
+                  {androidMetaHint && <span className="cp-player-mobile-meta__hint">{androidMetaHint}</span>}
+                </div>
+                {hasCompactOptionsSheet && (
+                  <button
+                    type="button"
+                    onClick={() => openSidebarSheet()}
+                    className="cp-player-mobile-topbutton pointer-events-auto"
+                    aria-label={compactOptionsLabel}
+                  >
+                    <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
+                      <IconMore className="cp-player-svg-icon cp-player-svg-icon--md" />
+                    </span>
+                  </button>
+                )}
               </div>
 
               {showAndroidCenterTransport && (
                 <div className="cp-player-mobile-center-controls" data-player-control="true">
+                  <button type="button" onClick={() => seekBy(-10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Tua lùi 10 giây">
+                    <span className="cp-player-mobile-play__icon" aria-hidden="true">
+                      <IconSeekBack className="cp-player-svg-icon cp-player-svg-icon--lg" />
+                    </span>
+                  </button>
                   <button type="button" onClick={() => togglePlayPause()} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
                     <span className="cp-player-mobile-play__icon" aria-hidden="true">
                       {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--xl" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" />}
+                    </span>
+                  </button>
+                  <button type="button" onClick={() => seekBy(10)} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button pointer-events-auto" aria-label="Tua tới 10 giây">
+                    <span className="cp-player-mobile-play__icon" aria-hidden="true">
+                      <IconSeekForward className="cp-player-svg-icon cp-player-svg-icon--lg" />
                     </span>
                   </button>
                 </div>
               )}
 
               <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
-                <div className="cp-player-mobile-time">
-                  <span>{formatDuration(playbackTime)}</span>
-                  <span className="cp-player-mobile-time__separator">/</span>
-                  <span className="cp-player-mobile-time__duration">{playbackDurationLabel}</span>
+                <div className="cp-player-mobile-time-row">
+                  <span className="cp-player-mobile-time cp-player-mobile-time__current">{formatDuration(playbackTime)}</span>
+                  <span className="cp-player-mobile-time cp-player-mobile-time__duration">{playbackDurationLabel}</span>
                 </div>
                 <input
                   type="range"
@@ -365,29 +486,6 @@ export function PlayerPage() {
                   data-player-control="true"
                   aria-label="Thanh tua video"
                 />
-                <div className="cp-player-mobile-actions">
-                  <button type="button" onClick={() => toggleAspectMode()} className="cp-player-mobile-action pointer-events-auto" aria-label={`Đổi tỷ lệ video, hiện tại ${aspectModeLabel}`}>
-                    <span className="cp-player-mobile-action__icon" aria-hidden="true">
-                      <IconAspect className="cp-player-svg-icon cp-player-svg-icon--md" />
-                    </span>
-                  </button>
-                  {hasCompactOptionsSheet && (
-                    <button type="button" onClick={() => openSidebarSheet()} className="cp-player-mobile-action pointer-events-auto" aria-label="Mở danh sách tập và server">
-                      <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconMore className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
-                    </button>
-                  )}
-                  <button type="button" onClick={() => togglePlayerLock()} className="cp-player-mobile-action pointer-events-auto" aria-label="Khóa điều khiển">
-                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconLock className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
-                  </button>
-                  <button type="button" onClick={() => enterLandscapeFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Xoay ngang" : "Xoay ngang và vào toàn màn hình"}>
-                    <span className="cp-player-mobile-action__icon" aria-hidden="true"><IconRotate className="cp-player-svg-icon cp-player-svg-icon--md" /></span>
-                  </button>
-                  <button type="button" onClick={() => onToggleFullscreen()} className="cp-player-mobile-action pointer-events-auto" aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>
-                    <span className="cp-player-mobile-action__icon" aria-hidden="true">
-                      {isFullscreen ? <IconFullscreenExit className="cp-player-svg-icon cp-player-svg-icon--md" /> : <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />}
-                    </span>
-                  </button>
-                </div>
               </div>
             </>
           )}
@@ -461,8 +559,13 @@ export function PlayerPage() {
     );
   };
 
-  const renderPlayerOptionsPanel = (compact = false) => (
+  const renderPlayerOptionsPanel = (options: { compact?: boolean; androidPlaybackMode?: "inline" | "native" | null } = {}) => {
+    const compact = options.compact ?? false;
+    const androidPlaybackMode = options.androidPlaybackMode ?? null;
+
+    return (
     <div className="cp-soft-list">
+      {androidPlaybackMode && renderAndroidPlaybackActions(androidPlaybackMode)}
       {playerKind === "hls" && qualityOptions.length > 1 && (
         <div className="cp-control-slab space-y-3">
           <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
@@ -540,7 +643,82 @@ export function PlayerPage() {
         </div>
       )}
     </div>
-  );
+    );
+  };
+
+  if (isNativeAndroidSurface) {
+    return (
+      <section className="mx-auto flex min-h-screen w-full max-w-4xl flex-col justify-center px-4 py-6 sm:px-8">
+        {playerError && <div className="cp-error">{playerError}</div>}
+
+        {isResolvingSource && !resolvedM3u8Url && !resolvedMediaUrl && (
+          <div className="cp-control-slab text-sm text-slate-300">Đang chuẩn bị Android native player cho tập này...</div>
+        )}
+
+        {!isResolvingSource && !resolvedM3u8Url && !resolvedMediaUrl && !resolvedEmbedUrl && !resolvedMpegtsUrl && (
+          <div className="cp-error">Không tìm thấy nguồn phát Android phù hợp cho tập này. Bạn có thể quay lại trang chi tiết để đổi server hoặc tập khác.</div>
+        )}
+
+        <div className="cp-detail-section space-y-5 p-5 sm:p-6">
+          <div className="space-y-2">
+            <p className="cp-eyebrow">Android Player</p>
+            <h1 className="cp-title-page">{formatEpisodeLabel(episodeName)}</h1>
+            <p className="cp-subtitle">
+              Android đang ưu tiên player native riêng để giữ luồng phát gọn, ít lớp điều khiển hơn và đồng bộ tiến trình ổn định hơn.
+            </p>
+          </div>
+
+          <div className="space-y-1.5 text-sm text-slate-300">
+            <p>Tiến trình gần nhất: {formatDuration(playbackTime)} / {playbackDurationLabel}</p>
+            <p>Nguồn: {currentSourceLabel}{resolvedServerName ? ` · Server: ${resolvedServerName}` : ""}</p>
+            <p>{isNativePlayerActive ? "Player native đang mở toàn màn hình." : "Player native đã đóng, có thể mở lại bất cứ lúc nào."}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => relaunchNativePlayer()}
+              disabled={isNativePlayerActive}
+              className="cp-btn cp-btn-primary"
+            >
+              {isNativePlayerActive ? "Player đang mở..." : "Mở player native"}
+            </button>
+            {hasCompactOptionsSheet && (
+              <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost">
+                {compactOptionsLabel}
+              </button>
+            )}
+            <Link to={detailHref} className="cp-btn cp-btn-ghost">
+              Quay lại chi tiết phim
+            </Link>
+          </div>
+        </div>
+
+        {isAndroidCompact && sidebarOpen && (
+          <div className="cp-mobile-sheet-backdrop" role="presentation" onClick={() => closeSidebarSheet()}>
+            <aside
+              className="cp-mobile-player-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Tùy chọn phát Android"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Android native</p>
+                  <h2 className="text-base font-semibold text-white">{formatEpisodeLabel(episodeName)}</h2>
+                </div>
+                <button type="button" onClick={() => closeSidebarSheet()} className="cp-player-icon" aria-label="Đóng tùy chọn phát">
+                  ×
+                </button>
+              </div>
+              {renderPlayerOptionsPanel({ compact: true, androidPlaybackMode: "native" })}
+            </aside>
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className={`mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen ? "max-w-none" : "max-w-7xl"}`}>
@@ -573,12 +751,13 @@ export function PlayerPage() {
           </div>
 
           <div className="cp-reveal flex flex-wrap items-center gap-2 text-xs" style={{ animationDelay: "45ms" }}>
-            <Link to={movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/"} className="cp-btn cp-btn-ghost">
+            <Link to={detailHref} className="cp-btn cp-btn-ghost">
               Quay lại chi tiết phim
             </Link>
             <Link to="/" className="cp-btn cp-btn-ghost">
               Về trang chủ
             </Link>
+            {!isAndroidDevice && (
               <button
                 type="button"
                 onClick={() => {
@@ -591,7 +770,8 @@ export function PlayerPage() {
               >
                 {downloadBusy ? "Đang chuẩn bị tải..." : "Tải tập đang phát"}
               </button>
-            {canOpenCurrentOfflineItem && (
+            )}
+            {!isAndroidDevice && canOpenCurrentOfflineItem && (
                 <button
                   type="button"
                   onClick={() => {
@@ -605,7 +785,7 @@ export function PlayerPage() {
                   {downloadBusy ? "Đang mở..." : "Mở file đã tải"}
                 </button>
               )}
-            {currentOfflineItem?.status === "completed" && needsOfflineRemuxRedownload(currentOfflineItem) && (
+            {!isAndroidDevice && currentOfflineItem?.status === "completed" && needsOfflineRemuxRedownload(currentOfflineItem) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -825,26 +1005,26 @@ export function PlayerPage() {
               className={`cp-mobile-player-sheet ${isFullscreen ? "cp-mobile-player-sheet-fullscreen" : ""}`}
               role="dialog"
               aria-modal="true"
-              aria-label="Chọn tập và server"
+              aria-label="Tùy chọn phát"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Luồng chọn tập</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tùy chọn phát</p>
                   <h2 className="text-base font-semibold text-white">{formatEpisodeLabel(episodeName)}</h2>
                 </div>
-                <button type="button" onClick={() => closeSidebarSheet()} className="cp-player-icon" aria-label="Đóng chọn tập">
+                <button type="button" onClick={() => closeSidebarSheet()} className="cp-player-icon" aria-label="Đóng tùy chọn phát">
                   ×
                 </button>
               </div>
-              {renderPlayerOptionsPanel(true)}
+              {renderPlayerOptionsPanel({ compact: true, androidPlaybackMode: isInlineVideoSurface ? "inline" : null })}
             </aside>
           </div>
         )}
 
         {!isAndroidCompact && sidebarOpen && !isFullscreen && (
           <aside className={`cp-player-sidebar p-4 ${isTheaterMode ? "cp-player-sidebar-compact" : ""}`}>
-            {renderPlayerOptionsPanel(false)}
+            {renderPlayerOptionsPanel()}
           </aside>
         )}
       </div>
