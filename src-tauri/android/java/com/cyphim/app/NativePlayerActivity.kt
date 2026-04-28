@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.content.res.ColorStateList
 import android.view.MotionEvent
 import android.view.View
 import android.widget.SeekBar
@@ -36,12 +37,16 @@ class NativePlayerActivity : AppCompatActivity() {
   private lateinit var controlsTop: View
   private lateinit var controlsCenter: View
   private lateinit var controlsBottom: View
+  private lateinit var optionsBackdrop: View
+  private lateinit var optionsSheet: View
   private lateinit var lockDock: View
   private lateinit var gestureLayer: View
   private lateinit var hudLabel: TextView
   private lateinit var titleView: TextView
   private lateinit var metaView: TextView
+  private lateinit var optionsMetaView: TextView
   private lateinit var closeButton: MaterialButton
+  private lateinit var moreButton: MaterialButton
   private lateinit var prevButton: MaterialButton
   private lateinit var nextButton: MaterialButton
   private lateinit var playPauseButton: MaterialButton
@@ -71,7 +76,7 @@ class NativePlayerActivity : AppCompatActivity() {
     }
   }
   private val hideControlsRunnable = Runnable {
-    if (!isLocked && player.isPlaying && !isScrubbing && !playbackEnded) {
+    if (!isLocked && !optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
       controlsVisible = false
       renderControlsVisibility()
     }
@@ -82,6 +87,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private var isLocked = false
   private var controlsVisible = true
+  private var optionsSheetOpen = false
   private var isScrubbing = false
   private var playbackEnded = false
   private var finalized = false
@@ -91,12 +97,15 @@ class NativePlayerActivity : AppCompatActivity() {
   private var gestureMode: GestureMode = GestureMode.NONE
   private var gestureStartX = 0f
   private var gestureStartY = 0f
+  private var gestureStartSeekPosition = 0L
+  private var gesturePreviewSeekPosition = 0L
   private var gestureStartVolume = 0
   private var gestureStartBrightness = 1f
   private var gestureMoved = false
 
   private enum class GestureMode {
     NONE,
+    SEEK,
     VOLUME,
     BRIGHTNESS,
   }
@@ -206,12 +215,16 @@ class NativePlayerActivity : AppCompatActivity() {
     controlsTop = findViewById(R.id.nativePlayerControlsTop)
     controlsCenter = findViewById(R.id.nativePlayerControlsCenter)
     controlsBottom = findViewById(R.id.nativePlayerControlsBottom)
+    optionsBackdrop = findViewById(R.id.nativePlayerOptionsBackdrop)
+    optionsSheet = findViewById(R.id.nativePlayerOptionsSheet)
     lockDock = findViewById(R.id.nativePlayerLockDock)
     gestureLayer = findViewById(R.id.nativePlayerGestureLayer)
     hudLabel = findViewById(R.id.nativePlayerHud)
     titleView = findViewById(R.id.nativePlayerTitle)
     metaView = findViewById(R.id.nativePlayerMeta)
+    optionsMetaView = findViewById(R.id.nativePlayerOptionsMeta)
     closeButton = findViewById(R.id.nativePlayerClose)
+    moreButton = findViewById(R.id.nativePlayerMore)
     prevButton = findViewById(R.id.nativePlayerPrev)
     nextButton = findViewById(R.id.nativePlayerNext)
     playPauseButton = findViewById(R.id.nativePlayerPlayPause)
@@ -227,6 +240,9 @@ class NativePlayerActivity : AppCompatActivity() {
 
     titleView.text = launchPayload.title.ifBlank { launchPayload.episodeName }
     metaView.text = listOf(launchPayload.serverName, launchPayload.sourceKind.uppercase())
+      .filter { it.isNotBlank() }
+      .joinToString(" · ")
+    optionsMetaView.text = listOf(launchPayload.serverName, launchPayload.sourceKind.uppercase())
       .filter { it.isNotBlank() }
       .joinToString(" · ")
   }
@@ -246,6 +262,10 @@ class NativePlayerActivity : AppCompatActivity() {
       )
     }
 
+    moreButton.setOnClickListener {
+      openOptionsSheet()
+    }
+
     prevButton.visibility = if (launchPayload.prevEpisode != null) View.VISIBLE else View.GONE
     nextButton.visibility = if (launchPayload.nextEpisode != null) View.VISIBLE else View.GONE
 
@@ -263,6 +283,10 @@ class NativePlayerActivity : AppCompatActivity() {
         requestedAction = "next",
         error = null,
       )
+    }
+
+    optionsBackdrop.setOnClickListener {
+      closeOptionsSheet()
     }
 
     playPauseButton.setOnClickListener {
@@ -285,6 +309,7 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     lockButton.setOnClickListener {
+      optionsSheetOpen = false
       isLocked = true
       controlsVisible = false
       renderControlsVisibility()
@@ -298,6 +323,7 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     aspectRatioButton.setOnClickListener {
+      closeOptionsSheet()
       aspectRatioMode = aspectRatioMode.next()
       applyAspectRatioMode()
       showHud(aspectRatioMode.hudLabel)
@@ -305,6 +331,7 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     rotateButton.setOnClickListener {
+      closeOptionsSheet()
       toggleOrientation()
       showControls()
     }
@@ -342,6 +369,8 @@ class NativePlayerActivity : AppCompatActivity() {
           gestureMoved = false
           gestureStartX = event.x
           gestureStartY = event.y
+          gestureStartSeekPosition = player.currentPosition.coerceAtLeast(0L)
+          gesturePreviewSeekPosition = gestureStartSeekPosition
           gestureStartVolume = currentVolumePercent()
           gestureStartBrightness = brightnessLevel
           true
@@ -356,11 +385,26 @@ class NativePlayerActivity : AppCompatActivity() {
           val dy = event.y - gestureStartY
           val absDx = abs(dx)
           val absDy = abs(dy)
-          if (gestureMode == GestureMode.NONE && absDy > absDx && absDy > 18f) {
-            gestureMode = if (gestureStartX >= gestureLayer.width / 2f) GestureMode.VOLUME else GestureMode.BRIGHTNESS
+          if (gestureMode == GestureMode.NONE) {
+            if (absDx > absDy && absDx > 18f) {
+              gestureMode = GestureMode.SEEK
+            } else if (absDy > absDx && absDy > 18f) {
+              gestureMode = if (gestureStartX >= gestureLayer.width / 2f) GestureMode.VOLUME else GestureMode.BRIGHTNESS
+            }
           }
 
           when (gestureMode) {
+            GestureMode.SEEK -> {
+              gestureMoved = true
+              controlsVisible = false
+              renderControlsVisibility()
+              val duration = if (player.duration != C.TIME_UNSET && player.duration > 0L) player.duration else Long.MAX_VALUE
+              val seekRangeMs = 120_000L
+              val deltaMs = ((dx / gestureLayer.width.coerceAtLeast(1)) * seekRangeMs.toFloat()).roundToInt().toLong()
+              gesturePreviewSeekPosition = (gestureStartSeekPosition + deltaMs).coerceIn(0L, duration)
+              showHud("Tua ${formatDuration(gesturePreviewSeekPosition / 1000L)}")
+            }
+
             GestureMode.VOLUME -> {
               gestureMoved = true
               controlsVisible = false
@@ -389,6 +433,12 @@ class NativePlayerActivity : AppCompatActivity() {
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
           if (!gestureMoved) {
             if (!isLocked) {
+              if (optionsSheetOpen) {
+                closeOptionsSheet()
+                gestureMode = GestureMode.NONE
+                gestureMoved = false
+                return@setOnTouchListener true
+              }
               controlsVisible = !controlsVisible
               renderControlsVisibility()
               if (controlsVisible) {
@@ -396,6 +446,11 @@ class NativePlayerActivity : AppCompatActivity() {
               }
             }
           } else {
+            if (gestureMode == GestureMode.SEEK) {
+              player.seekTo(gesturePreviewSeekPosition)
+              playbackEnded = false
+              updatePlaybackUi()
+            }
             emitCheckpoint("progress")
             scheduleControlsAutoHide()
           }
@@ -475,6 +530,10 @@ class NativePlayerActivity : AppCompatActivity() {
   private fun configureBackHandler() {
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
+        if (optionsSheetOpen) {
+          closeOptionsSheet()
+          return
+        }
         finishWithResult(
           status = if (playbackEnded) "ended" else "close",
           requestedAction = null,
@@ -501,7 +560,10 @@ class NativePlayerActivity : AppCompatActivity() {
 
     timeCurrentView.text = formatDuration(positionSeconds.toLong())
     timeDurationView.text = formatDuration(durationSeconds.toLong())
-    playPauseButton.text = if (player.isPlaying) "Tạm dừng" else if (playbackEnded) "Phát lại" else "Phát"
+    val playPauseIcon = if (player.isPlaying) R.drawable.cp_player_ic_pause else R.drawable.cp_player_ic_play
+    playPauseButton.iconTint = ColorStateList.valueOf(getColor(android.R.color.white))
+    playPauseButton.setIconResource(playPauseIcon)
+    playPauseButton.contentDescription = if (player.isPlaying) "Tạm dừng" else if (playbackEnded) "Phát lại" else "Phát"
     aspectRatioButton.text = aspectRatioMode.buttonLabel
   }
 
@@ -510,6 +572,8 @@ class NativePlayerActivity : AppCompatActivity() {
     controlsTop.visibility = if (controlsAreVisible) View.VISIBLE else View.GONE
     controlsCenter.visibility = if (controlsAreVisible) View.VISIBLE else View.GONE
     controlsBottom.visibility = if (controlsAreVisible) View.VISIBLE else View.GONE
+    optionsBackdrop.visibility = if (controlsAreVisible && optionsSheetOpen) View.VISIBLE else View.GONE
+    optionsSheet.visibility = if (controlsAreVisible && optionsSheetOpen) View.VISIBLE else View.GONE
     lockDock.visibility = if (isLocked) View.VISIBLE else View.GONE
   }
 
@@ -521,9 +585,24 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun scheduleControlsAutoHide() {
     uiHandler.removeCallbacks(hideControlsRunnable)
-    if (!isLocked && player.isPlaying && !isScrubbing && !playbackEnded) {
+    if (!isLocked && !optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
       uiHandler.postDelayed(hideControlsRunnable, 2500L)
     }
+  }
+
+  private fun openOptionsSheet() {
+    if (isLocked) return
+    controlsVisible = true
+    optionsSheetOpen = true
+    renderControlsVisibility()
+    uiHandler.removeCallbacks(hideControlsRunnable)
+  }
+
+  private fun closeOptionsSheet() {
+    if (!optionsSheetOpen) return
+    optionsSheetOpen = false
+    renderControlsVisibility()
+    scheduleControlsAutoHide()
   }
 
   private fun showHud(label: String) {

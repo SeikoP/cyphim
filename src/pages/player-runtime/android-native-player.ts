@@ -1,12 +1,21 @@
 import type {
+  AndroidNativePlayerCheckpoint,
   AndroidNativePlayerEpisodeRouteTarget,
   AndroidNativePlayerLaunchPayload,
+  AndroidNativePlayerResult,
   AndroidNativePlayerSourceKind,
 } from "../../runtime/api/types";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { EpisodeItem } from "../../types/movie";
 import type { PlayerServer } from "../player-playback";
 import type { PlaybackRouteState } from "./utils";
+
+type SharedAndroidNativePlayerLaunch = {
+  promise: Promise<AndroidNativePlayerResult>;
+  checkpointListeners: Set<(checkpoint: AndroidNativePlayerCheckpoint) => void>;
+};
+
+const sharedAndroidNativePlayerLaunches = new Map<string, SharedAndroidNativePlayerLaunch>();
 
 function isPlayableEpisodeTarget(episode: EpisodeItem | null | undefined): episode is EpisodeItem {
   return Boolean(episode?.link_embed || episode?.link_m3u8);
@@ -36,6 +45,22 @@ export function createAndroidNativeEpisodeRouteTarget(
     mediaUrl: "",
     mpegtsUrl: "",
   };
+}
+
+export function createAndroidNativePlayerSessionKey(options: {
+  routeState: PlaybackRouteState;
+  sourceKind: AndroidNativePlayerSourceKind;
+  sourceUrl: string;
+  serverName: string;
+}): string {
+  const { routeState, sourceKind, sourceUrl, serverName } = options;
+  return [
+    routeState.movieSlug,
+    routeState.episodeSlug || routeState.episodeName,
+    serverName,
+    sourceKind,
+    sourceUrl,
+  ].join("::");
 }
 
 function findCurrentEpisodeIndex(server: PlayerServer, routeState: PlaybackRouteState): number {
@@ -119,5 +144,59 @@ export function createAndroidNativePlayerLaunchPayload(options: {
     serverName,
     nextEpisode,
     prevEpisode,
+  };
+}
+
+export function launchSharedAndroidNativePlayer(options: {
+  sessionKey: string;
+  launch: (onCheckpoint: (checkpoint: AndroidNativePlayerCheckpoint) => void) => Promise<AndroidNativePlayerResult>;
+  onCheckpoint?: (checkpoint: AndroidNativePlayerCheckpoint) => void;
+}): {
+  promise: Promise<AndroidNativePlayerResult>;
+  unsubscribe: () => void;
+} {
+  const { sessionKey, launch, onCheckpoint } = options;
+  const existingLaunch = sharedAndroidNativePlayerLaunches.get(sessionKey);
+
+  if (existingLaunch) {
+    if (onCheckpoint) {
+      existingLaunch.checkpointListeners.add(onCheckpoint);
+    }
+
+    return {
+      promise: existingLaunch.promise,
+      unsubscribe: () => {
+        if (onCheckpoint) {
+          existingLaunch.checkpointListeners.delete(onCheckpoint);
+        }
+      },
+    };
+  }
+
+  const checkpointListeners = new Set<(checkpoint: AndroidNativePlayerCheckpoint) => void>();
+  if (onCheckpoint) {
+    checkpointListeners.add(onCheckpoint);
+  }
+
+  const sharedLaunch: SharedAndroidNativePlayerLaunch = {
+    checkpointListeners,
+    promise: launch((checkpoint) => {
+      checkpointListeners.forEach((listener) => {
+        listener(checkpoint);
+      });
+    }).finally(() => {
+      sharedAndroidNativePlayerLaunches.delete(sessionKey);
+    }),
+  };
+
+  sharedAndroidNativePlayerLaunches.set(sessionKey, sharedLaunch);
+
+  return {
+    promise: sharedLaunch.promise,
+    unsubscribe: () => {
+      if (onCheckpoint) {
+        checkpointListeners.delete(onCheckpoint);
+      }
+    },
   };
 }

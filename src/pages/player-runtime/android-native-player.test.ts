@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import {
   createAndroidNativePlayerLaunchPayload,
+  createAndroidNativePlayerSessionKey,
+  launchSharedAndroidNativePlayer,
   resolveAndroidNativeEpisodeNavigation,
   shouldUseAndroidNativePlayer,
 } from "./android-native-player";
@@ -145,5 +147,88 @@ describe("android native playback helpers", () => {
       },
       prevEpisode: null,
     });
+  });
+
+  it("creates a stable session key for one android native playback target", () => {
+    expect(createAndroidNativePlayerSessionKey({
+      routeState,
+      sourceKind: "hls",
+      sourceUrl: "https://cdn.example/current.m3u8",
+      serverName: "VIP",
+    })).toBe("phim-a::tap-2::VIP::hls::https://cdn.example/current.m3u8");
+  });
+
+  it("dedupes concurrent native launches for the same session key", async () => {
+    const checkpoints: number[] = [];
+    let launchCount = 0;
+    const callbacks: {
+      emitCheckpoint?: (position: number) => void;
+      resolveLaunch?: (value: {
+        status: "close";
+        position: number;
+        duration: number;
+        ended: false;
+        requestedAction: null;
+        error: null;
+      }) => void;
+    } = {};
+
+    const launchA = launchSharedAndroidNativePlayer({
+      sessionKey: "same-session",
+      launch: (onCheckpoint) => {
+        launchCount += 1;
+        callbacks.emitCheckpoint = (position) => {
+          onCheckpoint({
+            position,
+            duration: 120,
+            ended: false,
+            isPlaying: true,
+            reason: "progress",
+          });
+        };
+        return new Promise((resolve) => {
+          callbacks.resolveLaunch = resolve;
+        });
+      },
+      onCheckpoint: (checkpoint) => checkpoints.push(checkpoint.position),
+    });
+
+    const launchB = launchSharedAndroidNativePlayer({
+      sessionKey: "same-session",
+      launch: async () => {
+        launchCount += 1;
+        return {
+          status: "close",
+          position: 99,
+          duration: 120,
+          ended: false,
+          requestedAction: null,
+          error: null,
+        };
+      },
+      onCheckpoint: (checkpoint) => checkpoints.push(checkpoint.position + 1),
+    });
+
+    if (callbacks.emitCheckpoint) {
+      callbacks.emitCheckpoint(12);
+    }
+    if (callbacks.resolveLaunch) {
+      callbacks.resolveLaunch({
+        status: "close",
+        position: 24,
+        duration: 120,
+        ended: false,
+        requestedAction: null,
+        error: null,
+      });
+    }
+
+    const [resultA, resultB] = await Promise.all([launchA.promise, launchB.promise]);
+    launchA.unsubscribe();
+    launchB.unsubscribe();
+
+    expect(launchCount).toBe(1);
+    expect(resultA).toEqual(resultB);
+    expect(checkpoints).toEqual([12, 13]);
   });
 });
