@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
+import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/api";
 import { syncCloudLibrary } from "../services/cloud";
@@ -9,6 +10,8 @@ import { getContinueWatching, getFavorites, onLibraryUpdated } from "../services
 import { getOfflineDownloads, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { getSharedFavorites } from "../services/shared-favorites";
 import { formatEpisodeLabel } from "../services/text";
+import { subscribeToUserSettingsSync } from "../services/user-settings";
+import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 import type { SharedFavoriteMovie } from "../types/movie";
 
 function formatRelativeTime(value?: string): string {
@@ -29,8 +32,17 @@ function getSharedFavoritePoster(item: SharedFavoriteMovie): string {
 
 export function AccountHubPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const runtimeStatus = useRuntimeStatus();
+  const watchHistorySyncStatus = useWatchHistorySyncStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => {
+    if (hasBrowserHistoryEntry()) {
+      navigate(-1);
+      return true;
+    }
+    return false;
+  });
   const [continueCount, setContinueCount] = useState(() => getContinueWatching().length);
   const [favoriteCount, setFavoriteCount] = useState(() => getFavorites().length);
   const [downloadCount, setDownloadCount] = useState(() => getOfflineDownloads().length);
@@ -39,6 +51,7 @@ export function AccountHubPage() {
   const [sharedFavoritesError, setSharedFavoritesError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
+  const [lastSettingsSyncAt, setLastSettingsSyncAt] = useState<number | null>(null);
 
   useEffect(() => {
     const syncLocalState = () => {
@@ -89,6 +102,23 @@ export function AccountHubPage() {
     };
   }, [isAndroidCompact]);
 
+  useEffect(() => {
+    if (!user?.id) {
+      setLastSettingsSyncAt(null);
+      return;
+    }
+
+    return subscribeToUserSettingsSync((result) => {
+      if (result.userId !== user.id) return;
+      const candidate = result.cloudUpdatedAt || result.localUpdatedAt;
+      if (!candidate) return;
+      const parsed = new Date(candidate).getTime();
+      if (!Number.isNaN(parsed)) {
+        setLastSettingsSyncAt(parsed);
+      }
+    });
+  }, [user?.id]);
+
   const handleManualSync = async () => {
     if (!user) {
       setSyncMessage("Đăng nhập để đồng bộ thư viện và cập nhật đóng góp của bạn vào bộ sưu tập chung.");
@@ -118,6 +148,44 @@ export function AccountHubPage() {
     ? "Thư viện cá nhân đang gắn với tài khoản hiện tại."
     : "Thư viện hiện tại chỉ nằm trên thiết bị này cho tới khi bạn đăng nhập và đồng bộ.";
 
+  const accountIdentity = useMemo(() => {
+    if (!user?.email) return "Khách trên thiết bị này";
+    return decodeUnicode(user.email);
+  }, [user?.email]);
+
+  const accountInitial = useMemo(() => {
+    const source = user?.email?.trim() || "C";
+    return source[0]?.toUpperCase() || "C";
+  }, [user?.email]);
+
+  const cloudStatusLabel = user
+    ? runtimeStatus?.config.cloudEnabled
+      ? "Cloud đang kết nối"
+      : "Cloud đang suy giảm"
+    : "Chưa liên kết cloud";
+
+  const cloudStatusClassName = user && runtimeStatus?.config.cloudEnabled
+    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-100"
+    : user
+      ? "border-amber-500/35 bg-amber-500/12 text-amber-100"
+      : "border-white/10 bg-white/[0.05] text-slate-200";
+
+  const lastSyncAt = useMemo(() => {
+    const timestamps = [watchHistorySyncStatus.lastSuccessfulSyncAt, lastSettingsSyncAt].filter(
+      (value): value is number => typeof value === "number" && value > 0
+    );
+    if (timestamps.length === 0) return null;
+    return Math.max(...timestamps);
+  }, [lastSettingsSyncAt, watchHistorySyncStatus.lastSuccessfulSyncAt]);
+
+  const lastSyncLabel = user
+    ? lastSyncAt
+      ? `Lần đồng bộ gần nhất ${formatRelativeTime(new Date(lastSyncAt).toISOString())}`
+      : runtimeStatus?.config.cloudEnabled
+        ? "Chưa ghi nhận lần đồng bộ gần nhất trên thiết bị này."
+        : "Cloud đang suy giảm nên chưa có mốc đồng bộ ổn định."
+    : "Đăng nhập để có mốc đồng bộ giữa nhiều thiết bị.";
+
   const summaryChips = useMemo(() => {
     return [
       user ? "Đã đăng nhập" : "Khách",
@@ -137,6 +205,29 @@ export function AccountHubPage() {
               <p className="cp-eyebrow">Account Hub</p>
               <h1 className="cp-title-page mt-1">Tài khoản & cộng đồng</h1>
               <p className="cp-subtitle mt-2 max-w-2xl">{heroSummary}</p>
+              <div className="mt-4 rounded-[1.35rem] border border-white/10 bg-white/[0.04] p-3 sm:p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cinema-accent/30 bg-cinema-accent/12 text-lg font-bold text-white">
+                    {accountInitial}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accentSoft">Tài khoản hiện tại</p>
+                    <p className="truncate text-base font-semibold text-white">{accountIdentity}</p>
+                    <p className="mt-1 text-xs text-slate-400">{lastSyncLabel}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className={`cp-chip ${user ? "cp-chip-active" : "cp-chip-soft"}`}>
+                    {user ? "Đã liên kết tài khoản" : "Chưa đăng nhập"}
+                  </span>
+                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
+                    {cloudStatusLabel}
+                  </span>
+                  <span className="cp-chip">
+                    {user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ là chính"}
+                  </span>
+                </div>
+              </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {summaryChips.map((chip) => (
                   <span key={chip} className="cp-chip">{chip}</span>
@@ -179,6 +270,18 @@ export function AccountHubPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
+              <article className="cp-compact-info-card p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Trạng thái cloud</p>
+                <p className="mt-1 text-lg font-bold text-white">{user ? "Đã kết nối" : "Guest mode"}</p>
+                <p className={`mt-1 text-xs ${user && runtimeStatus?.config.cloudEnabled ? "text-emerald-200" : user ? "text-amber-200" : "text-slate-400"}`}>
+                  {cloudStatusLabel}
+                </p>
+              </article>
+              <article className="cp-compact-info-card p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Đồng bộ gần nhất</p>
+                <p className="mt-1 text-lg font-bold text-white">{lastSyncAt ? formatRelativeTime(new Date(lastSyncAt).toISOString()) : "Chưa có"}</p>
+                <p className="mt-1 text-xs text-slate-400">{user ? "Dựa trên lịch sử xem và cài đặt cá nhân." : "Sẽ xuất hiện khi bạn đăng nhập và bắt đầu đồng bộ."}</p>
+              </article>
               <article className="cp-compact-info-card p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Xem tiếp</p>
                 <p className="mt-1 text-2xl font-bold text-white">{continueCount}</p>

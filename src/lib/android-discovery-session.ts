@@ -1,0 +1,252 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { OPhimListType, OPhimSortField, OPhimSortType, TmdbMediaType } from "../services/api";
+
+export type AndroidDiscoverySourceKind =
+  | "search"
+  | "catalog"
+  | "category"
+  | "country"
+  | "keyword"
+  | "ranking";
+
+export type AndroidDiscoverySearchType = "tat-ca" | "phim-le" | "phim-bo" | "hoat-hinh";
+
+export interface AndroidDiscoverySessionState {
+  keyword: string;
+  listType: OPhimListType;
+  sortField: OPhimSortField;
+  sortType: OPhimSortType;
+  year: string;
+  category: string;
+  country: string;
+  searchType: AndroidDiscoverySearchType;
+  sourceKind: AndroidDiscoverySourceKind;
+  lockedCategory: string;
+  lockedCountry: string;
+  rankingMediaType: TmdbMediaType;
+  rankingRegion: string;
+  rankingYear: number;
+}
+
+export interface AndroidDiscoverySessionHydration {
+  sourceKind: AndroidDiscoverySourceKind;
+  keyword?: string;
+  listType?: OPhimListType;
+  sortField?: OPhimSortField;
+  sortType?: OPhimSortType;
+  year?: string;
+  category?: string;
+  country?: string;
+  searchType?: AndroidDiscoverySearchType;
+  lockedCategory?: string;
+  lockedCountry?: string;
+  rankingMediaType?: TmdbMediaType;
+  rankingRegion?: string;
+  rankingYear?: number;
+}
+
+const STORAGE_KEY = "cp_android_discovery_session_v2";
+
+export const DEFAULT_ANDROID_DISCOVERY_SESSION: AndroidDiscoverySessionState = {
+  keyword: "",
+  listType: "phim-moi-cap-nhat",
+  sortField: "modified.time",
+  sortType: "desc",
+  year: "",
+  category: "",
+  country: "",
+  searchType: "tat-ca",
+  sourceKind: "catalog",
+  lockedCategory: "",
+  lockedCountry: "",
+  rankingMediaType: "all",
+  rankingRegion: "",
+  rankingYear: 0,
+};
+
+function normalizeYear(value: string | number | undefined): string {
+  return value ? String(value) : "";
+}
+
+function loadStoredSession(): AndroidDiscoverySessionState {
+  if (typeof window === "undefined") return DEFAULT_ANDROID_DISCOVERY_SESSION;
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_ANDROID_DISCOVERY_SESSION;
+    const parsed = JSON.parse(raw) as Partial<AndroidDiscoverySessionState>;
+    return {
+      ...DEFAULT_ANDROID_DISCOVERY_SESSION,
+      ...parsed,
+    };
+  } catch {
+    return DEFAULT_ANDROID_DISCOVERY_SESSION;
+  }
+}
+
+function persistSession(state: AndroidDiscoverySessionState): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore persistence failures on constrained webviews
+  }
+}
+
+function enforceLockedFilters(state: AndroidDiscoverySessionState): AndroidDiscoverySessionState {
+  return {
+    ...state,
+    category: state.lockedCategory || state.category,
+    country: state.lockedCountry || state.country,
+  };
+}
+
+function cleanHydrationValue(value: string | number | undefined): string | number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" && value.length === 0) return "";
+  return value;
+}
+
+export function hydrateAndroidDiscoverySession(
+  previous: AndroidDiscoverySessionState,
+  hydration: AndroidDiscoverySessionHydration
+): AndroidDiscoverySessionState {
+  const next: AndroidDiscoverySessionState = {
+    ...previous,
+    sourceKind: hydration.sourceKind,
+  };
+
+  if (cleanHydrationValue(hydration.keyword) !== undefined) {
+    next.keyword = hydration.keyword ?? "";
+  }
+  if (hydration.listType) {
+    next.listType = hydration.listType;
+  }
+  if (hydration.sortField) {
+    next.sortField = hydration.sortField;
+  }
+  if (hydration.sortType) {
+    next.sortType = hydration.sortType;
+  }
+  if (cleanHydrationValue(hydration.year) !== undefined) {
+    next.year = normalizeYear(hydration.year);
+  }
+  if (cleanHydrationValue(hydration.category) !== undefined) {
+    next.category = hydration.category ?? "";
+  }
+  if (cleanHydrationValue(hydration.country) !== undefined) {
+    next.country = hydration.country ?? "";
+  }
+  if (hydration.searchType) {
+    next.searchType = hydration.searchType;
+  }
+  if (cleanHydrationValue(hydration.lockedCategory) !== undefined) {
+    next.lockedCategory = hydration.lockedCategory ?? "";
+  }
+  if (cleanHydrationValue(hydration.lockedCountry) !== undefined) {
+    next.lockedCountry = hydration.lockedCountry ?? "";
+  }
+  if (hydration.rankingMediaType) {
+    next.rankingMediaType = hydration.rankingMediaType;
+  }
+  if (cleanHydrationValue(hydration.rankingRegion) !== undefined) {
+    next.rankingRegion = hydration.rankingRegion ?? "";
+  }
+  if (hydration.rankingYear !== undefined) {
+    next.rankingYear = hydration.rankingYear;
+  }
+
+  return enforceLockedFilters(next);
+}
+
+export function patchAndroidDiscoverySession(
+  previous: AndroidDiscoverySessionState,
+  patch: Partial<AndroidDiscoverySessionState>
+): AndroidDiscoverySessionState {
+  const next = enforceLockedFilters({
+    ...previous,
+    ...patch,
+  });
+
+  if (patch.lockedCategory !== undefined && !patch.lockedCategory && patch.category === undefined) {
+    next.category = previous.category;
+  }
+  if (patch.lockedCountry !== undefined && !patch.lockedCountry && patch.country === undefined) {
+    next.country = previous.country;
+  }
+
+  return next;
+}
+
+export function clearUnlockedAndroidDiscoverySession(
+  previous: AndroidDiscoverySessionState
+): AndroidDiscoverySessionState {
+  return enforceLockedFilters({
+    ...previous,
+    keyword: "",
+    year: "",
+    category: previous.lockedCategory || "",
+    country: previous.lockedCountry || "",
+    searchType: "tat-ca",
+    sortField: "modified.time",
+    sortType: "desc",
+  });
+}
+
+export function resetAndroidDiscoverySession(
+  previous: AndroidDiscoverySessionState
+): AndroidDiscoverySessionState {
+  return enforceLockedFilters({
+    ...DEFAULT_ANDROID_DISCOVERY_SESSION,
+    lockedCategory: previous.lockedCategory,
+    lockedCountry: previous.lockedCountry,
+    category: previous.lockedCategory,
+    country: previous.lockedCountry,
+    sourceKind: previous.sourceKind,
+    listType: previous.listType,
+    rankingMediaType: previous.rankingMediaType,
+    rankingRegion: previous.rankingRegion,
+    rankingYear: previous.rankingYear,
+  });
+}
+
+export function useAndroidDiscoverySession(
+  enabled: boolean,
+  hydration: AndroidDiscoverySessionHydration
+) {
+  const [session, setSession] = useState<AndroidDiscoverySessionState>(() => {
+    const base = loadStoredSession();
+    return enabled ? hydrateAndroidDiscoverySession(base, hydration) : base;
+  });
+
+  const hydrationSignature = useMemo(() => JSON.stringify(hydration), [hydration]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    setSession((previous) => hydrateAndroidDiscoverySession(previous, hydration));
+  }, [enabled, hydrationSignature]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    persistSession(session);
+  }, [enabled, session]);
+
+  const patchSession = useCallback((patch: Partial<AndroidDiscoverySessionState>) => {
+    setSession((previous) => patchAndroidDiscoverySession(previous, patch));
+  }, []);
+
+  const clearUnlocked = useCallback(() => {
+    setSession((previous) => clearUnlockedAndroidDiscoverySession(previous));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setSession((previous) => resetAndroidDiscoverySession(previous));
+  }, []);
+
+  return {
+    session,
+    setSession,
+    patchSession,
+    clearUnlocked,
+    clearAll,
+  };
+}

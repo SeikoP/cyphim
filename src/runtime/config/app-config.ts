@@ -9,7 +9,6 @@ export interface AppRuntimeConfig {
   mode: AppRuntimeMode;
   device: AppRuntimeDevice;
   uiProfile: AppRuntimeUiProfile;
-  androidNativePlaybackEnabled: boolean;
   requiredEnvKeys: readonly string[];
   missingEnvKeys: string[];
   cloudEnabled: boolean;
@@ -55,7 +54,6 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     mode,
     device,
     uiProfile,
-    androidNativePlaybackEnabled: device === "android",
     requiredEnvKeys: REQUIRED_APP_ENV_KEYS,
     missingEnvKeys,
     cloudEnabled: missingEnvKeys.length === 0,

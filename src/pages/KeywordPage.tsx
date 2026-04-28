@@ -1,16 +1,52 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
+import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { searchMovies } from "../services/api";
 import type { Movie } from "../types/movie";
+import { SearchPage } from "./SearchPage";
 
 export function KeywordPage() {
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+
+  if (isAndroidCompact) {
+    return <AndroidKeywordDiscoveryPage />;
+  }
+
+  return <DesktopKeywordPage />;
+}
+
+function AndroidKeywordDiscoveryPage() {
   const { keyword = "" } = useParams();
   const decodedKeyword = decodeURIComponent(keyword);
+  return (
+    <SearchPage
+      androidDiscoveryPreset={{
+        title: decodedKeyword || "Từ khóa",
+        summary: "Từ khóa này đang mở cùng chung shell khám phá Android, nên bạn có thể tiếp tục tìm theo tên hoặc đổi nhánh duyệt ngay tại đây.",
+        keyword: decodedKeyword,
+        sourceKind: "keyword",
+      }}
+    />
+  );
+}
+
+function DesktopKeywordPage() {
+  const { keyword = "" } = useParams();
+  const decodedKeyword = decodeURIComponent(keyword);
+  const navigate = useNavigate();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, `/tim-kiem?keyword=${encodeURIComponent(decodedKeyword)}`)
+  );
 
   useEffect(() => {
     if (!decodedKeyword) return;

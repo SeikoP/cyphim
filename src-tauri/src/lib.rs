@@ -1,5 +1,3 @@
-mod android_native_player;
-
 use async_recursion::async_recursion;
 use reqwest::header::{CONTENT_TYPE, RANGE};
 use serde::Serialize;
@@ -503,15 +501,6 @@ fn parse_progress_percent(line: &str) -> Option<u8> {
         .collect::<String>();
     let value = numeric.parse::<f64>().ok()?;
     Some(value.clamp(0.0, 100.0).round() as u8)
-}
-
-#[tauri::command]
-async fn launch_android_native_player(
-    app: tauri::AppHandle,
-    payload: android_native_player::AndroidNativePlayerLaunchPayload,
-    progress_channel: tauri::ipc::Channel<android_native_player::AndroidNativePlayerCheckpoint>,
-) -> Result<android_native_player::AndroidNativePlayerResult, String> {
-    android_native_player::launch(&app, payload, progress_channel).await
 }
 
 async fn ensure_yt_dlp_binary(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
@@ -2030,19 +2019,30 @@ async fn inspect_offline_media_kind(path: String) -> Result<String, String> {
     Ok("media".to_string())
 }
 
+fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("immersive-mode")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            {
+                let _ = _api.register_android_plugin("com.cyphim.app", "ImmersiveModePlugin")?;
+            }
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(immersive_mode_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(android_native_player::init())
         .invoke_handler(tauri::generate_handler![
             download_video_offline,
             delete_offline_download,
             resolve_offline_playback_path,
-            inspect_offline_media_kind,
-            launch_android_native_player
+            inspect_offline_media_kind
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

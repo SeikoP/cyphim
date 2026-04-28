@@ -1,14 +1,38 @@
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getOfflineDownloads } from "../../services/offline-downloads";
 import type {
-  AndroidNativePlayerCheckpoint,
-  AndroidNativePlayerLaunchPayload,
-  AndroidNativePlayerResult,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
   RuntimeOfflinePlayableItem,
 } from "./types";
 import { deleteRuntimeOfflineItem, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, startRuntimeOfflineDownload } from "../offline/download-manager";
+
+const IMMERSIVE_MODE_PLUGIN_TARGETS = [
+  "plugin:immersiveMode|setEnabled",
+  "plugin:immersive-mode|setEnabled",
+  "plugin:immersiveMode|set_enabled",
+  "plugin:immersive-mode|set_enabled",
+];
+
+async function setAndroidPlayerImmersiveMode(enabled: boolean): Promise<void> {
+  if (typeof window === "undefined" || !isTauri()) {
+    return;
+  }
+
+  let lastError: unknown = null;
+  for (const command of IMMERSIVE_MODE_PLUGIN_TARGETS) {
+    try {
+      await invoke(command, { enabled });
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Không thể đồng bộ immersive mode với Android shell.");
+}
 
 class MediaRuntimeApi {
   async startOfflineDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
@@ -39,23 +63,8 @@ class MediaRuntimeApi {
     await openRuntimeOfflineItemExternally(item);
   }
 
-  async launchAndroidNativePlayer(
-    payload: AndroidNativePlayerLaunchPayload,
-    options?: { onCheckpoint?: (checkpoint: AndroidNativePlayerCheckpoint) => void }
-  ): Promise<AndroidNativePlayerResult> {
-    if (!isTauri()) {
-      throw new Error("Android native player chỉ hoạt động trong ứng dụng Tauri.");
-    }
-
-    const progressChannel = new Channel<AndroidNativePlayerCheckpoint>();
-    if (options?.onCheckpoint) {
-      progressChannel.onmessage = options.onCheckpoint;
-    }
-
-    return invoke<AndroidNativePlayerResult>("launch_android_native_player", {
-      payload,
-      progressChannel,
-    });
+  async setPlayerImmersiveMode(enabled: boolean): Promise<void> {
+    await setAndroidPlayerImmersiveMode(enabled);
   }
 }
 

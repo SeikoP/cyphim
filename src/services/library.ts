@@ -213,6 +213,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       ...item,
       posterUrl: item.posterUrl || existing?.posterUrl || "",
       movieName: item.movieName || existing?.movieName || item.movieSlug,
+      episodeSlug: item.episodeSlug || existing?.episodeSlug,
       embedUrl: item.embedUrl || existing?.embedUrl,
       m3u8Url: item.m3u8Url || existing?.m3u8Url,
       mediaUrl: item.mediaUrl || existing?.mediaUrl,

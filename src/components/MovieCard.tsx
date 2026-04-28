@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { createAndroidNavigationOrigin, getLocationHref, inferAndroidOriginKind } from "../lib/android-navigation";
 import { hasTrackedNewEpisode, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { getMovieStatusMeta } from "../services/movie-status";
@@ -13,16 +14,22 @@ interface MovieCardProps {
 
 export function MovieCard({ movie, compact = false }: MovieCardProps) {
   useEpisodeTrackerSnapshot();
+  const location = useLocation();
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "Không rõ tên");
   const poster = getPosterUrl(movie);
   const episode = movie.current_episode || movie.episode_current || "";
   const year = movie.year ? String(movie.year) : "";
   const showNewBadge = hasTrackedNewEpisode(movie.slug, decodeUnicode(episode));
   const statusMeta = getMovieStatusMeta(episode, movie.total_episodes);
+  const androidOrigin = createAndroidNavigationOrigin(
+    inferAndroidOriginKind(location.pathname),
+    getLocationHref(location)
+  );
 
   return (
     <Link
       to={`/phim/${movie.slug}`}
+      state={{ androidOrigin }}
       className={`group block transition-transform duration-200 ${compact ? "hover:-translate-y-0.5" : "hover:-translate-y-1"}`}
     >
       <article className={`cp-editorial-card ${compact ? "p-2" : "p-2.5"}`}>

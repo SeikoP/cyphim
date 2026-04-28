@@ -7,7 +7,7 @@ export type FullscreenOrientationMode = "landscape" | "portrait";
 export type PlayerAspectMode = "contain" | "cover" | "fill";
 export type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 export type TapZone = "left" | "center" | "right";
-export type PlaybackSurfaceMode = "none" | "web" | "native";
+export type PlaybackSurfaceMode = "none" | "web";
 
 export interface QualityOption {
   height: number;
@@ -68,15 +68,17 @@ export interface PlaybackRuntimeState {
   nextEpisode: EpisodeItem | null;
   playerKind: PlayerKind;
   playbackSurface: PlaybackSurfaceMode;
-  isNativePlayerActive: boolean;
   qualityOptions: QualityOption[];
   selectedQualityLevel: number;
   sidebarOpen: boolean;
   isTheaterMode: boolean;
+  isLightsOff: boolean;
   isFullscreen: boolean;
   fullscreenOrientationMode: FullscreenOrientationMode;
+  isAutoRotateEnabled: boolean;
   playerAspectMode: PlayerAspectMode;
   controlsVisible: boolean;
+  isPointerInsidePlayer: boolean;
   isPlayerLocked: boolean;
   isCompactControlMenuOpen: boolean;
   isPlaying: boolean;

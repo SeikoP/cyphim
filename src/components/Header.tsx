@@ -126,7 +126,6 @@ export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const routeChrome = getAppChromeRouteState(location.pathname);
-  const showAndroidStickySearch = isAndroidCompact && routeChrome.showAndroidStickySearch;
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -368,6 +367,11 @@ export function Header() {
     settings.catalog_default_sort_field,
     settings.catalog_default_sort_type,
   ]);
+  const compactAccountLabel = useMemo(() => {
+    if (!user?.email) return "Đăng nhập";
+    const localPart = decodeUnicode(user.email).split("@")[0] || "Tài khoản";
+    return localPart.length > 12 ? `${localPart.slice(0, 12)}…` : localPart;
+  }, [user?.email]);
 
   const updateNotificationOverlayPosition = useCallback(() => {
     const desktopAnchor = desktopNotificationButtonRef.current;
@@ -668,21 +672,9 @@ export function Header() {
       ),
     },
     {
-      id: "browse" as const,
+      id: "discover" as const,
       href: defaultCatalogHref,
       label: "Khám phá",
-      icon: (
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-          <circle cx="12" cy="12" r="7" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8.5v7" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="m8.8 15.2 6.4-6.4" />
-        </svg>
-      ),
-    },
-    {
-      id: "search" as const,
-      href: "/tim-kiem",
-      label: "Tìm kiếm",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
           <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
@@ -691,13 +683,25 @@ export function Header() {
       ),
     },
     {
-      id: "library" as const,
-      href: "/danh-sach-xem",
-      label: "Thư viện",
+      id: "downloads" as const,
+      href: "/tai-xuong",
+      label: "Tải xuống",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M5 5.5h11a3 3 0 0 1 3 3V20l-3-1.8L13 20l-3-1.8L7 20V8.5a3 3 0 0 0-2-2.82Z" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M5 5.5a2.5 2.5 0 1 0 0 5h11" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v11" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="m7.5 10.5 4.5 4.5 4.5-4.5" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 20h14" />
+        </svg>
+      ),
+    },
+    {
+      id: "account" as const,
+      href: user ? "/tai-khoan" : "/auth",
+      label: "Tài khoản",
+      icon: (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+          <circle cx="12" cy="8" r="3.2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5.5 19a6.5 6.5 0 0 1 13 0" />
         </svg>
       ),
     },
@@ -890,60 +894,21 @@ export function Header() {
               </Link>
 
               <div className="flex items-center gap-2">
-                <button
-                  ref={mobileNotificationButtonRef}
-                  type="button"
-                  onClick={() => setNotificationsOpen((prev) => !prev)}
-                  className="cp-btn cp-btn-ghost cp-android-appbar-button relative"
-                  aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
-                  aria-haspopup="dialog"
-                  aria-expanded={notificationsOpen}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
-                  </svg>
-                  {totalNotificationCount > 0 && (
-                    <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {totalNotificationCount}
-                    </span>
-                  )}
-                </button>
-
                 <Link to={user ? "/tai-khoan" : "/auth"} className="cp-btn cp-btn-ghost cp-android-account-button">
                   <span className="cp-android-account-badge" aria-hidden="true">
                     {user?.email?.[0]?.toUpperCase() || "C"}
                   </span>
-                  <span>{user ? "Tài khoản" : "Đăng nhập"}</span>
+                  <span className="flex min-w-0 flex-col items-start leading-tight">
+                    <span>{compactAccountLabel}</span>
+                    {user ? (
+                      <span className={`text-[10px] ${runtimeStatus?.config.cloudEnabled ? "text-emerald-300" : "text-amber-300"}`}>
+                        {runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cloud lỗi"}
+                      </span>
+                    ) : null}
+                  </span>
                 </Link>
               </div>
             </div>
-
-            {showAndroidStickySearch && (
-              <div className="cp-android-search-strip">
-                <button
-                  type="button"
-                  onClick={openSearch}
-                  className="cp-android-search-entry"
-                  aria-label="Mở tìm kiếm nhanh"
-                >
-                  <span className="cp-android-search-entry__icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
-                      <circle cx="11" cy="11" r="6" />
-                    </svg>
-                  </span>
-                  <span className="cp-android-search-entry__copy">
-                    {routeChrome.activeAndroidNav === "home" ? "Tìm phim, diễn viên hoặc thể loại" : "Tìm nhanh trong kho phim"}
-                  </span>
-                </button>
-                {routeChrome.activeAndroidNav === "home" && (
-                  <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost cp-android-search-cta">
-                    Khám phá
-                  </Link>
-                )}
-              </div>
-            )}
           </div>
         ) : (
           <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">

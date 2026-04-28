@@ -1,6 +1,7 @@
 import type { ContinueWatchingItem } from "../../services/library";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
-import type { PlayerKind, TapZone } from "./types";
+import type { FullscreenOrientationMode, PlayerKind, TapZone } from "./types";
+import { readAndroidOriginFromSearchParams, type AndroidNavigationOrigin } from "../../lib/android-navigation";
 
 export type HlsErrorDataLike = {
   type?: unknown;
@@ -28,6 +29,7 @@ export interface PlaybackRouteState {
   episodeName: string;
   episodeSlug: string;
   serverName: string;
+  origin: AndroidNavigationOrigin | null;
 }
 
 export function createPlaybackRouteState(searchParams: URLSearchParams): PlaybackRouteState {
@@ -43,6 +45,7 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     episodeName: searchParams.get("episodeName") || "tap-1",
     episodeSlug: searchParams.get("episodeSlug") || "",
     serverName: searchParams.get("serverName") || "",
+    origin: readAndroidOriginFromSearchParams(searchParams),
   };
 }
 
@@ -63,6 +66,22 @@ export function getTapZone(clientX: number, rect: DOMRect): TapZone {
   if (relativeX <= rect.width * 0.32) return "left";
   if (relativeX >= rect.width * 0.68) return "right";
   return "center";
+}
+
+export function resolveFullscreenOrientationModeFromEnvironment(options?: {
+  orientationType?: string | null;
+  viewportWidth?: number;
+  viewportHeight?: number;
+}): FullscreenOrientationMode {
+  const orientationType = options?.orientationType;
+  if (typeof orientationType === "string") {
+    if (orientationType.startsWith("portrait")) return "portrait";
+    if (orientationType.startsWith("landscape")) return "landscape";
+  }
+
+  const viewportWidth = options?.viewportWidth ?? (typeof window === "undefined" ? 0 : window.innerWidth);
+  const viewportHeight = options?.viewportHeight ?? (typeof window === "undefined" ? 0 : window.innerHeight);
+  return viewportWidth >= viewportHeight ? "landscape" : "portrait";
 }
 
 export function getScreenOrientationControls(): ScreenOrientationWithControls | null {

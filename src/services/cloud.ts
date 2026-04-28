@@ -4,12 +4,42 @@ import type { Movie } from "../types/movie";
 import { getContinueWatching, getFavorites, mergeContinueWatching, mergeFavorites, setContinueWatching, setFavorites, type ContinueWatchingItem } from "./library";
 import { syncNotificationPrefsWithCloud } from "./notification-prefs";
 import { syncUserSettings } from "./user-settings";
+import {
+  beginWatchHistorySync,
+  clearWatchHistoryEnrichment,
+  completeWatchHistorySync,
+} from "./watch-history-sync-status";
 import { syncWatchlistsWithCloud } from "./watchlists";
 
 let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingWatchHistoryRemovalKeys = new Set<string>();
+const pendingFavoriteRemovalSlugs = new Set<string>();
+
+function hasMeaningfulText(value: string | undefined): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function shouldRefreshCloudWatchMetadata(local: ContinueWatchingItem, cloud: ContinueWatchingItem | undefined): boolean {
+  if (!cloud) return true;
+
+  if (local.duration > (cloud.duration || 0)) {
+    return true;
+  }
+
+  return (
+    (hasMeaningfulText(local.movieName) && !hasMeaningfulText(cloud.movieName))
+    || (hasMeaningfulText(local.posterUrl) && !hasMeaningfulText(cloud.posterUrl))
+    || (hasMeaningfulText(local.episodeSlug) && !hasMeaningfulText(cloud.episodeSlug))
+    || (hasMeaningfulText(local.embedUrl) && !hasMeaningfulText(cloud.embedUrl))
+    || (hasMeaningfulText(local.m3u8Url) && !hasMeaningfulText(cloud.m3u8Url))
+    || (hasMeaningfulText(local.subtitleLangUsed) && !hasMeaningfulText(cloud.subtitleLangUsed))
+    || (hasMeaningfulText(local.qualityWatched) && !hasMeaningfulText(cloud.qualityWatched))
+    || (hasMeaningfulText(local.deviceName) && !hasMeaningfulText(cloud.deviceName))
+    || (hasMeaningfulText(local.progressSource) && !hasMeaningfulText(cloud.progressSource))
+  );
+}
 
 function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
   return `${movieSlug}__${episodeName}`;
@@ -193,28 +223,46 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
 }
 
 export async function syncWatchHistoryWithCloud(): Promise<void> {
-  const cloudItems = (await cloudGetWatchHistory()).filter(
-    (item) => !pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))
-  );
-  const localItems = getContinueWatching();
-
-  const merged = mergeContinueWatching(localItems, cloudItems);
-  setContinueWatching(merged);
-
-  const cloudMap = new Map(cloudItems.map((item) => [`${item.movieSlug}__${item.episodeName}`, item]));
-  const pendingPush = merged.filter((item) => {
-    if (pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))) {
-      return false;
-    }
-    const cloudItem = cloudMap.get(`${item.movieSlug}__${item.episodeName}`);
-    return (
-      !cloudItem ||
-      item.updatedAt > cloudItem.updatedAt ||
-      Math.abs((item.resumeTime ?? item.currentTime) - (cloudItem.resumeTime ?? cloudItem.currentTime)) > 1.5
+  try {
+    const cloudItems = (await cloudGetWatchHistory()).filter(
+      (item) => !pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))
     );
-  });
+    const localItems = getContinueWatching();
 
-  await Promise.allSettled(pendingPush.map((item) => cloudUpsertWatchHistory(item)));
+    const merged = mergeContinueWatching(localItems, cloudItems);
+    setContinueWatching(merged);
+
+    const cloudMap = new Map(cloudItems.map((item) => [`${item.movieSlug}__${item.episodeName}`, item]));
+    const pendingPush = merged.filter((item) => {
+      if (pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))) {
+        return false;
+      }
+      const cloudItem = cloudMap.get(`${item.movieSlug}__${item.episodeName}`);
+      return (
+        !cloudItem ||
+        item.updatedAt > cloudItem.updatedAt ||
+        Math.abs((item.resumeTime ?? item.currentTime) - (cloudItem.resumeTime ?? cloudItem.currentTime)) > 1.5 ||
+        shouldRefreshCloudWatchMetadata(item, cloudItem)
+      );
+    });
+    const enrichingKeys = pendingPush
+      .filter((item) => shouldRefreshCloudWatchMetadata(item, cloudMap.get(`${item.movieSlug}__${item.episodeName}`)))
+      .map((item) => createWatchHistoryKey(item.movieSlug, item.episodeName));
+
+    beginWatchHistorySync(enrichingKeys);
+
+    const results = await Promise.allSettled(pendingPush.map((item) => cloudUpsertWatchHistory(item)));
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (rejected.length > 0) {
+      clearWatchHistoryEnrichment();
+      throw rejected[0].reason;
+    }
+
+    completeWatchHistorySync();
+  } catch (error) {
+    clearWatchHistoryEnrichment();
+    throw error;
+  }
 }
 
 export async function cloudGetLatestWatchHistoryEntry(
@@ -359,14 +407,22 @@ export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
 }
 
 export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
+  pendingFavoriteRemovalSlugs.add(movieSlug);
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !movieSlug) return;
+  if (!user || !movieSlug) {
+    pendingFavoriteRemovalSlugs.delete(movieSlug);
+    return;
+  }
 
-  await supabase
-    .from("favorites")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("movie_slug", movieSlug);
+  try {
+    await supabase
+      .from("favorites")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("movie_slug", movieSlug);
+  } finally {
+    pendingFavoriteRemovalSlugs.delete(movieSlug);
+  }
 }
 
 export async function cloudGetFavorites(): Promise<Movie[]> {
@@ -395,7 +451,7 @@ export async function cloudGetFavorites(): Promise<Movie[]> {
 
 export async function syncFavoritesWithCloud(): Promise<void> {
   const [cloudItems, localItems] = await Promise.all([
-    cloudGetFavorites(),
+    cloudGetFavorites().then((items) => items.filter((item) => item.slug && !pendingFavoriteRemovalSlugs.has(item.slug))),
     Promise.resolve(getFavorites())
   ]);
 
@@ -403,7 +459,7 @@ export async function syncFavoritesWithCloud(): Promise<void> {
   setFavorites(merged);
 
   const cloudSlugs = new Set(cloudItems.map((item) => item.slug));
-  const pendingPush = merged.filter((movie) => movie.slug && !cloudSlugs.has(movie.slug));
+  const pendingPush = merged.filter((movie) => movie.slug && !cloudSlugs.has(movie.slug) && !pendingFavoriteRemovalSlugs.has(movie.slug));
   await Promise.allSettled(pendingPush.map((movie) => cloudUpsertFavorite(movie)));
 }
 

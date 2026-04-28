@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
+import { createAndroidNavigationOrigin, getLocationHref } from "../lib/android-navigation";
 import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
@@ -18,7 +19,7 @@ import {
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
-import { cloudRemoveFavorite } from "../services/cloud";
+import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { getContinueWatching, getFavorites, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
@@ -28,6 +29,7 @@ type TrendingType = "tv" | "movie";
 
 const TRENDING_CACHE_PREFIX = "home_trending_v1";
 const TRENDING_CACHE_TTL = 30 * 60 * 1000;
+const SEARCH_SHORTCUTS = HOME_QUICK_LINKS.slice(0, 3);
 
 const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "CN", "JP"].includes(region.code));
 
@@ -103,6 +105,11 @@ export function HomePage() {
   const [nowMs] = useState(() => Date.now());
   const favoriteHydrationRef = useRef(new Set<string>());
   const navigate = useNavigate();
+  const location = useLocation();
+  const androidOrigin = useMemo(
+    () => createAndroidNavigationOrigin("home", getLocationHref(location)),
+    [location]
+  );
 
   const loadLibrary = useCallback(() => {
     setFavorites(getFavorites().slice(0, homePreviewLimit));
@@ -111,6 +118,14 @@ export function HomePage() {
 
   const handleFavoriteToggle = useCallback((movie: Movie) => {
     const next = toggleFavorite(movie);
+    if (next) {
+      cloudUpsertFavorite(movie).catch(() => {
+        // Không chặn UX nếu cloud thêm tạm thời lỗi.
+      });
+      loadLibrary();
+      return;
+    }
+
     if (!next) {
       cloudRemoveFavorite(movie.slug).catch(() => {
         // Không chặn UX nếu cloud xóa tạm thời lỗi.
@@ -284,6 +299,8 @@ export function HomePage() {
   const heroMovieSpotlight = preferredHomeSpotlight === "favorites" ? favorites[0] ?? null : null;
   const favoriteSpotlight = favorites[0] ?? null;
   const favoriteSecondary = favorites.slice(1);
+  const favoriteSecondaryPreview = isAndroidCompact ? favoriteSecondary : favoriteSecondary.slice(0, 4);
+  const hiddenFavoriteCount = Math.max(0, favoriteSecondary.length - favoriteSecondaryPreview.length);
   const heroPosterWall = useMemo(() => {
     const pool = [
       ...continueItems.map((item) => ({
@@ -369,6 +386,149 @@ export function HomePage() {
     navigate("/xep-hang");
   };
 
+  if (isAndroidCompact) {
+    return (
+      <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
+        <div className="cp-detail-section cp-reveal p-4">
+          <p className="cp-eyebrow">Android Flow</p>
+          <h1 className="cp-title-page mt-2">Mở nhanh bộ phim tiếp theo.</h1>
+          <p className="cp-subtitle mt-2">Tìm phim, quay lại đúng tập đang dở hoặc chọn nhanh một phim đang nổi bật.</p>
+
+          <form onSubmit={onSearch} className="mt-4">
+            <div className="flex items-center gap-2">
+              <input
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+                className="cp-input h-12 flex-1 px-4"
+                placeholder="Tìm phim hoặc diễn viên..."
+                aria-label="Tìm phim"
+              />
+              <button type="submit" className="cp-btn cp-btn-primary shrink-0 px-4">
+                Tìm
+              </button>
+            </div>
+          </form>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {SEARCH_SHORTCUTS.map((chip) => (
+              <Link key={chip.href} to={chip.href} className="cp-chip whitespace-nowrap">
+                {chip.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Tiếp tục</p>
+              <h2 className="cp-title-section mt-1">Xem tiếp</h2>
+            </div>
+            <Link to="/lich-su" className="cp-btn cp-btn-ghost text-xs">
+              Lịch sử
+            </Link>
+          </div>
+
+          {continueItems.length > 0 ? (
+            <div className="mt-4 space-y-3">
+              {continueItems.slice(0, 2).map((item) => {
+                const progress = getWatchProgress(item);
+                const poster = getContinuePoster(item);
+                return (
+                  <Link
+                    key={`${item.movieSlug}_${item.episodeName}`}
+                    to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
+                    className="cp-soft-row flex items-center gap-3 p-3"
+                  >
+                    <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
+                      {poster ? (
+                        <img src={poster} alt={item.movieName} loading="lazy" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-[10px] text-slate-500">CyPhim</div>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</p>
+                      <p className="mt-1 text-xs text-slate-400">{formatEpisodeLabel(item.episodeName)}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {formatUpdatedTime(item.updatedAt)} · {progress}% tiến trình
+                      </p>
+                    </div>
+                    <span className="cp-btn cp-btn-primary px-3 py-2 text-xs">Mở</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+              Chưa có phim đang xem dở. Hãy tìm phim hoặc mở danh sách mới cập nhật.
+            </div>
+          )}
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Gợi ý nhanh</p>
+              <h2 className="cp-title-section mt-1">Đang nổi bật</h2>
+            </div>
+            <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-xs">
+              Mở kho phim
+            </Link>
+          </div>
+
+          {isTrendingLoading ? (
+            <div className="mt-4 space-y-3">
+              {Array.from({ length: 3 }).map((_, index) => (
+                <div key={index} className="h-24 animate-pulse rounded-2xl bg-white/[0.04]" />
+              ))}
+            </div>
+          ) : trendingRows.length > 0 ? (
+            <div className="mt-4 space-y-3">
+              {trendingRows.slice(0, 4).map((movie) => (
+                <button
+                  key={movie.id}
+                  type="button"
+                  onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
+                  className="cp-soft-row flex w-full items-center gap-3 p-3 text-left"
+                >
+                  <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
+                    {movie.poster_path ? (
+                      <img
+                        src={getTmdbPosterUrl(movie.poster_path, "w300")}
+                        alt={getTmdbTitle(movie)}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-[10px] text-slate-500">Top</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-sm font-semibold text-white">{getTmdbTitle(movie)}</p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {movie.media_type === "tv" ? "Phim bộ" : "Phim lẻ"}
+                      {movie.release_date ? ` · ${movie.release_date.slice(0, 4)}` : ""}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500">Mở tìm kiếm để xem ngay trong kho phim.</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+              Chưa có dữ liệu gợi ý. Bạn vẫn có thể đi thẳng vào tìm kiếm hoặc mở kho phim.
+            </div>
+          )}
+          {trendingError && <p className="mt-3 text-xs text-rose-300">{trendingError}</p>}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="w-full">
       <div className="cp-home-hero cp-reveal">
@@ -398,7 +558,7 @@ export function HomePage() {
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
-                  to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight) }) : "/lich-su"}
+                  to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin }) : "/lich-su"}
                   className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
                 >
                   {heroContinueSpotlight ? "Xem tiếp" : "Mở lịch sử"}
@@ -537,7 +697,7 @@ export function HomePage() {
                 <div className="mt-5 flex flex-wrap gap-2">
                   {heroContinueSpotlight ? (
                     <Link
-                      to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight) })}
+                      to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin })}
                       className="cp-btn cp-btn-primary"
                     >
                       Xem tiếp ngay
@@ -608,7 +768,7 @@ export function HomePage() {
                 return (
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
-                    to={buildResumePlayerLink(item, { posterUrl: poster })}
+                    to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
                     className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
                   >
                     <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
@@ -855,23 +1015,31 @@ export function HomePage() {
               </article>
 
               <div className="cp-home-favorite-grid">
-                {favoriteSecondary.map((movie, index) => {
-                const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
-                return (
-                  <article key={movie.slug} className="cp-reveal group cp-home-favorite-card" style={{ animationDelay: `${120 + index * 40}ms` }}>
-                    <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__poster">
-                      <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] group-hover:brightness-110" />
-                      <span>♥</span>
-                    </Link>
-                    <div className="cp-home-favorite-card__body">
-                      <Link to={`/phim/${movie.slug}`} className="line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-100 transition group-hover:text-white">
-                        {title}
+                {favoriteSecondaryPreview.map((movie, index) => {
+                  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
+                  const episodeLabel = movie.current_episode || movie.episode_current || "";
+                  const primaryCategory = movie.category?.[0]?.name ? decodeUnicode(movie.category[0].name) : "";
+                  const compactMeta = [getMovieDisplayYear(movie), movie.quality ? decodeUnicode(movie.quality) : "", movie.lang ? decodeUnicode(movie.lang) : ""]
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .join(" • ");
+                  return (
+                    <article key={movie.slug} className="cp-reveal group cp-home-favorite-card" style={{ animationDelay: `${120 + index * 40}ms` }}>
+                      <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__surface">
+                        <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04] group-hover:brightness-110" />
+                        <div className="cp-home-favorite-card__poster-overlay" aria-hidden="true" />
+                        <span className="cp-home-favorite-card__badge">♥ Đã lưu</span>
+                        {primaryCategory && <span className="cp-home-favorite-card__tag">{primaryCategory}</span>}
+                        {episodeLabel && <strong className="cp-home-favorite-card__episode">{formatEpisodeLabel(episodeLabel)}</strong>}
+                        <div className="cp-home-favorite-card__body">
+                          <div className="cp-home-favorite-card__header">
+                            <h3 className="cp-home-favorite-card__title">
+                              {title}
+                            </h3>
+                            {compactMeta && <p className="cp-home-favorite-card__subtitle">{compactMeta}</p>}
+                          </div>
+                        </div>
                       </Link>
-                      <div className="cp-home-favorite-card__meta">
-                        <span>{getMovieDisplayYear(movie)}</span>
-                        {movie.quality && <span>{decodeUnicode(movie.quality)}</span>}
-                        {(movie.current_episode || movie.episode_current) && <span>{formatEpisodeLabel(movie.current_episode || movie.episode_current || "")}</span>}
-                      </div>
                       <div className="cp-home-favorite-card__actions">
                         <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__primary">
                           Xem
@@ -887,11 +1055,17 @@ export function HomePage() {
                           Bỏ lưu
                         </button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
+                    </article>
+                  );
+                })}
               </div>
+              {hiddenFavoriteCount > 0 && !isAndroidCompact && (
+                <div className="flex justify-end">
+                  <Link to="/danh-sach-xem" className="cp-section-link">
+                    Xem thêm {hiddenFavoriteCount} phim đã lưu →
+                  </Link>
+                </div>
+              )}
             </div>
           ) : null}
         </section>
