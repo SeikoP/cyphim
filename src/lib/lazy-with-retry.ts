@@ -1,5 +1,15 @@
 const RETRY_STORAGE_KEY_PREFIX = "cyphim:lazy-retry:";
 
+export class RecoverableLazyImportError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message);
+    this.name = "RecoverableLazyImportError";
+    if (options && "cause" in options) {
+      (this as Error & { cause?: unknown }).cause = options.cause;
+    }
+  }
+}
+
 function shouldRetryDynamicImport(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const normalized = message.toLowerCase();
@@ -25,7 +35,7 @@ function markRetried(key: string): void {
   try {
     sessionStorage.setItem(buildRetryKey(key), "1");
   } catch {
-    // Ignore sessionStorage failures and continue with reload.
+    // Ignore sessionStorage failures and continue with retry.
   }
 }
 
@@ -45,10 +55,16 @@ export async function importWithRetry<T>(key: string, importer: () => Promise<T>
   } catch (error) {
     if (typeof window !== "undefined" && shouldRetryDynamicImport(error) && !hasRetried(key)) {
       markRetried(key);
-      window.location.reload();
-      return new Promise<T>(() => {
-        // Keep the promise pending while the page is reloading.
-      });
+      try {
+        const retryModule = await importer();
+        clearRetried(key);
+        return retryModule;
+      } catch (retryError) {
+        throw new RecoverableLazyImportError(
+          retryError instanceof Error ? retryError.message : "Không thể tải lại màn hình.",
+          { cause: retryError }
+        );
+      }
     }
 
     throw error;

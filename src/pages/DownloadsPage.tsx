@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  appendAndroidOriginToSearchParams,
+  createAndroidNavigationOrigin,
+  navigateBackWithFallback,
+  useAndroidBackHandler,
+} from "../lib/android-navigation";
 import { mediaRuntime } from "../runtime";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
@@ -21,6 +27,8 @@ export function DownloadsPage() {
   const isAndroid = runtimeStatus?.config.device === "android";
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, "/tai-xuong"));
+
   useEffect(() => {
     const sync = () => setItems(getOfflineDownloads());
     sync();
@@ -38,16 +46,20 @@ export function DownloadsPage() {
       movieName: item.movieName,
       episodeName: item.episodeName,
       posterUrl: item.posterUrl || "",
-        });
-        if (playable.streamKind === "hls") {
-            params.set("m3u8Url", playable.streamUrl);
-        } else if (playable.streamKind === "mpegts") {
-            params.set("mpegtsUrl", playable.streamUrl);
-        } else {
-            params.set("mediaUrl", playable.streamUrl);
-        }
-        navigate(`/player?${params.toString()}`);
-    };
+    });
+    appendAndroidOriginToSearchParams(
+      params,
+      createAndroidNavigationOrigin("downloads", "/tai-xuong", item.movieSlug)
+    );
+    if (playable.streamKind === "hls") {
+      params.set("m3u8Url", playable.streamUrl);
+    } else if (playable.streamKind === "mpegts") {
+      params.set("mpegtsUrl", playable.streamUrl);
+    } else {
+      params.set("mediaUrl", playable.streamUrl);
+    }
+    navigate(`/player?${params.toString()}`);
+  };
 
   const openOfflineItemExternally = async (item: OfflineDownloadItem) => {
     await mediaRuntime.openOfflineItemExternallyById(item.id);
@@ -119,17 +131,21 @@ export function DownloadsPage() {
           )}
 
           {item.status !== "downloading" && <p className="mt-1 text-xs text-amber-200">{item.progressLabel}</p>}
-          <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-500">
-            <span>Nguồn: {sourceType}</span>
-            {item.status === "completed" && <span>Dạng lưu: {storageFormatLabel}</span>}
-            {containerLabel && <span>Định dạng: {containerLabel}</span>}
-            {item.streamKind && <span>Stream: {item.streamKind}</span>}
-          </div>
+          {!isAndroidCompact && (
+            <>
+              <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-500">
+                <span>Nguồn: {sourceType}</span>
+                {item.status === "completed" && <span>Dạng lưu: {storageFormatLabel}</span>}
+                {containerLabel && <span>Định dạng: {containerLabel}</span>}
+                {item.streamKind && <span>Stream: {item.streamKind}</span>}
+              </div>
 
-          {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
+              {item.filePath && <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{item.filePath}</p>}
+            </>
+          )}
           {item.errorMessage && <p className="mt-1 text-[11px] text-rose-300">{item.errorMessage}</p>}
-          {failureMeta && <p className="mt-1 text-[11px] text-rose-200">Lỗi: {failureMeta}</p>}
-          {needsRedownloadAsMedia && (
+          {!isAndroidCompact && failureMeta && <p className="mt-1 text-[11px] text-rose-200">Lỗi: {failureMeta}</p>}
+          {!isAndroidCompact && needsRedownloadAsMedia && (
             <p className="mt-1 text-[11px] text-amber-200">
               Bản tải cũ đang ở dạng HLS folder. Android Files/Gallery thường không mở được kiểu này. Hãy tải lại để remux ra file media.
             </p>
@@ -146,7 +162,7 @@ export function DownloadsPage() {
                   }}
                   className="cp-btn cp-btn-primary text-xs"
                 >
-                  Mở bằng ứng dụng khác
+                  Mở
                 </button>
               ) : (
                 <>
@@ -178,7 +194,7 @@ export function DownloadsPage() {
                 disabled={busyId === item.id}
                 className="cp-btn cp-btn-secondary text-xs"
               >
-                {busyId === item.id ? "Đang tải lại..." : "Tải lại để remux"}
+                {busyId === item.id ? "Đang tải lại..." : "Tải lại"}
               </button>
             )}
             {item.status === "failed" && (
@@ -211,6 +227,20 @@ export function DownloadsPage() {
               {busyId === item.id ? "Đang xóa..." : "Xóa"}
             </button>
           </div>
+          {isAndroidCompact && (failureMeta || needsRedownloadAsMedia || item.filePath) && (
+            <details className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-400">Chi tiết kỹ thuật</summary>
+              <div className="mt-2 space-y-1 text-[11px] text-slate-500">
+                <p>Nguồn: {sourceType}</p>
+                {item.status === "completed" && <p>Dạng lưu: {storageFormatLabel}</p>}
+                {containerLabel && <p>Định dạng: {containerLabel}</p>}
+                {item.streamKind && <p>Stream: {item.streamKind}</p>}
+                {item.filePath && <p className="break-all">{item.filePath}</p>}
+                {failureMeta && <p>Lỗi: {failureMeta}</p>}
+                {needsRedownloadAsMedia && <p>Bản tải cũ cần tải lại để remux.</p>}
+              </div>
+            </details>
+          )}
         </div>
       </article>
     );
@@ -220,7 +250,7 @@ export function DownloadsPage() {
         <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-8">
             <div className="cp-detail-section cp-reveal p-5 sm:p-6">
                 <h1 className="cp-title-page">Phim đã tải</h1>
-                <p className="cp-subtitle mt-1">{isAndroid ? "Theo dõi tiến trình tải m3u8, remux và quản lý file media đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
+                <p className="cp-subtitle mt-1">{isAndroidCompact ? "Quản lý các phim đang tải, đã tải xong hoặc cần thử lại." : isAndroid ? "Theo dõi tiến trình tải m3u8, remux và quản lý file media đã lưu về máy." : "Theo dõi tiến trình tải, xem offline và dọn dẹp file đã lưu trên thiết bị."}</p>
                 <div className="cp-stat-grid mt-5">
                   <article className="cp-stat-card">
                     <p className="cp-stat-label">Đang tải</p>

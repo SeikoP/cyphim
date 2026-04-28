@@ -4,7 +4,8 @@ import { useAuth } from "../contexts/AuthContext";
 
 type Mode = "login" | "register";
 
-function normalizeAuthError(error: string): string {
+function normalizeAuthError(error: string | null | undefined): string {
+  if (!error) return "Đã xảy ra lỗi không xác định.";
   const lower = error.toLowerCase();
   if (lower.includes("email not confirmed")) return "Email chưa xác thực. Vui lòng kiểm tra hộp thư hoặc gửi lại email xác thực.";
   if (lower.includes("invalid login credentials")) return "Email hoặc mật khẩu không đúng.";
@@ -35,7 +36,7 @@ export function AuthPage() {
         const err = await signInWithEmail(email, password);
         if (err) {
           setError(normalizeAuthError(err));
-          if (err.toLowerCase().includes("email not confirmed")) {
+          if (String(err).toLowerCase().includes("email not confirmed")) {
             setShowResendConfirm(true);
           }
         } else {

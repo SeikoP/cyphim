@@ -85,15 +85,17 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
   }
 
   const provider = resolveOfflineDownloadProvider();
+  const normalizedSourceUrl = typeof request.sourceUrl === "string" ? request.sourceUrl : String(request.sourceUrl || "");
+  const prefersHls = normalizedSourceUrl.toLowerCase().includes(".m3u8");
 
   const task = beginOfflineDownload({
     movieSlug: request.movieSlug,
     movieName: request.movieName,
     episodeName: request.episodeName,
     posterUrl: request.posterUrl,
-    sourceUrl: request.sourceUrl,
-    sourceType: request.sourceType || (request.sourceUrl.toLowerCase().includes(".m3u8") ? "hls" : "media"),
-    kind: request.preferredKind || (request.sourceUrl.toLowerCase().includes(".m3u8") ? "hls" : "media"),
+    sourceUrl: normalizedSourceUrl,
+    sourceType: request.sourceType || (prefersHls ? "hls" : "media"),
+    kind: request.preferredKind || (prefersHls ? "hls" : "media"),
   });
 
   const { listen } = await getEventModule();

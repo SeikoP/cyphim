@@ -9,6 +9,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { setActiveStorageUserId } from "../runtime/storage/user-scope";
 import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary } from "../services/cloud";
+import { clearWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 
 interface AuthResult {
   error: string | null;
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.user?.id) {
       stopWatchHistoryRealtimeSync();
+      clearWatchHistorySyncStatus();
       return;
     }
 
@@ -109,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut(): Promise<void> {
     await supabase.auth.signOut();
+    clearWatchHistorySyncStatus();
   }
 
   return (

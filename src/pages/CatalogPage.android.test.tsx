@@ -9,6 +9,18 @@ vi.mock("../components/MovieCard", () => ({
   MovieCard: ({ movie }: { movie: { name: string } }) => <div>{movie.name}</div>,
 }));
 
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      catalog_default_list_type: "phim-moi-cap-nhat",
+      catalog_default_sort_field: "modified.time",
+      catalog_default_sort_type: "desc",
+      catalog_default_country: "",
+      catalog_default_category: "",
+    },
+  }),
+}));
+
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
     config: {
@@ -63,6 +75,7 @@ describe("CatalogPage android flow", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
+    expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
     expect(screen.getByText("Lọc danh sách")).toBeTruthy();

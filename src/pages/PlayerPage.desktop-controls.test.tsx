@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+
+import { MemoryRouter } from "react-router-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const runtimeMock = vi.hoisted(() => ({
+  value: null as null | ReturnType<typeof createPlaybackRuntimeMock>,
+}));
+
+function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
+  return {
+    state: {
+      playerError: null,
+      resolvedEmbedUrl: "",
+      resolvedM3u8Url: "https://stream.example/tap-2.m3u8",
+      resolvedMpegtsUrl: "",
+      resolvedMediaUrl: "",
+      isResolvingSource: false,
+      availableServers: [
+        {
+          name: "VIP",
+          items: [
+            { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+            { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" },
+          ],
+        },
+      ],
+      resolvedServerName: "VIP",
+      autoplayCountdown: 0,
+      nextEpisode: null,
+      playerKind: "hls",
+      playbackSurface: "web",
+      qualityOptions: [],
+      selectedQualityLevel: -1,
+      sidebarOpen: false,
+      isTheaterMode: false,
+      isLightsOff: false,
+      isFullscreen: false,
+      fullscreenOrientationMode: "landscape",
+      isAutoRotateEnabled: false,
+      playerAspectMode: "contain",
+      controlsVisible: true,
+      isPointerInsidePlayer: false,
+      isPlayerLocked: false,
+      isPlaying: true,
+      playbackTime: 125,
+      playbackDuration: 1500,
+      brightnessLevel: 1,
+      gestureHud: null,
+      seekFlash: null,
+      ...overrides,
+    },
+    playerContainerRef: { current: null },
+    videoRef: { current: null },
+    currentServer: {
+      name: "VIP",
+      items: [
+        { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+        { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" },
+      ],
+    },
+    currentQualityLabel: "1080p",
+    currentSourceLabel: "M3U8",
+    progressPercent: 10,
+    progressTrackStyle: { background: "transparent" },
+    playbackDurationLabel: "25:00",
+    autoplayProgressPercent: 0,
+    compactOptionsLabel: "Tùy chọn phát",
+    aspectModeLabel: "Vừa khung",
+    hasCompactOptionsSheet: false,
+    isAndroidCompact: false,
+    actions: {
+      togglePlayPause: vi.fn(),
+      seekBy: vi.fn(),
+      onToggleFullscreen: vi.fn(),
+      revealControls: vi.fn(),
+      hideControls: vi.fn(),
+      syncPlayerViewport: vi.fn(),
+      openSidebarSheet: vi.fn(),
+      closeSidebarSheet: vi.fn(),
+      handlePlayerPointerEnter: vi.fn(),
+      handlePlayerPointerLeave: vi.fn(),
+      handleGesturePointerDown: vi.fn(),
+      handleGesturePointerMove: vi.fn(),
+      finishMobileGesture: vi.fn(),
+      cancelMobileGesture: vi.fn(),
+      togglePlayerLock: vi.fn(),
+      enterLandscapeFullscreen: vi.fn(),
+      toggleFullscreenOrientation: vi.fn(),
+      toggleAspectMode: vi.fn(),
+      handleQualityChange: vi.fn(),
+      onSeekChange: vi.fn(),
+      beginSliderSeek: vi.fn(),
+      finishSliderSeek: vi.fn(),
+      clearAutoplay: vi.fn(),
+      onChangeServer: vi.fn(),
+      jumpToEpisode: vi.fn(),
+      setIsTheaterMode: vi.fn(),
+      setIsLightsOff: vi.fn(),
+      setSidebarOpen: vi.fn(),
+    },
+  };
+}
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      volume: 80,
+      autoplay: true,
+      resume_behavior: "auto",
+      autoplay_countdown_seconds: 8,
+      quality: "auto",
+      subtitle_lang: "vi",
+    },
+    updateVolume: vi.fn(),
+  }),
+}));
+
+vi.mock("../runtime", () => ({
+  mediaRuntime: {
+    startOfflineDownload: vi.fn(),
+    openOfflineItemExternallyById: vi.fn(),
+  },
+}));
+
+vi.mock("../services/offline-downloads", () => ({
+  canOpenOfflineItemExternally: () => false,
+  getOfflineDownloads: () => [],
+  needsOfflineRemuxRedownload: () => false,
+  onOfflineDownloadsUpdated: () => () => {},
+}));
+
+vi.mock("../services/offline-source", () => ({
+  inferOfflineSourceType: () => "hls",
+}));
+
+vi.mock("../services/text", () => ({
+  formatEpisodeLabel: (value: string) => value,
+}));
+
+vi.mock("../runtime/status/runtime-status", () => ({
+  useRuntimeStatus: () => ({
+    config: {
+      device: "desktop",
+      uiProfile: "desktop",
+    },
+    capabilities: {
+      offlineDownload: true,
+    },
+  }),
+}));
+
+vi.mock("./player-runtime/usePlaybackRuntime", () => ({
+  usePlaybackRuntime: () => runtimeMock.value,
+}));
+
+import { PlayerPage } from "./PlayerPage";
+
+describe("PlayerPage desktop controls", () => {
+  beforeEach(() => {
+    runtimeMock.value = createPlaybackRuntimeMock();
+  });
+
+  it("renders the Android-inspired desktop control rail", () => {
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("button", { name: "Danh sách tập" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tắt đèn" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
+    expect(screen.getByLabelText("Thanh tua video").className).toContain("cp-player-progress-desktop-modern");
+    expect(screen.getByText("Phim A")).toBeTruthy();
+  });
+
+  it("routes hover boundary events into the runtime handlers", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const stage = container.querySelector(".cp-player-stage");
+    expect(stage).toBeTruthy();
+
+    fireEvent.mouseEnter(stage!);
+    fireEvent.mouseLeave(stage!);
+
+    expect(runtimeMock.value?.actions.handlePlayerPointerEnter).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.value?.actions.handlePlayerPointerLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses surrounding desktop chrome when lights-off is active", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isLightsOff: true,
+      sidebarOpen: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText("Player")).toBeNull();
+    expect(screen.queryByText("Quay lại chi tiết phim")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+  });
+
+  it("toggles lights-off from the desktop control rail", () => {
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Tắt đèn" }));
+
+    expect(runtimeMock.value?.actions.setSidebarOpen).toHaveBeenCalledWith(false);
+    expect(runtimeMock.value?.actions.setIsLightsOff).toHaveBeenCalledTimes(1);
+  });
+});

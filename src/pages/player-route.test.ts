@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyEpisodeRouteTargetToSearchParams, buildResumePlayerLink, createResumePlayerSearchParams } from "./player-route";
+import { createAndroidNavigationOrigin } from "../lib/android-navigation";
+import { buildResumePlayerLink, createResumePlayerSearchParams } from "./player-route";
 
 describe("player route helpers", () => {
   it("includes offline playback sources in resume params", () => {
@@ -45,28 +46,27 @@ describe("player route helpers", () => {
     expect(params.get("m3u8Url")).toBe("https://stream.example/1.m3u8");
   });
 
-  it("maps a native episode target back into player search params", () => {
-    const params = applyEpisodeRouteTargetToSearchParams(
-      new URLSearchParams({
+  it("adds Android origin fallback metadata when provided", () => {
+    const href = buildResumePlayerLink(
+      {
         movieSlug: "phim-online",
         movieName: "Phim Online",
-        posterUrl: "https://img.example/poster.jpg",
-      }),
-      {
-        episodeName: "Tập 8",
-        episodeSlug: "tap-8",
-        serverName: "VIP",
-        embedUrl: "https://embed.example/8",
-        m3u8Url: "https://stream.example/8.m3u8",
+        posterUrl: "",
+        episodeName: "Tập 1",
+        episodeSlug: "tap-1",
+        mediaUrl: "asset://offline.mp4",
+        currentTime: 40,
+        resumeTime: 41,
+        duration: 1000,
+        updatedAt: 1000,
       },
-      { resumeAt: 0 }
+      {
+        origin: createAndroidNavigationOrigin("home", "/"),
+      }
     );
 
-    expect(params.get("episodeName")).toBe("Tập 8");
-    expect(params.get("episodeSlug")).toBe("tap-8");
-    expect(params.get("serverName")).toBe("VIP");
-    expect(params.get("embedUrl")).toBe("https://embed.example/8");
-    expect(params.get("m3u8Url")).toBe("https://stream.example/8.m3u8");
-    expect(params.get("resumeAt")).toBe("0");
+    const params = new URLSearchParams(href.split("?")[1]);
+    expect(params.get("originKind")).toBe("home");
+    expect(params.get("originHref")).toBe("/");
   });
 });

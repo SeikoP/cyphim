@@ -7,7 +7,6 @@ export interface AppRuntimeCapabilities {
   offlineLocalPipeline: boolean;
   offlineAndroidNative: boolean;
   offlineServerPipeline: boolean;
-  supportsAndroidNativePlayback: boolean;
   directHls: boolean;
   nativeHls: boolean;
   localStorage: boolean;
@@ -48,7 +47,6 @@ export function detectAppRuntimeCapabilities(config: AppRuntimeConfig): AppRunti
     offlineLocalPipeline,
     offlineAndroidNative,
     offlineServerPipeline,
-    supportsAndroidNativePlayback: config.androidNativePlaybackEnabled,
     directHls: typeof MediaSource !== "undefined",
     nativeHls: canUseNativeHls(),
     localStorage: canUseLocalStorage(),

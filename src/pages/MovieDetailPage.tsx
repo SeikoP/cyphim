@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
+import {
+  appendAndroidOriginToSearchParams,
+  createAndroidNavigationOrigin,
+  getLocationHref,
+  navigateBackWithFallback,
+  resolveAndroidOriginFromLocationState,
+  useAndroidBackHandler,
+} from "../lib/android-navigation";
 import { mediaRuntime } from "../runtime";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getCategoryMovies, getMovieDetail, getNewMovies, getPosterUrl, searchMovies } from "../services/api";
@@ -25,6 +33,9 @@ import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud }
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 
 const EPISODES_PER_GROUP = 24;
+const ANDROID_EPISODE_WINDOW_SIZE = 60;
+const ANDROID_LARGE_EPISODE_RANGE_SIZE = 100;
+const ANDROID_LARGE_EPISODE_THRESHOLD = 180;
 const RELATED_MOVIES_LIMIT = 8;
 const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
 const RELATED_FALLBACK_CATEGORY_SLUGS = ["hanh-dong", "tam-ly", "tinh-cam", "hoat-hinh"];
@@ -135,6 +146,8 @@ export function MovieDetailPage() {
   useEpisodeTrackerSnapshot();
   const runtimeStatus = useRuntimeStatus();
   const { slug = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [detail, setDetail] = useState<MovieDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -152,9 +165,17 @@ export function MovieDetailPage() {
   const [translatedDescription, setTranslatedDescription] = useState("");
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
+  const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
+  const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(0);
+  const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState("");
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
   const [isRelatedLoading, setIsRelatedLoading] = useState(false);
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const fallbackCatalogHref = "/danh-sach/phim-moi-cap-nhat";
+  const androidOrigin = useMemo(
+    () => resolveAndroidOriginFromLocationState(location.state),
+    [location.state]
+  );
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -446,6 +467,32 @@ export function MovieDetailPage() {
     };
   }, [currentMovieSlug, detail, isAndroidCompact, relatedSearchQueries]);
 
+  useEffect(() => {
+    if (!isAndroidCompact) return;
+    if (servers.length === 0) {
+      setSelectedAndroidServerName("");
+      setAndroidEpisodeWindowStart(0);
+      setAndroidEpisodeJumpInput("");
+      return;
+    }
+    setSelectedAndroidServerName((current) => {
+      if (current && servers.some((server) => server.name === current)) {
+        return current;
+      }
+      return servers[0]?.name || "";
+    });
+  }, [isAndroidCompact, servers]);
+
+  useEffect(() => {
+    if (!isAndroidCompact) return;
+    setAndroidEpisodeWindowStart(0);
+    setAndroidEpisodeJumpInput("");
+  }, [isAndroidCompact, selectedAndroidServerName, slug]);
+
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)
+  );
+
   if (loading) {
     return (
       <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
@@ -497,6 +544,10 @@ export function MovieDetailPage() {
       posterUrl: poster || "",
       serverName,
     });
+    appendAndroidOriginToSearchParams(
+      params,
+      createAndroidNavigationOrigin("detail", getLocationHref(location), movie.slug)
+    );
     return `/player?${params.toString()}`;
   };
 
@@ -669,6 +720,235 @@ export function MovieDetailPage() {
     }
     return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
   };
+
+  if (isAndroidCompact) {
+    const androidServer = servers.find((server) => server.name === selectedAndroidServerName) || servers[0] || null;
+    const androidEpisodes = androidServer?.items.filter((episode) => episode.link_embed || episode.link_m3u8) || [];
+    const androidEpisodeCount = androidEpisodes.length;
+    const useLargeEpisodeNavigator = androidEpisodeCount >= ANDROID_LARGE_EPISODE_THRESHOLD;
+    const androidWindowSize = useLargeEpisodeNavigator ? ANDROID_EPISODE_WINDOW_SIZE : Math.max(ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeCount || ANDROID_EPISODE_WINDOW_SIZE);
+    const clampedWindowStart = Math.min(
+      Math.max(0, androidEpisodeWindowStart),
+      Math.max(0, androidEpisodeCount - androidWindowSize)
+    );
+    const visibleAndroidEpisodes = androidEpisodes.slice(clampedWindowStart, clampedWindowStart + androidWindowSize);
+    const activeEpisodeWindow = {
+      start: clampedWindowStart,
+      end: Math.min(androidEpisodeCount, clampedWindowStart + androidWindowSize),
+    };
+    const androidEpisodeRanges = useLargeEpisodeNavigator
+      ? Array.from({ length: Math.ceil(androidEpisodeCount / ANDROID_LARGE_EPISODE_RANGE_SIZE) }, (_, index) => {
+          const start = index * ANDROID_LARGE_EPISODE_RANGE_SIZE;
+          return {
+            start,
+            end: Math.min(androidEpisodeCount, start + ANDROID_LARGE_EPISODE_RANGE_SIZE),
+          };
+        })
+      : [];
+    const jumpToAndroidEpisode = (targetEpisodeNumber: number) => {
+      const clampedTarget = Math.min(androidEpisodeCount, Math.max(1, targetEpisodeNumber));
+      const targetIndex = clampedTarget - 1;
+      const nextWindowStart = Math.floor(targetIndex / androidWindowSize) * androidWindowSize;
+      setAndroidEpisodeWindowStart(nextWindowStart);
+      setAndroidEpisodeJumpInput(String(clampedTarget));
+    };
+
+    return (
+      <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
+        <div className="cp-reveal" style={{ animationDelay: "10ms" }}>
+          <button
+            type="button"
+            onClick={() => navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)}
+            className="cp-btn cp-btn-ghost min-h-11 text-sm"
+          >
+            Quay lại
+          </button>
+        </div>
+        <div className="cp-detail-section cp-reveal p-4">
+          <div className="flex gap-3">
+            <div className="h-32 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#1b2130]">
+              {poster ? (
+                <img src={poster} alt={decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)} className="h-full w-full object-cover" loading="lazy" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-slate-500">CyPhim</div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="cp-eyebrow">Xem phim</p>
+              <h1 className="mt-2 line-clamp-2 text-xl font-semibold text-white">
+                {decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)}
+              </h1>
+              <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                {movie.year && <span className="cp-chip">{movie.year}</span>}
+                {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
+                <span className="cp-chip">{statusMeta.statusLabel}</span>
+              </div>
+              <p className="mt-3 line-clamp-3 text-sm text-slate-300">
+                {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {firstPlayableEpisodeTarget ? (
+              <Link
+                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
+                className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
+              >
+                Xem ngay
+              </Link>
+            ) : (
+              <span className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm opacity-60">Chưa có nguồn phát</span>
+            )}
+            <button
+              type="button"
+              onClick={() => onToggleFavorite()}
+              className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm"
+            >
+              {favorite ? "Bỏ lưu" : "Lưu phim"}
+            </button>
+          </div>
+        </div>
+
+        <div id="danh-sach-tap" className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Phát ngay</p>
+              <h2 className="cp-title-section mt-1">Danh sách tập</h2>
+            </div>
+            <span className="cp-chip">{totalPlayableEpisodes} tập</span>
+          </div>
+
+          {servers.length > 1 && (
+            <details className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+              <summary className="cursor-pointer list-none text-sm font-semibold text-white">
+                Chọn server: {androidServer?.name || "Mặc định"}
+              </summary>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {servers.map((server) => (
+                  <button
+                    key={server.name}
+                    type="button"
+                    onClick={() => setSelectedAndroidServerName(server.name)}
+                    className={`cp-btn text-xs ${androidServer?.name === server.name ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                  >
+                    {server.name}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {downloadMessage && (
+            <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
+              {downloadMessage}
+            </p>
+          )}
+
+          {useLargeEpisodeNavigator && (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="min-w-0 flex-1">
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={androidEpisodeCount}
+                    value={androidEpisodeJumpInput}
+                    onChange={(event) => setAndroidEpisodeJumpInput(event.target.value)}
+                    className="cp-input h-11 w-full"
+                    placeholder={`1 - ${androidEpisodeCount}`}
+                    aria-label="Nhảy tới tập"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = Number(androidEpisodeJumpInput);
+                    if (!Number.isFinite(parsed) || parsed <= 0) return;
+                    jumpToAndroidEpisode(parsed);
+                  }}
+                  className="cp-btn cp-btn-primary min-h-11 px-4 text-sm"
+                >
+                  Đi tới
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-400">
+                Đang xem cửa sổ tập {activeEpisodeWindow.start + 1}-{activeEpisodeWindow.end} trong tổng {androidEpisodeCount} tập.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {androidEpisodeRanges.map((range) => {
+                  const active = activeEpisodeWindow.start >= range.start && activeEpisodeWindow.start < range.end;
+                  return (
+                    <button
+                      key={`${range.start}-${range.end}`}
+                      type="button"
+                      onClick={() => setAndroidEpisodeWindowStart(range.start)}
+                      className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                    >
+                      {range.start + 1}-{range.end}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-2">
+            {androidEpisodes.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+                Chưa có tập khả dụng trên server này.
+              </div>
+            ) : (
+              visibleAndroidEpisodes.map((episode, index) => {
+                const absoluteIndex = activeEpisodeWindow.start + index;
+                return (
+                <Link
+                  key={`${androidServer?.name}-${episode.slug || episode.name || absoluteIndex}`}
+                  to={buildEpisodePlayerHref(androidServer?.name || "", episode)}
+                  className="cp-soft-row flex items-center justify-between gap-3 p-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-white">{formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`)}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">{androidServer?.name || "Mặc định"} · Tập #{absoluteIndex + 1}</p>
+                  </div>
+                  <span className="cp-btn cp-btn-primary px-3 py-2 text-xs">Phát</span>
+                </Link>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Xem tiếp theo</p>
+              <h2 className="cp-title-section mt-1">Có thể bạn cũng thích</h2>
+            </div>
+          </div>
+
+          {isRelatedLoading ? (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <LoadingSkeleton key={index} rows={4} />
+              ))}
+            </div>
+          ) : relatedMovies.length > 0 ? (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              {relatedMovies.map((relatedMovie) => (
+                <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} compact />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+              Chưa lấy được gợi ý phù hợp.
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-8">
