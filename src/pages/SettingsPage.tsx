@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
@@ -13,7 +13,7 @@ import { decodeUnicode, getTaxonomyOptions, type OPhimSortField, type OPhimSortT
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
 import { buildCatalogBrowseHref, CATALOG_LIST_TYPE_LABELS } from "../services/personalization";
-import type { AppTone } from "../types/movie";
+import type { AppTone, CatalogDefaultListType, CatalogDefaultSortField, CatalogDefaultSortType } from "../types/movie";
 
 type SettingsTab = "playback" | "browse" | "notifications" | "device" | "advanced";
 
@@ -23,6 +23,12 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
   { id: "notifications", label: "Tài khoản & Đồng bộ", desc: "Đăng nhập, danh sách xem và cloud sync." },
   { id: "device", label: "Dữ liệu & Thiết bị", desc: "Cache, tải xuống và trạng thái thiết bị." },
   { id: "advanced", label: "Nâng cao", desc: "Runtime, recovery, scheduler và storage." },
+];
+
+const ANDROID_SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
+  { id: "playback", label: "Phát lại", desc: "Chất lượng, âm lượng, resume và autoplay." },
+  { id: "device", label: "Tải xuống", desc: "Quản lý cache phát lại và tải xuống trên thiết bị này." },
+  { id: "notifications", label: "Tài khoản", desc: "Đăng nhập và đồng bộ thư viện cá nhân." },
 ];
 
 const SORT_OPTIONS: Array<{ value: `${OPhimSortField}:${OPhimSortType}`; label: string }> = [
@@ -38,6 +44,15 @@ const APP_TONE_OPTIONS: Array<{ value: AppTone; label: string; description: stri
   { value: "ocean", label: "Xanh lam", description: "Mát hơn, sáng rõ hơn ở các điểm nhấn và nút chính." },
   { value: "jade", label: "Ngọc lục", description: "Êm hơn, hiện đại hơn, giảm cảm giác đỏ gắt toàn trang." },
 ];
+
+const FEATURED_BROWSE_COUNTRY_SLUGS = ["han-quoc", "trung-quoc", "nhat-ban", "au-my", "thai-lan", "viet-nam"];
+const FEATURED_BROWSE_CATEGORY_SLUGS = ["hanh-dong", "tinh-cam", "co-trang", "kinh-di", "hoat-hinh", "vien-tuong"];
+
+function getCatalogSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): string {
+  if (sortField === "modified.time") return "Mới cập nhật";
+  if (sortField === "_id") return "Mới thêm";
+  return sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất";
+}
 
 function PreferencePill({
   active,
@@ -71,14 +86,16 @@ function SettingsSection({
   eyebrow,
   children,
   action,
+  sectionId,
 }: {
   title: string;
   eyebrow?: string;
   children: ReactNode;
   action?: ReactNode;
+  sectionId?: string;
 }) {
   return (
-    <div className="cp-detail-section cp-reveal p-4 sm:p-5">
+    <div id={sectionId} className="cp-detail-section cp-reveal p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {eyebrow && <p className="cp-eyebrow">{eyebrow}</p>}
@@ -92,6 +109,7 @@ function SettingsSection({
 }
 
 export function SettingsPage({ initialTab = "playback" }: { initialTab?: SettingsTab }) {
+  const location = useLocation();
   const { user } = useAuth();
   const { settings, loading, updateAppTone, updateHomeSpotlightSource, updateHomePreviewDensity, updateCatalogDefaultListType, updateCatalogDefaultSort, updateCatalogDefaultCountry, updateCatalogDefaultCategory } = useSettings();
   const runtimeStatus = useRuntimeStatus();
@@ -107,6 +125,25 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const recoveryEntries = Object.entries(getPlaybackRecoverySnapshot());
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const visibleTabs = isAndroidCompact ? ANDROID_SETTINGS_TABS : SETTINGS_TABS;
+  const settingsSearchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const requestedTab = settingsSearchParams.get("tab");
+  const requestedSection = settingsSearchParams.get("section");
+
+  useEffect(() => {
+    if (!requestedTab) return;
+    if (visibleTabs.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab as SettingsTab);
+    }
+  }, [requestedTab, visibleTabs]);
+
+  useEffect(() => {
+    if (!requestedSection) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(requestedSection)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, requestedSection]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +168,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     };
   }, []);
 
+  useEffect(() => {
+    if (visibleTabs.some((tab) => tab.id === activeTab)) return;
+    setActiveTab(visibleTabs[0]?.id ?? "playback");
+  }, [activeTab, visibleTabs]);
+
   const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
     listType: settings.catalog_default_list_type,
     sortField: settings.catalog_default_sort_field,
@@ -144,6 +186,44 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     settings.catalog_default_sort_field,
     settings.catalog_default_sort_type,
   ]);
+
+  const defaultCountryLabel = useMemo(
+    () => countryOptions.find((item) => item.slug === settings.catalog_default_country)?.name || settings.catalog_default_country,
+    [countryOptions, settings.catalog_default_country]
+  );
+  const defaultCategoryLabel = useMemo(
+    () => categoryOptions.find((item) => item.slug === settings.catalog_default_category)?.name || settings.catalog_default_category,
+    [categoryOptions, settings.catalog_default_category]
+  );
+  const defaultCatalogSortLabel = useMemo(
+    () => getCatalogSortLabel(settings.catalog_default_sort_field, settings.catalog_default_sort_type),
+    [settings.catalog_default_sort_field, settings.catalog_default_sort_type]
+  );
+  const defaultBrowseTitle = useMemo(() => {
+    const listLabel = CATALOG_LIST_TYPE_LABELS[settings.catalog_default_list_type];
+    if (defaultCountryLabel) return `${listLabel} · ${defaultCountryLabel}`;
+    if (defaultCategoryLabel) return `${listLabel} · ${defaultCategoryLabel}`;
+    return listLabel;
+  }, [defaultCategoryLabel, defaultCountryLabel, settings.catalog_default_list_type]);
+  const defaultBrowseSummary = useMemo(() => {
+    const scopeLabel = defaultCountryLabel || defaultCategoryLabel || "không khóa quốc gia hay thể loại";
+    return `Preset Đi thẳng hiện sẽ mở ${CATALOG_LIST_TYPE_LABELS[settings.catalog_default_list_type].toLowerCase()}, ưu tiên ${scopeLabel} và giữ nhịp sắp xếp ${defaultCatalogSortLabel.toLowerCase()}.`;
+  }, [defaultCatalogSortLabel, defaultCategoryLabel, defaultCountryLabel, settings.catalog_default_list_type]);
+  const browseSyncChips = useMemo(() => {
+    const chips = ["Lưu cục bộ ngay"];
+    if (user && runtimeStatus?.config.cloudEnabled) chips.push("Sync cloud tự động");
+    else if (user) chips.push("Cloud đang suy giảm");
+    else chips.push("Đăng nhập để sync cloud");
+    return chips;
+  }, [runtimeStatus?.config.cloudEnabled, user]);
+  const featuredBrowseCountries = useMemo(
+    () => countryOptions.filter((item) => FEATURED_BROWSE_COUNTRY_SLUGS.includes(item.slug)).slice(0, 6),
+    [countryOptions]
+  );
+  const featuredBrowseCategories = useMemo(
+    () => categoryOptions.filter((item) => FEATURED_BROWSE_CATEGORY_SLUGS.includes(item.slug)).slice(0, 6),
+    [categoryOptions]
+  );
 
   const handleManualSync = async () => {
     if (!user) {
@@ -223,11 +303,17 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
           user ? "Sync thủ công" : "Chưa liên kết tài khoản",
         ];
       case "device":
-        return [
-          `Thiết bị ${runtimeStatus?.config.device || "unknown"}`,
-          runtimeStatus?.capabilities.offlineDownload ? "Offline sẵn sàng" : "Offline chưa sẵn sàng",
-          runtimeStatus?.config.offlineDownloadProvider ? `Provider ${runtimeStatus.config.offlineDownloadProvider}` : "Chưa có provider",
-        ];
+        return isAndroidCompact
+          ? [
+              runtimeStatus?.capabilities.offlineDownload ? "Tải xuống sẵn sàng" : "Tải xuống chưa sẵn sàng",
+              "Quản lý cache phát lại",
+              "Thiết bị hiện tại",
+            ]
+          : [
+              `Thiết bị ${runtimeStatus?.config.device || "unknown"}`,
+              runtimeStatus?.capabilities.offlineDownload ? "Offline sẵn sàng" : "Offline chưa sẵn sàng",
+              runtimeStatus?.config.offlineDownloadProvider ? `Provider ${runtimeStatus.config.offlineDownloadProvider}` : "Chưa có provider",
+            ];
       case "advanced":
         return [
           `Runtime issues ${runtimeStatus?.issues.length ?? 0}`,
@@ -237,9 +323,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       default:
         return [];
     }
-  }, [activeTab, countryOptions, recoveryEntries.length, runtimeStatus, schedulerTasks.length, settings, user]);
+  }, [activeTab, countryOptions, isAndroidCompact, recoveryEntries.length, runtimeStatus, schedulerTasks.length, settings, user]);
 
-  const activeTabMeta = SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0];
+  const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) ?? visibleTabs[0];
 
   const renderPlaybackTab = () => (
     <SettingsSection title="Tùy chọn phát lại" eyebrow="Phát lại">
@@ -298,94 +384,210 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       <SettingsSection
         title="Điểm vào Khám phá mặc định"
         eyebrow="Duyệt phim"
-        action={
-          <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-sm">
-            Mở đúng cấu hình này
-          </Link>
-        }
+        sectionId="catalog-defaults"
       >
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-2">
-            <label htmlFor="catalog-default-list" className="block text-sm font-medium text-slate-200">
-              Danh sách mặc định
-            </label>
-            <select
-              id="catalog-default-list"
-              value={settings.catalog_default_list_type}
-              onChange={(event) => void updateCatalogDefaultListType(event.target.value as keyof typeof CATALOG_LIST_TYPE_LABELS)}
-              className="cp-select"
-            >
-              {Object.entries(CATALOG_LIST_TYPE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+          <article className="rounded-[1.45rem] border border-cinema-accent/20 bg-[linear-gradient(145deg,rgba(229,9,20,0.14),rgba(15,23,42,0.9)_58%,rgba(15,23,42,0.98))] p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="cp-eyebrow">Preset Đi thẳng</p>
+                <h3 className="mt-2 text-xl font-semibold text-white sm:text-[1.65rem]">{defaultBrowseTitle}</h3>
+                <p className="mt-2 max-w-2xl text-sm text-slate-300">{defaultBrowseSummary}</p>
+              </div>
+              <span className="cp-chip cp-chip-active">Theo cài đặt</span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <span className="cp-chip cp-chip-active">{CATALOG_LIST_TYPE_LABELS[settings.catalog_default_list_type]}</span>
+              <span className="cp-chip">{defaultCatalogSortLabel}</span>
+              {defaultCountryLabel && <span className="cp-chip">{defaultCountryLabel}</span>}
+              {defaultCategoryLabel && <span className="cp-chip">{defaultCategoryLabel}</span>}
+              {!defaultCountryLabel && !defaultCategoryLabel && <span className="cp-chip cp-chip-soft">Không khóa thêm</span>}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link to={defaultCatalogHref} className="cp-btn cp-btn-primary text-sm">
+                Mở preset này
+              </Link>
+              <Link to={`${location.pathname}?tab=browse&section=catalog-defaults`} className="cp-btn cp-btn-ghost text-sm">
+                Chỉnh ngay bên dưới
+              </Link>
+            </div>
+          </article>
 
-          <div className="space-y-2">
-            <label htmlFor="catalog-default-sort" className="block text-sm font-medium text-slate-200">
-              Sắp xếp mặc định
-            </label>
-            <select
-              id="catalog-default-sort"
-              value={`${settings.catalog_default_sort_field}:${settings.catalog_default_sort_type}`}
-              onChange={(event) => {
-                const [sortField, sortType] = event.target.value.split(":") as [OPhimSortField, OPhimSortType];
-                void updateCatalogDefaultSort(sortField, sortType);
-              }}
-              className="cp-select"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
+          <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-sm font-semibold text-white">Lưu & đồng bộ</p>
+            <p className="mt-2 text-sm text-slate-300">
+              Đây là lối mở mặc định của riêng bạn. Chỉ cần chỉnh một lần, app sẽ nhớ đúng nhịp duyệt phim ở những lần sau.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {browseSyncChips.map((chip) => (
+                <span key={chip} className="cp-chip">{chip}</span>
               ))}
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="catalog-default-country" className="block text-sm font-medium text-slate-200">
-              Quốc gia ưu tiên
-            </label>
-            <select
-              id="catalog-default-country"
-              value={settings.catalog_default_country}
-              onChange={(event) => void updateCatalogDefaultCountry(event.target.value)}
-              className="cp-select"
-            >
-              <option value="">Không khóa quốc gia</option>
-              {countryOptions.map((item) => (
-                <option key={item.slug} value={item.slug}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="catalog-default-category" className="block text-sm font-medium text-slate-200">
-              Thể loại ưu tiên
-            </label>
-            <select
-              id="catalog-default-category"
-              value={settings.catalog_default_category}
-              onChange={(event) => void updateCatalogDefaultCategory(event.target.value)}
-              className="cp-select"
-            >
-              <option value="">Không khóa thể loại</option>
-              {categoryOptions.map((item) => (
-                <option key={item.slug} value={item.slug}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {user ? (
+                <button
+                  type="button"
+                  onClick={handleManualSync}
+                  disabled={syncing || Boolean(runtimeStatus && !runtimeStatus.config.cloudEnabled)}
+                  className="cp-btn cp-btn-ghost text-sm"
+                >
+                  {syncing ? "Đang sync..." : "Đồng bộ cài đặt"}
+                </button>
+              ) : (
+                <Link to="/auth" className="cp-btn cp-btn-ghost text-sm">
+                  Đăng nhập để sync
+                </Link>
+              )}
+            </div>
+            {syncMessage && (
+              <p className={`mt-3 text-sm ${syncMessage.startsWith("✓") ? "text-emerald-400" : syncMessage.startsWith("✗") ? "text-red-400" : "text-amber-400"}`}>
+                {syncMessage}
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
-          Route khám phá mặc định hiện tại:
-          <span className="mt-2 block font-mono text-xs text-slate-400">{defaultCatalogHref}</span>
+        <div className="mt-5 grid gap-4 xl:grid-cols-2">
+          <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-sm font-semibold text-white">Bắt đầu từ đâu</p>
+            <p className="mt-1 text-xs text-slate-400">Chọn loại danh sách sẽ mở ra đầu tiên khi bạn bấm Đi thẳng.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {Object.entries(CATALOG_LIST_TYPE_LABELS).map(([value, label]) => {
+                const isActive = settings.catalog_default_list_type === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => void updateCatalogDefaultListType(value as keyof typeof CATALOG_LIST_TYPE_LABELS)}
+                    className={`rounded-2xl border px-3 py-3 text-left transition ${
+                      isActive
+                        ? "border-cinema-accent/45 bg-cinema-accent/10 text-white"
+                        : "border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/20 hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-sm font-semibold text-white">Xếp phim theo nhịp nào</p>
+            <p className="mt-1 text-xs text-slate-400">Ưu tiên cảm giác mới cập nhật, mới thêm, hay lọc theo năm.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {SORT_OPTIONS.map((option) => {
+                const active = `${settings.catalog_default_sort_field}:${settings.catalog_default_sort_type}` === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => {
+                      const [sortField, sortType] = option.value.split(":") as [OPhimSortField, OPhimSortType];
+                      void updateCatalogDefaultSort(sortField, sortType);
+                    }}
+                    className={`rounded-2xl border px-3 py-3 text-left transition ${
+                      active
+                        ? "border-cinema-accent/45 bg-cinema-accent/10 text-white"
+                        : "border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/20 hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-sm font-semibold text-white">Quốc gia ưu tiên</p>
+            <p className="mt-1 text-xs text-slate-400">Không bắt buộc. Dùng khi bạn thường bắt đầu từ một khu vực quen thuộc.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void updateCatalogDefaultCountry("")}
+                className={`cp-chip ${settings.catalog_default_country ? "cp-chip-soft" : "cp-chip-active"}`}
+              >
+                Không khóa quốc gia
+              </button>
+              {featuredBrowseCountries.map((item) => (
+                <button
+                  key={item.slug}
+                  type="button"
+                  onClick={() => void updateCatalogDefaultCountry(item.slug)}
+                  className={`cp-chip ${settings.catalog_default_country === item.slug ? "cp-chip-active" : "cp-chip-soft"}`}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 space-y-2">
+              <label htmlFor="catalog-default-country" className="block text-sm font-medium text-slate-200">
+                Chọn từ toàn bộ quốc gia
+              </label>
+              <select
+                id="catalog-default-country"
+                value={settings.catalog_default_country}
+                onChange={(event) => void updateCatalogDefaultCountry(event.target.value)}
+                className="cp-select"
+              >
+                <option value="">Không khóa quốc gia</option>
+                {countryOptions.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-sm font-semibold text-white">Thể loại ưu tiên</p>
+            <p className="mt-1 text-xs text-slate-400">Dùng khi bạn muốn mở thẳng đúng vibe quen thuộc thay vì quét toàn thư viện.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void updateCatalogDefaultCategory("")}
+                className={`cp-chip ${settings.catalog_default_category ? "cp-chip-soft" : "cp-chip-active"}`}
+              >
+                Không khóa thể loại
+              </button>
+              {featuredBrowseCategories.map((item) => (
+                <button
+                  key={item.slug}
+                  type="button"
+                  onClick={() => void updateCatalogDefaultCategory(item.slug)}
+                  className={`cp-chip ${settings.catalog_default_category === item.slug ? "cp-chip-active" : "cp-chip-soft"}`}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 space-y-2">
+              <label htmlFor="catalog-default-category" className="block text-sm font-medium text-slate-200">
+                Chọn từ toàn bộ thể loại
+              </label>
+              <select
+                id="catalog-default-category"
+                value={settings.catalog_default_category}
+                onChange={(event) => void updateCatalogDefaultCategory(event.target.value)}
+                className="cp-select"
+              >
+                <option value="">Không khóa thể loại</option>
+                {categoryOptions.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+          <p className="text-sm font-semibold text-white">App sẽ mở đúng route này</p>
+          <p className="mt-1 text-xs text-slate-400">Đây là đường dẫn hiện tại mà preset Đi thẳng sẽ dùng khi bạn mở Khám phá theo mặc định.</p>
+          <span className="mt-3 block overflow-x-auto font-mono text-xs text-slate-400">{defaultCatalogHref}</span>
         </div>
       </SettingsSection>
     </div>
@@ -393,61 +595,146 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   const renderNotificationsTab = () => (
     <div className="space-y-4">
-      <SettingsSection title="Đồng bộ Cloud" eyebrow="Tài khoản">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          {user ? (
-            <>
-              <p className="text-sm text-slate-300">
-                Đăng nhập: <span className="text-white">{user.email}</span>
-              </p>
+      <SettingsSection title={isAndroidCompact ? "Tài khoản hiện tại" : "Đồng bộ Cloud"} eyebrow="Tài khoản">
+        {isAndroidCompact ? (
+          <div className="space-y-3">
+            <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cinema-accent/80">Tài khoản đang dùng</p>
+              {user ? (
+                <>
+                  <p className="mt-2 text-lg font-semibold text-white">{decodeUnicode(user.email || "Đã đăng nhập")}</p>
+                  <p className="mt-1 text-sm text-slate-300">Thiết bị này đang liên kết với thư viện cloud cá nhân của bạn.</p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-2 text-lg font-semibold text-white">Chưa đăng nhập</p>
+                  <p className="mt-1 text-sm text-slate-300">Hiện app chỉ lưu lịch sử, yêu thích và cài đặt trên đúng thiết bị này.</p>
+                </>
+              )}
+            </div>
+
+            <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+              <p className="text-sm font-semibold text-white">Trạng thái kết nối</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleManualSync}
-                  disabled={syncing || (runtimeStatus ? !runtimeStatus.config.cloudEnabled : false)}
-                  className="cp-btn cp-btn-primary text-sm"
-                >
-                  {syncing ? "Đang đồng bộ..." : "Đồng bộ ngay"}
-                </button>
-                <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost text-sm">
-                  Mở danh sách xem
-                </Link>
+                <span className={`cp-chip ${user ? "cp-chip-active" : "cp-chip-soft"}`}>
+                  {user ? "Đã liên kết tài khoản" : "Chưa liên kết"}
+                </span>
+                <span className={`cp-chip ${runtimeStatus?.config.cloudEnabled ? "cp-chip-active" : "cp-chip-soft"}`}>
+                  {runtimeStatus?.config.cloudEnabled ? "Cloud đang kết nối" : "Cloud đang suy giảm"}
+                </span>
+                <span className="cp-chip">
+                  {user && runtimeStatus?.config.cloudEnabled ? "Có thể đồng bộ đa thiết bị" : "Chỉ lưu trên thiết bị này"}
+                </span>
               </div>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-slate-300">
-                Bạn chưa đăng nhập. Đăng nhập để đồng bộ lịch sử xem, yêu thích và cài đặt giữa nhiều thiết bị.
+              <p className="mt-3 text-sm text-slate-300">
+                {user
+                  ? runtimeStatus?.config.cloudEnabled
+                    ? "Lịch sử xem, yêu thích và cài đặt sẽ được giữ đồng bộ khi bạn dùng cùng tài khoản trên thiết bị khác."
+                    : "Tài khoản vẫn còn đăng nhập, nhưng kết nối cloud hiện không ổn định nên dữ liệu có thể tạm chỉ lưu cục bộ."
+                  : "Đăng nhập để xem rõ bạn đang dùng tài khoản nào và mang dữ liệu cá nhân sang thiết bị khác."}
               </p>
-              <Link to="/auth" className="cp-btn cp-btn-primary mt-3 text-sm">
-                Đăng nhập để đồng bộ
-              </Link>
-            </>
-          )}
-          {syncMessage && (
-            <p className={`mt-3 text-sm ${syncMessage.startsWith("✓") ? "text-emerald-400" : syncMessage.startsWith("✗") ? "text-red-400" : "text-amber-400"}`}>
-              {syncMessage}
-            </p>
-          )}
-        </div>
+            </div>
+
+            <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
+              <p className="text-sm font-semibold text-white">Hành động nhanh</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {user ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleManualSync}
+                      disabled={syncing || (runtimeStatus ? !runtimeStatus.config.cloudEnabled : false)}
+                      className="cp-btn cp-btn-primary text-sm"
+                    >
+                      {syncing ? "Đang đồng bộ..." : "Đồng bộ ngay"}
+                    </button>
+                    <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost text-sm">
+                      Mở danh sách xem
+                    </Link>
+                  </>
+                ) : (
+                  <Link to="/auth" className="cp-btn cp-btn-primary text-sm">
+                    Đăng nhập để đồng bộ
+                  </Link>
+                )}
+              </div>
+              {syncMessage && (
+                <p className={`mt-3 text-sm ${syncMessage.startsWith("✓") ? "text-emerald-400" : syncMessage.startsWith("✗") ? "text-red-400" : "text-amber-400"}`}>
+                  {syncMessage}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            {user ? (
+              <>
+                <p className="text-sm text-slate-300">
+                  Đăng nhập: <span className="text-white">{user.email}</span>
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleManualSync}
+                    disabled={syncing || (runtimeStatus ? !runtimeStatus.config.cloudEnabled : false)}
+                    className="cp-btn cp-btn-primary text-sm"
+                  >
+                    {syncing ? "Đang đồng bộ..." : "Đồng bộ ngay"}
+                  </button>
+                  <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost text-sm">
+                    Mở danh sách xem
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-slate-300">
+                  Bạn chưa đăng nhập. Đăng nhập để đồng bộ lịch sử xem, yêu thích và cài đặt giữa nhiều thiết bị.
+                </p>
+                <Link to="/auth" className="cp-btn cp-btn-primary mt-3 text-sm">
+                  Đăng nhập để đồng bộ
+                </Link>
+              </>
+            )}
+            {syncMessage && (
+              <p className={`mt-3 text-sm ${syncMessage.startsWith("✓") ? "text-emerald-400" : syncMessage.startsWith("✗") ? "text-red-400" : "text-amber-400"}`}>
+                {syncMessage}
+              </p>
+            )}
+          </div>
+        )}
       </SettingsSection>
     </div>
   );
 
   const renderDeviceTab = () => (
     <div className="space-y-4">
-      <SettingsSection title="Thiết bị hiện tại" eyebrow="Runtime gọn">
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="cp-chip">Mode: {runtimeStatus?.config.mode || "unknown"}</span>
-          <span className="cp-chip">Device: {runtimeStatus?.config.device || "unknown"}</span>
-          <span className="cp-chip">Cloud: {runtimeStatus?.config.cloudEnabled ? "Bật" : "Suy giảm"}</span>
-          <span className="cp-chip">Offline: {runtimeStatus?.capabilities.offlineDownload ? "Có" : "Không"}</span>
-          <span className="cp-chip">Provider: {runtimeStatus?.config.offlineDownloadProvider || "none"}</span>
-        </div>
-        {runtimeStatus?.config.device === "android" && (
-          <div className="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
-            Android offline ổn định nhất với nguồn HLS/m3u8 có thể remux ra file media. Các nguồn chỉ có embed có thể chưa tải offline ổn định.
+      <SettingsSection title={isAndroidCompact ? "Tải xuống trên thiết bị này" : "Thiết bị hiện tại"} eyebrow={isAndroidCompact ? "Tải xuống" : "Runtime gọn"}>
+        {isAndroidCompact ? (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-300">
+              Quản lý phần phát lại và tải xuống ngay trên thiết bị này. Các công cụ runtime nâng cao chỉ còn trên desktop.
+            </p>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="cp-chip">Thiết bị {runtimeStatus?.config.device || "unknown"}</span>
+              <span className="cp-chip">{runtimeStatus?.capabilities.offlineDownload ? "Tải xuống sẵn sàng" : "Tải xuống chưa sẵn sàng"}</span>
+            </div>
           </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="cp-chip">Mode: {runtimeStatus?.config.mode || "unknown"}</span>
+              <span className="cp-chip">Device: {runtimeStatus?.config.device || "unknown"}</span>
+              <span className="cp-chip">Cloud: {runtimeStatus?.config.cloudEnabled ? "Bật" : "Suy giảm"}</span>
+              <span className="cp-chip">Offline: {runtimeStatus?.capabilities.offlineDownload ? "Có" : "Không"}</span>
+              <span className="cp-chip">Provider: {runtimeStatus?.config.offlineDownloadProvider || "none"}</span>
+            </div>
+            {runtimeStatus?.config.device === "android" && (
+              <div className="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+                Android offline ổn định nhất với nguồn HLS/m3u8 có thể remux ra file media. Các nguồn chỉ có embed có thể chưa tải offline ổn định.
+              </div>
+            )}
+          </>
         )}
       </SettingsSection>
 
@@ -461,23 +748,25 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         {cacheMessage && <p className="mt-2 text-sm text-emerald-400">{cacheMessage}</p>}
       </SettingsSection>
 
-      <SettingsSection title="Quản trị cache runtime" eyebrow="Dữ liệu cục bộ">
-        <p className="mb-3 text-sm text-slate-400">
-          Xóa cache theo từng vùng dữ liệu khi TMDB, OPhim hoặc dữ liệu tổng hợp bị stale. Phần này không đụng vào lịch sử xem tiếp trừ khi bạn dùng mục cache phát video ở trên.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => handleClearRuntimeCacheScope("tmdb")} className="cp-btn cp-btn-ghost text-sm">
-            Xóa cache TMDB
-          </button>
-          <button type="button" onClick={() => handleClearRuntimeCacheScope("ophim")} className="cp-btn cp-btn-ghost text-sm">
-            Xóa cache OPhim
-          </button>
-          <button type="button" onClick={() => handleClearRuntimeCacheScope("all")} className="cp-btn cp-btn-ghost text-sm">
-            Xóa toàn bộ cache runtime
-          </button>
-        </div>
-        {cacheMessage && <p className="mt-2 text-sm text-emerald-400">{cacheMessage}</p>}
-      </SettingsSection>
+      {!isAndroidCompact && (
+        <SettingsSection title="Quản trị cache runtime" eyebrow="Dữ liệu cục bộ">
+          <p className="mb-3 text-sm text-slate-400">
+            Xóa cache theo từng vùng dữ liệu khi TMDB, OPhim hoặc dữ liệu tổng hợp bị stale. Phần này không đụng vào lịch sử xem tiếp trừ khi bạn dùng mục cache phát video ở trên.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => handleClearRuntimeCacheScope("tmdb")} className="cp-btn cp-btn-ghost text-sm">
+              Xóa cache TMDB
+            </button>
+            <button type="button" onClick={() => handleClearRuntimeCacheScope("ophim")} className="cp-btn cp-btn-ghost text-sm">
+              Xóa cache OPhim
+            </button>
+            <button type="button" onClick={() => handleClearRuntimeCacheScope("all")} className="cp-btn cp-btn-ghost text-sm">
+              Xóa toàn bộ cache runtime
+            </button>
+          </div>
+          {cacheMessage && <p className="mt-2 text-sm text-emerald-400">{cacheMessage}</p>}
+        </SettingsSection>
+      )}
     </div>
   );
 
@@ -669,8 +958,8 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       </div>
 
       <div className="cp-detail-section cp-reveal p-3 sm:p-4" style={{ animationDelay: "15ms" }}>
-        <div role="tablist" aria-label="Nhóm cài đặt" className="flex gap-2 overflow-x-auto pb-1">
-          {SETTINGS_TABS.map((tab) => (
+          <div role="tablist" aria-label="Nhóm cài đặt" className="flex gap-2 overflow-x-auto pb-1">
+          {visibleTabs.map((tab) => (
             <button
               key={tab.id}
               role="tab"

@@ -5,9 +5,13 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Header } from "./Header";
 
+const authState = {
+  user: null as { email: string } | null,
+};
+
 vi.mock("../contexts/AuthContext", () => ({
   useAuth: () => ({
-    user: null,
+    user: authState.user,
     signOut: vi.fn(),
   }),
 }));
@@ -29,6 +33,7 @@ vi.mock("../runtime/status/runtime-status", () => ({
     config: {
       uiProfile: "android-compact",
       device: "android",
+      cloudEnabled: true,
     },
     capabilities: {},
   }),
@@ -72,7 +77,21 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("Header android shell", () => {
-  it("renders bottom navigation and removes desktop keyboard hints", () => {
+  it("shows the compact login entry for guests", () => {
+    authState.user = null;
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Đăng nhập")).toBeTruthy();
+  });
+
+  it("renders the simplified task-first navigation", () => {
+    authState.user = { email: "user@example.com" };
+
     render(
       <MemoryRouter initialEntries={["/"]}>
         <Header />
@@ -80,10 +99,13 @@ describe("Header android shell", () => {
     );
 
     expect(screen.getByText("Trang chủ")).toBeTruthy();
-    expect(screen.getAllByText("Khám phá").length).toBeGreaterThan(0);
-    expect(screen.getByText("Tìm kiếm")).toBeTruthy();
-    expect(screen.getByText("Thư viện")).toBeTruthy();
-    expect(screen.getByText("Tìm phim, diễn viên hoặc thể loại")).toBeTruthy();
+    expect(screen.getByText("Khám phá")).toBeTruthy();
+    expect(screen.getByText("Tải xuống")).toBeTruthy();
+    expect(screen.getAllByText("Tài khoản").length).toBeGreaterThan(0);
+    expect(screen.getByText("user")).toBeTruthy();
+    expect(screen.getByText("Cloud bật")).toBeTruthy();
+    expect(screen.queryByText("Thư viện")).toBeNull();
+    expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();
   });
 });

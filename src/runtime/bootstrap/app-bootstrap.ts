@@ -88,6 +88,12 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
       ? `${event.error.message}${event.filename ? ` @ ${event.filename}:${event.lineno}:${event.colno}` : ""}`
       : event.message || "Lỗi runtime không xác định.";
     console.error("[window.error]", event.error ?? event.message);
+    if (window.__CYPHIM_APP_READY__) {
+      window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
+        detail: { message },
+      }));
+      return;
+    }
     diagnostics.showFatalError(message);
   });
 
@@ -99,6 +105,12 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
         ? reason
         : "Promise bị reject nhưng không được xử lý.";
     console.error("[window.unhandledrejection]", reason);
+    if (window.__CYPHIM_APP_READY__) {
+      window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
+        detail: { message },
+      }));
+      return;
+    }
     diagnostics.showFatalError(message);
   });
 }

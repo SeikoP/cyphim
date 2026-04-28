@@ -1,7 +1,9 @@
-import { Component, Suspense, lazy, useEffect, type ErrorInfo, type ReactNode } from "react";
-import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Component, Suspense, lazy, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
+import { RouteRecoveryBoundary } from "./components/RouteRecoveryBoundary";
+import { RouteRecoveryPanel } from "./components/RouteRecoveryPanel";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { importWithRetry } from "./lib/lazy-with-retry";
 import { getAppChromeRouteState } from "./lib/app-chrome";
@@ -46,7 +48,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "#070b14", color: "#e5e7eb", fontFamily: "system-ui,-apple-system,'Segoe UI',sans-serif" }}>
           <div style={{ maxWidth: 760, width: "100%", background: "rgba(15,23,42,.82)", border: "1px solid rgba(148,163,184,.28)", borderRadius: 14, padding: 22, boxShadow: "0 12px 30px rgba(2,6,23,.45)" }}>
             <h1 style={{ margin: "0 0 10px", fontSize: 22, lineHeight: 1.3, color: "#f87171" }}>CyPhim gặp lỗi runtime</h1>
-            <p style={{ margin: "0 0 8px", color: "#cbd5e1" }}>Ứng dụng đã khởi động nhưng bị lỗi trong lúc render hoặc mount.</p>
+            <p style={{ margin: "0 0 8px", color: "#cbd5e1" }}>Ứng dụng gặp lỗi nghiêm trọng ngay ở tầng shell hoặc bootstrap.</p>
             <p style={{ margin: 0, color: "#94a3b8", wordBreak: "break-word" }}>{this.state.errorMessage}</p>
           </div>
         </div>
@@ -57,6 +59,16 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage
   }
 }
 
+declare global {
+  interface Window {
+    __CYPHIM_APP_READY__?: boolean;
+  }
+}
+
+type RuntimeErrorEventDetail = {
+  message: string;
+};
+
 function RouteFallback() {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8">
@@ -66,6 +78,9 @@ function RouteFallback() {
 }
 
 function AppShell() {
+  const navigate = useNavigate();
+  const [routeRecoveryNonce, setRouteRecoveryNonce] = useState(0);
+  const [routeRecoveryMessage, setRouteRecoveryMessage] = useState<string | null>(null);
   const bootstrapWarning =
     typeof window !== "undefined" ? window.__CYPHIM_BOOTSTRAP_WARNING__ : undefined;
   const runtimeStatus = useRuntimeStatus();
@@ -80,8 +95,45 @@ function AppShell() {
     : undefined;
 
   useEffect(() => {
+    window.__CYPHIM_APP_READY__ = true;
     return startAppRuntimeServices();
   }, []);
+
+  useEffect(() => {
+    const onRuntimeError = (event: Event) => {
+      const detail = (event as CustomEvent<RuntimeErrorEventDetail>).detail;
+      setRouteRecoveryMessage(detail?.message || "Màn hình hiện tại vừa gặp lỗi runtime.");
+    };
+
+    window.addEventListener("cyphim:runtime-error", onRuntimeError as EventListener);
+    return () => {
+      window.removeEventListener("cyphim:runtime-error", onRuntimeError as EventListener);
+      window.__CYPHIM_APP_READY__ = false;
+    };
+  }, []);
+
+  const routeResetKey = `${location.pathname}${location.search}:${routeRecoveryNonce}`;
+  const handleRouteRecoveryError = (message: string) => {
+    setRouteRecoveryMessage(message);
+  };
+  const retryCurrentRoute = () => {
+    setRouteRecoveryMessage(null);
+    setRouteRecoveryNonce((value) => value + 1);
+  };
+  const recoverToHome = () => {
+    setRouteRecoveryMessage(null);
+    setRouteRecoveryNonce((value) => value + 1);
+    navigate("/");
+  };
+
+  const withRouteRecovery = (element: ReactNode) => (
+    <RouteRecoveryBoundary
+      resetKey={routeResetKey}
+      onError={({ message }) => handleRouteRecoveryError(message)}
+    >
+      {element}
+    </RouteRecoveryBoundary>
+  );
 
   return (
     <div
@@ -99,27 +151,35 @@ function AppShell() {
         </Suspense>
       )}
       <main className={showBottomNav ? "cp-app-shell__content cp-app-shell__content--with-bottom-nav" : "cp-app-shell__content"}>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/danh-sach/:slug" element={<CatalogPage />} />
-            <Route path="/dien-vien/:name" element={<ActorPage />} />
-            <Route path="/phim/:slug" element={<MovieDetailPage />} />
-            <Route path="/player" element={<PlayerPage />} />
-            <Route path="/tai-xuong" element={<DownloadsPage />} />
-            <Route path="/lich-su" element={<HistoryPage />} />
-            <Route path="/danh-sach-xem" element={<WatchlistPage />} />
-            <Route path="/tim-kiem" element={<SearchPage />} />
-            <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
-            <Route path="/cai-dat" element={<SettingsPage />} />
-            <Route path="/tai-khoan" element={<AccountHubPage />} />
-            <Route path="/the-loai/:slug" element={<CategoryPage type="the-loai" />} />
-            <Route path="/quoc-gia/:slug" element={<CategoryPage type="quoc-gia" />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route path="/xep-hang" element={<RankingPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+        {routeRecoveryMessage ? (
+          <RouteRecoveryPanel
+            message={routeRecoveryMessage}
+            onRetry={retryCurrentRoute}
+            onGoHome={recoverToHome}
+          />
+        ) : (
+          <Suspense fallback={<RouteFallback />}>
+            <Routes key={routeResetKey}>
+              <Route path="/" element={withRouteRecovery(<HomePage />)} />
+              <Route path="/danh-sach/:slug" element={withRouteRecovery(<CatalogPage />)} />
+              <Route path="/dien-vien/:name" element={withRouteRecovery(<ActorPage />)} />
+              <Route path="/phim/:slug" element={withRouteRecovery(<MovieDetailPage />)} />
+              <Route path="/player" element={withRouteRecovery(<PlayerPage />)} />
+              <Route path="/tai-xuong" element={withRouteRecovery(<DownloadsPage />)} />
+              <Route path="/lich-su" element={withRouteRecovery(<HistoryPage />)} />
+              <Route path="/danh-sach-xem" element={withRouteRecovery(<WatchlistPage />)} />
+              <Route path="/tim-kiem" element={withRouteRecovery(<SearchPage />)} />
+              <Route path="/tu-khoa/:keyword" element={withRouteRecovery(<KeywordPage />)} />
+              <Route path="/cai-dat" element={withRouteRecovery(<SettingsPage />)} />
+              <Route path="/tai-khoan" element={withRouteRecovery(<AccountHubPage />)} />
+              <Route path="/the-loai/:slug" element={withRouteRecovery(<CategoryPage type="the-loai" />)} />
+              <Route path="/quoc-gia/:slug" element={withRouteRecovery(<CategoryPage type="quoc-gia" />)} />
+              <Route path="/auth" element={withRouteRecovery(<AuthPage />)} />
+              <Route path="/xep-hang" element={withRouteRecovery(<RankingPage />)} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        )}
       </main>
     </div>
   );

@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+
+import { MemoryRouter } from "react-router-dom";
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { HomePage } from "./HomePage";
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      home_preview_density: "compact",
+      home_spotlight_source: "continue",
+      catalog_default_list_type: "phim-moi-cap-nhat",
+      catalog_default_sort_field: "modified.time",
+      catalog_default_sort_type: "desc",
+      catalog_default_country: "",
+      catalog_default_category: "",
+    },
+  }),
+}));
+
+vi.mock("../runtime/status/runtime-status", () => ({
+  useRuntimeStatus: () => ({
+    config: {
+      uiProfile: "android-compact",
+      device: "android",
+    },
+  }),
+}));
+
+vi.mock("../runtime/content/episode-tracker", () => ({
+  getEpisodeTrackerEntry: () => null,
+  useEpisodeTrackerSnapshot: () => {},
+}));
+
+vi.mock("../runtime/cache/runtime-cache", () => ({
+  readRuntimeCache: () => null,
+  writeRuntimeCache: vi.fn(),
+}));
+
+vi.mock("../services/cloud", () => ({
+  cloudUpsertFavorite: vi.fn(),
+  cloudRemoveFavorite: vi.fn(),
+}));
+
+vi.mock("../services/library", () => ({
+  getContinueWatching: () => [
+    {
+      movieSlug: "movie-1",
+      movieName: "Movie One",
+      episodeName: "Tập 3",
+      currentTime: 120,
+      duration: 600,
+      updatedAt: Date.now() - 60_000,
+      posterUrl: "poster-1.jpg",
+    },
+  ],
+  getFavorites: () => [],
+  onLibraryUpdated: () => () => {},
+  setFavorites: vi.fn(),
+  toggleFavorite: vi.fn(),
+}));
+
+vi.mock("../services/personalization", () => ({
+  buildCatalogBrowseHref: () => "/danh-sach/phim-moi-cap-nhat",
+  getHomePreviewLimit: () => 4,
+  pickHomeSpotlightSource: () => "continue",
+}));
+
+vi.mock("../services/api", () => ({
+  decodeUnicode: (value: string) => value,
+  getMovieGallery: vi.fn(),
+  getPosterUrl: () => "poster.jpg",
+  getTmdbPosterUrl: () => "tmdb-poster.jpg",
+  getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
+  getTmdbTrending: vi.fn().mockResolvedValue([
+    { id: 1, title: "Trending One", media_type: "tv", poster_path: "/one.jpg", release_date: "2024-01-01" },
+    { id: 2, title: "Trending Two", media_type: "movie", poster_path: "/two.jpg", release_date: "2023-01-01" },
+  ]),
+  getMovieDetail: vi.fn(),
+  TMDB_REGIONS: [],
+}));
+
+vi.mock("../services/text", () => ({
+  formatEpisodeLabel: (value: string) => value,
+}));
+
+describe("HomePage android compact", () => {
+  it("renders the reduced launch hub without desktop-heavy sections", async () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Xem tiếp")).toBeTruthy();
+    });
+
+    expect(screen.getByText("Đang nổi bật")).toBeTruthy();
+    expect(screen.queryByText("Xu hướng quốc tế")).toBeNull();
+    expect(screen.queryByText("Yêu thích")).toBeNull();
+  });
+});

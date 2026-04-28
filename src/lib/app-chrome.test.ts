@@ -11,16 +11,21 @@ describe("app chrome route state", () => {
     });
   });
 
-  it("enables sticky search on home and browse routes", () => {
-    expect(getAppChromeRouteState("/").showAndroidStickySearch).toBe(true);
-    expect(getAppChromeRouteState("/danh-sach/phim-moi-cap-nhat").showAndroidStickySearch).toBe(true);
+  it("keeps sticky search off for the simplified android shell", () => {
+    expect(getAppChromeRouteState("/").showAndroidStickySearch).toBe(false);
+    expect(getAppChromeRouteState("/danh-sach/phim-moi-cap-nhat").showAndroidStickySearch).toBe(false);
     expect(getAppChromeRouteState("/tim-kiem").showAndroidStickySearch).toBe(false);
   });
 
   it("maps major routes to the correct android bottom nav destination", () => {
     expect(getAppChromeRouteState("/").activeAndroidNav).toBe("home");
-    expect(getAppChromeRouteState("/the-loai/hanh-dong").activeAndroidNav).toBe("browse");
-    expect(getAppChromeRouteState("/tim-kiem").activeAndroidNav).toBe("search");
-    expect(getAppChromeRouteState("/danh-sach-xem").activeAndroidNav).toBe("library");
+    expect(getAppChromeRouteState("/tim-kiem").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/danh-sach/phim-moi-cap-nhat").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/the-loai/hanh-dong").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/quoc-gia/han-quoc").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/tu-khoa/one-piece").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/xep-hang").activeAndroidNav).toBe("discover");
+    expect(getAppChromeRouteState("/tai-xuong").activeAndroidNav).toBe("downloads");
+    expect(getAppChromeRouteState("/tai-khoan").activeAndroidNav).toBe("account");
   });
 });

@@ -184,4 +184,49 @@ describe("library continue watching", () => {
     expect(merged[0].resumeTime).toBe(513);
     expect(merged[0].duration).toBe(1400);
   });
+
+  it("giu lai episode slug khi cloud moi hon nhung thieu metadata", () => {
+    const merged = mergeContinueWatching(
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "poster-local.jpg",
+          episodeName: "1",
+          episodeSlug: "tap-1",
+          embedUrl: "https://embed.local/1",
+          m3u8Url: "https://stream.local/1.m3u8",
+          subtitleLangUsed: "vi",
+          qualityWatched: "1080p",
+          deviceName: "Desktop",
+          currentTime: 420,
+          resumeTime: 421,
+          duration: 1600,
+          updatedAt: 1000,
+        },
+      ],
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "1",
+          currentTime: 421,
+          resumeTime: 421,
+          duration: 1600,
+          updatedAt: 2000,
+        },
+      ]
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].updatedAt).toBe(2000);
+    expect(merged[0].episodeSlug).toBe("tap-1");
+    expect(merged[0].posterUrl).toBe("poster-local.jpg");
+    expect(merged[0].embedUrl).toBe("https://embed.local/1");
+    expect(merged[0].m3u8Url).toBe("https://stream.local/1.m3u8");
+    expect(merged[0].subtitleLangUsed).toBe("vi");
+    expect(merged[0].qualityWatched).toBe("1080p");
+    expect(merged[0].deviceName).toBe("Desktop");
+  });
 });

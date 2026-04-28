@@ -1,0 +1,165 @@
+package com.cyphim.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+internal fun applyPlayerImmersiveSystemBars(activity: Activity, enabled: Boolean) {
+  val window = activity.window
+  val decorView = window.decorView
+  WindowCompat.setDecorFitsSystemWindows(window, !enabled)
+
+  val controller = WindowInsetsControllerCompat(window, decorView)
+
+  if (enabled) {
+    @Suppress("DEPRECATION")
+    window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    @Suppress("DEPRECATION")
+    decorView.systemUiVisibility =
+      View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_FULLSCREEN or
+        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    controller.systemBarsBehavior =
+      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(WindowInsetsCompat.Type.systemBars())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      window.insetsController?.systemBarsBehavior =
+        android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      window.insetsController?.hide(WindowInsets.Type.systemBars())
+    }
+  } else {
+    @Suppress("DEPRECATION")
+    window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    @Suppress("DEPRECATION")
+    decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      window.insetsController?.show(WindowInsets.Type.systemBars())
+      controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+}
+
+class MainActivity : TauriActivity() {
+  private val keepAppImmersiveModeEnabled = true
+  private var isPlayerImmersiveModeEnabled = false
+  private var appWebView: WebView? = null
+  private val reapplyImmersiveModeRunnable = Runnable {
+    applyPlayerImmersiveMode()
+  }
+  private val webViewBackCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val webView = appWebView
+      if (webView?.canGoBack() == true) {
+        webView.goBack()
+        return
+      }
+
+      if (webView != null) {
+        webView.evaluateJavascript(
+          "(function(){try{return window.__CP_HANDLE_ANDROID_BACK__ ? (window.__CP_HANDLE_ANDROID_BACK__() ? 'handled' : 'unhandled') : 'unhandled';}catch(_){return 'unhandled';}})();"
+        ) { result ->
+          if (result?.trim('"') == "handled") {
+            return@evaluateJavascript
+          }
+          this.isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          this.isEnabled = true
+        }
+        return
+      }
+
+      this.isEnabled = false
+      onBackPressedDispatcher.onBackPressed()
+      this.isEnabled = true
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(this, webViewBackCallback)
+    observeSystemBars()
+    window.decorView.post { applyPlayerImmersiveMode() }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    applyPlayerImmersiveMode()
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    appWebView = webView
+    webView.post { applyPlayerImmersiveMode() }
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      applyPlayerImmersiveMode()
+    }
+  }
+
+  override fun onDestroy() {
+    window.decorView.removeCallbacks(reapplyImmersiveModeRunnable)
+    super.onDestroy()
+  }
+
+  fun setPlayerImmersiveModeEnabled(enabled: Boolean) {
+    isPlayerImmersiveModeEnabled = enabled
+    applyPlayerImmersiveMode()
+  }
+
+  private fun applyPlayerImmersiveMode() {
+    applyPlayerImmersiveSystemBars(this, shouldHideSystemBars())
+  }
+
+  private fun shouldHideSystemBars(): Boolean {
+    return keepAppImmersiveModeEnabled || isPlayerImmersiveModeEnabled
+  }
+
+  private fun observeSystemBars() {
+    val decorView = window.decorView
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      decorView.setOnApplyWindowInsetsListener { view, insets ->
+        if (
+          shouldHideSystemBars() &&
+            (
+              insets.isVisible(WindowInsets.Type.statusBars()) ||
+                insets.isVisible(WindowInsets.Type.navigationBars())
+              )
+        ) {
+          scheduleImmersiveReapply()
+        }
+        view.onApplyWindowInsets(insets)
+      }
+    }
+
+    @Suppress("DEPRECATION")
+    decorView.setOnSystemUiVisibilityChangeListener { visibility ->
+      val navigationBarVisible = visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+      val statusBarVisible = visibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+      if (shouldHideSystemBars() && (navigationBarVisible || statusBarVisible)) {
+        scheduleImmersiveReapply()
+      }
+    }
+  }
+
+  private fun scheduleImmersiveReapply() {
+    val decorView = window.decorView
+    decorView.removeCallbacks(reapplyImmersiveModeRunnable)
+    decorView.postDelayed(reapplyImmersiveModeRunnable, 180L)
+  }
+}

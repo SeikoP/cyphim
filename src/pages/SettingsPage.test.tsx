@@ -109,25 +109,26 @@ describe("SettingsPage", () => {
       </MemoryRouter>
     );
 
-  it("renders the new user-first tabs and removes the old android split toggles", () => {
+  it("renders only the consumer-facing android tabs", () => {
     const html = renderPage();
 
     expect(html).toContain("Phát lại");
-    expect(html).toContain("Khám phá");
-    expect(html).toContain("Tài khoản &amp; Đồng bộ");
-    expect(html).toContain("Dữ liệu &amp; Thiết bị");
-    expect(html).toContain("Nâng cao");
-    expect(html).not.toContain("Thiết bị &amp; tải xuống");
-    expect(html).not.toContain("Tài khoản &amp; dữ liệu");
+    expect(html).toContain("Tải xuống");
+    expect(html).toContain("Tài khoản");
+    expect(html).not.toContain("Khám phá");
+    expect(html).not.toContain("Nâng cao");
   });
 
-  it("renders the correct content for browse and notifications tabs", () => {
-    const browseHtml = renderPage("browse");
+  it("renders the correct content for notifications and playback tabs", () => {
     const notificationHtml = renderPage("notifications");
+    const deviceHtml = renderPage("device");
 
-    expect(browseHtml).toContain("Điểm vào Khám phá mặc định");
-    expect(notificationHtml).toContain("Đồng bộ Cloud");
-    expect(notificationHtml).not.toContain("Thông báo cá nhân hóa");
+    expect(notificationHtml).toContain("Tài khoản hiện tại");
+    expect(notificationHtml).toContain("user@example.com");
+    expect(notificationHtml).toContain("Cloud đang kết nối");
+    expect(notificationHtml).toContain("Có thể đồng bộ đa thiết bị");
+    expect(deviceHtml).toContain("Tải xuống trên thiết bị này");
+    expect(deviceHtml).not.toContain("Quản trị cache runtime");
     expect(renderPage("playback")).toContain("Mock Settings Panel");
   });
 });

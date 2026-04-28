@@ -11,6 +11,7 @@ const authState = {
 
 const sharedFavoritesSpy = vi.fn();
 const syncCloudLibrarySpy = vi.fn();
+const userSettingsSubscribers = new Set<(result: { userId: string; localUpdatedAt: string | null; cloudUpdatedAt: string | null }) => void>();
 
 vi.mock("../contexts/AuthContext", () => ({
   useAuth: () => authState,
@@ -57,11 +58,27 @@ vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));
 
+vi.mock("../services/user-settings", () => ({
+  subscribeToUserSettingsSync: (listener: (result: { userId: string; localUpdatedAt: string | null; cloudUpdatedAt: string | null }) => void) => {
+    userSettingsSubscribers.add(listener);
+    return () => userSettingsSubscribers.delete(listener);
+  },
+}));
+
+vi.mock("../services/watch-history-sync-status", () => ({
+  useWatchHistorySyncStatus: () => ({
+    phase: "synced",
+    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+    enrichingKeys: [],
+  }),
+}));
+
 describe("AccountHubPage", () => {
   beforeEach(() => {
     authState.user = null;
     sharedFavoritesSpy.mockReset();
     syncCloudLibrarySpy.mockReset();
+    userSettingsSubscribers.clear();
     sharedFavoritesSpy.mockResolvedValue([
       {
         movieSlug: "shared-1",
@@ -108,5 +125,9 @@ describe("AccountHubPage", () => {
 
     expect(screen.queryByText("Đăng nhập để đồng bộ")).toBeNull();
     expect(screen.getByText("Shared Movie")).toBeTruthy();
+    expect(screen.getByText("Tài khoản hiện tại")).toBeTruthy();
+    expect(screen.getByText("user@example.com")).toBeTruthy();
+    expect(screen.getAllByText("Cloud đang kết nối").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Lần đồng bộ gần nhất/i)).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 import type { ContinueWatchingItem } from "../services/library";
-import type { AndroidNativePlayerEpisodeRouteTarget } from "../runtime/api/types";
+import { appendAndroidOriginToSearchParams, type AndroidNavigationOrigin } from "../lib/android-navigation";
 
 type ResumeSourceFields = Pick<
   ContinueWatchingItem,
@@ -28,7 +28,7 @@ export function appendResumePlaybackSourceParams(
 
 export function createResumePlayerSearchParams(
   item: ContinueWatchingItem,
-  options?: { posterUrl?: string }
+  options?: { posterUrl?: string; origin?: AndroidNavigationOrigin | null }
 ): URLSearchParams {
   const params = new URLSearchParams({
     movieSlug: item.movieSlug,
@@ -39,29 +39,14 @@ export function createResumePlayerSearchParams(
     resumeAt: String(item.resumeTime ?? item.currentTime),
   });
 
-  return appendResumePlaybackSourceParams(params, item);
+  appendResumePlaybackSourceParams(params, item);
+  appendAndroidOriginToSearchParams(params, options?.origin);
+  return params;
 }
 
 export function buildResumePlayerLink(
   item: ContinueWatchingItem,
-  options?: { posterUrl?: string }
+  options?: { posterUrl?: string; origin?: AndroidNavigationOrigin | null }
 ): string {
   return `/player?${createResumePlayerSearchParams(item, options).toString()}`;
-}
-
-export function applyEpisodeRouteTargetToSearchParams(
-  currentParams: URLSearchParams,
-  target: AndroidNativePlayerEpisodeRouteTarget,
-  options?: { resumeAt?: number }
-): URLSearchParams {
-  const next = new URLSearchParams(currentParams);
-  next.set("episodeName", target.episodeName);
-  next.set("episodeSlug", target.episodeSlug || "");
-  next.set("serverName", target.serverName);
-  next.set("embedUrl", target.embedUrl || "");
-  next.set("m3u8Url", target.m3u8Url || "");
-  next.set("mediaUrl", target.mediaUrl || "");
-  next.set("mpegtsUrl", target.mpegtsUrl || "");
-  next.set("resumeAt", String(options?.resumeAt ?? 0));
-  return next;
 }

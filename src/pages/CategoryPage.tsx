@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { CatalogPage } from "./CatalogPage";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
+import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { getCategoryMovies } from "../services/api";
 import type { Movie } from "../types/movie";
 
@@ -9,9 +12,48 @@ interface CategoryPageProps {
   type: "the-loai" | "quoc-gia";
 }
 
+function formatCategorySlug(value: string) {
+  return value
+    .split("-")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export function CategoryPage({ type }: CategoryPageProps) {
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+
+  if (isAndroidCompact) {
+    return <AndroidCategoryDiscoveryPage type={type} />;
+  }
+
+  return <DesktopCategoryPage type={type} />;
+}
+
+function AndroidCategoryDiscoveryPage({ type }: CategoryPageProps) {
+  const { slug = "" } = useParams();
+  const label = formatCategorySlug(slug) || (type === "the-loai" ? "Thể loại" : "Quốc gia");
+  return (
+    <CatalogPage
+      androidDiscoveryPreset={{
+        title: label,
+        summary: type === "the-loai"
+          ? "Nhánh khám phá này đang khóa theo thể loại, bạn vẫn có thể tìm theo tên hoặc siết thêm bộ lọc còn lại."
+          : "Nhánh khám phá này đang khóa theo quốc gia, bạn vẫn có thể tìm theo tên hoặc siết thêm bộ lọc còn lại.",
+        sourceKind: type === "the-loai" ? "category" : "country",
+        forcedFilters: type === "the-loai" ? { category: slug } : { country: slug },
+        browseRootHref: type === "the-loai" ? `/the-loai/${slug}` : `/quoc-gia/${slug}`,
+      }}
+    />
+  );
+}
+
+function DesktopCategoryPage({ type }: CategoryPageProps) {
   const { slug = "" } = useParams();
   const navigate = useNavigate();
+  const runtimeStatus = useRuntimeStatus();
+  const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const [slugInput, setSlugInput] = useState(slug);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [allMovies, setAllMovies] = useState<Movie[]>([]);
@@ -19,11 +61,13 @@ export function CategoryPage({ type }: CategoryPageProps) {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  // Bộ lọc năm
   const [filterYear, setFilterYear] = useState("");
   const [filterYearFrom, setFilterYearFrom] = useState("");
   const [filterYearTo, setFilterYearTo] = useState("");
+
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, `/danh-sach/phim-moi-cap-nhat`)
+  );
 
   useEffect(() => {
     setSlugInput(slug);
@@ -63,7 +107,6 @@ export function CategoryPage({ type }: CategoryPageProps) {
     };
   }, [slug, type, page]);
 
-  // Lọc phim theo năm
   useEffect(() => {
     let filtered = allMovies;
 
@@ -87,15 +130,6 @@ export function CategoryPage({ type }: CategoryPageProps) {
     navigate(`/${type}/${encodeURIComponent(nextSlug)}`);
   };
 
-  const formatSlug = (value: string) => {
-    return value
-      .split("-")
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ");
-  };
-
-  // Lấy danh sách năm có sẵn
   const availableYears = Array.from(
     new Set(allMovies.map((m) => m.year).filter((year): year is number => typeof year === "number"))
   ).sort((a, b) => b - a);
@@ -104,7 +138,7 @@ export function CategoryPage({ type }: CategoryPageProps) {
     <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8">
       <div className="cp-panel cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <h1 className="text-2xl font-bold text-white">
-          {type === "the-loai" ? "Thể loại" : "Quốc gia"}: {formatSlug(slug)}
+          {type === "the-loai" ? "Thể loại" : "Quốc gia"}: {formatCategorySlug(slug)}
         </h1>
 
         <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
@@ -146,7 +180,6 @@ export function CategoryPage({ type }: CategoryPageProps) {
         </div>
       </div>
 
-      {/* Bộ lọc năm */}
       {availableYears.length > 1 && (
         <div className="cp-panel cp-reveal mb-4 flex flex-wrap items-center gap-2 p-3" style={{ animationDelay: "45ms" }}>
           <select

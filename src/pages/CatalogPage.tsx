@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { MovieCard } from "../components/MovieCard";
+import { useSettings } from "../contexts/SettingsContext";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
@@ -16,6 +20,7 @@ import {
   type OPhimSortType,
   type TaxonomyOption,
 } from "../services/api";
+import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
@@ -53,7 +58,27 @@ function getMovieDisplayYear(movie: Movie): string {
   return "";
 }
 
-export function CatalogPage() {
+function getSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): string {
+  if (sortField === "modified.time") return "Mới cập nhật";
+  if (sortField === "_id") return "Mới thêm";
+  return sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất";
+}
+
+interface CatalogPageProps {
+  androidDiscoveryPreset?: {
+    title?: string;
+    summary?: string;
+    listType?: OPhimListType;
+    forcedFilters?: Partial<OPhimBrowseFilters>;
+    browseRootHref?: string;
+    sourceKind?: "catalog" | "category" | "country";
+  };
+}
+
+const DISCOVERY_SUGGESTIONS = ["One Piece", "Phim bộ Hàn", "Phim lẻ mới", "Anime", "Trung Quốc"];
+
+export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
+  const { settings } = useSettings();
   const { slug = "phim-moi-cap-nhat" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -64,16 +89,30 @@ export function CatalogPage() {
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
+  const warmedQuickBrowseKeysRef = useRef(new Set<string>());
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
-  const listType: OPhimListType = isValidListType(slug) ? slug : "phim-moi-cap-nhat";
+  const forcedFilters = androidDiscoveryPreset?.forcedFilters;
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
-  const sortField = (searchParams.get("sort_field") as OPhimSortField | null) || "modified.time";
-  const sortType = (searchParams.get("sort_type") as OPhimSortType | null) || "desc";
-  const year = searchParams.get("year") || "";
-  const category = searchParams.get("category") || "";
-  const country = searchParams.get("country") || "";
+  const { session, patchSession, clearUnlocked, clearAll } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
+    sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
+    listType: androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"),
+    sortField: (searchParams.get("sort_field") as OPhimSortField | null) || "modified.time",
+    sortType: (searchParams.get("sort_type") as OPhimSortType | null) || "desc",
+    year: forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "",
+    category: forcedFilters?.category || searchParams.get("category") || "",
+    country: forcedFilters?.country || searchParams.get("country") || "",
+    lockedCategory: forcedFilters?.category || "",
+    lockedCountry: forcedFilters?.country || "",
+  });
+  const listType: OPhimListType = isAndroidCompact ? session.listType : (androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"));
+  const sortField = isAndroidCompact ? session.sortField : ((searchParams.get("sort_field") as OPhimSortField | null) || "modified.time");
+  const sortType = isAndroidCompact ? session.sortType : ((searchParams.get("sort_type") as OPhimSortType | null) || "desc");
+  const year = isAndroidCompact ? session.year : (forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "");
+  const category = isAndroidCompact ? session.category : (forcedFilters?.category || searchParams.get("category") || "");
+  const country = isAndroidCompact ? session.country : (forcedFilters?.country || searchParams.get("country") || "");
+  const searchKeyword = isAndroidCompact ? session.keyword : "";
 
   const appliedFilters = useMemo<OPhimBrowseFilters>(
     () => ({
@@ -167,8 +206,31 @@ export function CatalogPage() {
   }, [isAndroidCompact, mobileSheetState]);
 
   const setFilterParams = (patch: Record<string, string>) => {
+    if (isAndroidCompact) {
+      patchSession({
+        year: patch.year !== undefined ? patch.year : year,
+        category: patch.category !== undefined ? patch.category : category,
+        country: patch.country !== undefined ? patch.country : country,
+        sortField: (patch.sort_field as OPhimSortField | undefined) ?? sortField,
+        sortType: (patch.sort_type as OPhimSortType | undefined) ?? sortType,
+      });
+      if (patch.page) {
+        const next = new URLSearchParams(searchParams);
+        next.set("page", patch.page);
+        setSearchParams(next, { replace: true });
+      } else {
+        const next = new URLSearchParams(searchParams);
+        next.set("page", "1");
+        setSearchParams(next, { replace: true });
+      }
+      return;
+    }
+
     const next = new URLSearchParams(searchParams);
     Object.entries(patch).forEach(([key, value]) => {
+      if ((key === "category" && forcedFilters?.category) || (key === "country" && forcedFilters?.country) || (key === "year" && forcedFilters?.year)) {
+        return;
+      }
       if (value) {
         next.set(key, value);
       } else {
@@ -182,10 +244,21 @@ export function CatalogPage() {
   };
 
   const clearFilters = () => {
+    if (isAndroidCompact) {
+      clearUnlocked();
+      const next = new URLSearchParams(searchParams);
+      next.set("page", "1");
+      setSearchParams(next, { replace: true });
+      return;
+    }
+
     const next = new URLSearchParams();
     next.set("page", "1");
     next.set("sort_field", "modified.time");
     next.set("sort_type", "desc");
+    if (forcedFilters?.year) next.set("year", String(forcedFilters.year));
+    if (forcedFilters?.category) next.set("category", forcedFilters.category);
+    if (forcedFilters?.country) next.set("country", forcedFilters.country);
     setSearchParams(next, { replace: true });
   };
 
@@ -203,53 +276,166 @@ export function CatalogPage() {
     country ? `Quốc gia đang lọc` : "",
   ].filter(Boolean) as string[];
   const currentYear = new Date().getFullYear();
-  const quickBrowseCards = [
+  const defaultCatalogPreset = useMemo(
+    () => ({
+      listType: settings.catalog_default_list_type as OPhimListType,
+      sortField: settings.catalog_default_sort_field as OPhimSortField,
+      sortType: settings.catalog_default_sort_type as OPhimSortType,
+      year: "",
+      category: settings.catalog_default_category || "",
+      country: settings.catalog_default_country || "",
+    }),
+    [
+      settings.catalog_default_category,
+      settings.catalog_default_country,
+      settings.catalog_default_list_type,
+      settings.catalog_default_sort_field,
+      settings.catalog_default_sort_type,
+    ]
+  );
+  const buildQuickBrowseHref = (preset: {
+    listType: OPhimListType;
+    sortField?: OPhimSortField;
+    sortType?: OPhimSortType;
+    year?: string;
+    category?: string;
+    country?: string;
+  }) => {
+    const href = buildCatalogBrowseHref({
+      listType: preset.listType,
+      sortField: preset.sortField || "modified.time",
+      sortType: preset.sortType || "desc",
+      country: preset.country || "",
+      category: preset.category || "",
+    });
+    if (!preset.year) return href;
+    const [pathname, search = ""] = href.split("?");
+    const params = new URLSearchParams(search);
+    params.set("year", preset.year);
+    return `${pathname}?${params.toString()}`;
+  };
+  const navigateToQuickBrowse = (href: string) => navigate(href);
+  const warmQuickBrowsePreset = async (preset: {
+    listType: OPhimListType;
+    sortField?: OPhimSortField;
+    sortType?: OPhimSortType;
+    year?: string;
+    category?: string;
+    country?: string;
+  }) => {
+    const filters: OPhimBrowseFilters = {
+      sortField: preset.sortField || "modified.time",
+      sortType: preset.sortType || "desc",
+      year: preset.year || "",
+      category: preset.category || "",
+      country: preset.country || "",
+    };
+    const cacheKey = getBrowseCacheKey(preset.listType, 1, filters);
+    if (warmedQuickBrowseKeysRef.current.has(cacheKey) || readRuntimeCache(cacheKey, BROWSE_CACHE_TTL)) {
+      warmedQuickBrowseKeysRef.current.add(cacheKey);
+      return;
+    }
+
+    warmedQuickBrowseKeysRef.current.add(cacheKey);
+    try {
+      const payload = await getCatalogMovies(preset.listType, 1, filters);
+      writeRuntimeCache(cacheKey, {
+        items: payload.items ?? [],
+        totalPages: payload.pagination?.totalPages ?? 1,
+      });
+    } catch {
+      warmedQuickBrowseKeysRef.current.delete(cacheKey);
+    }
+  };
+  const isQuickBrowsePresetActive = (preset: {
+    listType: OPhimListType;
+    sortField?: OPhimSortField;
+    sortType?: OPhimSortType;
+    year?: string;
+    category?: string;
+    country?: string;
+  }) => (
+    listType === preset.listType
+    && sortField === (preset.sortField || "modified.time")
+    && sortType === (preset.sortType || "desc")
+    && year === (preset.year || "")
+    && category === (preset.category || "")
+    && country === (preset.country || "")
+  );
+  const defaultCountryLabel = countryOptions.find((item) => item.slug === defaultCatalogPreset.country)?.name || "";
+  const defaultCategoryLabel = categoryOptions.find((item) => item.slug === defaultCatalogPreset.category)?.name || "";
+  const quickBrowseCards = useMemo(() => [
     {
       id: "fresh",
+      tone: "fresh",
+      preset: defaultCatalogPreset,
       eyebrow: "Đi thẳng",
-      title: "Mới cập nhật hôm nay",
-      description: "Quét các phim vừa đổi tập hoặc vừa lên mới, không cần chỉnh nhiều bộ lọc.",
-      actionLabel: "Xem luồng mới",
-      active: listType === "phim-moi-cap-nhat" && !year && !country && !category,
-      onClick: () => {
-        navigate("/danh-sach/phim-moi-cap-nhat");
-        setSearchParams(new URLSearchParams({ page: "1", sort_field: "modified.time", sort_type: "desc" }), { replace: true });
-      },
+      stateLabel: "Theo cài đặt",
+      title: "Khám phá mặc định của bạn",
+      description: "Mở đúng cấu hình đã lưu trong Cài đặt để vào thẳng lối duyệt quen tay, rồi tinh tiếp nếu cần.",
+      actionLabel: "Mở lối mặc định",
+      summary: [
+        LIST_TYPE_LABELS[defaultCatalogPreset.listType],
+        defaultCountryLabel || defaultCategoryLabel || getSortLabel(defaultCatalogPreset.sortField, defaultCatalogPreset.sortType),
+      ].filter(Boolean),
+      href: buildQuickBrowseHref(defaultCatalogPreset),
+      active: isQuickBrowsePresetActive(defaultCatalogPreset),
     },
     {
       id: "asia-series",
+      tone: "taste",
+      preset: { listType: "phim-bo" as OPhimListType, sortField: "modified.time" as OPhimSortField, sortType: "desc" as OPhimSortType, year: "", category: "", country: "trung-quoc" },
       eyebrow: "Theo gu",
       title: "Phim bộ châu Á",
       description: "Vào thẳng luồng phim bộ đang lên tập mới từ Trung Quốc, Hàn Quốc, Nhật Bản và Thái Lan.",
       actionLabel: "Mở phim bộ",
-      active: listType === "phim-bo" && !category && ["trung-quoc", "han-quoc", "nhat-ban", "thai-lan"].includes(country),
-      onClick: () => {
-        navigate("/danh-sach/phim-bo");
-        setSearchParams(new URLSearchParams({ page: "1", sort_field: "modified.time", sort_type: "desc", country: "trung-quoc" }), { replace: true });
-      },
+      summary: ["Phim bộ", "Trung Quốc"],
+      href: buildQuickBrowseHref({ listType: "phim-bo", country: "trung-quoc" }),
+      active: isQuickBrowsePresetActive({ listType: "phim-bo", country: "trung-quoc" }),
     },
     {
       id: "movie-night",
+      tone: "night",
+      preset: { listType: "phim-le" as OPhimListType, sortField: "modified.time" as OPhimSortField, sortType: "desc" as OPhimSortType, year: "", category: "", country: "" },
       eyebrow: "Xem nhanh",
       title: "Phim lẻ tối nay",
       description: "Chuyển sang danh sách phim lẻ để tìm thứ có thể xem trọn trong một lần.",
       actionLabel: "Duyệt phim lẻ",
-      active: listType === "phim-le",
-      onClick: () => {
-        navigate("/danh-sach/phim-le");
-        setSearchParams(new URLSearchParams({ page: "1", sort_field: "modified.time", sort_type: "desc" }), { replace: true });
-      },
+      summary: ["Phim lẻ", "Một lần xem"],
+      href: buildQuickBrowseHref({ listType: "phim-le" }),
+      active: isQuickBrowsePresetActive({ listType: "phim-le" }),
     },
     {
       id: "new-year",
+      tone: "year",
+      preset: { listType, sortField, sortType, year: String(currentYear), category, country },
       eyebrow: "Theo năm",
       title: `Phim ${currentYear}`,
       description: "Lọc nhanh về năm phát hành mới nhất để tránh mất thời gian cuộn quá sâu.",
       actionLabel: `Xem phim ${currentYear}`,
+      summary: [`Năm ${currentYear}`, "Mặc định mới nhất"],
+      href: buildQuickBrowseHref({ listType, sortField, sortType, year: String(currentYear), category, country }),
       active: year === String(currentYear),
-      onClick: () => setFilterParams({ year: String(currentYear) }),
     },
-  ];
+  ], [
+    category,
+    categoryOptions,
+    country,
+    countryOptions,
+    currentYear,
+    defaultCatalogPreset,
+    listType,
+    sortField,
+    sortType,
+    year,
+  ]);
+  useEffect(() => {
+    if (isAndroidCompact) return;
+    const timer = window.setTimeout(() => {
+      void Promise.allSettled(quickBrowseCards.map((item) => warmQuickBrowsePreset(item.preset)));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [category, country, currentYear, isAndroidCompact, listType, quickBrowseCards, sortField, sortType]);
   const activeFilterLabels = [
     categoryOptions.find((item) => item.slug === category)?.name,
     countryOptions.find((item) => item.slug === country)?.name,
@@ -257,10 +443,10 @@ export function CatalogPage() {
   ].filter(Boolean) as string[];
   const catalogSummary = isAndroidCompact
     ? "Vào thẳng các lối duyệt nhanh theo gu rồi tinh tiếp bằng chip thể loại, quốc gia và năm."
-    : "Đây là khu duyệt phim theo nhịp thư viện: đổi danh mục, quét theo thể loại, quốc gia, năm phát hành và nhịp cập nhật thay vì chỉ gõ tên phim.";
+    : "Đi theo nhịp thư viện điện ảnh: chọn một lối vào hợp gu, rồi tinh bằng quốc gia, thể loại và năm phát hành thay vì bắt đầu từ một ô tìm kiếm trống.";
   const quickBrowseSummary = isAndroidCompact
     ? "Chọn một nhánh gần với ý định xem rồi cuộn tiếp trong cùng màn."
-    : "Thay vì tự phối từng bộ lọc, chọn thẳng một lối vào gần với ý định xem rồi tinh tiếp ở sidebar.";
+    : "Mỗi lối vào là một nhịp xem khác nhau. Đi thẳng bám theo preset bạn đã lưu, còn ba nhánh còn lại giúp mở nhanh đúng tâm trạng xem.";
   const sortLabel = sortField === "modified.time"
     ? "Mới cập nhật"
     : sortField === "_id"
@@ -270,9 +456,115 @@ export function CatalogPage() {
         : "Năm cũ nhất";
   const isMobileSheetOpen = isAndroidCompact && mobileSheetState !== "closed";
   const closeMobileSheet = () => setMobileSheetState("closed");
+  const browseRootHref = useMemo(() => {
+    if (androidDiscoveryPreset?.browseRootHref) return androidDiscoveryPreset.browseRootHref;
+    const baseHref = buildCatalogBrowseHref({
+      listType,
+      sortField,
+      sortType,
+      country,
+      category,
+    });
+    if (!year) return baseHref;
+    const [pathname, search = ""] = baseHref.split("?");
+    const next = new URLSearchParams(search);
+    next.set("year", year);
+    return `${pathname}?${next.toString()}`;
+  }, [androidDiscoveryPreset?.browseRootHref, category, country, listType, sortField, sortType, year]);
+  const androidTitle = androidDiscoveryPreset?.title || LIST_TYPE_LABELS[listType];
+  const androidSummary = androidDiscoveryPreset?.summary || "Tìm theo tên nếu đã biết phim, hoặc đổi loại, lọc và sắp xếp ngay trong cùng luồng khám phá.";
+  const isForcedCategory = Boolean(forcedFilters?.category);
+  const isForcedCountry = Boolean(forcedFilters?.country);
+  const discoverySessionSummary = activeFilterLabels.length > 0
+    ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
+    : "Đang duyệt rộng để quét nhanh nhiều phim hơn.";
+  const discoverySessionChips = [
+    `Sắp xếp: ${sortLabel}`,
+    `Trang ${page}/${totalPages}`,
+    ...activeFilterLabels,
+  ];
+  const heroMeta = [
+    LIST_TYPE_LABELS[listType],
+    activeFilterCount > 0 ? `${activeFilterCount} bộ lọc` : "",
+    movies.length > 0 ? `${movies.length} phim / trang` : "",
+  ].filter(Boolean) as string[];
+  const dynamicSuggestions = useMemo(() => {
+    const topCategories = categoryOptions
+      .filter((item) => FEATURED_CATEGORY_SLUGS.includes(item.slug))
+      .filter((item) => item.slug !== category)
+      .slice(0, 2)
+      .map((item) => ({
+        label: item.name,
+        onClick: () => patchSession({ category: item.slug }),
+      }));
+    const topCountries = countryOptions
+      .filter((item) => FEATURED_COUNTRY_SLUGS.includes(item.slug))
+      .filter((item) => item.slug !== country)
+      .slice(0, 2)
+      .map((item) => ({
+        label: item.name,
+        onClick: () => patchSession({ country: item.slug }),
+      }));
+    const newestYear = String(new Date().getFullYear());
+    const newestChip = year !== newestYear
+      ? [{ label: `Năm ${newestYear}`, onClick: () => patchSession({ year: newestYear }) }]
+      : [];
+
+    return [
+      ...topCategories,
+      ...topCountries,
+      ...newestChip,
+    ].slice(0, 5);
+  }, [category, categoryOptions, country, countryOptions, patchSession, year]);
+  const activeFilterNodes = activeFilterCount > 0 ? (
+    <div className="flex flex-wrap gap-2">
+      {category && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!isForcedCategory) patchSession({ category: "" });
+          }}
+          disabled={isForcedCategory}
+          className={`cp-chip ${isForcedCategory ? "cp-chip-locked" : "cp-chip-active"}`}
+        >
+          {categoryOptions.find((item) => item.slug === category)?.name || category}
+          {isForcedCategory ? " · khóa" : " ×"}
+        </button>
+      )}
+      {country && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!isForcedCountry) patchSession({ country: "" });
+          }}
+          disabled={isForcedCountry}
+          className={`cp-chip ${isForcedCountry ? "cp-chip-locked" : "cp-chip-active"}`}
+        >
+          {countryOptions.find((item) => item.slug === country)?.name || country}
+          {isForcedCountry ? " · khóa" : " ×"}
+        </button>
+      )}
+      {year && (
+        <button type="button" onClick={() => patchSession({ year: "" })} className="cp-chip cp-chip-active">
+          Năm {year} ×
+        </button>
+      )}
+      <button type="button" onClick={clearFilters} className="cp-chip cp-chip-reset">
+        Xóa lọc
+      </button>
+      {(isForcedCategory || isForcedCountry) && (
+        <button type="button" onClick={clearAll} className="cp-chip cp-chip-soft">
+          Reset phiên
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, browseRootHref));
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
+      {!isAndroidCompact && (
       <div className="cp-detail-section cp-reveal mb-4 overflow-hidden p-0">
         <div className="relative isolate">
           {spotlightMovie && (
@@ -306,7 +598,7 @@ export function CatalogPage() {
                 <span className="cp-chip">{movies.length} phim trên trang</span>
                 <span className="cp-chip">{activeFilterCount} bộ lọc</span>
                 <span className="cp-chip">Trang {page}/{totalPages}</span>
-                {appliedBadges.map((item) => (
+                {appliedBadges.slice(0, 2).map((item) => (
                   <span key={item} className="cp-chip">{item}</span>
                 ))}
                 {appliedBadges.length === 0 && <span className="cp-chip">Đang duyệt theo cấu hình mặc định</span>}
@@ -381,7 +673,9 @@ export function CatalogPage() {
           </div>
         </div>
       </div>
+      )}
 
+      {!isAndroidCompact && (
       <div className="cp-detail-section cp-reveal mb-4 p-4 sm:p-5" style={{ animationDelay: "20ms" }}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -389,27 +683,53 @@ export function CatalogPage() {
             <h2 className="mt-1 text-lg font-semibold text-white">Lối vào theo nhu cầu xem</h2>
             <p className="mt-2 max-w-2xl text-sm text-slate-300">{quickBrowseSummary}</p>
           </div>
-          <Link to="/tim-kiem" className="cp-btn cp-btn-ghost text-sm">
-            {isAndroidCompact ? "Biết tên phim" : "Biết tên phim rồi"}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to="/cai-dat?tab=browse&section=catalog-defaults" className="cp-btn cp-btn-ghost text-sm">
+              Chỉnh lối duyệt
+            </Link>
+            <Link to="/tim-kiem" className="text-sm font-medium text-slate-300 transition hover:text-white">
+              Biết tên phim rồi
+            </Link>
+          </div>
         </div>
         <div className="cp-catalog-quick-grid mt-4">
           {quickBrowseCards.map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={item.onClick}
-              className={`cp-catalog-quick-card text-left ${item.active ? "cp-catalog-quick-card--active" : ""}`}
+              onClick={() => navigateToQuickBrowse(item.href)}
+              onMouseEnter={() => {
+                void warmQuickBrowsePreset(item.preset);
+              }}
+              onFocus={() => {
+                void warmQuickBrowsePreset(item.preset);
+              }}
+              className={`cp-catalog-quick-card cp-catalog-quick-card--${item.tone} text-left ${item.active ? "cp-catalog-quick-card--active" : ""}`}
             >
-              <span className="cp-catalog-quick-card__eyebrow">{item.eyebrow}</span>
+              <div className="cp-catalog-quick-card__topline">
+                <span className="cp-catalog-quick-card__eyebrow">{item.eyebrow}</span>
+                <span className={`cp-catalog-quick-card__state ${item.active ? "cp-catalog-quick-card__state--active" : ""}`}>
+                  {item.active ? "Đang mở" : item.stateLabel || "Preset"}
+                </span>
+              </div>
               <h3>{item.title}</h3>
               <p>{item.description}</p>
-              <span className="cp-catalog-quick-card__cta">{item.actionLabel}</span>
+              <div className="cp-catalog-quick-card__chips">
+                {item.summary.map((chip) => (
+                  <span key={chip} className="cp-catalog-quick-card__chip">{chip}</span>
+                ))}
+              </div>
+              <div className="cp-catalog-quick-card__footer">
+                <span className="cp-catalog-quick-card__cta">{item.actionLabel}</span>
+                <span className="cp-catalog-quick-card__arrow" aria-hidden="true">→</span>
+              </div>
             </button>
           ))}
         </div>
       </div>
+      )}
 
+      {!isAndroidCompact && (
       <div className="cp-detail-section cp-reveal mb-4 p-4 sm:p-5" style={{ animationDelay: "25ms" }}>
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
@@ -465,6 +785,7 @@ export function CatalogPage() {
           </div>
         </div>
       </div>
+      )}
 
       <div className={`grid gap-5 ${isAndroidCompact ? "" : "lg:grid-cols-[280px_1fr] lg:items-start"}`}>
         {!isAndroidCompact && (
@@ -572,46 +893,54 @@ export function CatalogPage() {
         <div className="min-w-0">
           {isAndroidCompact && (
             <>
-              <div className="cp-catalog-session-card cp-reveal mb-4" style={{ animationDelay: "38ms" }}>
-                <p className="cp-catalog-session-card__eyebrow">Phiên duyệt hiện tại</p>
-                <h3>{LIST_TYPE_LABELS[listType]}</h3>
-                <p>
-                  {activeFilterLabels.length > 0
-                    ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
-                    : "Đang duyệt rộng để quét nhanh nhiều phim hơn."}
-                </p>
-                <div className="cp-catalog-session-card__chips">
-                  <span className="cp-chip">Sắp xếp: {sortLabel}</span>
-                  <span className="cp-chip">Trang {page}/{totalPages}</span>
-                  {activeFilterLabels.map((item) => (
-                    <span key={item} className="cp-chip">{item}</span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="cp-android-sticky-controls cp-reveal" style={{ animationDelay: "42ms" }}>
-                <div className="cp-detail-section flex items-center gap-2 p-2">
-                  <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                    Loại: {LIST_TYPE_LABELS[listType]}
-                  </button>
-                  <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                    {activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : "Lọc"}
-                  </button>
-                  <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                    Sắp xếp
-                  </button>
-                </div>
-              </div>
+              <AndroidDiscoveryShell
+                title={androidTitle}
+                summary={androidSummary}
+                heroPosterUrl={spotlightMovie ? getPosterUrl(spotlightMovie) : ""}
+                heroMeta={heroMeta}
+                searchValue={searchKeyword}
+                onSearchChange={(value) => patchSession({ keyword: value })}
+                onSearchSubmit={(event) => {
+                  event.preventDefault();
+                  const next = searchKeyword.trim();
+                  if (!next) return;
+                  patchSession({ keyword: next });
+                  navigate(`/tim-kiem?keyword=${encodeURIComponent(next)}`);
+                }}
+                suggestions={dynamicSuggestions.length > 0 ? dynamicSuggestions : DISCOVERY_SUGGESTIONS.map((item) => ({
+                  label: item,
+                  onClick: () => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`),
+                }))}
+                controls={(
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                      Loại: {LIST_TYPE_LABELS[listType]}
+                    </button>
+                    <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                      {activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : "Lọc"}
+                    </button>
+                    <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
+                      Sắp xếp
+                    </button>
+                  </div>
+                )}
+                sessionTitle={androidTitle}
+                sessionSummary={discoverySessionSummary}
+                sessionChips={discoverySessionChips}
+                activeFilters={activeFilterNodes}
+              >
+                <div />
+              </AndroidDiscoveryShell>
             </>
           )}
 
-          <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
+          <div className={`cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4 ${isAndroidCompact ? "cp-android-discovery-inlinebar" : ""}`} style={{ animationDelay: "60ms" }}>
             <div>
               <p className="text-sm text-slate-300">
                 Trang <span className="font-semibold text-white">{page}</span> / {totalPages}
                 {movies.length > 0 && <span className="text-slate-500"> · {movies.length} phim trong lượt duyệt này</span>}
               </p>
-              {activeFilterLabels.length > 0 && (
+              {!isAndroidCompact && activeFilterLabels.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {activeFilterLabels.map((item) => (
                     <span key={item} className="cp-chip">{item}</span>
@@ -741,7 +1070,11 @@ export function CatalogPage() {
                     key={value}
                     type="button"
                     onClick={() => {
+                      patchSession({ listType: value });
                       navigate(`/danh-sach/${value}`);
+                      const next = new URLSearchParams(searchParams);
+                      next.set("page", "1");
+                      setSearchParams(next, { replace: true });
                       closeMobileSheet();
                     }}
                     className={`cp-android-sheet-option ${listType === value ? "is-active" : ""}`}
@@ -802,6 +1135,7 @@ export function CatalogPage() {
                   onChange={(event) => setFilterParams({ category: event.target.value })}
                   className="cp-select"
                   aria-label="Lọc theo thể loại"
+                  disabled={isForcedCategory}
                 >
                   <option value="">Tất cả thể loại</option>
                   {categoryOptions.map((item) => (
@@ -816,6 +1150,7 @@ export function CatalogPage() {
                   onChange={(event) => setFilterParams({ country: event.target.value })}
                   className="cp-select"
                   aria-label="Lọc theo quốc gia"
+                  disabled={isForcedCountry}
                 >
                   <option value="">Tất cả quốc gia</option>
                   {countryOptions.map((item) => (

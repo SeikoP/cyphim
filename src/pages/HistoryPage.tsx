@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
 import { buildResumePlayerLink } from "./player-route";
+import { useOperationRecoveryStatus } from "../runtime/recovery/operation-recovery";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
+import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 import type { EpisodeItem, MovieDetail } from "../types/movie";
 
 const EPISODES_PER_GROUP = 24;
@@ -63,6 +66,10 @@ function createIdleDetailState(): HistoryDetailState {
     detail: null,
     errorMessage: "",
   };
+}
+
+function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
+  return `${movieSlug}__${episodeName}`;
 }
 
 async function getMovieDetailWithTimeout(movieSlug: string): Promise<MovieDetail> {
@@ -150,14 +157,39 @@ function groupHistoryItems(items: ContinueWatchingItem[]): HistoryMovieGroup[] {
 
 export function HistoryPage() {
   useEpisodeTrackerSnapshot();
+  const { user } = useAuth();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const syncStatus = useWatchHistorySyncStatus();
+  const recoveryState = useOperationRecoveryStatus().find((item) => item.operation === "cloud-sync");
   const [items, setItems] = useState<ContinueWatchingItem[]>([]);
   const [expandedMovieSlug, setExpandedMovieSlug] = useState("");
   const [detailStates, setDetailStates] = useState<Record<string, HistoryDetailState>>({});
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
 
   const groups = useMemo(() => groupHistoryItems(items), [items]);
+  const newestGroup = groups[0] ?? null;
+  const newestGroupKey = newestGroup ? createWatchHistoryKey(newestGroup.latestEpisode.movieSlug, newestGroup.latestEpisode.episodeName) : "";
+  const isNewestGroupEnriching = newestGroupKey ? syncStatus.enrichingKeys.includes(newestGroupKey) : false;
+  const historySyncBadge = !user
+    ? {
+        label: "Chỉ lưu trên thiết bị này",
+        tone: "neutral",
+      }
+    : recoveryState?.failures
+      ? {
+          label: "Cloud suy giảm",
+          tone: "danger",
+        }
+      : syncStatus.enrichingKeys.length > 0
+        ? {
+            label: "Đang làm giàu dữ liệu",
+            tone: "active",
+          }
+        : {
+            label: "Đã đồng bộ",
+            tone: "success",
+          };
 
   const onRemoveHistory = (movieSlug: string, episodeName: string) => {
     removeContinueWatching(movieSlug, episodeName);
@@ -251,6 +283,16 @@ export function HistoryPage() {
             <p className="cp-eyebrow">Theo dõi tiến trình</p>
             <h1 className="cp-title-page">Lịch sử xem</h1>
             <p className="cp-subtitle mt-1">Mỗi bộ phim là một hồ sơ riêng để xem tiếp, nhảy sang tập kế hoặc chọn lại đúng tập bạn muốn.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className={`cp-history-sync-badge cp-history-sync-badge--${historySyncBadge.tone}`}>
+                {historySyncBadge.label}
+              </span>
+              {syncStatus.lastSuccessfulSyncAt && user && (
+                <span className="text-[11px] text-slate-500">
+                  Lần gần nhất {formatDate(syncStatus.lastSuccessfulSyncAt)}
+                </span>
+              )}
+            </div>
           </div>
           {!isAndroidCompact && (
           <div className="cp-stat-grid w-full sm:w-auto sm:min-w-[360px]">
@@ -343,6 +385,11 @@ export function HistoryPage() {
                         <div>
                           <p className="line-clamp-2 text-lg font-semibold text-white">{decodeUnicode(group.movieName)}</p>
                           <p className="mt-1 text-[11px] text-slate-400">Cập nhật: {formatDate(group.latestUpdatedAt)}</p>
+                          {index === 0 && isNewestGroupEnriching && (
+                            <span className="cp-history-sync-badge cp-history-sync-badge--active mt-2 inline-flex">
+                              Đang làm giàu dữ liệu
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="cp-chip">{group.items.length} tập</span>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
@@ -31,15 +31,17 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       nextEpisode: null,
       playerKind: "hls",
       playbackSurface: "web",
-      isNativePlayerActive: false,
       qualityOptions: [],
       selectedQualityLevel: -1,
       sidebarOpen: false,
       isTheaterMode: true,
+      isLightsOff: false,
       isFullscreen: true,
       fullscreenOrientationMode: "landscape",
+      isAutoRotateEnabled: false,
       playerAspectMode: "contain",
       controlsVisible: true,
+      isPointerInsidePlayer: false,
       isPlayerLocked: false,
       isPlaying: true,
       playbackTime: 125,
@@ -77,6 +79,8 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       syncPlayerViewport: vi.fn(),
       openSidebarSheet: vi.fn(),
       closeSidebarSheet: vi.fn(),
+      handlePlayerPointerEnter: vi.fn(),
+      handlePlayerPointerLeave: vi.fn(),
       handleGesturePointerDown: vi.fn(),
       handleGesturePointerMove: vi.fn(),
       finishMobileGesture: vi.fn(),
@@ -89,11 +93,11 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       onSeekChange: vi.fn(),
       beginSliderSeek: vi.fn(),
       finishSliderSeek: vi.fn(),
-      relaunchNativePlayer: vi.fn(),
       clearAutoplay: vi.fn(),
       onChangeServer: vi.fn(),
       jumpToEpisode: vi.fn(),
       setIsTheaterMode: vi.fn(),
+      setIsLightsOff: vi.fn(),
       setSidebarOpen: vi.fn(),
     },
   };
@@ -169,13 +173,37 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tùy chọn phát" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Khóa điều khiển" })).toBeNull();
-    expect(screen.queryByText("Đổi tỷ lệ video, hiện tại Vừa khung")).toBeNull();
+    expect(screen.getByLabelText("Thanh tua video").className).toContain("cp-player-progress-touch-fullscreen-landscape");
+    expect(screen.getByText("Phim A")).toBeTruthy();
+    expect(screen.queryByText("Nguồn phát:")).toBeNull();
+    expect(screen.queryByText("Chất lượng:")).toBeNull();
+  });
+
+  it("uses the top-right fullscreen action in normal mode", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isFullscreen: false,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Now Playing")).toBeTruthy();
+    expect(screen.getByText("Còn lại 22:55")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Toàn màn hình" }));
+    expect(runtimeMock.value?.actions.onToggleFullscreen).toHaveBeenCalledTimes(1);
   });
 
   it("shows playback actions inside the Android options sheet", () => {
     runtimeMock.value = createPlaybackRuntimeMock({
       sidebarOpen: true,
+      autoplayCountdown: 5,
+      nextEpisode: { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
     });
 
     render(
@@ -185,9 +213,10 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Xoay dọc" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tỷ lệ video: Vừa khung" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Khóa điều khiển" })).toBeTruthy();
+    expect(screen.getByText("Đang phát")).toBeTruthy();
+    expect(screen.getByText("Tập kế tiếp")).toBeTruthy();
+    expect(screen.getByText("Server / Chất lượng")).toBeTruthy();
+    expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn VIP" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
   });

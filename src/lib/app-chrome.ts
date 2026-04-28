@@ -1,7 +1,7 @@
 import { matchPath } from "react-router-dom";
 
 export type AppChromeVariant = "desktop" | "android";
-export type AndroidNavDestination = "home" | "browse" | "search" | "library";
+export type AndroidNavDestination = "home" | "discover" | "downloads" | "account";
 export type MobileFilterSheetState = "closed" | "type" | "filters" | "sort";
 
 export interface AppChromeRouteState {
@@ -22,26 +22,25 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
   const isSearchRoute = Boolean(
     matchPath("/tim-kiem", pathname) || matchPath("/tu-khoa/:keyword", pathname)
   );
-  const isLibraryRoute = Boolean(
-    matchPath("/danh-sach-xem", pathname) ||
-      matchPath("/lich-su", pathname) ||
-      matchPath("/tai-xuong", pathname) ||
-      matchPath("/tai-khoan", pathname)
+  const isDownloadsRoute = Boolean(matchPath("/tai-xuong", pathname));
+  const isAccountRoute = Boolean(
+    matchPath("/tai-khoan", pathname) ||
+      matchPath("/auth", pathname)
   );
   const isHomeRoute = Boolean(matchPath("/", pathname));
 
   return {
     hideHeader: isPlayerRoute,
     showBottomNav: !isPlayerRoute,
-    showAndroidStickySearch: isHomeRoute || isBrowseRoute,
+    showAndroidStickySearch: false,
     activeAndroidNav: isHomeRoute
       ? "home"
-      : isBrowseRoute
-        ? "browse"
-        : isSearchRoute
-          ? "search"
-          : isLibraryRoute
-            ? "library"
+      : isSearchRoute || isBrowseRoute
+        ? "discover"
+        : isDownloadsRoute
+          ? "downloads"
+          : isAccountRoute
+            ? "account"
             : null,
   };
 }
