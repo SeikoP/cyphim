@@ -144,6 +144,9 @@ function ensureDebugVariantIsolation() {
   }
 
   const source = fs.readFileSync(androidAppGradle, "utf8");
+  const applicationIdMatch = source.match(/applicationId\s*=\s*"([^"]+)"/);
+  const applicationId = applicationIdMatch?.[1] ?? "";
+  const debugUsesDedicatedAppId = applicationId.endsWith(".dev");
   let patched = source;
 
   if (!patched.includes('manifestPlaceholders["appLabel"] = "CyPhim"')) {
@@ -153,11 +156,18 @@ function ensureDebugVariantIsolation() {
     );
   }
 
-  if (!patched.includes('applicationIdSuffix = ".dev"')) {
+  if (!patched.includes('manifestPlaceholders["appLabel"] = "CyPhim Dev"')) {
+    const debugConfigBlock = debugUsesDedicatedAppId
+      ? '            manifestPlaceholders["usesCleartextTraffic"] = "true"\n            manifestPlaceholders["appLabel"] = "CyPhim Dev"\n            versionNameSuffix = "-dev"'
+      : '            manifestPlaceholders["usesCleartextTraffic"] = "true"\n            manifestPlaceholders["appLabel"] = "CyPhim Dev"\n            applicationIdSuffix = ".dev"\n            versionNameSuffix = "-dev"';
     patched = patched.replace(
       '            manifestPlaceholders["usesCleartextTraffic"] = "true"',
-      '            manifestPlaceholders["usesCleartextTraffic"] = "true"\n            manifestPlaceholders["appLabel"] = "CyPhim Dev"\n            applicationIdSuffix = ".dev"\n            versionNameSuffix = "-dev"'
+      debugConfigBlock
     );
+  }
+
+  if (debugUsesDedicatedAppId && patched.includes('applicationIdSuffix = ".dev"')) {
+    patched = patched.replace('\n            applicationIdSuffix = ".dev"', "");
   }
 
   if (patched === source) {
