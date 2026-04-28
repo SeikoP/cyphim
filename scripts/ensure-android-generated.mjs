@@ -138,6 +138,36 @@ function ensureMedia3Dependencies() {
   console.log("Đã thêm Media3 dependencies vào Android app build.gradle.kts.");
 }
 
+function ensureDebugVariantIsolation() {
+  if (!fs.existsSync(androidAppGradle)) {
+    return;
+  }
+
+  const source = fs.readFileSync(androidAppGradle, "utf8");
+  let patched = source;
+
+  if (!patched.includes('manifestPlaceholders["appLabel"] = "CyPhim"')) {
+    patched = patched.replace(
+      '        manifestPlaceholders["usesCleartextTraffic"] = "false"',
+      '        manifestPlaceholders["usesCleartextTraffic"] = "false"\n        manifestPlaceholders["appLabel"] = "CyPhim"'
+    );
+  }
+
+  if (!patched.includes('applicationIdSuffix = ".dev"')) {
+    patched = patched.replace(
+      '            manifestPlaceholders["usesCleartextTraffic"] = "true"',
+      '            manifestPlaceholders["usesCleartextTraffic"] = "true"\n            manifestPlaceholders["appLabel"] = "CyPhim Dev"\n            applicationIdSuffix = ".dev"\n            versionNameSuffix = "-dev"'
+    );
+  }
+
+  if (patched === source) {
+    return;
+  }
+
+  fs.writeFileSync(androidAppGradle, patched);
+  console.log("Đã cấu hình debug Android dùng applicationId riêng để cài song song với release.");
+}
+
 function main() {
   if (force && fs.existsSync(androidRoot)) {
     fs.rmSync(androidRoot, { recursive: true, force: true });
@@ -156,6 +186,7 @@ function main() {
   patchAndroidBuildTask();
   syncAndroidOverlay();
   ensureMedia3Dependencies();
+  ensureDebugVariantIsolation();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
 
