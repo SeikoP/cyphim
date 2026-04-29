@@ -283,15 +283,28 @@ function New-AndroidSdkProxy {
     [string]$RealSdkRoot
   )
 
-  $proxyRoot = Join-Path $env:TEMP "cyphim-android-sdk-proxy"
-  if (Test-Path $proxyRoot) {
-    Remove-Item $proxyRoot -Recurse -Force
+  $proxyRoot = Join-Path $env:TEMP "cyphim-android-sdk-proxy-dev-v2"
+  $lockedProxyAdbExe = Join-Path $proxyRoot "platform-tools\adb.exe"
+  if (Test-Path $lockedProxyAdbExe) {
+    try {
+      Remove-Item $lockedProxyAdbExe -Force -ErrorAction Stop
+    } catch {
+      $proxyRoot = Join-Path $env:TEMP "cyphim-android-sdk-proxy-dev-$([guid]::NewGuid().ToString('N'))"
+    }
   }
 
-  New-Item -ItemType Directory -Path $proxyRoot | Out-Null
+  New-Item -ItemType Directory -Path $proxyRoot -Force | Out-Null
 
   Get-ChildItem $RealSdkRoot -Force | ForEach-Object {
+    if ($_.Name -ieq "platform-tools") {
+      return
+    }
+
     $targetPath = Join-Path $proxyRoot $_.Name
+    if (Test-Path $targetPath) {
+      return
+    }
+
     if ($_.PSIsContainer) {
       cmd /c mklink /J "$targetPath" "$($_.FullName)" | Out-Null
       return
@@ -301,16 +314,25 @@ function New-AndroidSdkProxy {
   }
 
   $platformToolsProxy = Join-Path $proxyRoot "platform-tools"
-  if (Test-Path $platformToolsProxy) {
-    Remove-Item $platformToolsProxy -Recurse -Force
-  }
-
-  New-Item -ItemType Directory -Path $platformToolsProxy | Out-Null
+  New-Item -ItemType Directory -Path $platformToolsProxy -Force | Out-Null
   $realAdbPath = Join-Path $RealSdkRoot "platform-tools\adb.exe"
   $proxyAdbPath = Join-Path $platformToolsProxy "adb.exe"
+  $proxyRealAdbPath = Join-Path $platformToolsProxy "adb-real.exe"
+  $staleProxyAdbExe = Join-Path $platformToolsProxy "adb.exe"
+  if (Test-Path $staleProxyAdbExe) {
+    Remove-Item $staleProxyAdbExe -Force -ErrorAction Stop
+  }
 
   Get-ChildItem (Join-Path $RealSdkRoot "platform-tools") -Force | ForEach-Object {
+    if ($_.Name -ieq "adb.exe") {
+      return
+    }
+
     $destination = Join-Path $platformToolsProxy $_.Name
+    if (Test-Path $destination) {
+      return
+    }
+
     if ($_.PSIsContainer) {
       cmd /c mklink /J "$destination" "$($_.FullName)" | Out-Null
       return
@@ -319,10 +341,12 @@ function New-AndroidSdkProxy {
     Copy-Item $_.FullName $destination -Force
   }
 
+  Copy-Item $realAdbPath $proxyRealAdbPath -Force
+
   $adbWrapper = @"
 @echo off
 setlocal
-set "REAL_ADB=$realAdbPath"
+set "REAL_ADB=$proxyRealAdbPath"
 if /I "%~1"=="-s" if /I "%~3"=="shell" if /I "%~4"=="am" if /I "%~5"=="start" if /I "%~6"=="-n" if /I "%~7"=="com.cyphim.app/.MainActivity" (
   "%REAL_ADB%" -s "%~2" shell am start -n com.cyphim.app.dev/com.cyphim.app.MainActivity
   exit /b %errorlevel%
@@ -336,6 +360,69 @@ exit /b %errorlevel%
 "@
 
   Set-Content -Path (Join-Path $proxyRoot "adb.cmd") -Value $adbWrapper -Encoding ascii
+  Set-Content -Path (Join-Path $platformToolsProxy "adb.cmd") -Value $adbWrapper -Encoding ascii
+
+  $wrapperBuildRoot = Join-Path $projectRoot ".tmp\android-adb-wrapper"
+  $wrapperSource = Join-Path $wrapperBuildRoot "adb-wrapper.rs"
+  $wrapperExe = Join-Path $wrapperBuildRoot "adb.exe"
+  New-Item -ItemType Directory -Path $wrapperBuildRoot -Force | Out-Null
+  $wrapperRustSource = @'
+use std::env;
+use std::process::Command;
+
+fn same(left: &str, right: &str) -> bool {
+    left.eq_ignore_ascii_case(right)
+}
+
+fn main() {
+    let mut args: Vec<String> = env::args().skip(1).collect();
+
+    if args.len() >= 7
+        && same(&args[0], "-s")
+        && same(&args[2], "shell")
+        && same(&args[3], "am")
+        && same(&args[4], "start")
+        && same(&args[5], "-n")
+        && same(&args[6], "com.cyphim.app/.MainActivity")
+    {
+        args[6] = "com.cyphim.app.dev/com.cyphim.app.MainActivity".to_string();
+    } else if args.len() >= 5
+        && same(&args[0], "shell")
+        && same(&args[1], "am")
+        && same(&args[2], "start")
+        && same(&args[3], "-n")
+        && same(&args[4], "com.cyphim.app/.MainActivity")
+    {
+        args[4] = "com.cyphim.app.dev/com.cyphim.app.MainActivity".to_string();
+    }
+
+    let real_adb = env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(|parent| parent.join("adb-real.exe")))
+        .unwrap_or_else(|| "adb-real.exe".into());
+
+    let status = Command::new(real_adb)
+        .args(&args)
+        .status()
+        .unwrap_or_else(|error| {
+            eprintln!("failed to run adb-real.exe: {error}");
+            std::process::exit(1);
+        });
+
+    std::process::exit(status.code().unwrap_or(1));
+}
+'@
+  Set-Content -Path $wrapperSource -Value $wrapperRustSource -Encoding utf8
+  $rustc = Join-Path $env:USERPROFILE ".cargo\bin\rustc.exe"
+  if (-not (Test-Path $rustc)) {
+    throw "Khong tim thay rustc.exe tai: $rustc"
+  }
+  & $rustc $wrapperSource -O -o $wrapperExe
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $wrapperExe)) {
+    throw "Khong build duoc adb.exe wrapper bang rustc."
+  }
+  Copy-Item $wrapperExe $proxyAdbPath -Force
+
   return @{
     ProxyRoot = $proxyRoot
     ProxyAdbPath = $proxyAdbPath
@@ -418,8 +505,5 @@ try {
   }
   throw
 } finally {
-  if (Test-Path $androidSdkProxy) {
-    Remove-Item $androidSdkProxy -Recurse -Force -ErrorAction SilentlyContinue
-  }
   Pop-Location
 }
