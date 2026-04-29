@@ -62,6 +62,10 @@ function IconUnlock({ className }: IconProps) {
   return <PlayerSvg className={className}><rect x="5" y="11" width="14" height="9" rx="2.2" /><path d="M16 11V8.8a4 4 0 0 0-7.8-1.3" /></PlayerSvg>;
 }
 
+function IconLock({ className }: IconProps) {
+  return <PlayerSvg className={className}><rect x="5" y="11" width="14" height="9" rx="2.2" /><path d="M8 11V8.7a4 4 0 1 1 8 0V11" /></PlayerSvg>;
+}
+
 function IconFullscreen({ className }: IconProps) {
   return <PlayerSvg className={className}><path d="M8 4H4v4" /><path d="M16 4h4v4" /><path d="M20 16v4h-4" /><path d="M4 16v4h4" /></PlayerSvg>;
 }
@@ -80,6 +84,14 @@ function IconVolume({ className }: IconProps) {
 
 function IconBrightness({ className }: IconProps) {
   return <PlayerSvg className={className}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.1" /><path d="M12 19.1v2.1" /><path d="m5.6 5.6 1.5 1.5" /><path d="m16.9 16.9 1.5 1.5" /><path d="M2.8 12h2.1" /><path d="M19.1 12h2.1" /><path d="m5.6 18.4 1.5-1.5" /><path d="m16.9 7.1 1.5-1.5" /></PlayerSvg>;
+}
+
+function IconRotate({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.7V4" /><path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.3V20" /></PlayerSvg>;
+}
+
+function IconAspect({ className }: IconProps) {
+  return <PlayerSvg className={className}><rect x="4" y="6" width="16" height="12" rx="2.2" /><path d="M8 9h8" /><path d="M8 15h5" /></PlayerSvg>;
 }
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
@@ -253,7 +265,22 @@ export function PlayerPage() {
     currentSourceLabel,
     currentQualityLabel !== "auto" ? currentQualityLabel : "Tự động",
   ].filter(Boolean);
-  const sleepTimerChoices = [0, 15, 30, 45, 60] as const;
+  const useUnifiedGestureHud = isAndroidCompact && isFullscreen && isInlineVideoSurface;
+  const currentEpisodeIndex = useMemo(() => {
+    if (!currentServer) return -1;
+    return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
+  }, [currentServer, episodeName, episodeSlug]);
+  const androidInlineEpisodeItems = useMemo(() => {
+    if (!currentServer) return [];
+    const items = currentServer.items;
+    if (items.length <= 18) return items;
+    const safeIndex = currentEpisodeIndex >= 0 ? currentEpisodeIndex : 0;
+    const start = Math.max(0, safeIndex - 5);
+    const end = Math.min(items.length, start + 12);
+    const normalizedStart = Math.max(0, end - 12);
+    return items.slice(normalizedStart, end);
+  }, [currentEpisodeIndex, currentServer]);
+  const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > androidInlineEpisodeItems.length);
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -268,8 +295,12 @@ export function PlayerPage() {
 
   const renderGestureHud = () => {
     if (!gestureHud) return null;
+    const hudSide = useUnifiedGestureHud ? "center" : (gestureHud.side || "center");
     return (
-      <div className={`cp-player-gesture-hud cp-player-gesture-hud--${gestureHud.side || "center"} ${gestureHud.placement === "top" ? "cp-player-gesture-hud--top" : ""} ${gestureHud.tone === "seek-compact" ? "cp-player-gesture-hud--seek-compact" : ""}`} aria-live="polite">
+      <div
+        className={`cp-player-gesture-hud cp-player-gesture-hud--${hudSide} ${gestureHud.placement === "top" ? "cp-player-gesture-hud--top" : ""} ${gestureHud.tone === "seek-compact" ? "cp-player-gesture-hud--seek-compact" : ""} ${useUnifiedGestureHud ? "cp-player-gesture-hud--stacked" : ""}`}
+        aria-live="polite"
+      >
         <span className={`cp-player-gesture-hud__icon cp-player-gesture-hud__icon--${gestureHud.type}`} aria-hidden="true">
           {gestureHud.type === "seek" ? <IconSeekHud className="cp-player-svg-icon cp-player-svg-icon--lg" /> : gestureHud.type === "volume" ? <IconVolume className="cp-player-svg-icon cp-player-svg-icon--lg" /> : <IconBrightness className="cp-player-svg-icon cp-player-svg-icon--lg" />}
         </span>
@@ -341,6 +372,10 @@ export function PlayerPage() {
   };
 
   const handleAndroidBack = () => {
+    if (sidebarOpen) {
+      closeSidebarSheet();
+      return true;
+    }
     if (isFullscreen) {
       onToggleFullscreen();
       return true;
@@ -566,18 +601,48 @@ export function PlayerPage() {
                   )}
                 </div>
                 {isFullscreen ? (
-                  hasCompactOptionsSheet && (
+                  <div className="cp-player-mobile-topbar-actions">
+                    {(currentServer || availableServers.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => openSidebarSheet()}
+                        className="cp-player-mobile-topbutton cp-player-mobile-topbutton--label pointer-events-auto"
+                        aria-label="Chọn tập"
+                      >
+                        <span>Tập</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => openSidebarSheet()}
+                      onClick={() => togglePlayerLock()}
                       className="cp-player-mobile-topbutton pointer-events-auto"
-                      aria-label={compactOptionsLabel}
+                      aria-label={isPlayerLocked ? "Mở khóa điều khiển" : "Khóa điều khiển"}
                     >
                       <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
-                        <IconMore className="cp-player-svg-icon cp-player-svg-icon--md" />
+                        {isPlayerLocked ? <IconUnlock className="cp-player-svg-icon cp-player-svg-icon--md" /> : <IconLock className="cp-player-svg-icon cp-player-svg-icon--md" />}
                       </span>
                     </button>
-                  )
+                    <button
+                      type="button"
+                      onClick={() => enterLandscapeFullscreen()}
+                      className={`cp-player-mobile-topbutton pointer-events-auto ${isFullscreen && fullscreenOrientationMode === "landscape" ? "cp-player-mobile-topbutton--active" : ""}`}
+                      aria-label="Xoay ngang màn hình"
+                    >
+                      <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
+                        <IconRotate className="cp-player-svg-icon cp-player-svg-icon--md" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleAspectMode()}
+                      className="cp-player-mobile-topbutton pointer-events-auto"
+                      aria-label={`Đổi tỉ lệ khung hình, hiện tại ${aspectModeLabel}`}
+                    >
+                      <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
+                        <IconAspect className="cp-player-svg-icon cp-player-svg-icon--md" />
+                      </span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -637,10 +702,9 @@ export function PlayerPage() {
           )}
 
           {isPlayerLocked && (
-            <div className="cp-player-mobile-lockdock">
+            <div className={`cp-player-mobile-lockdock ${controlsVisible ? "cp-player-mobile-lockdock--visible" : "cp-player-mobile-lockdock--peek"}`}>
               <button type="button" onClick={() => togglePlayerLock()} className="cp-player-mobile-lockchip pointer-events-auto" aria-label="Mở khóa điều khiển">
                 <span className="cp-player-mobile-lockchip__icon" aria-hidden="true"><IconUnlock className="cp-player-svg-icon cp-player-svg-icon--sm" /></span>
-                <span className="cp-player-mobile-lockchip__text">Mở khóa</span>
               </button>
             </div>
           )}
@@ -655,7 +719,7 @@ export function PlayerPage() {
     const compact = options.compact ?? false;
 
     return (
-    <div className="cp-soft-list">
+    <div className={`cp-soft-list ${compact ? "cp-soft-list--player-sheet" : ""}`}>
       {isAndroidCompact && (
         <div className="cp-control-slab space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -670,8 +734,6 @@ export function PlayerPage() {
             {androidInfoChips.map((chip) => (
               <span key={chip} className="cp-chip">{chip}</span>
             ))}
-            <span className="cp-chip">{formatDuration(playbackTime)} / {playbackDurationLabel}</span>
-            <span className="cp-chip">Còn lại {playbackRemainingLabel}</span>
           </div>
           {(downloadMessage || embedResumeMessage) && (
             <details className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
@@ -685,141 +747,10 @@ export function PlayerPage() {
         </div>
       )}
 
-      {isAndroidCompact && nextEpisode && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tập kế tiếp</p>
-              <h3 className="mt-1 text-sm font-semibold text-white">{androidNextEpisodeLabel}</h3>
-            </div>
-            {autoplayCountdown > 0 && <span className="text-[11px] text-amber-300">{autoplayCountdown}s</span>}
-          </div>
-          <p className="text-[11px] text-slate-400">
-            {autoplayCountdown > 0 ? "Autoplay đang chờ. Bạn có thể mở tùy chọn khác trước khi nhảy tập." : "Sẵn sàng mở tiếp ngay khi bạn muốn."}
-          </p>
-        </div>
-      )}
-
-      {isAndroidCompact && isInlineVideoSurface && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Điều khiển nhanh</p>
-            {sleepTimerRemainingSeconds > 0 && <span className="text-[11px] text-amber-300">{formatDuration(sleepTimerRemainingSeconds)}</span>}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                seekBy(-10, { reveal: false });
-                closeSidebarSheet();
-                hideControls();
-              }}
-              className="cp-btn cp-btn-ghost text-xs"
-            >
-              Lùi 10s
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                seekBy(10, { reveal: false });
-                closeSidebarSheet();
-                hideControls();
-              }}
-              className="cp-btn cp-btn-ghost text-xs"
-            >
-              Tới 10s
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                togglePlayerLock();
-                closeSidebarSheet();
-              }}
-              className="cp-btn cp-btn-ghost text-xs"
-            >
-              {isPlayerLocked ? "Mở khóa" : "Khóa control"}
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleFullscreenOrientation()}
-              className={`cp-btn text-xs ${isAutoRotateEnabled ? "cp-btn-primary" : "cp-btn-ghost"}`}
-            >
-              Auto xoay {isAutoRotateEnabled ? "Bật" : "Tắt"}
-            </button>
-            {isFullscreen && (
-              <button
-                type="button"
-                onClick={() => enterLandscapeFullscreen()}
-                className="cp-btn cp-btn-ghost text-xs"
-              >
-                Ưu tiên ngang
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setAspectMode("contain")}
-              className={`cp-btn text-xs ${playerAspectMode === "contain" ? "cp-btn-primary" : "cp-btn-ghost"}`}
-            >
-              Vừa khung
-            </button>
-            <button
-              type="button"
-              onClick={() => setAspectMode("cover")}
-              className={`cp-btn text-xs ${playerAspectMode === "cover" ? "cp-btn-primary" : "cp-btn-ghost"}`}
-            >
-              Lấp đầy
-            </button>
-            <button
-              type="button"
-              onClick={() => setAspectMode("fill")}
-              className={`cp-btn text-xs ${playerAspectMode === "fill" ? "cp-btn-primary" : "cp-btn-ghost"}`}
-            >
-              Kéo giãn
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleAspectMode()}
-              className="cp-btn cp-btn-ghost text-xs"
-            >
-              Đổi nhanh
-            </button>
-          </div>
-        </div>
-      )}
-
-      {isAndroidCompact && isInlineVideoSurface && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Hẹn giờ tắt</p>
-            <span className="text-[11px] text-slate-500">{sleepTimerMinutes > 0 ? `${sleepTimerMinutes} phút` : "Off"}</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {sleepTimerChoices.map((minutes) => {
-              const active = minutes === sleepTimerMinutes;
-              return (
-                <button
-                  key={`sleep-${minutes}`}
-                  type="button"
-                  onClick={() => setSleepTimer(minutes)}
-                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                >
-                  {minutes === 0 ? "Off" : `${minutes}p`}
-                </button>
-              );
-            })}
-          </div>
-          {sleepTimerRemainingSeconds > 0 && (
-            <p className="text-[11px] text-slate-400">Tự dừng sau {formatDuration(sleepTimerRemainingSeconds)}.</p>
-          )}
-        </div>
-      )}
-
       {availableServers.length > 0 && (
         <div className="cp-control-slab space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Server / Chất lượng</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chọn tập / Server / Chất lượng</p>
             {currentServer && <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -841,6 +772,33 @@ export function PlayerPage() {
               );
             })}
           </div>
+          {currentServer && (
+            <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
+              {currentServer.items.map((ep, index) => {
+                const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+                const canPlay = ep.link_embed || ep.link_m3u8;
+                const label = formatEpisodeLabel(ep.name || `Tập ${index + 1}`);
+                return canPlay ? (
+                  <button
+                    key={`${currentServer.name}-${ep.name}-${index}`}
+                    type="button"
+                    onClick={() => {
+                      jumpToEpisode(ep, currentServer.name);
+                      if (isAndroidCompact) closeSidebarSheet();
+                    }}
+                    aria-label={`Phát ${label}`}
+                    className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
           {playerKind === "hls" && qualityOptions.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -928,40 +886,6 @@ export function PlayerPage() {
             )}
           </div>
           {downloadMessage && <p className="text-[11px] text-slate-400">{downloadMessage}</p>}
-        </div>
-      )}
-
-      {currentServer && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Danh sách tập</p>
-            <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>
-          </div>
-          <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
-            {currentServer.items.map((ep, index) => {
-              const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
-              const canPlay = ep.link_embed || ep.link_m3u8;
-              const label = formatEpisodeLabel(ep.name || `Tập ${index + 1}`);
-              return canPlay ? (
-                <button
-                  key={`${currentServer.name}-${ep.name}-${index}`}
-                  type="button"
-                  onClick={() => {
-                    jumpToEpisode(ep, currentServer.name);
-                    if (isAndroidCompact) closeSidebarSheet();
-                  }}
-                  aria-label={`Phát ${label}`}
-                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                >
-                  {label}
-                </button>
-              ) : (
-                <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
-                  {label}
-                </span>
-              );
-            })}
-          </div>
         </div>
       )}
     </div>
@@ -1113,32 +1037,27 @@ export function PlayerPage() {
       )}
 
       {isAndroidCompact && !isFullscreen && (
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "35ms" }}>
-          <div className="flex items-start gap-3">
-            <div className="h-24 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#1b2130]">
-              {androidPosterUrl ? (
-                <img src={androidPosterUrl} alt={androidMovieTitle} className="h-full w-full object-cover" loading="lazy" />
-              ) : (
-                <div className="flex h-full items-center justify-center text-[10px] text-slate-500">CyPhim</div>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="cp-eyebrow">Now Playing</p>
-              <h1 className="mt-1 line-clamp-2 text-lg font-semibold text-white">{androidMovieTitle}</h1>
-              <p className="mt-1 text-sm text-slate-300">{formatEpisodeLabel(episodeName)}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {androidInfoChips.map((chip) => (
-                  <span key={chip} className="cp-chip">{chip}</span>
+        <div className="cp-reveal" style={{ animationDelay: "35ms" }}>
+          <div className="relative min-h-[12rem] overflow-hidden rounded-[1.6rem] border border-white/8 bg-[#131926]">
+            {androidPosterUrl ? (
+              <img src={androidPosterUrl} alt={androidMovieTitle} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center bg-[#1b2130] text-[10px] text-slate-500">CyPhim</div>
+            )}
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(4,6,10,0.12)_0%,rgba(4,6,10,0.38)_34%,rgba(4,6,10,0.84)_72%,rgba(4,6,10,0.96)_100%)]" />
+            <div className="relative flex min-h-[12rem] flex-col justify-end p-4">
+              <p className="cp-eyebrow text-[11px]">Now Playing</p>
+              <h1 className="mt-1 line-clamp-2 max-w-[82%] text-xl font-semibold text-white">{androidMovieTitle}</h1>
+              <p className="mt-1 text-sm font-medium text-slate-200">{formatEpisodeLabel(episodeName)}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {androidInfoChips.slice(0, 3).map((chip) => (
+                  <span key={chip} className="cp-chip cp-chip--overlay">{chip}</span>
                 ))}
-                <span className="cp-chip">{Math.floor(progressPercent)}%</span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-400">
-                <span>{formatDuration(playbackTime)} / {playbackDurationLabel}</span>
-                <span>Còn lại {playbackRemainingLabel}</span>
+                <span className="cp-chip cp-chip--overlay">{Math.floor(progressPercent)}%</span>
               </div>
               {androidNextEpisodeLabel && (
-                <p className="mt-2 text-xs text-amber-200">
-                  {autoplayCountdown > 0 ? `Tập kế tiếp sau ${autoplayCountdown}s: ${androidNextEpisodeLabel}` : `Tập kế tiếp: ${androidNextEpisodeLabel}`}
+                <p className="mt-2 line-clamp-1 text-[11px] text-amber-200/90">
+                  {autoplayCountdown > 0 ? `Tiếp theo ${autoplayCountdown}s: ${androidNextEpisodeLabel}` : `Tiếp theo: ${androidNextEpisodeLabel}`}
                 </p>
               )}
             </div>
@@ -1319,6 +1238,56 @@ export function PlayerPage() {
               <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost">
                 {compactOptionsLabel}
               </button>
+            )}
+          </div>
+        )}
+
+        {isAndroidCompact && !isFullscreen && currentServer && currentServer.items.length > 0 && (
+          <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "50ms" }}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="cp-eyebrow">Chọn Tập</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {currentServer.name}
+                  {currentEpisodeIndex >= 0 ? ` · Tập hiện tại ${currentEpisodeIndex + 1}` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>
+                {shouldShowAllEpisodesEntry && (
+                  <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost px-3 py-1 text-[11px]">
+                    Tất cả tập
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="cp-episode-rail cp-episode-rail--static mt-3" role="list" aria-label="Danh sách tập chọn nhanh">
+              {androidInlineEpisodeItems.map((ep, index) => {
+                const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+                const canPlay = ep.link_embed || ep.link_m3u8;
+                const absoluteIndex = currentServer.items.findIndex((item) => item === ep);
+                const label = formatEpisodeLabel(ep.name || `Tập ${absoluteIndex + 1}`);
+                return canPlay ? (
+                  <button
+                    key={`${currentServer.name}-${ep.name}-${absoluteIndex}-inline`}
+                    type="button"
+                    onClick={() => jumpToEpisode(ep, currentServer.name)}
+                    aria-label={`Phát ${label}`}
+                    className={`cp-episode-rail__item ${active ? "cp-episode-rail__item--active" : ""}`}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span key={`${currentServer.name}-${ep.name}-${absoluteIndex}-inline`} className="cp-episode-rail__item cp-episode-rail__item--disabled">
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+            {shouldShowAllEpisodesEntry && (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Hiển thị nhanh quanh tập hiện tại. Mở <span className="text-slate-300">Tất cả tập</span> để chọn đủ danh sách dài.
+              </p>
             )}
           </div>
         )}

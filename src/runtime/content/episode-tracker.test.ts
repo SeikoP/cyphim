@@ -71,4 +71,19 @@ describe("episode tracker", () => {
     expect(firstSnapshot).toBe(secondSnapshot);
     expect(firstSnapshot["movie-guest"]?.hasNewEpisode).toBe(false);
   });
+
+  it("does not infer a new episode from display text alone", () => {
+    expect(hasTrackedNewEpisode("movie-no-tracker")).toBe(false);
+  });
+
+  it("only reports a new episode when the last seen episode differs from the latest known episode", () => {
+    syncLatestEpisode("movie-2", "Tập 8");
+    expect(hasTrackedNewEpisode("movie-2")).toBe(false);
+
+    markEpisodeAsSeen("movie-2", "Tập 8");
+    expect(hasTrackedNewEpisode("movie-2")).toBe(false);
+
+    syncLatestEpisode("movie-2", "Tập 9");
+    expect(hasTrackedNewEpisode("movie-2")).toBe(true);
+  });
 });

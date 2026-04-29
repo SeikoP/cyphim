@@ -180,13 +180,9 @@ export function markEpisodeAsSeen(movieSlug: string, episodeName: string): Episo
   return next;
 }
 
-export function hasTrackedNewEpisode(movieSlug: string, fallbackCurrentEpisode = ""): boolean {
+export function hasTrackedNewEpisode(movieSlug: string): boolean {
   const entry = getEpisodeTrackerEntry(movieSlug);
-  if (entry) {
-    return entry.hasNewEpisode;
-  }
-  const current = fallbackCurrentEpisode.trim();
-  return Boolean(current);
+  return Boolean(entry?.hasNewEpisode);
 }
 
 export function getTrackedNewEpisodeEntries(): EpisodeTrackerEntry[] {

@@ -10,16 +10,20 @@ const {
   fromSpy,
   upsertSpy,
   setContinueWatchingSpy,
+  mergeContinueWatchingSpy,
   state,
 } = vi.hoisted(() => {
   const state = {
     cloudItems: [] as Array<Record<string, unknown>>,
     deleteShouldFail: false,
+    upsertShouldFail: false,
+    localItems: [] as ContinueWatchingItem[],
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
-  const upsertSpy = vi.fn(async (_payload?: unknown) => ({ error: null }));
+  const upsertSpy = vi.fn(async (_payload?: unknown) => ({ error: state.upsertShouldFail ? { message: "upsert failed" } : null }));
   const setContinueWatchingSpy = vi.fn();
+  const mergeContinueWatchingSpy = vi.fn((localItems: ContinueWatchingItem[], cloudItems: ContinueWatchingItem[]) => [...localItems, ...cloudItems]);
 
   const fromSpy = vi.fn((table: string) => {
     if (table !== "watch_history") {
@@ -68,6 +72,7 @@ const {
     fromSpy,
     upsertSpy,
     setContinueWatchingSpy,
+    mergeContinueWatchingSpy,
     state,
   };
 });
@@ -87,10 +92,10 @@ vi.mock("../runtime/recovery/operation-recovery", () => ({
 }));
 
 vi.mock("./library", () => ({
-  getContinueWatching: () => [],
+  getContinueWatching: () => state.localItems,
   findContinueWatchingItem: vi.fn(() => null),
   setContinueWatching: setContinueWatchingSpy,
-  mergeContinueWatching: vi.fn(() => []),
+  mergeContinueWatching: mergeContinueWatchingSpy,
   getFavorites: () => [],
   setFavorites: vi.fn(),
   mergeFavorites: vi.fn(() => []),
@@ -105,8 +110,11 @@ describe("cloud watch history sync", () => {
     fromSpy.mockClear();
     upsertSpy.mockClear();
     setContinueWatchingSpy.mockClear();
+    mergeContinueWatchingSpy.mockClear();
     state.cloudItems = [];
     state.deleteShouldFail = false;
+    state.upsertShouldFail = false;
+    state.localItems = [];
   });
 
   it("flushes a queued upsert before hydrating the cloud snapshot", async () => {
@@ -185,6 +193,55 @@ describe("cloud watch history sync", () => {
     expect(upsertPayload.media_url).toBe("asset://episode.mp4");
     expect(upsertPayload.mpegts_url).toBe("asset://episode.ts");
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("still hydrates cloud history when only pending upserts fail", async () => {
+    const localItem: ContinueWatchingItem = {
+      movieSlug: "movie-local",
+      movieName: "Movie Local",
+      posterUrl: "poster-local.jpg",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1800,
+      updatedAt: 1000,
+    };
+
+    state.localItems = [localItem];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-cloud",
+        movie_name: "Movie Cloud",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        current_time_seconds: 450,
+        resume_time_seconds: 450,
+        duration_seconds: 2400,
+        progress_source: "direct",
+        subtitle_lang_used: "",
+        quality_watched: "",
+        device_name: "",
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+    state.upsertShouldFail = true;
+
+    await cloudUpsertWatchHistory(localItem);
+
+    await expect(syncWatchHistoryWithCloud()).rejects.toThrow(
+      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud.",
+    );
+
+    expect(mergeContinueWatchingSpy).toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ movieSlug: "movie-local" }),
+        expect.objectContaining({ movieSlug: "movie-cloud" }),
+      ]),
+    );
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
   });
 
   it("keeps a failed delete queued and does not rehydrate stale cloud data", async () => {

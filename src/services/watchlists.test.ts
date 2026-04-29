@@ -49,6 +49,10 @@ const {
                 name: payload.name,
                 description: payload.description,
                 is_private: payload.is_private,
+                icon: payload.icon,
+                accent: payload.accent,
+                sort_order: payload.sort_order,
+                list_type: payload.list_type,
                 created_at: "2026-04-28T10:00:00.000Z",
                 updated_at: "2026-04-28T10:00:00.000Z",
               };
@@ -57,15 +61,47 @@ const {
             }),
           })),
         })),
+        upsert: vi.fn(async (payload: Record<string, unknown>) => {
+          const next = {
+            id: payload.id,
+            user_id: payload.user_id,
+            name: payload.name,
+            description: payload.description,
+            is_private: payload.is_private,
+            icon: payload.icon,
+            accent: payload.accent,
+            sort_order: payload.sort_order,
+            list_type: payload.list_type,
+            created_at: "2026-04-28T10:00:00.000Z",
+            updated_at: "2026-04-28T10:15:00.000Z",
+          };
+          state.cloudWatchlists = [
+            next,
+            ...state.cloudWatchlists.filter((item) => item.id !== payload.id),
+          ];
+          return { error: null };
+        }),
         delete: vi.fn(() => deleteChain),
       };
     }
 
     if (table === "watchlist_items") {
+      const deleteCriteria: { watchlist_id?: string; movie_slug?: string } = {};
       const deleteChain = {
         eq: vi.fn((field: string, value: string) => {
-          if (field === "movie_slug") {
-            state.cloudItems = state.cloudItems.filter((item) => item.movie_slug !== value);
+          if (field === "watchlist_id" || field === "movie_slug") {
+            deleteCriteria[field] = value;
+          }
+          if (deleteCriteria.watchlist_id && deleteCriteria.movie_slug) {
+            state.cloudItems = state.cloudItems.filter(
+              (item) =>
+                !(
+                  item.watchlist_id === deleteCriteria.watchlist_id &&
+                  item.movie_slug === deleteCriteria.movie_slug
+                )
+            );
+            deleteCriteria.watchlist_id = undefined;
+            deleteCriteria.movie_slug = undefined;
             return Promise.resolve({ error: null });
           }
           return deleteChain;
@@ -90,6 +126,10 @@ const {
             current_episode: payload.current_episode,
             episode_current: payload.episode_current,
             year: payload.year,
+            saved_at: payload.saved_at,
+            updated_at: payload.updated_at,
+            sort_order: payload.sort_order,
+            note: payload.note,
             added_at: "2026-04-28T10:05:00.000Z",
           };
           state.cloudItems = [
@@ -152,9 +192,14 @@ import {
   addMovieToWatchlist,
   cloudCreateWatchlist,
   cloudDeleteWatchlist,
+  copyWatchlistItems,
   getLocalWatchlistsState,
+  moveWatchlistItems,
   removeMovieFromWatchlist,
+  reorderWatchlistItems,
+  reorderWatchlists,
   syncWatchlistsWithCloud,
+  updateWatchlist,
 } from "./watchlists";
 
 const MOVIE: Movie = {
@@ -204,6 +249,65 @@ describe("watchlists sync", () => {
     await cloudDeleteWatchlist(syncedWatchlist!.id);
     await syncWatchlistsWithCloud();
     expect(state.cloudWatchlists.some((item) => item.name === "Đêm phim")).toBe(false);
+  });
+
+  it("updates metadata and order for custom watchlists", async () => {
+    const first = await cloudCreateWatchlist("A");
+    const second = await cloudCreateWatchlist("B");
+    expect(first?.id).toBeTruthy();
+    expect(second?.id).toBeTruthy();
+
+    await updateWatchlist(first!.id, {
+      name: "A prime",
+      description: "Updated description",
+      is_private: true,
+    });
+    await reorderWatchlists([second!.id, first!.id]);
+    await syncWatchlistsWithCloud();
+
+    expect(state.cloudWatchlists.find((item) => item.id === first!.id)?.name).toBe("A prime");
+    expect(state.cloudWatchlists.find((item) => item.id === first!.id)?.description).toBe("Updated description");
+    expect(state.cloudWatchlists.find((item) => item.id === first!.id)?.is_private).toBe(true);
+    expect(state.cloudWatchlists.find((item) => item.id === second!.id)?.sort_order).toBe(1);
+    expect(state.cloudWatchlists.find((item) => item.id === first!.id)?.sort_order).toBe(2);
+  });
+
+  it("moves, copies, and reorders items without losing metadata", async () => {
+    const source = await cloudCreateWatchlist("Source");
+    const target = await cloudCreateWatchlist("Target");
+    expect(source?.id).toBeTruthy();
+    expect(target?.id).toBeTruthy();
+
+    await addMovieToWatchlist(source!.id, MOVIE, { note: "Must watch" });
+    await addMovieToWatchlist(source!.id, { ...MOVIE, slug: "movie-2", name: "Movie 2" });
+    await addMovieToWatchlist(target!.id, { ...MOVIE, slug: "movie-3", name: "Movie 3" });
+
+    await copyWatchlistItems({
+      fromWatchlistId: source!.id,
+      toWatchlistId: target!.id,
+      movieSlugs: [MOVIE.slug],
+      copy: true,
+    });
+
+    await moveWatchlistItems({
+      fromWatchlistId: source!.id,
+      toWatchlistId: target!.id,
+      movieSlugs: ["movie-2"],
+    });
+
+    await reorderWatchlistItems({
+      watchlistId: target!.id,
+      orderedMovieSlugs: ["movie-2", MOVIE.slug, "movie-3"],
+    });
+
+    await syncWatchlistsWithCloud();
+    const localState = getLocalWatchlistsState();
+
+    expect(localState.items.some((item) => item.watchlist_id === target!.id && item.movie_slug === MOVIE.slug)).toBe(true);
+    expect(localState.items.some((item) => item.watchlist_id === target!.id && item.movie_slug === "movie-2")).toBe(true);
+    expect(localState.items.some((item) => item.watchlist_id === source!.id && item.movie_slug === "movie-2")).toBe(false);
+    expect(localState.items.find((item) => item.watchlist_id === target!.id && item.movie_slug === MOVIE.slug)?.note).toBe("Must watch");
+    expect(localState.items.find((item) => item.watchlist_id === target!.id && item.movie_slug === "movie-2")?.sort_order).toBe(1);
   });
 
   it("keeps pending ops until a failed cloud mutation succeeds later", async () => {

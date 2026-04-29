@@ -474,12 +474,19 @@ export async function syncWatchHistoryWithCloud(): Promise<void> {
     }
 
     if (pendingOps.length > 0) {
+      const hasPendingDelete = pendingOps.some((op) => op.type === "delete-entry");
+      if (!hasPendingDelete) {
+        const cloudItems = await cloudGetWatchHistory();
+        const mergedItems = mergeContinueWatching(getContinueWatching(), cloudItems);
+        setContinueWatching(mergedItems);
+      }
       clearWatchHistoryEnrichment();
       throw new Error("Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
     }
 
     const cloudItems = await cloudGetWatchHistory();
-    setContinueWatching(cloudItems);
+    const mergedItems = mergeContinueWatching(getContinueWatching(), cloudItems);
+    setContinueWatching(mergedItems);
     completeWatchHistorySync();
   } catch (error) {
     clearWatchHistoryEnrichment();

@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Header } from "./Header";
+
+const state = vi.hoisted(() => ({
+  trackedEntries: [
+    {
+      movieSlug: "movie-completed",
+      lastKnownEpisode: "Tập 22",
+      lastSeenEpisode: "Tập 21",
+      updatedAt: 300,
+      hasNewEpisode: true,
+    },
+  ],
+  notifications: [
+    {
+      id: "episode-1",
+      type: "episode",
+      title: "Có tập mới",
+      message: "Tin mới",
+      movieSlug: "movie-fallback-slug",
+      episodeName: "",
+      movieName: "",
+      posterUrl: "",
+      actionHref: "/phim/movie-fallback-slug",
+      contextLabel: "Theo dõi phim bộ",
+      createdAt: 500,
+      read: false,
+    },
+    {
+      id: "episode-2",
+      type: "episode",
+      title: "Có tập mới",
+      message: "Đã hoàn thành nhưng vẫn báo mới",
+      movieSlug: "movie-completed",
+      episodeName: "Tập 22",
+      movieName: "",
+      posterUrl: "",
+      actionHref: "/phim/movie-completed",
+      contextLabel: "Theo dõi phim bộ",
+      createdAt: 400,
+      read: false,
+    },
+  ],
+  favorites: [
+    {
+      slug: "movie-fallback-slug",
+      name: "",
+      current_episode: "Tập 3",
+      episode_current: "Tập 3",
+    },
+    {
+      slug: "movie-completed",
+      name: "Movie Completed",
+      current_episode: "Full",
+      episode_current: "Full",
+    },
+  ],
+}));
+
+vi.mock("../contexts/AuthContext", () => ({
+  useAuth: () => ({
+    user: { email: "user@example.com" },
+    signOut: vi.fn(),
+  }),
+}));
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      catalog_default_list_type: "phim-moi-cap-nhat",
+      catalog_default_sort_field: "modified.time",
+      catalog_default_sort_type: "desc",
+      catalog_default_country: "",
+      catalog_default_category: "",
+    },
+  }),
+}));
+
+vi.mock("../runtime/status/runtime-status", () => ({
+  useRuntimeStatus: () => ({
+    config: {
+      uiProfile: "default",
+      device: "desktop",
+      cloudEnabled: true,
+    },
+    capabilities: {},
+  }),
+}));
+
+vi.mock("../runtime/content/episode-tracker", () => ({
+  getTrackedNewEpisodeEntries: () => state.trackedEntries,
+  useEpisodeTrackerSnapshot: () => {},
+}));
+
+vi.mock("../services/personalization", () => ({
+  buildCatalogBrowseHref: () => "/danh-sach/phim-moi-cap-nhat",
+}));
+
+vi.mock("../services/app-notifications", () => ({
+  getAppNotifications: () => state.notifications,
+  markAllAppNotificationsRead: vi.fn(),
+  markAppNotificationRead: vi.fn(),
+  markAppNotificationsRead: vi.fn(),
+  onAppNotificationsUpdated: () => () => {},
+}));
+
+vi.mock("../services/library", () => ({
+  getContinueWatching: () => [],
+  getFavorites: () => state.favorites,
+  onLibraryUpdated: () => () => {},
+}));
+
+vi.mock("../services/offline-downloads", () => ({
+  getOfflineDownloads: () => [],
+  onOfflineDownloadsUpdated: () => () => {},
+}));
+
+vi.mock("../services/api", () => ({
+  decodeUnicode: (value: string) => value,
+  getPosterUrl: () => "",
+}));
+
+describe("Header notifications", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("falls back to a readable slug title and hides completed new-episode items", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByLabelText("Mở thông báo và tiến trình tải"));
+
+    expect(screen.getAllByText("movie fallback slug").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Tin mới").length).toBeGreaterThan(0);
+    expect(screen.queryByText("• Tin mới")).toBeNull();
+    expect(screen.queryByText("Movie Completed")).toBeNull();
+    expect(screen.queryByText("Đã hoàn thành nhưng vẫn báo mới")).toBeNull();
+  });
+});

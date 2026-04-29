@@ -14,6 +14,13 @@ const IMMERSIVE_MODE_PLUGIN_TARGETS = [
   "plugin:immersive-mode|set_enabled",
 ];
 
+const PLAYER_ORIENTATION_PLUGIN_TARGETS = [
+  "plugin:immersiveMode|setOrientation",
+  "plugin:immersive-mode|setOrientation",
+  "plugin:immersiveMode|set_orientation",
+  "plugin:immersive-mode|set_orientation",
+];
+
 async function setAndroidPlayerImmersiveMode(enabled: boolean): Promise<void> {
   if (typeof window === "undefined" || !isTauri()) {
     return;
@@ -32,6 +39,26 @@ async function setAndroidPlayerImmersiveMode(enabled: boolean): Promise<void> {
   throw lastError instanceof Error
     ? lastError
     : new Error("Không thể đồng bộ immersive mode với Android shell.");
+}
+
+async function setAndroidPlayerOrientation(mode: "portrait" | "landscape" | "auto"): Promise<void> {
+  if (typeof window === "undefined" || !isTauri()) {
+    return;
+  }
+
+  let lastError: unknown = null;
+  for (const command of PLAYER_ORIENTATION_PLUGIN_TARGETS) {
+    try {
+      await invoke(command, { mode });
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Không thể đồng bộ orientation với Android shell.");
 }
 
 class MediaRuntimeApi {
@@ -65,6 +92,10 @@ class MediaRuntimeApi {
 
   async setPlayerImmersiveMode(enabled: boolean): Promise<void> {
     await setAndroidPlayerImmersiveMode(enabled);
+  }
+
+  async setPlayerOrientation(mode: "portrait" | "landscape" | "auto"): Promise<void> {
+    await setAndroidPlayerOrientation(mode);
   }
 }
 
