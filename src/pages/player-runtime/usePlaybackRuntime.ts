@@ -106,6 +106,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const attachSessionRef = useRef(0);
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
   const wasFullscreenRef = useRef(false);
+  const preferredFullscreenOrientationRef = useRef<FullscreenOrientationMode | null>(null);
   const postFullscreenExitOrientationRef = useRef<FullscreenOrientationMode | null>(null);
   const pendingFullscreenReentryRef = useRef(false);
   const fullscreenReentryAttemptRef = useRef(0);
@@ -352,6 +353,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [clearPendingResume, revealControls, resumeController, setSessionState, state.playerKind]);
 
   const unlockOrientation = useCallback(() => {
+    void mediaRuntime.setPlayerOrientation("auto").catch(() => {});
     const orientationApi = getScreenOrientationControls();
     if (!orientationApi?.unlock) return;
     try {
@@ -362,10 +364,25 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, []);
 
   const lockOrientation = useCallback((mode: FullscreenOrientationMode) => {
+    void mediaRuntime.setPlayerOrientation(mode).catch(() => {});
     const orientationApi = getScreenOrientationControls();
-    if (orientationApi?.lock) {
-      void orientationApi.lock(mode).catch(() => {});
-    }
+    if (!orientationApi?.lock) return;
+    const lock = orientationApi.lock.bind(orientationApi);
+
+    const candidates = mode === "landscape"
+      ? ["landscape", "landscape-primary"]
+      : ["portrait", "portrait-primary"];
+
+    void (async () => {
+      for (const candidate of candidates) {
+        try {
+          await lock(candidate);
+          return;
+        } catch {
+          // Try Android/WebView-compatible fallback next.
+        }
+      }
+    })();
   }, []);
 
   const applyFullscreenOrientationMode = useCallback((nextMode: FullscreenOrientationMode) => {
@@ -441,12 +458,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const enterLandscapeFullscreen = useCallback(async () => {
     const targetMode: FullscreenOrientationMode = "landscape";
-
-    if (state.isFullscreen && state.fullscreenOrientationMode === "landscape") {
-      await exitPlayerFullscreen({ lockOrientationMode: "portrait" });
-      revealControls();
-      return;
-    }
+    preferredFullscreenOrientationRef.current = targetMode;
 
     if (!state.isFullscreen) {
       const element = playerContainerRef.current;
@@ -480,10 +492,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       });
     }
 
+    applyFullscreenOrientationMode(targetMode);
     lockOrientation(targetMode);
     syncPlayerViewport();
     revealControls();
-  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
+  }, [applyFullscreenOrientationMode, exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
 
   const onToggleFullscreen = useCallback(() => {
     void requestFullscreen();
@@ -597,6 +610,10 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!video || !stage) return;
 
     const rect = stage.getBoundingClientRect();
+    const topGestureExclusionPx = Math.max(72, Math.min(rect.height * 0.12, 120));
+    if (event.clientY - rect.top <= topGestureExclusionPx) {
+      return;
+    }
     const side = event.clientX - rect.left < rect.width / 2 ? "left" : "right";
     const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     mobileGestureRef.current = {
@@ -1184,7 +1201,9 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       const fullscreenElement = document.fullscreenElement;
       const active = fullscreenElement === playerContainerRef.current;
       const postExitOrientation = postFullscreenExitOrientationRef.current;
-      const nextOrientationMode = active ? resolveOrientationModeFromScreen() : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
+      const nextOrientationMode = active
+        ? preferredFullscreenOrientationRef.current ?? resolveOrientationModeFromScreen()
+        : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
       setSessionState({
         isFullscreen: active,
         fullscreenOrientationMode: nextOrientationMode,
@@ -1193,6 +1212,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         sidebarOpen: active ? false : stateRef.current.sidebarOpen,
       });
       if (!active) {
+        preferredFullscreenOrientationRef.current = null;
         if (postExitOrientation) {
           lockOrientation(postExitOrientation);
           postFullscreenExitOrientationRef.current = null;
@@ -1250,8 +1270,10 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!isAndroidCompact) return;
 
     const handleViewportChange = () => {
-      if (stateRef.current.isFullscreen && stateRef.current.isAutoRotateEnabled) {
-        applyFullscreenOrientationMode(resolveOrientationModeFromScreen());
+      if (stateRef.current.isFullscreen) {
+        const nextMode = resolveOrientationModeFromScreen();
+        preferredFullscreenOrientationRef.current = stateRef.current.isAutoRotateEnabled ? nextMode : preferredFullscreenOrientationRef.current;
+        applyFullscreenOrientationMode(preferredFullscreenOrientationRef.current ?? nextMode);
       }
       syncPlayerViewport();
     };

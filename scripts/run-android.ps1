@@ -116,6 +116,94 @@ function Assert-AndroidDeviceReady {
   }
 }
 
+function Get-ListeningProcessIdForPort {
+  param(
+    [int]$Port
+  )
+
+  $matches = netstat -ano | Select-String ":$Port\s+.*LISTENING\s+(\d+)\s*$"
+  if (-not $matches) {
+    return $null
+  }
+
+  $line = $matches[0].ToString()
+  if ($line -match 'LISTENING\s+(\d+)\s*$') {
+    return [int]$Matches[1]
+  }
+
+  return $null
+}
+
+function Stop-StaleProjectViteServer {
+  param(
+    [string]$ProjectRoot,
+    [int]$Port = 1420
+  )
+
+  $listeningPid = Get-ListeningProcessIdForPort -Port $Port
+  if (-not $listeningPid) {
+    return $false
+  }
+
+  $staleProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $listeningPid" -ErrorAction SilentlyContinue
+  if (-not $staleProcess) {
+    return $false
+  }
+
+  $commandLine = $staleProcess.CommandLine
+  if (-not $commandLine) {
+    return $false
+  }
+
+  $normalizedCommandLine = $commandLine.ToLowerInvariant()
+  $normalizedProjectRoot = $ProjectRoot.ToLowerInvariant()
+  $looksLikeProjectVite =
+    $normalizedCommandLine.Contains($normalizedProjectRoot) -and
+    (
+      $normalizedCommandLine.Contains("vite") -or
+      $normalizedCommandLine.Contains("ensure-vite-dev")
+    )
+
+  if (-not $looksLikeProjectVite) {
+    return $false
+  }
+
+  Stop-Process -Id $listeningPid -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 300
+  return $true
+}
+
+function Ensure-AdbReversePort {
+  param(
+    [string]$AdbExecutable,
+    [string]$DeviceSerial,
+    [int]$Port
+  )
+
+  try {
+    & $AdbExecutable -s $DeviceSerial reverse --remove "tcp:$Port" 2>$null | Out-Null
+  } catch {
+    # Rule may not exist yet on a fresh device session.
+  }
+  & $AdbExecutable -s $DeviceSerial reverse "tcp:$Port" "tcp:$Port" | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Khong the thiet lap adb reverse cho tcp:$Port tren thiet bi $DeviceSerial"
+  }
+
+  $reverseList = & $AdbExecutable -s $DeviceSerial reverse --list 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Khong the kiem tra adb reverse --list tren thiet bi $DeviceSerial"
+  }
+
+  $expectedRuleTail = "tcp:$Port tcp:$Port"
+  $ruleExists = @($reverseList) | Where-Object { $_.ToString().Trim().EndsWith($expectedRuleTail) }
+  if (-not $ruleExists) {
+    throw "Da reverse tcp:$Port nhung khong xac minh duoc rule trong adb reverse --list"
+  }
+
+  return ($ruleExists | Select-Object -First 1).ToString().Trim()
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $nodeScripts = Join-Path $projectRoot ".nodeenv\Scripts"
 $nodeModulesBin = Join-Path $projectRoot "node_modules\.bin"
@@ -441,7 +529,15 @@ $env:ANDROID_HOME = $androidSdkProxy
 $env:ANDROID_SDK_ROOT = $androidSdkProxy
 $env:NDK_HOME = $ndkHome
 $env:ANDROID_NDK_HOME = $ndkHome
-$env:CY_PHIM_REQUIRE_EXISTING_VITE = "1"
+$env:CY_PHIM_REQUIRE_EXISTING_VITE = "0"
+$env:TAURI_DEV_HOST = "127.0.0.1"
+$env:CY_PHIM_VITE_HOST = "127.0.0.1"
+$env:CY_PHIM_VITE_PORT = "1420"
+$env:CY_PHIM_VITE_URL = "http://127.0.0.1:1420/"
+$env:CY_PHIM_VITE_HMR_HOST = "127.0.0.1"
+$env:CY_PHIM_VITE_HMR_PORT = "1421"
+$env:CY_PHIM_ANDROID_EXPECT_HMR = "1"
+$env:CY_PHIM_VITE_READY_TIMEOUT_MS = "30000"
 $ndkToolchainBin = Join-Path $ndkHome "toolchains\llvm\prebuilt\windows-x86_64\bin"
 $env:PATHEXT = ".CMD;.BAT;.EXE;$($env:PATHEXT)"
 $env:PATH = "$androidSdkProxy;$javaHome\bin;$androidSdkProxy\platform-tools;$cmdlineToolsBin;$ndkToolchainBin;$nodeScripts;$nodeModulesBin;$cargoBin;$env:PATH"
@@ -452,7 +548,15 @@ try {
   Write-AndroidDevLogLine "[android:dev] Log file: $androidDevLog"
   Write-AndroidDevLogLine "[phase:bootstrap] Connected USB device: $connectedDevice"
   Write-AndroidDevLogLine "[phase:bootstrap] adb get-state: device"
-  Write-AndroidDevLogLine "[phase:bootstrap] Vite reuse-only mode: hay chay 'npm run vite:dev' truoc o terminal/tab rieng"
+  Write-AndroidDevLogLine "[phase:bootstrap] Frontend devUrl: $env:CY_PHIM_VITE_URL"
+  Write-AndroidDevLogLine "[phase:bootstrap] HMR websocket: ws://$env:CY_PHIM_VITE_HMR_HOST`:$env:CY_PHIM_VITE_HMR_PORT"
+  Write-AndroidDevLogLine "[phase:bootstrap] Frontend changes = hot-reload, script/Tauri/native changes = can restart android:dev"
+  $staleViteStopped = Stop-StaleProjectViteServer -ProjectRoot $projectRoot -Port 1420
+  if ($staleViteStopped) {
+    Write-AndroidDevLogLine "[phase:bootstrap] Da dung vite cu cua project tren port 1420 de khoi dong lai sach"
+  } else {
+    Write-AndroidDevLogLine "[phase:bootstrap] Neu chua co vite, beforeDevCommand se tu khoi dong dev server"
+  }
 
   node .\scripts\ensure-android-generated.mjs
   if ($LASTEXITCODE -ne 0) {
@@ -460,6 +564,8 @@ try {
   }
 
   $env:ANDROID_SERIAL = $connectedDevice
+  $reverse1420 = Ensure-AdbReversePort -AdbExecutable $proxyAdbPath -DeviceSerial $connectedDevice -Port 1420
+  $reverse1421 = Ensure-AdbReversePort -AdbExecutable $proxyAdbPath -DeviceSerial $connectedDevice -Port 1421
   $tauriArgs = @(
     "android",
     "dev",
@@ -469,6 +575,9 @@ try {
     "-v"
   )
   Write-AndroidDevLogLine "[phase:bootstrap] Device serial selected: $connectedDevice"
+  Write-AndroidDevLogLine "[phase:bootstrap] adb reverse ok: $reverse1420"
+  Write-AndroidDevLogLine "[phase:bootstrap] adb reverse ok: $reverse1421"
+  Write-AndroidDevLogLine "[phase:bootstrap] Runtime mode: frontend hot-reload enabled via devUrl + HMR reverse"
   Write-AndroidDevLogLine "[phase:bootstrap] Neu can xem runtime log cua app tren dien thoai, mo terminal khac va chay: npm run android:logs"
   Write-AndroidDevLogLine "[phase:tauri] Running: $tauriCmd $($tauriArgs -join ' ') (ANDROID_SERIAL=$connectedDevice)"
   Write-AndroidDevLogLine "[phase:bootstrap] Proxy adb path: $proxyAdbPath"

@@ -4,6 +4,7 @@ import { addAppNotification } from "./app-notifications";
 import { getFavorites } from "./library";
 import { getEpisodeTrackerEntry, syncLatestEpisode } from "../runtime/content/episode-tracker";
 import { clearScheduledNamespace, scheduleInterval, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
+import { isCompletedEpisodeStatus } from "./movie-status";
 import { formatEpisodeLabel } from "./text";
 
 const CHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 phút
@@ -39,6 +40,7 @@ async function checkOnce() {
                 "";
 
             if (!latestEp) continue;
+            if (isCompletedEpisodeStatus(detail.movie?.episode_current || latestEp)) continue;
 
             const previous = getEpisodeTrackerEntry(movie.slug);
             const next = syncLatestEpisode(movie.slug, latestEp);

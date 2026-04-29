@@ -123,6 +123,10 @@ export interface Watchlist {
   name: string;
   description?: string;
   is_private?: boolean;
+  icon?: string;
+  accent?: string;
+  sort_order?: number;
+  list_type?: "system" | "custom";
   created_at?: string;
   updated_at?: string;
 }
@@ -139,6 +143,10 @@ export interface WatchlistItem {
   episode_current?: string;
   year?: number;
   added_at?: string;
+  saved_at?: string;
+  updated_at?: string;
+  sort_order?: number;
+  note?: string;
 }
 
 export interface NotificationPrefs {

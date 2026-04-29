@@ -2,6 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 const tauriDevHost = process.env.TAURI_DEV_HOST;
+const viteHost = tauriDevHost || process.env.CY_PHIM_VITE_HOST || "0.0.0.0";
+const vitePort = Number(process.env.CY_PHIM_VITE_PORT || 1420);
+const hmrHost = process.env.CY_PHIM_VITE_HMR_HOST || tauriDevHost;
+const hmrPort = Number(process.env.CY_PHIM_VITE_HMR_PORT || 1421);
 
 export default defineConfig({
   plugins: [react()],
@@ -19,17 +23,17 @@ export default defineConfig({
     },
   },
   server: {
-    host: tauriDevHost || "0.0.0.0",
-    port: 1420,
+    host: viteHost,
+    port: vitePort,
     strictPort: true,
-    hmr: tauriDevHost
+    hmr: hmrHost
       ? {
           protocol: "ws",
-          host: tauriDevHost,
-          port: 1421,
-          clientPort: 1421
+          host: hmrHost,
+          port: hmrPort,
+          clientPort: hmrPort,
         }
-      : undefined
+      : undefined,
   },
-  envPrefix: ["VITE_", "TAURI_"]
+  envPrefix: ["VITE_", "TAURI_", "CY_PHIM_"],
 });

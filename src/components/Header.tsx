@@ -8,6 +8,7 @@ import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getPosterUrl } from "../services/api";
+import { isCompletedEpisodeStatus } from "../services/movie-status";
 import { formatEpisodeLabel } from "../services/text";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import {
@@ -87,6 +88,20 @@ function formatNotificationTime(timestamp: number): string {
 
 function formatNotificationCountLabel(count: number, singular: string, plural: string): string {
   return count <= 1 ? singular : `${count} ${plural}`;
+}
+
+function formatSlugFallback(value: string): string {
+  const decoded = decodeUnicode(value || "").trim();
+  if (!decoded) return "Phim đang theo dõi";
+
+  return decoded
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function joinNotificationParts(parts: Array<string | null | undefined>, separator: string): string {
+  return parts.map((part) => (part || "").trim()).filter(Boolean).join(separator);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -184,7 +199,7 @@ export function Header() {
     if (continueMatch) return decodeUnicode(continueMatch);
     const favoriteMatch = favoriteItems.find((movie) => movie.slug === movieSlug)?.name;
     if (favoriteMatch) return decodeUnicode(favoriteMatch);
-    return decodeUnicode(movieSlug);
+    return formatSlugFallback(movieSlug);
   }, [continueItems, favoriteItems]);
 
   const resolveMoviePoster = useCallback((movieSlug?: string, preferredPoster = ""): string => {
@@ -211,7 +226,19 @@ export function Header() {
     () => new Set(favoriteItems.map((movie) => movie.slug).filter(Boolean)),
     [favoriteItems]
   );
-  const favoriteEpisodeEntries = getTrackedNewEpisodeEntries().filter((entry) => favoriteSlugSet.has(entry.movieSlug));
+  const completedFavoriteSlugSet = useMemo(
+    () =>
+      new Set(
+        favoriteItems
+          .filter((movie) => isCompletedEpisodeStatus(movie.current_episode || movie.episode_current || ""))
+          .map((movie) => movie.slug)
+          .filter(Boolean)
+      ),
+    [favoriteItems]
+  );
+  const favoriteEpisodeEntries = getTrackedNewEpisodeEntries().filter(
+    (entry) => favoriteSlugSet.has(entry.movieSlug) && !completedFavoriteSlugSet.has(entry.movieSlug)
+  );
   const newEpisodeEntries = favoriteEpisodeEntries.slice(0, 4);
   const newEpisodeCount = favoriteEpisodeEntries.length;
   const totalNotificationCount = unreadCount + activeDownloads.length + newEpisodeCount;
@@ -219,7 +246,13 @@ export function Header() {
   const notificationFeedItems = useMemo(() => {
     const episodeNotificationMovieSlugs = new Set(
       visibleNotifications
-        .filter((item) => item.type === "episode" && item.movieSlug && favoriteSlugSet.has(item.movieSlug))
+        .filter(
+          (item) =>
+            item.type === "episode" &&
+            item.movieSlug &&
+            favoriteSlugSet.has(item.movieSlug) &&
+            !completedFavoriteSlugSet.has(item.movieSlug)
+        )
         .map((item) => item.movieSlug as string)
     );
 
@@ -271,13 +304,22 @@ export function Header() {
 
     const rawAppItems: NotificationFeedItem[] = visibleNotifications
       .filter((item) => item.type !== "episode" || (item.movieSlug && favoriteSlugSet.has(item.movieSlug)))
+      .filter((item) => item.type !== "episode" || !item.movieSlug || !completedFavoriteSlugSet.has(item.movieSlug))
       .map((item) => {
       const category: NotificationFeedItem["category"] =
         item.type === "episode" ? "episodes" : item.type === "download" ? "downloads" : "system";
-      const itemTitle = decodeUnicode(item.movieName || item.title);
-      const itemSubtitle = item.movieName
-        ? `${formatEpisodeLabel(item.episodeName || item.title)} • ${item.message}`
-        : item.message;
+      const fallbackMovieTitle = item.movieSlug ? resolveMovieLabel(item.movieSlug) : "";
+      const itemTitle = decodeUnicode(
+        item.movieName ||
+        (category === "episodes" ? fallbackMovieTitle : "") ||
+        item.title ||
+        fallbackMovieTitle
+      );
+      const episodeLabel = formatEpisodeLabel(item.episodeName || "");
+      const itemSubtitle =
+        category === "episodes"
+          ? joinNotificationParts([episodeLabel, item.message], " • ")
+          : item.message.trim();
 
       return {
         id: `app-${item.id}`,
@@ -353,7 +395,16 @@ export function Header() {
     if (notificationFilter === "all") return merged;
     if (notificationFilter === "system") return merged.filter((item) => item.isStoredNotification);
     return merged.filter((item) => item.category === notificationFilter);
-  }, [activeDownloads, favoriteSlugSet, newEpisodeEntries, notificationFilter, resolveMovieLabel, resolveMoviePoster, visibleNotifications]);
+  }, [
+    activeDownloads,
+    completedFavoriteSlugSet,
+    favoriteSlugSet,
+    newEpisodeEntries,
+    notificationFilter,
+    resolveMovieLabel,
+    resolveMoviePoster,
+    visibleNotifications,
+  ]);
   const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
     listType: settings.catalog_default_list_type,
     sortField: settings.catalog_default_sort_field,

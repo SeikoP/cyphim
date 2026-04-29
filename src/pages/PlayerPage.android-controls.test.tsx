@@ -176,11 +176,13 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Thoát toàn màn hình" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tùy chọn phát" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
     expect(screen.getByLabelText("Thanh tua video").className).toContain("cp-player-progress-touch-fullscreen-landscape");
     expect(screen.getByText("Phim A")).toBeTruthy();
     expect(screen.queryByText("Nguồn phát:")).toBeNull();
     expect(screen.queryByText("Chất lượng:")).toBeNull();
+    expect(screen.getByText("25:00")).toBeTruthy();
   });
 
   it("uses the top-right fullscreen action in normal mode", () => {
@@ -195,8 +197,11 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByText("Now Playing")).toBeTruthy();
-    expect(screen.getByText("Còn lại 22:55")).toBeTruthy();
+    expect(screen.queryByText("Còn lại 22:55")).toBeNull();
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
+    expect(screen.getByText("Chọn Tập")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phát Tập 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Toàn màn hình" }));
@@ -206,8 +211,6 @@ describe("PlayerPage android inline controls", () => {
   it("shows playback actions inside the Android options sheet", () => {
     runtimeMock.value = createPlaybackRuntimeMock({
       sidebarOpen: true,
-      autoplayCountdown: 5,
-      nextEpisode: { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
     });
 
     render(
@@ -218,12 +221,11 @@ describe("PlayerPage android inline controls", () => {
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
     expect(screen.getByText("Đang phát")).toBeTruthy();
-    expect(screen.getByText("Tập kế tiếp")).toBeTruthy();
-    expect(screen.getByText("Điều khiển nhanh")).toBeTruthy();
-    expect(screen.getByText("Hẹn giờ tắt")).toBeTruthy();
-    expect(screen.getByText("Server / Chất lượng")).toBeTruthy();
+    expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
     expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn VIP" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
+    expect(screen.queryByText("Điều khiển nhanh")).toBeNull();
+    expect(screen.queryByText("Hẹn giờ tắt")).toBeNull();
   });
 });

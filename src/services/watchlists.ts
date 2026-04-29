@@ -15,22 +15,18 @@ const WATCHLIST_ITEMS_KEY = "cyphim_watchlist_items_v1";
 const WATCHLIST_PENDING_OPS_KEY = "cyphim_watchlists_pending_ops_v1";
 const DEFAULT_WATCHLIST_NAME = "Yêu thích";
 const WATCHLISTS_GUEST_IMPORT_DOMAIN = "watchlists";
+const DEFAULT_WATCHLIST_ICON = "❤";
+const DEFAULT_WATCHLIST_ACCENT = "rose";
+const CUSTOM_WATCHLIST_ACCENTS = ["ember", "gold", "ocean", "jade", "rose", "violet"] as const;
 
 type LocalWatchlistState = {
   watchlists: Watchlist[];
   items: WatchlistItem[];
 };
 
-type WatchlistItemSnapshot = {
-  movie_slug: string;
-  movie_name: string;
-  poster_url: string;
-  thumb_url: string;
-  origin_name: string;
-  current_episode: string;
-  episode_current: string;
-  year?: number;
-};
+type WatchlistUpdateInput = Partial<Pick<Watchlist, "name" | "description" | "is_private" | "icon" | "accent" | "sort_order">>;
+type MoveWatchlistItemsOptions = { movieSlugs: string[]; fromWatchlistId: string; toWatchlistId: string; copy?: boolean };
+type ReorderWatchlistItemsOptions = { watchlistId: string; orderedMovieSlugs: string[] };
 
 type WatchlistPendingOp =
   | {
@@ -38,10 +34,26 @@ type WatchlistPendingOp =
       localWatchlistId: string;
       name: string;
       description: string;
+      is_private: boolean;
+      icon: string;
+      accent: string;
+      sort_order: number;
+      list_type: "custom";
     }
   | {
       type: "delete-watchlist";
       watchlistId: string;
+    }
+  | {
+      type: "upsert-watchlist";
+      watchlistId: string;
+      name: string;
+      description: string;
+      is_private: boolean;
+      icon: string;
+      accent: string;
+      sort_order: number;
+      list_type: "system" | "custom";
     }
   | {
       type: "add-movie";
@@ -54,6 +66,10 @@ type WatchlistPendingOp =
       current_episode: string;
       episode_current: string;
       year?: number;
+      saved_at: string;
+      updated_at: string;
+      sort_order: number;
+      note?: string;
     }
   | {
       type: "remove-movie";
@@ -66,22 +82,80 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+function clampText(value: string): string {
+  return value.trim();
+}
+
 function createLocalWatchlistId(): string {
   return `local-watchlist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function buildCustomWatchlistAccent(index: number): string {
+  return CUSTOM_WATCHLIST_ACCENTS[index % CUSTOM_WATCHLIST_ACCENTS.length];
+}
+
+function sortWatchlists(items: Watchlist[]): Watchlist[] {
+  return [...items].sort((left, right) => {
+    const leftOrder = left.sort_order ?? (left.list_type === "system" ? -1000 : Number.MAX_SAFE_INTEGER);
+    const rightOrder = right.sort_order ?? (right.list_type === "system" ? -1000 : Number.MAX_SAFE_INTEGER);
+    if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+    return (right.updated_at || "").localeCompare(left.updated_at || "");
+  });
+}
+
+function sortWatchlistItems(items: WatchlistItem[]): WatchlistItem[] {
+  return [...items].sort((left, right) => {
+    if (left.watchlist_id !== right.watchlist_id) {
+      return left.watchlist_id.localeCompare(right.watchlist_id);
+    }
+    const leftOrder = left.sort_order ?? Number.MAX_SAFE_INTEGER;
+    const rightOrder = right.sort_order ?? Number.MAX_SAFE_INTEGER;
+    if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+    return (right.updated_at || right.added_at || "").localeCompare(left.updated_at || left.added_at || "");
+  });
+}
+
+function normalizeWatchlist(watchlist: Watchlist, fallbackIndex: number): Watchlist {
+  const isDefaultFavorites = watchlist.name?.trim().toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase();
+  return {
+    ...watchlist,
+    description: watchlist.description || "",
+    is_private: Boolean(watchlist.is_private),
+    icon: watchlist.icon || (isDefaultFavorites ? DEFAULT_WATCHLIST_ICON : "🎬"),
+    accent: watchlist.accent || (isDefaultFavorites ? DEFAULT_WATCHLIST_ACCENT : buildCustomWatchlistAccent(fallbackIndex)),
+    sort_order: watchlist.sort_order ?? (isDefaultFavorites ? -1000 : fallbackIndex + 1),
+    list_type: watchlist.list_type || (isDefaultFavorites ? "system" : "custom"),
+  };
+}
+
+function normalizeWatchlistItem(item: WatchlistItem, fallbackIndex: number): WatchlistItem {
+  const savedAt = item.saved_at || item.added_at || nowIso();
+  return {
+    ...item,
+    poster_url: item.poster_url || item.thumb_url || "",
+    thumb_url: item.thumb_url || item.poster_url || "",
+    origin_name: item.origin_name || "",
+    current_episode: item.current_episode || "",
+    episode_current: item.episode_current || "",
+    saved_at: savedAt,
+    updated_at: item.updated_at || item.added_at || savedAt,
+    sort_order: item.sort_order ?? fallbackIndex + 1,
+    note: item.note || "",
+  };
 }
 
 function readLocalState(): LocalWatchlistState {
   const watchlists = safeLocalStorageGet<Watchlist[]>(getScopedStorageKey(WATCHLISTS_KEY), []);
   const items = safeLocalStorageGet<WatchlistItem[]>(getScopedStorageKey(WATCHLIST_ITEMS_KEY), []);
   return {
-    watchlists: Array.isArray(watchlists) ? watchlists : [],
-    items: Array.isArray(items) ? items : [],
+    watchlists: sortWatchlists((Array.isArray(watchlists) ? watchlists : []).map(normalizeWatchlist)),
+    items: sortWatchlistItems((Array.isArray(items) ? items : []).map(normalizeWatchlistItem)),
   };
 }
 
 function writeLocalState(state: LocalWatchlistState): void {
-  safeLocalStorageSet(getScopedStorageKey(WATCHLISTS_KEY), state.watchlists);
-  safeLocalStorageSet(getScopedStorageKey(WATCHLIST_ITEMS_KEY), state.items);
+  safeLocalStorageSet(getScopedStorageKey(WATCHLISTS_KEY), sortWatchlists(state.watchlists.map(normalizeWatchlist)));
+  safeLocalStorageSet(getScopedStorageKey(WATCHLIST_ITEMS_KEY), sortWatchlistItems(state.items.map(normalizeWatchlistItem)));
 }
 
 function readPendingOps(): WatchlistPendingOp[] {
@@ -93,61 +167,107 @@ function writePendingOps(ops: WatchlistPendingOp[]): void {
   safeLocalStorageSet(getScopedStorageKey(WATCHLIST_PENDING_OPS_KEY), ops);
 }
 
+function getDefaultWatchlistRecord(id = `local-favorites-${Date.now()}`): Watchlist {
+  const timestamp = nowIso();
+  return normalizeWatchlist({
+    id,
+    name: DEFAULT_WATCHLIST_NAME,
+    description: "Danh sách yêu thích mặc định",
+    is_private: false,
+    icon: DEFAULT_WATCHLIST_ICON,
+    accent: DEFAULT_WATCHLIST_ACCENT,
+    sort_order: -1000,
+    list_type: "system",
+    created_at: timestamp,
+    updated_at: timestamp,
+  }, 0);
+}
+
+function getNextWatchlistSortOrder(watchlists: Watchlist[]): number {
+  return Math.max(
+    0,
+    ...watchlists
+      .filter((watchlist) => watchlist.list_type !== "system")
+      .map((watchlist) => watchlist.sort_order ?? 0)
+  ) + 1;
+}
+
+function getNextItemSortOrder(items: WatchlistItem[], watchlistId: string): number {
+  return Math.max(
+    0,
+    ...items.filter((item) => item.watchlist_id === watchlistId).map((item) => item.sort_order ?? 0)
+  ) + 1;
+}
+
 function ensureDefaultWatchlist(state: LocalWatchlistState): LocalWatchlistState {
   const existing = state.watchlists.find((w) => w.name.toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase());
-  if (existing) return state;
+  if (existing) {
+    const normalizedState = {
+      watchlists: sortWatchlists(state.watchlists.map((watchlist, index) => normalizeWatchlist(watchlist, index))),
+      items: sortWatchlistItems(state.items.map((item, index) => normalizeWatchlistItem(item, index))),
+    };
+    return normalizedState;
+  }
 
-  const fallbackId = `local-favorites-${Date.now()}`;
-  const nextWatchlists = [
-    {
-      id: fallbackId,
-      name: DEFAULT_WATCHLIST_NAME,
-      description: "Danh sách yêu thích mặc định",
-      is_private: false,
-      created_at: nowIso(),
-      updated_at: nowIso(),
-    },
-    ...state.watchlists,
-  ];
-
+  const defaultWatchlist = getDefaultWatchlistRecord();
+  const timestamp = nowIso();
   const favoriteItems = getFavorites()
     .filter((movie) => movie.slug)
-    .map((movie) => ({
-      id: `local-item-${fallbackId}-${movie.slug}`,
-      watchlist_id: fallbackId,
-      movie_slug: movie.slug,
-      movie_name: movie.name,
-      poster_url: movie.poster_url || movie.thumb_url || "",
-      thumb_url: movie.thumb_url || movie.poster_url || "",
-      origin_name: movie.origin_name || movie.original_name || "",
-      current_episode: movie.current_episode || "",
-      episode_current: movie.episode_current || "",
-      year: movie.year,
-      added_at: nowIso(),
-    }));
+    .map((movie, index) =>
+      normalizeWatchlistItem({
+        id: `local-item-${defaultWatchlist.id}-${movie.slug}`,
+        watchlist_id: defaultWatchlist.id,
+        movie_slug: movie.slug,
+        movie_name: movie.name,
+        poster_url: movie.poster_url || movie.thumb_url || "",
+        thumb_url: movie.thumb_url || movie.poster_url || "",
+        origin_name: movie.origin_name || movie.original_name || "",
+        current_episode: movie.current_episode || "",
+        episode_current: movie.episode_current || "",
+        year: movie.year,
+        added_at: timestamp,
+        saved_at: timestamp,
+        updated_at: timestamp,
+        sort_order: index + 1,
+      }, index)
+    );
 
   const nextState = {
-    watchlists: nextWatchlists,
-    items: [...favoriteItems, ...state.items],
+    watchlists: sortWatchlists([defaultWatchlist, ...state.watchlists]),
+    items: sortWatchlistItems([...favoriteItems, ...state.items]),
   };
   writeLocalState(nextState);
   return nextState;
 }
 
-function createLocalWatchlistRecord(name: string, description = "", id = createLocalWatchlistId()): Watchlist {
+function createLocalWatchlistRecord(
+  name: string,
+  description = "",
+  id = createLocalWatchlistId(),
+  options?: Partial<Pick<Watchlist, "is_private" | "icon" | "accent" | "sort_order" | "list_type">>
+): Watchlist {
   const timestamp = nowIso();
-  return {
+  return normalizeWatchlist({
     id,
     name,
     description,
-    is_private: false,
+    is_private: options?.is_private ?? false,
+    icon: options?.icon || "🎬",
+    accent: options?.accent || "ember",
+    sort_order: options?.sort_order ?? 0,
+    list_type: options?.list_type || "custom",
     created_at: timestamp,
     updated_at: timestamp,
-  };
+  }, 0);
 }
 
-function createLocalWatchlistItem(watchlistId: string, movie: Movie): WatchlistItem {
-  return {
+function createLocalWatchlistItem(
+  watchlistId: string,
+  movie: Movie,
+  overrides?: Partial<Pick<WatchlistItem, "sort_order" | "note">>
+): WatchlistItem {
+  const timestamp = nowIso();
+  return normalizeWatchlistItem({
     id: `local-item-${watchlistId}-${movie.slug}`,
     watchlist_id: watchlistId,
     movie_slug: movie.slug,
@@ -158,21 +278,42 @@ function createLocalWatchlistItem(watchlistId: string, movie: Movie): WatchlistI
     current_episode: movie.current_episode || "",
     episode_current: movie.episode_current || "",
     year: movie.year,
-    added_at: nowIso(),
-  };
+    added_at: timestamp,
+    saved_at: timestamp,
+    updated_at: timestamp,
+    sort_order: overrides?.sort_order ?? 0,
+    note: overrides?.note || "",
+  }, 0);
 }
 
-function buildWatchlistItemSnapshot(movie: Movie): WatchlistItemSnapshot {
+function buildWatchlistSnapshot(watchlist: Watchlist) {
   return {
-    movie_slug: movie.slug,
-    movie_name: movie.name,
-    poster_url: movie.poster_url || movie.thumb_url || "",
-    thumb_url: movie.thumb_url || movie.poster_url || "",
-    origin_name: movie.origin_name || movie.original_name || "",
-    current_episode: movie.current_episode || "",
-    episode_current: movie.episode_current || "",
-    year: movie.year,
-  };
+    watchlistId: watchlist.id,
+    name: watchlist.name,
+    description: watchlist.description || "",
+    is_private: Boolean(watchlist.is_private),
+    icon: watchlist.icon || "🎬",
+    accent: watchlist.accent || "ember",
+    sort_order: watchlist.sort_order ?? 0,
+    list_type: watchlist.list_type || "custom",
+  } as const;
+}
+
+function buildWatchlistItemSnapshot(item: WatchlistItem) {
+  return {
+    movie_slug: item.movie_slug,
+    movie_name: item.movie_name,
+    poster_url: item.poster_url || "",
+    thumb_url: item.thumb_url || "",
+    origin_name: item.origin_name || "",
+    current_episode: item.current_episode || "",
+    episode_current: item.episode_current || "",
+    year: item.year,
+    saved_at: item.saved_at || item.added_at || nowIso(),
+    updated_at: item.updated_at || item.added_at || nowIso(),
+    sort_order: item.sort_order ?? 0,
+    note: item.note || "",
+  } as const;
 }
 
 function updateLocalWatchlistState(
@@ -186,19 +327,17 @@ function updateLocalWatchlistState(
 function remapWatchlistIdInState(state: LocalWatchlistState, oldId: string, nextId: string): LocalWatchlistState {
   if (!oldId || !nextId || oldId === nextId) return state;
   return {
-    watchlists: state.watchlists.map((watchlist) =>
-      watchlist.id === oldId
-        ? { ...watchlist, id: nextId }
-        : watchlist
-    ),
-    items: state.items.map((item) =>
-      item.watchlist_id === oldId
-        ? {
-            ...item,
-            id: item.id.startsWith(`local-item-${oldId}-`) ? `local-item-${nextId}-${item.movie_slug}` : item.id,
-            watchlist_id: nextId,
-          }
-        : item
+    watchlists: sortWatchlists(state.watchlists.map((watchlist) => (watchlist.id === oldId ? { ...watchlist, id: nextId } : watchlist))),
+    items: sortWatchlistItems(
+      state.items.map((item) =>
+        item.watchlist_id === oldId
+          ? {
+              ...item,
+              id: item.id.startsWith(`local-item-${oldId}-`) ? `local-item-${nextId}-${item.movie_slug}` : item.id,
+              watchlist_id: nextId,
+            }
+          : item
+      )
     ),
   };
 }
@@ -217,13 +356,45 @@ function remapWatchlistIdInOps(ops: WatchlistPendingOp[], oldId: string, nextId:
 }
 
 function enqueueCreateWatchlist(ops: WatchlistPendingOp[], watchlist: Watchlist): WatchlistPendingOp[] {
+  const snapshot = buildWatchlistSnapshot(watchlist);
   return [
-    ...ops,
+    ...ops.filter((op) => !(op.type === "upsert-watchlist" && op.watchlistId === watchlist.id)),
     {
       type: "create-watchlist",
-      localWatchlistId: watchlist.id,
-      name: watchlist.name,
-      description: watchlist.description || "",
+      localWatchlistId: snapshot.watchlistId,
+      name: snapshot.name,
+      description: snapshot.description,
+      is_private: snapshot.is_private,
+      icon: snapshot.icon,
+      accent: snapshot.accent,
+      sort_order: snapshot.sort_order,
+      list_type: "custom",
+    },
+  ];
+}
+
+function enqueueUpsertWatchlist(ops: WatchlistPendingOp[], watchlist: Watchlist): WatchlistPendingOp[] {
+  if (watchlist.list_type === "system") return ops;
+  const snapshot = buildWatchlistSnapshot(watchlist);
+  const filtered = ops.filter(
+    (op) =>
+      !(
+        op.type === "upsert-watchlist" &&
+        op.watchlistId === watchlist.id
+      )
+  );
+  return [
+    ...filtered,
+    {
+      type: "upsert-watchlist",
+      watchlistId: snapshot.watchlistId,
+      name: snapshot.name,
+      description: snapshot.description,
+      is_private: snapshot.is_private,
+      icon: snapshot.icon,
+      accent: snapshot.accent,
+      sort_order: snapshot.sort_order,
+      list_type: snapshot.list_type,
     },
   ];
 }
@@ -247,27 +418,27 @@ function enqueueDeleteWatchlist(ops: WatchlistPendingOp[], watchlistId: string):
   return [...filtered, { type: "delete-watchlist", watchlistId }];
 }
 
-function enqueueAddMovie(ops: WatchlistPendingOp[], watchlistId: string, movie: Movie): WatchlistPendingOp[] {
-  const filtered = ops.filter((op) => !(
-    op.type === "remove-movie"
-    && op.watchlistId === watchlistId
-    && op.movie_slug === movie.slug
-  ));
-  const alreadyQueued = filtered.some((op) =>
-    op.type === "add-movie"
-    && op.watchlistId === watchlistId
-    && op.movie_slug === movie.slug
+function enqueueAddMovie(ops: WatchlistPendingOp[], watchlistId: string, itemSnapshot: ReturnType<typeof buildWatchlistItemSnapshot>): WatchlistPendingOp[] {
+  const filtered = ops.filter(
+    (op) =>
+      !(
+        op.type === "remove-movie" &&
+        op.watchlistId === watchlistId &&
+        op.movie_slug === itemSnapshot.movie_slug
+      ) &&
+      !(
+        op.type === "add-movie" &&
+        op.watchlistId === watchlistId &&
+        op.movie_slug === itemSnapshot.movie_slug
+      )
   );
-  if (alreadyQueued || !movie.slug) {
-    return filtered;
-  }
 
   return [
     ...filtered,
     {
       type: "add-movie",
       watchlistId,
-      ...buildWatchlistItemSnapshot(movie),
+      ...itemSnapshot,
     },
   ];
 }
@@ -278,31 +449,26 @@ function enqueueRemoveMovie(
   movieSlug: string,
   removeFromFavorites = false
 ): WatchlistPendingOp[] {
-  const hadPendingAdd = ops.some((op) =>
-    op.type === "add-movie"
-    && op.watchlistId === watchlistId
-    && op.movie_slug === movieSlug
+  const hadPendingAdd = ops.some((op) => op.type === "add-movie" && op.watchlistId === watchlistId && op.movie_slug === movieSlug);
+  const filtered = ops.filter(
+    (op) => !(
+      op.type === "add-movie" &&
+      op.watchlistId === watchlistId &&
+      op.movie_slug === movieSlug
+    )
   );
-  const filtered = ops.filter((op) => !(
-    op.type === "add-movie"
-    && op.watchlistId === watchlistId
-    && op.movie_slug === movieSlug
-  ));
 
   if (hadPendingAdd) {
     return filtered;
   }
 
-  const existingRemove = filtered.find((op): op is Extract<WatchlistPendingOp, { type: "remove-movie" }> =>
-    op.type === "remove-movie"
-    && op.watchlistId === watchlistId
-    && op.movie_slug === movieSlug
+  const existingRemove = filtered.find(
+    (op): op is Extract<WatchlistPendingOp, { type: "remove-movie" }> =>
+      op.type === "remove-movie" && op.watchlistId === watchlistId && op.movie_slug === movieSlug
   );
   if (existingRemove) {
     return filtered.map((op) =>
-      op === existingRemove
-        ? { ...op, remove_from_favorites: op.remove_from_favorites || removeFromFavorites }
-        : op
+      op === existingRemove ? { ...op, remove_from_favorites: op.remove_from_favorites || removeFromFavorites } : op
     );
   }
 
@@ -315,6 +481,43 @@ function enqueueRemoveMovie(
       remove_from_favorites: removeFromFavorites,
     },
   ];
+}
+
+function mergeCloudStateWithLocal(cloudState: LocalWatchlistState, localState: LocalWatchlistState): LocalWatchlistState {
+  const localWatchlistExtras = new Map(localState.watchlists.map((watchlist) => [watchlist.id, watchlist]));
+  const localWatchlistByName = new Map(localState.watchlists.map((watchlist) => [watchlist.name.trim().toLowerCase(), watchlist]));
+  const localItemExtras = new Map(localState.items.map((item) => [`${item.watchlist_id}__${item.movie_slug}`, item]));
+
+  return {
+    watchlists: sortWatchlists(
+      cloudState.watchlists.map((watchlist, index) => {
+        const localMatch =
+          localWatchlistExtras.get(watchlist.id) ||
+          localWatchlistByName.get(watchlist.name.trim().toLowerCase());
+        return normalizeWatchlist({
+          ...localMatch,
+          ...watchlist,
+          icon: localMatch?.icon || watchlist.icon,
+          accent: localMatch?.accent || watchlist.accent,
+          sort_order: localMatch?.sort_order ?? watchlist.sort_order,
+          list_type: localMatch?.list_type || watchlist.list_type,
+        }, index);
+      })
+    ),
+    items: sortWatchlistItems(
+      cloudState.items.map((item, index) => {
+        const localMatch = localItemExtras.get(`${item.watchlist_id}__${item.movie_slug}`);
+        return normalizeWatchlistItem({
+          ...localMatch,
+          ...item,
+          saved_at: localMatch?.saved_at || item.saved_at || item.added_at,
+          updated_at: localMatch?.updated_at || item.updated_at || item.added_at,
+          sort_order: localMatch?.sort_order ?? item.sort_order,
+          note: localMatch?.note || item.note || "",
+        }, index);
+      })
+    ),
+  };
 }
 
 async function fetchCloudState(userId: string): Promise<LocalWatchlistState> {
@@ -341,23 +544,75 @@ async function fetchCloudState(userId: string): Promise<LocalWatchlistState> {
   };
 }
 
-async function insertCloudWatchlist(userId: string, name: string, description = ""): Promise<Watchlist> {
-  const { data, error } = await supabase
+async function insertCloudWatchlist(userId: string, watchlist: Watchlist): Promise<Watchlist> {
+  const fullPayload = {
+    user_id: userId,
+    name: clampText(watchlist.name),
+    description: clampText(watchlist.description || ""),
+    is_private: Boolean(watchlist.is_private),
+    icon: watchlist.icon || "🎬",
+    accent: watchlist.accent || "ember",
+    sort_order: watchlist.sort_order ?? 0,
+    list_type: watchlist.list_type || "custom",
+  };
+
+  let { data, error } = await supabase
     .from("watchlists")
-    .insert({
-      user_id: userId,
-      name: name.trim(),
-      description: description.trim(),
-      is_private: false,
-    })
+    .insert(fullPayload)
     .select("id,user_id,name,description,is_private,created_at,updated_at")
     .single();
+
+  if (error && ["icon", "accent", "sort_order", "list_type"].some((column) => String(error?.message || "").includes(column))) {
+    const fallbackPayload = {
+      user_id: userId,
+      name: fullPayload.name,
+      description: fullPayload.description,
+      is_private: fullPayload.is_private,
+    };
+    const retry = await supabase
+      .from("watchlists")
+      .insert(fallbackPayload)
+      .select("id,user_id,name,description,is_private,created_at,updated_at")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     throw error || new Error("Không tạo được watchlist trên cloud.");
   }
 
-  return data as Watchlist;
+  return normalizeWatchlist({ ...(data as Watchlist), ...fullPayload }, 0);
+}
+
+async function upsertCloudWatchlist(userId: string, watchlist: Watchlist): Promise<void> {
+  await withRetry(async () => {
+    const fullPayload = {
+      id: watchlist.id,
+      user_id: userId,
+      name: clampText(watchlist.name),
+      description: clampText(watchlist.description || ""),
+      is_private: Boolean(watchlist.is_private),
+      icon: watchlist.icon || "🎬",
+      accent: watchlist.accent || "ember",
+      sort_order: watchlist.sort_order ?? 0,
+      list_type: watchlist.list_type || "custom",
+    };
+
+    let { error } = await supabase.from("watchlists").upsert(fullPayload, { onConflict: "id" });
+    if (error && ["icon", "accent", "sort_order", "list_type"].some((column) => String(error?.message || "").includes(column))) {
+      const fallbackPayload = {
+        id: fullPayload.id,
+        user_id: fullPayload.user_id,
+        name: fullPayload.name,
+        description: fullPayload.description,
+        is_private: fullPayload.is_private,
+      };
+      const retry = await supabase.from("watchlists").upsert(fallbackPayload, { onConflict: "id" });
+      error = retry.error;
+    }
+    if (error) throw error;
+  }, 2);
 }
 
 async function deleteCloudWatchlist(userId: string, watchlistId: string): Promise<void> {
@@ -367,11 +622,7 @@ async function deleteCloudWatchlist(userId: string, watchlistId: string): Promis
   }
 }
 
-async function upsertCloudWatchlistItem(
-  userId: string,
-  watchlistId: string,
-  item: Pick<WatchlistItem, "movie_slug" | "movie_name" | "poster_url" | "thumb_url" | "origin_name" | "current_episode" | "episode_current" | "year">
-): Promise<void> {
+async function upsertCloudWatchlistItem(userId: string, watchlistId: string, item: ReturnType<typeof buildWatchlistItemSnapshot>): Promise<void> {
   await withRetry(async () => {
     const fullPayload = {
       user_id: userId,
@@ -384,12 +635,16 @@ async function upsertCloudWatchlistItem(
       current_episode: item.current_episode || "",
       episode_current: item.episode_current || "",
       year: item.year,
+      saved_at: item.saved_at,
+      updated_at: item.updated_at,
+      sort_order: item.sort_order,
+      note: item.note || "",
     };
 
     let { error } = await supabase.from("watchlist_items").upsert(fullPayload, { onConflict: "watchlist_id,movie_slug" });
     if (
       error &&
-      ["thumb_url", "current_episode", "episode_current", "year"].some((column) =>
+      ["thumb_url", "current_episode", "episode_current", "year", "saved_at", "updated_at", "sort_order", "note"].some((column) =>
         String(error?.message || "").includes(column)
       )
     ) {
@@ -441,7 +696,7 @@ export function getLocalWatchlistsState(): LocalWatchlistState {
 
 export function getWatchlistItems(watchlistId: string): WatchlistItem[] {
   const state = getLocalWatchlistsState();
-  return state.items.filter((item) => item.watchlist_id === watchlistId);
+  return sortWatchlistItems(state.items.filter((item) => item.watchlist_id === watchlistId));
 }
 
 export async function cloudGetWatchlists(): Promise<LocalWatchlistState> {
@@ -454,22 +709,35 @@ export async function cloudGetWatchlists(): Promise<LocalWatchlistState> {
   }
 
   try {
-    const state = ensureDefaultWatchlist(await fetchCloudState(user.id));
-    writeLocalState(state);
-    return state;
+    const cloudState = await fetchCloudState(user.id);
+    const merged = ensureDefaultWatchlist(mergeCloudStateWithLocal(cloudState, getLocalWatchlistsState()));
+    writeLocalState(merged);
+    return merged;
   } catch {
     return getLocalWatchlistsState();
   }
 }
 
-export async function cloudCreateWatchlist(name: string, description = ""): Promise<Watchlist | null> {
+export async function cloudCreateWatchlist(
+  name: string,
+  description = "",
+  options?: Partial<Pick<Watchlist, "icon" | "accent" | "is_private" | "sort_order">>
+): Promise<Watchlist | null> {
   const trimmedName = name.trim();
   if (!trimmedName) return null;
 
-  const watchlist = createLocalWatchlistRecord(trimmedName, description.trim());
+  const currentState = getLocalWatchlistsState();
+  const watchlist = createLocalWatchlistRecord(trimmedName, description.trim(), createLocalWatchlistId(), {
+    icon: options?.icon || "🎬",
+    accent: options?.accent || buildCustomWatchlistAccent(currentState.watchlists.length),
+    is_private: options?.is_private ?? false,
+    sort_order: options?.sort_order ?? getNextWatchlistSortOrder(currentState.watchlists),
+    list_type: "custom",
+  });
+
   updateLocalWatchlistState((state) => ({
     ...state,
-    watchlists: [watchlist, ...state.watchlists],
+    watchlists: sortWatchlists([watchlist, ...state.watchlists]),
   }));
 
   const { data: { user } } = await supabase.auth.getUser();
@@ -489,9 +757,13 @@ export async function cloudCreateWatchlist(name: string, description = ""): Prom
 export async function cloudDeleteWatchlist(watchlistId: string): Promise<void> {
   if (!watchlistId) return;
 
-  updateLocalWatchlistState((state) => ({
-    watchlists: state.watchlists.filter((watchlist) => watchlist.id !== watchlistId),
-    items: state.items.filter((item) => item.watchlist_id !== watchlistId),
+  const state = getLocalWatchlistsState();
+  const targetWatchlist = state.watchlists.find((watchlist) => watchlist.id === watchlistId);
+  if (!targetWatchlist || targetWatchlist.list_type === "system") return;
+
+  updateLocalWatchlistState((current) => ({
+    watchlists: current.watchlists.filter((watchlist) => watchlist.id !== watchlistId),
+    items: current.items.filter((item) => item.watchlist_id !== watchlistId),
   }));
 
   const { data: { user } } = await supabase.auth.getUser();
@@ -507,16 +779,96 @@ export async function cloudDeleteWatchlist(watchlistId: string): Promise<void> {
   }
 }
 
-export async function addMovieToWatchlist(watchlistId: string, movie: Movie): Promise<void> {
+export async function updateWatchlist(watchlistId: string, updates: WatchlistUpdateInput): Promise<void> {
+  if (!watchlistId) return;
+  let nextWatchlist: Watchlist | undefined;
+
+  updateLocalWatchlistState((state) => {
+    const watchlists = state.watchlists.map((watchlist) => {
+      if (watchlist.id !== watchlistId) return watchlist;
+      if (watchlist.list_type === "system") {
+        nextWatchlist = watchlist;
+        return watchlist;
+      }
+      nextWatchlist = normalizeWatchlist({
+        ...watchlist,
+        ...updates,
+        updated_at: nowIso(),
+      }, 0);
+      return nextWatchlist;
+    });
+    return {
+      watchlists: sortWatchlists(watchlists),
+      items: state.items,
+    };
+  });
+
+  if (!nextWatchlist || nextWatchlist.list_type === "system") return;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  writePendingOps(enqueueUpsertWatchlist(readPendingOps(), nextWatchlist));
+  try {
+    await syncWatchlistsWithCloud();
+  } catch {
+    // Không chặn UX nếu cloud lỗi.
+  }
+}
+
+export async function reorderWatchlists(orderedWatchlistIds: string[]): Promise<void> {
+  if (orderedWatchlistIds.length === 0) return;
+  const orderMap = new Map(orderedWatchlistIds.map((id, index) => [id, index + 1]));
+  let updatedWatchlists: Watchlist[] = [];
+
+  updateLocalWatchlistState((state) => {
+    updatedWatchlists = state.watchlists.map((watchlist) => {
+      if (watchlist.list_type === "system") return watchlist;
+      const nextOrder = orderMap.get(watchlist.id) ?? watchlist.sort_order ?? 0;
+      return normalizeWatchlist({
+        ...watchlist,
+        sort_order: nextOrder,
+        updated_at: nowIso(),
+      }, 0);
+    });
+    return {
+      watchlists: sortWatchlists(updatedWatchlists),
+      items: state.items,
+    };
+  });
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  let ops = readPendingOps();
+  updatedWatchlists.filter((watchlist) => watchlist.list_type !== "system").forEach((watchlist) => {
+    ops = enqueueUpsertWatchlist(ops, watchlist);
+  });
+  writePendingOps(ops);
+  try {
+    await syncWatchlistsWithCloud();
+  } catch {
+    // Không chặn UX nếu cloud lỗi.
+  }
+}
+
+export async function addMovieToWatchlist(watchlistId: string, movie: Movie, options?: { note?: string }): Promise<void> {
   if (!watchlistId || !movie.slug) return;
 
   const state = getLocalWatchlistsState();
   const alreadyExists = state.items.some((item) => item.watchlist_id === watchlistId && item.movie_slug === movie.slug);
   if (alreadyExists) return;
 
+  const createdItem = createLocalWatchlistItem(watchlistId, movie, {
+    sort_order: getNextItemSortOrder(state.items, watchlistId),
+    note: options?.note || "",
+  });
+
   updateLocalWatchlistState((current) => ({
-    watchlists: current.watchlists,
-    items: [createLocalWatchlistItem(watchlistId, movie), ...current.items],
+    watchlists: current.watchlists.map((watchlist) =>
+      watchlist.id === watchlistId ? { ...watchlist, updated_at: nowIso() } : watchlist
+    ),
+    items: sortWatchlistItems([createdItem, ...current.items]),
   }));
 
   const { data: { user } } = await supabase.auth.getUser();
@@ -524,7 +876,12 @@ export async function addMovieToWatchlist(watchlistId: string, movie: Movie): Pr
     return;
   }
 
-  writePendingOps(enqueueAddMovie(readPendingOps(), watchlistId, movie));
+  let ops = readPendingOps();
+  const watchlist = getLocalWatchlistsState().watchlists.find((entry) => entry.id === watchlistId);
+  if (watchlist && watchlist.list_type !== "system") {
+    ops = enqueueUpsertWatchlist(ops, watchlist);
+  }
+  writePendingOps(enqueueAddMovie(ops, watchlistId, buildWatchlistItemSnapshot(createdItem)));
   try {
     await syncWatchlistsWithCloud();
   } catch {
@@ -544,7 +901,9 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
   }
 
   updateLocalWatchlistState((current) => ({
-    watchlists: current.watchlists,
+    watchlists: current.watchlists.map((watchlist) =>
+      watchlist.id === watchlistId ? { ...watchlist, updated_at: nowIso() } : watchlist
+    ),
     items: current.items.filter((item) => !(item.watchlist_id === watchlistId && item.movie_slug === movieSlug)),
   }));
 
@@ -553,7 +912,92 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
     return;
   }
 
-  writePendingOps(enqueueRemoveMovie(readPendingOps(), watchlistId, movieSlug, isFavoritesWatchlist));
+  let ops = readPendingOps();
+  const watchlist = getLocalWatchlistsState().watchlists.find((entry) => entry.id === watchlistId);
+  if (watchlist && watchlist.list_type !== "system") {
+    ops = enqueueUpsertWatchlist(ops, watchlist);
+  }
+  writePendingOps(enqueueRemoveMovie(ops, watchlistId, movieSlug, isFavoritesWatchlist));
+  try {
+    await syncWatchlistsWithCloud();
+  } catch {
+    // Không chặn UX nếu cloud lỗi.
+  }
+}
+
+export async function removeWatchlistItems(watchlistId: string, movieSlugs: string[]): Promise<void> {
+  for (const movieSlug of movieSlugs) {
+    await removeMovieFromWatchlist(watchlistId, movieSlug);
+  }
+}
+
+export async function copyWatchlistItems(options: MoveWatchlistItemsOptions): Promise<void> {
+  const { movieSlugs, fromWatchlistId, toWatchlistId } = options;
+  if (!fromWatchlistId || !toWatchlistId || movieSlugs.length === 0) return;
+
+  const state = getLocalWatchlistsState();
+  const sourceItems = state.items.filter((item) => item.watchlist_id === fromWatchlistId && movieSlugs.includes(item.movie_slug));
+  if (sourceItems.length === 0) return;
+
+  for (const sourceItem of sourceItems) {
+    const asMovie: Movie = {
+      slug: sourceItem.movie_slug,
+      name: sourceItem.movie_name,
+      poster_url: sourceItem.poster_url,
+      thumb_url: sourceItem.thumb_url,
+      origin_name: sourceItem.origin_name,
+      current_episode: sourceItem.current_episode,
+      episode_current: sourceItem.episode_current,
+      year: sourceItem.year,
+    };
+    await addMovieToWatchlist(toWatchlistId, asMovie, { note: sourceItem.note || "" });
+  }
+  if (!options.copy) {
+    await removeWatchlistItems(fromWatchlistId, sourceItems.map((item) => item.movie_slug));
+  }
+}
+
+export async function moveWatchlistItems(options: MoveWatchlistItemsOptions): Promise<void> {
+  await copyWatchlistItems({ ...options, copy: false });
+}
+
+export async function reorderWatchlistItems({ watchlistId, orderedMovieSlugs }: ReorderWatchlistItemsOptions): Promise<void> {
+  if (!watchlistId || orderedMovieSlugs.length === 0) return;
+  const orderMap = new Map(orderedMovieSlugs.map((slug, index) => [slug, index + 1]));
+  let updatedItems: WatchlistItem[] = [];
+
+  updateLocalWatchlistState((state) => {
+    updatedItems = state.items.map((item) => {
+      if (item.watchlist_id !== watchlistId) return item;
+      if (!orderMap.has(item.movie_slug)) return item;
+      return normalizeWatchlistItem({
+        ...item,
+        sort_order: orderMap.get(item.movie_slug) ?? item.sort_order ?? 0,
+        updated_at: nowIso(),
+      }, 0);
+    });
+    return {
+      watchlists: state.watchlists.map((watchlist) =>
+        watchlist.id === watchlistId ? { ...watchlist, updated_at: nowIso() } : watchlist
+      ),
+      items: sortWatchlistItems(updatedItems),
+    };
+  });
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  let ops = readPendingOps();
+  updatedItems
+    .filter((item) => item.watchlist_id === watchlistId && orderMap.has(item.movie_slug))
+    .forEach((item) => {
+      ops = enqueueAddMovie(ops, watchlistId, buildWatchlistItemSnapshot(item));
+    });
+  const watchlist = getLocalWatchlistsState().watchlists.find((entry) => entry.id === watchlistId);
+  if (watchlist && watchlist.list_type !== "system") {
+    ops = enqueueUpsertWatchlist(ops, watchlist);
+  }
+  writePendingOps(ops);
   try {
     await syncWatchlistsWithCloud();
   } catch {
@@ -572,8 +1016,9 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
   let pendingOps = readPendingOps();
   if (pendingOps.length === 0) {
     try {
-      const cloudState = ensureDefaultWatchlist(await fetchCloudState(user.id));
-      writeLocalState(cloudState);
+      const cloudState = await fetchCloudState(user.id);
+      const merged = ensureDefaultWatchlist(mergeCloudStateWithLocal(cloudState, localState));
+      writeLocalState(merged);
       return;
     } catch {
       writeLocalState(localState);
@@ -588,7 +1033,16 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
     const op = pendingOps[index];
     try {
       if (op.type === "create-watchlist") {
-        const created = await insertCloudWatchlist(user.id, op.name, op.description);
+        const created = await insertCloudWatchlist(user.id, {
+          id: op.localWatchlistId,
+          name: op.name,
+          description: op.description,
+          is_private: op.is_private,
+          icon: op.icon,
+          accent: op.accent,
+          sort_order: op.sort_order,
+          list_type: op.list_type,
+        });
         workingState = remapWatchlistIdInState(workingState, op.localWatchlistId, created.id);
         pendingOps = remapWatchlistIdInOps(pendingOps, op.localWatchlistId, created.id);
         writeLocalState(workingState);
@@ -600,8 +1054,35 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
         continue;
       }
 
+      if (op.type === "upsert-watchlist") {
+        await upsertCloudWatchlist(user.id, {
+          id: op.watchlistId,
+          name: op.name,
+          description: op.description,
+          is_private: op.is_private,
+          icon: op.icon,
+          accent: op.accent,
+          sort_order: op.sort_order,
+          list_type: op.list_type,
+        });
+        continue;
+      }
+
       if (op.type === "add-movie") {
-        await upsertCloudWatchlistItem(user.id, op.watchlistId, op);
+        await upsertCloudWatchlistItem(user.id, op.watchlistId, {
+          movie_slug: op.movie_slug,
+          movie_name: op.movie_name,
+          poster_url: op.poster_url,
+          thumb_url: op.thumb_url,
+          origin_name: op.origin_name,
+          current_episode: op.current_episode,
+          episode_current: op.episode_current,
+          year: op.year,
+          saved_at: op.saved_at,
+          updated_at: op.updated_at,
+          sort_order: op.sort_order,
+          note: op.note || "",
+        });
         continue;
       }
 
@@ -621,7 +1102,8 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
     throw new Error("Không thể đồng bộ toàn bộ watchlist lên cloud.");
   }
 
-  const authoritative = ensureDefaultWatchlist(await fetchCloudState(user.id));
+  const authoritativeCloud = await fetchCloudState(user.id);
+  const authoritative = ensureDefaultWatchlist(mergeCloudStateWithLocal(authoritativeCloud, workingState));
   writeLocalState(authoritative);
 }
 
@@ -646,36 +1128,37 @@ export function migrateGuestWatchlistsToAccount(userId: string): void {
       continue;
     }
 
-    const localWatchlist = createLocalWatchlistRecord(guestWatchlist.name, guestWatchlist.description || "");
+    const localWatchlist = createLocalWatchlistRecord(guestWatchlist.name, guestWatchlist.description || "", createLocalWatchlistId(), {
+      icon: guestWatchlist.icon || "🎬",
+      accent: guestWatchlist.accent || buildCustomWatchlistAccent(nextState.watchlists.length),
+      is_private: Boolean(guestWatchlist.is_private),
+      sort_order: getNextWatchlistSortOrder(nextState.watchlists),
+      list_type: "custom",
+    });
     nextState = {
-      watchlists: [localWatchlist, ...nextState.watchlists],
-      items: [
+      watchlists: sortWatchlists([localWatchlist, ...nextState.watchlists]),
+      items: sortWatchlistItems([
         ...guestItems
           .filter((item) => item.watchlist_id === guestWatchlist.id)
-          .map((item) => ({
-            ...item,
-            id: `local-item-${localWatchlist.id}-${item.movie_slug}`,
-            watchlist_id: localWatchlist.id,
-          })),
+          .map((item, index) =>
+            normalizeWatchlistItem({
+              ...item,
+              id: `local-item-${localWatchlist.id}-${item.movie_slug}`,
+              watchlist_id: localWatchlist.id,
+              sort_order: index + 1,
+            }, index)
+          ),
         ...nextState.items,
-      ],
+      ]),
     };
     nextPending = enqueueCreateWatchlist(nextPending, localWatchlist);
     guestItems
       .filter((item) => item.watchlist_id === guestWatchlist.id)
       .forEach((item) => {
-        nextPending.push({
-          type: "add-movie",
-          watchlistId: localWatchlist.id,
-          movie_slug: item.movie_slug,
-          movie_name: item.movie_name,
-          poster_url: item.poster_url || "",
-          thumb_url: item.thumb_url || "",
-          origin_name: item.origin_name || "",
-          current_episode: item.current_episode || "",
-          episode_current: item.episode_current || "",
-          year: item.year,
-        });
+        nextPending = enqueueAddMovie(nextPending, localWatchlist.id, buildWatchlistItemSnapshot(normalizeWatchlistItem({
+          ...item,
+          watchlist_id: localWatchlist.id,
+        }, 0)));
       });
   }
 

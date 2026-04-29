@@ -19,8 +19,8 @@ export function MovieCard({ movie, compact = false }: MovieCardProps) {
   const poster = getPosterUrl(movie);
   const episode = movie.current_episode || movie.episode_current || "";
   const year = movie.year ? String(movie.year) : "";
-  const showNewBadge = hasTrackedNewEpisode(movie.slug, decodeUnicode(episode));
   const statusMeta = getMovieStatusMeta(episode, movie.total_episodes);
+  const showNewBadge = !statusMeta.isCompleted && hasTrackedNewEpisode(movie.slug);
   const androidOrigin = createAndroidNavigationOrigin(
     inferAndroidOriginKind(location.pathname),
     getLocationHref(location)

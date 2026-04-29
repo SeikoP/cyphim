@@ -3,6 +3,7 @@ package com.cyphim.app
 import android.app.Activity
 import android.os.Bundle
 import android.os.Build
+import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -54,6 +55,7 @@ internal fun applyPlayerImmersiveSystemBars(activity: Activity, enabled: Boolean
 class MainActivity : TauriActivity() {
   private val keepAppImmersiveModeEnabled = true
   private var isPlayerImmersiveModeEnabled = false
+  private var playerOrientationMode: String = "auto"
   private var appWebView: WebView? = null
   private val reapplyImmersiveModeRunnable = Runnable {
     applyPlayerImmersiveMode()
@@ -119,6 +121,15 @@ class MainActivity : TauriActivity() {
   fun setPlayerImmersiveModeEnabled(enabled: Boolean) {
     isPlayerImmersiveModeEnabled = enabled
     applyPlayerImmersiveMode()
+  }
+
+  fun setPlayerOrientationMode(mode: String) {
+    playerOrientationMode = mode.lowercase()
+    requestedOrientation = when (playerOrientationMode) {
+      "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+      else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
   }
 
   private fun applyPlayerImmersiveMode() {
