@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { WatchlistMovieCard } from "../components/WatchlistMovieCard";
 import { useAuth } from "../contexts/AuthContext";
 import { UI_CLASSNAMES } from "../lib/ui-config";
+import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/api";
@@ -26,9 +28,9 @@ import type { Movie, Watchlist, WatchlistItem } from "../types/movie";
 
 type WatchlistMap = Record<string, WatchlistItem[]>;
 type ViewMode = "grid" | "list";
-type WorkspaceMode = "browse" | "organize" | "prioritize";
-type WorkspaceFilter = "all" | "continue" | "new" | "idle";
+type WorkspaceMode = "browse" | "organize";
 type WorkspaceSort = "manual" | "recent" | "title" | "year" | "progress";
+type BannerTone = "success" | "warning";
 
 interface WatchlistTemplate {
   icon: string;
@@ -42,6 +44,16 @@ interface CollectionInsight {
   item: WatchlistItem;
   continueItem: ContinueWatchingItem | null;
   watchedEpisodes: number;
+  hasNewEpisode: boolean;
+  latestEpisodeLabel: string;
+  latestActivityLabel: string;
+  ctaLabel: string;
+  ctaHref: string;
+  priorityScore: number;
+}
+
+interface ResumeInsight {
+  continueItem: ContinueWatchingItem;
   hasNewEpisode: boolean;
   latestEpisodeLabel: string;
   latestActivityLabel: string;
@@ -115,11 +127,12 @@ function buildInsight(item: WatchlistItem, continueItems: ContinueWatchingItem[]
   const latestActivityLabel = formatRelativeDate(latestContinueItem?.updatedAt ? new Date(latestContinueItem.updatedAt).toISOString() : item.updated_at || item.saved_at || item.added_at);
 
   let ctaLabel = "Mở chi tiết";
-  const ctaHref = `/phim/${item.movie_slug}`;
+  let ctaHref = `/phim/${item.movie_slug}`;
   if (hasNewEpisode) {
     ctaLabel = "Xem tập mới";
   } else if (latestContinueItem) {
     ctaLabel = "Xem tiếp";
+    ctaHref = buildResumePlayerLink(latestContinueItem);
   } else if (item.current_episode || item.episode_current) {
     ctaLabel = "Xem từ đầu";
   }
@@ -142,6 +155,22 @@ function buildInsight(item: WatchlistItem, continueItems: ContinueWatchingItem[]
   };
 }
 
+function buildResumeInsight(item: ContinueWatchingItem): ResumeInsight {
+  const tracker = getEpisodeTrackerEntry(item.movieSlug);
+  const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
+  const latestEpisodeLabel = tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : "";
+
+  return {
+    continueItem: item,
+    hasNewEpisode,
+    latestEpisodeLabel,
+    latestActivityLabel: formatRelativeDate(new Date(item.updatedAt).toISOString()),
+    ctaLabel: hasNewEpisode ? "Xem tập mới" : "Xem tiếp",
+    ctaHref: buildResumePlayerLink(item),
+    priorityScore: (hasNewEpisode ? 300 : 0) + 220,
+  };
+}
+
 export function WatchlistPage() {
   useEpisodeTrackerSnapshot();
   const { user } = useAuth();
@@ -153,11 +182,10 @@ export function WatchlistPage() {
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeWatchlistId, setActiveWatchlistId] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [viewMode] = useState<ViewMode>("list");
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("browse");
   const [workspaceSearch, setWorkspaceSearch] = useState("");
-  const [workspaceFilter, setWorkspaceFilter] = useState<WorkspaceFilter>("all");
-  const [workspaceSort, setWorkspaceSort] = useState<WorkspaceSort>("manual");
+  const [workspaceSort] = useState<WorkspaceSort>("recent");
   const [selectedMovieSlugs, setSelectedMovieSlugs] = useState<string[]>([]);
   const [bulkTargetWatchlistId, setBulkTargetWatchlistId] = useState("");
   const [createName, setCreateName] = useState("");
@@ -165,13 +193,25 @@ export function WatchlistPage() {
   const [createIcon, setCreateIcon] = useState(WATCHLIST_ICONS[0]);
   const [createAccent, setCreateAccent] = useState(WATCHLIST_ACCENTS[0]);
   const [createPrivate, setCreatePrivate] = useState(false);
+  const [createCollectionOpen, setCreateCollectionOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editPrivacy, setEditPrivacy] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{ tone: BannerTone; text: string } | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
-    await syncWatchlistsWithCloud();
+    try {
+      await syncWatchlistsWithCloud();
+      setStatusBanner((current) => (current?.tone === "warning" ? null : current));
+    } catch {
+      // Giữ trải nghiệm local-first: nếu cloud sync lỗi thì màn này vẫn render từ cache hiện có.
+      setStatusBanner({
+        tone: "warning",
+        text: "Cloud đang gặp trục trặc, trang hiện dùng dữ liệu cục bộ gần nhất.",
+      });
+    }
+
     const state = getLocalWatchlistsState();
     const grouped = state.items.reduce<WatchlistMap>((acc, item) => {
       if (!acc[item.watchlist_id]) acc[item.watchlist_id] = [];
@@ -223,6 +263,8 @@ export function WatchlistPage() {
     setEditName(activeWatchlist.name);
     setEditDescription(activeWatchlist.description || "");
     setEditPrivacy(Boolean(activeWatchlist.is_private));
+    setWorkspaceMode("browse");
+    setSelectedMovieSlugs([]);
     setBulkTargetWatchlistId(
       watchlists.find((watchlist) => watchlist.id !== activeWatchlist.id && watchlist.list_type !== "system")?.id || ""
     );
@@ -247,8 +289,18 @@ export function WatchlistPage() {
   );
 
   const totalNewEpisodes = useMemo(
-    () => allUniqueItems.filter((item) => Boolean(getEpisodeTrackerEntry(item.movie_slug)?.hasNewEpisode)).length,
-    [allUniqueItems]
+    () =>
+      new Set(
+        [...allUniqueItems.map((item) => item.movie_slug), ...continueItems.map((item) => item.movieSlug)].filter((slug) =>
+          Boolean(getEpisodeTrackerEntry(slug)?.hasNewEpisode)
+        )
+      ).size,
+    [allUniqueItems, continueItems]
+  );
+
+  const allInsights = useMemo(
+    () => allUniqueItems.map((item) => buildInsight(item, continueItems)),
+    [allUniqueItems, continueItems]
   );
 
   const activeItems = useMemo(
@@ -268,18 +320,13 @@ export function WatchlistPage() {
         !normalizedQuery ||
         decodeUnicode(entry.item.movie_name).toLowerCase().includes(normalizedQuery) ||
         decodeUnicode(entry.item.origin_name || "").toLowerCase().includes(normalizedQuery);
-      if (!matchesQuery) return false;
-
-      if (workspaceFilter === "continue") return Boolean(entry.continueItem);
-      if (workspaceFilter === "new") return entry.hasNewEpisode;
-      if (workspaceFilter === "idle") return !entry.continueItem && !entry.hasNewEpisode;
-      return true;
+      return matchesQuery;
     });
 
     next = [...next].sort((left, right) => {
       if (workspaceSort === "recent") {
-        return (right.item.updated_at || right.item.saved_at || right.item.added_at || "").localeCompare(
-          left.item.updated_at || left.item.saved_at || left.item.added_at || ""
+        return (right.item.saved_at || right.item.added_at || right.item.updated_at || "").localeCompare(
+          left.item.saved_at || left.item.added_at || left.item.updated_at || ""
         );
       }
       if (workspaceSort === "title") {
@@ -295,32 +342,41 @@ export function WatchlistPage() {
     });
 
     return next;
-  }, [collectionInsights, workspaceFilter, workspaceSearch, workspaceSort]);
+  }, [collectionInsights, workspaceSearch, workspaceSort]);
 
   const nextUpInsights = useMemo(
-    () => visibleInsights.filter((entry) => Boolean(entry.continueItem)).slice(0, isAndroidCompact ? 2 : 4),
-    [isAndroidCompact, visibleInsights]
+    () =>
+      [...allInsights]
+        .filter((entry) => entry.hasNewEpisode || Boolean(entry.continueItem))
+        .sort((left, right) => right.priorityScore - left.priorityScore)
+        .slice(0, isAndroidCompact ? 3 : 4),
+    [allInsights, isAndroidCompact]
   );
 
-  const newEpisodeInsights = useMemo(
-    () => visibleInsights.filter((entry) => entry.hasNewEpisode).slice(0, isAndroidCompact ? 2 : 4),
-    [isAndroidCompact, visibleInsights]
+  const resumeFallbackInsights = useMemo(() => {
+    const watchlistSlugs = new Set(allUniqueItems.map((item) => item.movie_slug));
+    return continueItems
+      .filter((item) => !watchlistSlugs.has(item.movieSlug))
+      .map((item) => buildResumeInsight(item))
+      .sort((left, right) => right.priorityScore - left.priorityScore)
+      .slice(0, isAndroidCompact ? 3 : 4);
+  }, [allUniqueItems, continueItems, isAndroidCompact]);
+
+  const needsAttentionInsights = useMemo(
+    () =>
+      [...allInsights]
+        .filter((entry) => entry.hasNewEpisode)
+        .sort((left, right) => right.priorityScore - left.priorityScore)
+        .slice(0, isAndroidCompact ? 2 : 3),
+    [allInsights, isAndroidCompact]
   );
 
   const recentlySavedInsights = useMemo(
     () =>
-      [...visibleInsights]
+      [...allInsights]
         .sort((left, right) => (right.item.saved_at || right.item.added_at || "").localeCompare(left.item.saved_at || left.item.added_at || ""))
-        .slice(0, isAndroidCompact ? 2 : 4),
-    [isAndroidCompact, visibleInsights]
-  );
-
-  const abandonedInsights = useMemo(
-    () =>
-      visibleInsights
-        .filter((entry) => !entry.hasNewEpisode && !entry.continueItem)
-        .slice(0, isAndroidCompact ? 2 : 4),
-    [isAndroidCompact, visibleInsights]
+        .slice(0, isAndroidCompact ? 2 : 3),
+    [allInsights, isAndroidCompact]
   );
 
   const onCreateWatchlist = async (template?: WatchlistTemplate) => {
@@ -335,6 +391,8 @@ export function WatchlistPage() {
     setCreateName("");
     setCreateDescription("");
     setCreatePrivate(false);
+    setCreateCollectionOpen(false);
+    setStatusBanner({ tone: "success", text: `Đã tạo danh sách "${finalName}".` });
     await reload();
   };
 
@@ -345,6 +403,7 @@ export function WatchlistPage() {
       description: clampValue(editDescription),
       is_private: editPrivacy,
     });
+    setStatusBanner({ tone: "success", text: "Đã cập nhật thông tin danh sách." });
     await reload();
   };
 
@@ -352,6 +411,7 @@ export function WatchlistPage() {
     if (!activeWatchlist || activeWatchlist.list_type === "system") return;
     await cloudDeleteWatchlist(activeWatchlist.id);
     setActiveWatchlistId("");
+    setStatusBanner({ tone: "success", text: "Đã xóa danh sách đang chọn." });
     await reload();
   };
 
@@ -359,8 +419,9 @@ export function WatchlistPage() {
     const shareUrl = `${window.location.origin}/danh-sach-xem?list=${encodeURIComponent(watchlist.id)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
+      setStatusBanner({ tone: "success", text: "Đã sao chép liên kết chia sẻ danh sách." });
     } catch {
-      // no-op
+      setStatusBanner({ tone: "warning", text: "Không thể sao chép liên kết chia sẻ trên thiết bị này." });
     }
   };
 
@@ -408,6 +469,10 @@ export function WatchlistPage() {
       });
     }
     clearSelection();
+    setStatusBanner({
+      tone: "success",
+      text: copy ? "Đã sao chép các phim đã chọn sang danh sách đích." : "Đã chuyển các phim đã chọn sang danh sách đích.",
+    });
     await reload();
   };
 
@@ -415,6 +480,7 @@ export function WatchlistPage() {
     if (!activeWatchlist || selectedMovieSlugs.length === 0) return;
     await removeWatchlistItems(activeWatchlist.id, selectedMovieSlugs);
     clearSelection();
+    setStatusBanner({ tone: "success", text: "Đã bỏ các phim đã chọn khỏi danh sách." });
     await reload();
   };
 
@@ -449,6 +515,7 @@ export function WatchlistPage() {
     } else {
       await addMovieToWatchlist(destination.id, toMovieFromItem(entry.item));
     }
+    setStatusBanner({ tone: "success", text: `Đã lưu "${decodeUnicode(entry.item.movie_name)}" vào Muốn xem sau.` });
     await reload();
   };
 
@@ -466,140 +533,224 @@ export function WatchlistPage() {
   return (
     <section className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-8">
       <div className={`cp-reveal overflow-hidden p-5 sm:p-6 ${UI_CLASSNAMES.sectionPanel}`}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <p className="cp-eyebrow">Watchlist Hub</p>
             <h1 className="cp-title-page">Danh sách xem</h1>
             <p className="cp-subtitle mt-2">
-              Từ nơi lưu phim đơn giản, giờ đây phần này trở thành hub quản lý bộ sưu tập: theo dõi tiến trình, dọn backlog,
-              sắp xếp collection và quyết định nhanh xem gì tiếp theo.
+              Chọn nhanh phim nên xem tiếp, theo dõi tập mới và chỉ mở công cụ quản lý khi thật sự cần.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="cp-chip border-emerald-400/25 bg-emerald-500/10 text-emerald-200">☁ Local-first + cloud sync</span>
-            <span className="cp-chip">{watchlists.length} collections</span>
-            <span className="cp-chip">{totalItems} mục phim</span>
+            <span className="cp-chip">{watchlists.length} danh sách</span>
+            <span className="cp-chip">{totalItems} phim đã lưu</span>
+            <span className="cp-chip">{totalContinueMovies} phim đang xem</span>
+            <span className="cp-chip">{totalNewEpisodes} phim có tập mới</span>
           </div>
-        </div>
-
-        <div className="mt-5 grid gap-3 md:grid-cols-4">
-          <article className="cp-compact-info-card p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Collection</p>
-            <p className="mt-1 text-2xl font-bold text-white">{watchlists.length}</p>
-            <p className="mt-1 text-xs text-slate-400">Không gian quản lý riêng theo nhu cầu xem.</p>
-          </article>
-          <article className="cp-compact-info-card p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Next Up</p>
-            <p className="mt-1 text-2xl font-bold text-white">{totalContinueMovies}</p>
-            <p className="mt-1 text-xs text-slate-400">Phim đang có tiến trình xem dở.</p>
-          </article>
-          <article className="cp-compact-info-card p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Cần bắt kịp</p>
-            <p className="mt-1 text-2xl font-bold text-white">{totalNewEpisodes}</p>
-            <p className="mt-1 text-xs text-slate-400">Collection chứa phim có tập mới.</p>
-          </article>
-          <article className="cp-compact-info-card p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Trọng tâm hiện tại</p>
-            <p className="mt-1 text-lg font-bold text-white">{activeWatchlist?.name || "Chưa chọn"}</p>
-            <p className="mt-1 text-xs text-slate-400">Workspace chi tiết chỉ tập trung vào một collection.</p>
-          </article>
         </div>
       </div>
 
-      <div className={`grid gap-5 ${isAndroidCompact ? "" : "xl:grid-cols-[300px_minmax(0,1fr)]"}`}>
-        <aside className="space-y-5">
-          <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "40ms" }}>
-            <div className="flex items-center justify-between gap-3">
+      {statusBanner && (
+        <div
+          className={`cp-panel cp-reveal p-3 text-sm ${
+            statusBanner.tone === "warning"
+              ? "border border-amber-400/25 bg-amber-500/10 text-amber-100"
+              : "border border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
+          }`}
+        >
+          {statusBanner.text}
+        </div>
+      )}
+
+      <div className={`cp-reveal overflow-hidden p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <p className="cp-eyebrow">Next Up</p>
+            <h2 className="cp-title-section !text-xl">Mở trang là thấy ngay phim nên xem tiếp</h2>
+            <p className="cp-subtitle mt-2">
+              Tín hiệu từ tiến trình xem, tập mới và phim mới lưu được gom lại để bạn quyết định ngay mà không phải lướt từng list.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {activeWatchlist && (
+              <button type="button" onClick={() => void onShareWatchlist(activeWatchlist)} className="cp-btn cp-btn-ghost text-xs">
+                Chia sẻ danh sách đang chọn
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCreateCollectionOpen((prev) => !prev)}
+              className="cp-btn cp-btn-primary text-xs"
+            >
+              {createCollectionOpen ? "Ẩn tạo danh sách" : "Tạo danh sách"}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
+          <article className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-white">Tạo collection mới</p>
-                <p className="mt-1 text-xs text-slate-400">Quick-create để mở một workspace mới ngay trong hub.</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nên mở ngay</p>
+                <p className="mt-1 text-base font-semibold text-white">Next up cho toàn bộ watchlist</p>
+              </div>
+              <span className="cp-chip">{nextUpInsights.length || resumeFallbackInsights.length}</span>
+            </div>
+            <div className="mt-4 space-y-3">
+              {nextUpInsights.length > 0 ? (
+                nextUpInsights.map((entry) => (
+                  <div key={`next-up-${entry.item.movie_slug}`} className="rounded-[1rem] border border-white/10 bg-black/20 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {entry.hasNewEpisode && entry.latestEpisodeLabel
+                            ? `Có ${entry.latestEpisodeLabel} mới`
+                            : entry.continueItem
+                              ? formatResumeLabel(entry.continueItem)
+                              : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                          <span className="cp-chip">{entry.continueItem ? "Đang xem dở" : "Sẵn sàng mở"}</span>
+                          {entry.item.note ? <span className="cp-chip">Note: {entry.item.note}</span> : null}
+                        </div>
+                      </div>
+                      <Link to={entry.ctaHref} className="cp-btn cp-btn-primary shrink-0 text-xs">
+                        {entry.ctaLabel}
+                      </Link>
+                    </div>
+                  </div>
+                ))
+              ) : resumeFallbackInsights.length > 0 ? (
+                resumeFallbackInsights.map((entry) => (
+                  <div
+                    key={`next-up-resume-${entry.continueItem.movieSlug}`}
+                    className="rounded-[1rem] border border-white/10 bg-black/20 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-white">{decodeUnicode(entry.continueItem.movieName)}</p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {entry.hasNewEpisode && entry.latestEpisodeLabel
+                            ? `Có ${entry.latestEpisodeLabel} mới`
+                            : `${formatEpisodeLabel(entry.continueItem.episodeName)} • ${formatResumeLabel(entry.continueItem)}`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                          <span className="cp-chip">Đang xem dở</span>
+                          <span className="cp-chip">Lần chạm gần nhất {entry.latestActivityLabel}</span>
+                        </div>
+                      </div>
+                      <Link to={entry.ctaHref} className="cp-btn cp-btn-primary shrink-0 text-xs">
+                        {entry.ctaLabel}
+                      </Link>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-slate-400">Chưa có phim nào đủ tín hiệu để ưu tiên ngay.</p>
+              )}
+            </div>
+          </article>
+
+          <div className="grid gap-3">
+            <InsightCluster title="Cần bắt kịp" entries={needsAttentionInsights} empty="Chưa có phim nào cần bắt kịp tập mới." />
+            <InsightCluster title="Mới thêm gần đây" entries={recentlySavedInsights} empty="Chưa có phim mới được lưu gần đây." />
+          </div>
+        </div>
+
+        {createCollectionOpen && (
+          <div className="mt-4 rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-white">Tạo danh sách mới</p>
+                <p className="mt-1 text-xs text-slate-400">Chỉ mở khu này khi bạn muốn thêm một workflow mới cho bộ sưu tập.</p>
               </div>
               <span className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(createAccent)}`}>
                 {createIcon}
               </span>
             </div>
-
-            <div className="mt-4 grid gap-3">
-              <input value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Tên collection" className="cp-input" />
-              <input value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} placeholder="Mô tả collection" className="cp-input" />
-              <div className="flex flex-wrap gap-2">
-                {WATCHLIST_ICONS.map((icon) => (
-                  <button
-                    key={icon}
-                    type="button"
-                    onClick={() => setCreateIcon(icon)}
-                    className={`flex h-10 w-10 items-center justify-center rounded-2xl border text-lg transition ${
-                      createIcon === icon ? "border-cinema-accent/60 bg-cinema-accent/12 text-white" : "border-white/10 bg-white/[0.03] text-slate-300"
-                    }`}
-                  >
-                    {icon}
+            <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="grid gap-3">
+                <input value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Tên danh sách" className="cp-input" />
+                <input value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} placeholder="Mô tả ngắn" className="cp-input" />
+                <div className="flex flex-wrap gap-2">
+                  {WATCHLIST_ICONS.map((icon) => (
+                    <button
+                      key={icon}
+                      type="button"
+                      onClick={() => setCreateIcon(icon)}
+                      className={`flex h-10 w-10 items-center justify-center rounded-2xl border text-lg transition ${
+                        createIcon === icon ? "border-cinema-accent/60 bg-cinema-accent/12 text-white" : "border-white/10 bg-white/[0.03] text-slate-300"
+                      }`}
+                    >
+                      {icon}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {WATCHLIST_ACCENTS.map((accent) => (
+                    <button
+                      key={accent}
+                      type="button"
+                      onClick={() => setCreateAccent(accent)}
+                      className={`cp-chip border ${createAccent === accent ? getWatchlistAccentClass(accent) : "border-white/10"}`}
+                    >
+                      {accent}
+                    </button>
+                  ))}
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                  <input type="checkbox" checked={createPrivate} onChange={(event) => setCreatePrivate(event.target.checked)} />
+                  Danh sách riêng tư
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void onCreateWatchlist()} className="cp-btn cp-btn-primary text-xs">
+                    Tạo danh sách
                   </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {WATCHLIST_ACCENTS.map((accent) => (
-                  <button
-                    key={accent}
-                    type="button"
-                    onClick={() => setCreateAccent(accent)}
-                    className={`cp-chip border ${createAccent === accent ? getWatchlistAccentClass(accent) : "border-white/10"}`}
-                  >
-                    {accent}
+                  <button type="button" onClick={() => setCreateCollectionOpen(false)} className="cp-btn cp-btn-ghost text-xs">
+                    Đóng
                   </button>
-                ))}
+                </div>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-300">
-                <input type="checkbox" checked={createPrivate} onChange={(event) => setCreatePrivate(event.target.checked)} />
-                Collection riêng tư
-              </label>
-              <button type="button" onClick={() => void onCreateWatchlist()} className="cp-btn cp-btn-primary">
-                Tạo collection
-              </button>
-            </div>
-          </div>
 
-          <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-white">Template đáng dùng</p>
-                <p className="mt-1 text-xs text-slate-400">Seed nhanh collection theo workflow xem thực tế.</p>
-              </div>
-              <span className="cp-chip border-sky-400/25 bg-sky-500/10 text-sky-200">Curated</span>
-            </div>
-            <div className="mt-4 space-y-3">
-              {WATCHLIST_TEMPLATES.map((template) => {
-                const exists = watchlists.some((item) => item.name.toLowerCase() === template.name.toLowerCase());
-                return (
-                  <button
-                    key={template.name}
-                    type="button"
-                    disabled={exists}
-                    onClick={() => void onQuickAddTemplateToCollection(template)}
-                    className={`flex w-full items-start gap-3 rounded-[1.2rem] border p-3 text-left transition ${
-                      exists ? "cursor-not-allowed border-white/10 bg-white/[0.03] text-slate-500" : "border-white/10 bg-white/[0.04] hover:border-white/20"
-                    }`}
-                  >
-                    <span className={`flex h-11 w-11 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(template.accent)}`}>
-                      {template.icon}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-white">{template.name}</span>
-                      <span className="mt-1 block text-xs text-slate-400">{template.description}</span>
-                      <span className="mt-2 inline-flex rounded-full border border-white/10 px-2 py-1 text-[11px] text-slate-300">
-                        {template.sortLabel}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Template gợi ý</p>
+                {WATCHLIST_TEMPLATES.map((template) => {
+                  const exists = watchlists.some((item) => item.name.toLowerCase() === template.name.toLowerCase());
+                  return (
+                    <button
+                      key={template.name}
+                      type="button"
+                      disabled={exists}
+                      onClick={() => void onQuickAddTemplateToCollection(template)}
+                      className={`flex w-full items-start gap-3 rounded-[1rem] border p-3 text-left transition ${
+                        exists ? "cursor-not-allowed border-white/10 bg-white/[0.03] text-slate-500" : "border-white/10 bg-white/[0.04] hover:border-white/20"
+                      }`}
+                    >
+                      <span className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(template.accent)}`}>
+                        {template.icon}
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-white">{template.name}</span>
+                        <span className="mt-1 block text-xs text-slate-400">{template.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
+        )}
+      </div>
 
-          <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "80ms" }}>
+      <div className={`grid gap-5 ${isAndroidCompact ? "" : "xl:grid-cols-[300px_minmax(0,1fr)]"}`}>
+        <aside className="space-y-5">
+          <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "60ms" }}>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-white">Collections</p>
-                <p className="mt-1 text-xs text-slate-400">Chọn một collection để mở workspace quản lý sâu.</p>
+                <p className="cp-eyebrow">Collections</p>
+                <p className="mt-1 text-sm font-semibold text-white">Chọn danh sách để xem hoặc quản lý sâu hơn</p>
+                <p className="mt-1 text-xs text-slate-400">Phần này giữ gọn và chỉ tập trung vào các list bạn đang có.</p>
               </div>
               <span className="cp-chip">{watchlists.length}</span>
             </div>
@@ -611,7 +762,7 @@ export function WatchlistPage() {
                 return (
                   <div
                     key={watchlist.id}
-                    className={`text-left ${isAndroidCompact ? "min-w-[220px]" : "w-full"} rounded-[1.2rem] border p-3 transition ${
+                    className={`${isAndroidCompact ? "min-w-[220px]" : "w-full"} rounded-[1.2rem] border p-3 transition ${
                       active ? "border-cinema-accent/45 bg-cinema-accent/10" : "border-white/10 bg-white/[0.03] hover:border-white/20"
                     }`}
                   >
@@ -629,21 +780,14 @@ export function WatchlistPage() {
                         }}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(watchlist.accent)}`}>
-                              {getWatchlistDisplayIcon(watchlist, index)}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-white">{watchlist.name}</p>
-                              <p className="mt-1 text-xs text-slate-400">{itemCount} phim · {formatRelativeDate(watchlist.updated_at)}</p>
-                            </div>
+                        <div className="flex items-center gap-3">
+                          <span className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(watchlist.accent)}`}>
+                            {getWatchlistDisplayIcon(watchlist, index)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-white">{watchlist.name}</p>
+                            <p className="mt-1 text-xs text-slate-400">{itemCount} phim · {formatRelativeDate(watchlist.updated_at)}</p>
                           </div>
-                          {!isAndroidCompact && (
-                            <p className="mt-2 line-clamp-2 text-xs text-slate-400">
-                              {watchlist.description || (watchlist.list_type === "system" ? "Collection hệ thống luôn sẵn sàng để quay lại nhanh." : "Collection tùy biến cho workflow xem của bạn.")}
-                            </p>
-                          )}
                         </div>
                       </button>
                       {!isAndroidCompact && watchlist.list_type !== "system" && (
@@ -653,6 +797,11 @@ export function WatchlistPage() {
                         </div>
                       )}
                     </div>
+                    {!isAndroidCompact && (
+                      <p className="mt-2 line-clamp-2 text-xs text-slate-400">
+                        {watchlist.description || (watchlist.list_type === "system" ? "Danh sách hệ thống luôn sẵn sàng để mở lại nhanh." : "Danh sách tùy biến cho workflow xem của bạn.")}
+                      </p>
+                    )}
                   </div>
                 );
               })}
@@ -661,39 +810,8 @@ export function WatchlistPage() {
         </aside>
 
         <div className="space-y-5">
-          <div className={`cp-reveal overflow-hidden p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "100ms" }}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="max-w-3xl">
-                <p className="cp-eyebrow">Overview</p>
-                <h2 className="cp-title-section !text-xl">Hub ưu tiên quyết định xem gì tiếp theo</h2>
-                <p className="cp-subtitle mt-2">
-                  Trang này gom cả tín hiệu progress, tập mới, backlog và collection hiện tại để bạn không cần lướt qua từng list rời rạc.
-                </p>
-              </div>
-              {activeWatchlist && (
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => void onShareWatchlist(activeWatchlist)} className="cp-btn cp-btn-ghost text-xs">
-                    Chia sẻ collection
-                  </button>
-                  {activeWatchlist.list_type !== "system" && (
-                    <button type="button" onClick={() => void onDeleteWatchlist()} className="cp-btn cp-btn-ghost text-xs">
-                      Xóa collection
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <InsightCluster title="Tiếp tục ngay" entries={nextUpInsights} empty="Collection này chưa có phim đang xem dở." />
-              <InsightCluster title="Tập mới cần bắt kịp" entries={newEpisodeInsights} empty="Chưa có phim nào có tập mới trong phạm vi đang xem." />
-              <InsightCluster title="Mới thêm vào list" entries={recentlySavedInsights} empty="Chưa có phim mới thêm vào workspace hiện tại." />
-              <InsightCluster title="Đã bỏ quên" entries={abandonedInsights} empty="Backlog đang khá gọn, chưa có phim bị bỏ quên." />
-            </div>
-          </div>
-
           {activeWatchlist && (
-            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "120ms" }}>
+            <div className="cp-panel cp-reveal p-4 sm:p-5" style={{ animationDelay: "100ms" }}>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-3">
@@ -701,81 +819,76 @@ export function WatchlistPage() {
                       {activeWatchlist.icon || "🎬"}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                        Collection Workspace
-                      </p>
+                      <p className="cp-eyebrow">Collection Workspace</p>
                       <h2 className="mt-1 truncate text-xl font-semibold text-white">{activeWatchlist.name}</h2>
                       <p className="mt-1 text-sm text-slate-400">
-                        {activeWatchlist.description || "Workspace để quản lý collection theo nhiều chế độ thao tác."}
+                        {activeWatchlist.description || "Mở danh sách đang chọn để xem tiếp, lọc nhanh hoặc quản lý khi cần."}
                       </p>
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
                     <span className="cp-chip">{activeItems.length} phim</span>
-                    <span className="cp-chip">Updated {formatRelativeDate(activeWatchlist.updated_at)}</span>
-                    <span className={`cp-chip ${getWatchlistAccentClass(activeWatchlist.accent)}`}>{activeWatchlist.is_private ? "Riêng tư" : "Có thể chia sẻ"}</span>
+                    <span className="cp-chip">{activeWatchlist.is_private ? "Riêng tư" : "Có thể chia sẻ"}</span>
+                    <span className="cp-chip">Cập nhật {formatRelativeDate(activeWatchlist.updated_at)}</span>
                   </div>
                 </div>
 
-                {activeWatchlist.list_type !== "system" && (
-                  <div className="grid gap-2 sm:min-w-[280px]">
-                    <input value={editName} onChange={(event) => setEditName(event.target.value)} className="cp-input" aria-label="Tên collection" />
-                    <input value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="cp-input" aria-label="Mô tả collection" />
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-300">
-                      <input type="checkbox" checked={editPrivacy} onChange={(event) => setEditPrivacy(event.target.checked)} />
-                      Collection riêng tư
-                    </label>
-                    <button type="button" onClick={() => void onApplyCollectionEdit()} className="cp-btn cp-btn-primary text-xs">
-                      Lưu metadata collection
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceMode("browse");
+                      clearSelection();
+                    }}
+                    className={`cp-btn text-xs ${workspaceMode === "browse" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                  >
+                    Xem danh sách
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode("organize")}
+                    className={`cp-btn text-xs ${workspaceMode === "organize" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                  >
+                    Quản lý collection
+                  </button>
+                  <button type="button" onClick={() => void onShareWatchlist(activeWatchlist)} className="cp-btn cp-btn-ghost text-xs">
+                    Chia sẻ
+                  </button>
+                  {activeWatchlist.list_type !== "system" && (
+                    <button type="button" onClick={() => void onDeleteWatchlist()} className="cp-btn cp-btn-ghost text-xs">
+                      Xóa
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
-              <div className="mt-5 space-y-4">
+                <div className="mt-5 space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  {(["browse", "organize", "prioritize"] as WorkspaceMode[]).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => {
-                        setWorkspaceMode(mode);
-                        if (mode !== "organize") clearSelection();
-                      }}
-                      className={`cp-btn text-xs ${workspaceMode === mode ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                    >
-                      {mode === "browse" ? "Browse" : mode === "organize" ? "Organize" : "Prioritize"}
-                    </button>
-                  ))}
                   <input
                     value={workspaceSearch}
                     onChange={(event) => setWorkspaceSearch(event.target.value)}
-                    placeholder="Tìm trong collection đang mở..."
+                    placeholder="Tìm trong danh sách đang mở..."
                     className="cp-input min-w-[220px] flex-1"
                   />
-                  <select value={workspaceFilter} onChange={(event) => setWorkspaceFilter(event.target.value as WorkspaceFilter)} className="cp-select min-w-[150px]">
-                    <option value="all">Tất cả</option>
-                    <option value="continue">Đang xem</option>
-                    <option value="new">Tập mới</option>
-                    <option value="idle">Bỏ quên</option>
-                  </select>
-                  <select value={workspaceSort} onChange={(event) => setWorkspaceSort(event.target.value as WorkspaceSort)} className="cp-select min-w-[170px]">
-                    <option value="manual">Manual order</option>
-                    <option value="recent">Mới cập nhật</option>
-                    <option value="progress">Ưu tiên hành động</option>
-                    <option value="title">Tên A-Z</option>
-                    <option value="year">Năm phát hành</option>
-                  </select>
-                  <button type="button" onClick={() => setViewMode("grid")} className={`cp-btn text-xs ${viewMode === "grid" ? "cp-btn-primary" : "cp-btn-ghost"}`}>
-                    Grid
-                  </button>
-                  <button type="button" onClick={() => setViewMode("list")} className={`cp-btn text-xs ${viewMode === "list" ? "cp-btn-primary" : "cp-btn-ghost"}`}>
-                    List
-                  </button>
                 </div>
 
                 {workspaceMode === "organize" && (
-                  <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-3">
+                  <div className="grid gap-3 rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-3">
+                    {activeWatchlist.list_type !== "system" && (
+                      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <input value={editName} onChange={(event) => setEditName(event.target.value)} className="cp-input" aria-label="Tên collection" />
+                        <input value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="cp-input" aria-label="Mô tả collection" />
+                        <button type="button" onClick={() => void onApplyCollectionEdit()} className="cp-btn cp-btn-primary text-xs">
+                          Lưu thông tin
+                        </button>
+                      </div>
+                    )}
+                    {activeWatchlist.list_type !== "system" && (
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                        <input type="checkbox" checked={editPrivacy} onChange={(event) => setEditPrivacy(event.target.checked)} />
+                        Danh sách riêng tư
+                      </label>
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="cp-chip">{selectedMovieSlugs.length} mục đang chọn</span>
                       <select value={bulkTargetWatchlistId} onChange={(event) => setBulkTargetWatchlistId(event.target.value)} className="cp-select min-w-[180px]">
@@ -785,13 +898,13 @@ export function WatchlistPage() {
                         ))}
                       </select>
                       <button type="button" onClick={() => void onBulkMove(false)} className="cp-btn cp-btn-primary text-xs" disabled={!bulkTargetWatchlistId || selectedMovieSlugs.length === 0}>
-                        Move
+                        Chuyển
                       </button>
                       <button type="button" onClick={() => void onBulkMove(true)} className="cp-btn cp-btn-ghost text-xs" disabled={!bulkTargetWatchlistId || selectedMovieSlugs.length === 0}>
-                        Copy
+                        Sao chép
                       </button>
                       <button type="button" onClick={() => void onBulkRemove()} className="cp-btn cp-btn-ghost text-xs" disabled={selectedMovieSlugs.length === 0}>
-                        Remove
+                        Bỏ khỏi danh sách
                       </button>
                       <button type="button" onClick={clearSelection} className="cp-btn cp-btn-ghost text-xs">
                         Clear selection
@@ -804,75 +917,55 @@ export function WatchlistPage() {
                   <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">Đang tải workspace...</div>
                 ) : visibleInsights.length === 0 ? (
                   <div className="rounded-[1.2rem] border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-                    Collection này chưa có phim phù hợp với search/filter hiện tại.
+                    Danh sách này chưa có phim phù hợp với bộ lọc hiện tại.
                   </div>
                 ) : (
-                  <div className={viewMode === "grid" ? "grid grid-cols-1 gap-3 xl:grid-cols-2" : "space-y-3"}>
+                  <div
+                    className={
+                      workspaceMode === "browse"
+                        ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                        : viewMode === "grid"
+                          ? "grid grid-cols-1 gap-3 xl:grid-cols-2"
+                          : "space-y-3"
+                    }
+                  >
                     {visibleInsights.map((entry, index) => {
                       const activeSelection = selectedMovieSlugs.includes(entry.item.movie_slug);
+                      const movie = toMovieFromItem(entry.item);
                       return (
-                        <article
+                        <div
                           key={entry.item.id}
-                          className={`cp-reveal overflow-hidden rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-3 ${viewMode === "list" ? "flex gap-4" : ""}`}
-                          style={{ animationDelay: `${160 + index * 20}ms` }}
+                          style={{ animationDelay: `${140 + index * 20}ms` }}
                         >
-                          <div className={`${viewMode === "list" ? "w-[132px] shrink-0" : ""}`}>
-                            <div className={`overflow-hidden rounded-[1rem] border border-white/10 bg-slate-900/80 ${viewMode === "list" ? "aspect-[2/3]" : "aspect-[4/5]"}`}>
-                              <img
-                                src={entry.item.poster_url || "https://placehold.co/320x480/111827/e5e7eb?text=CyPhim"}
-                                alt={decodeUnicode(entry.item.movie_name)}
-                                className="h-full w-full object-cover"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="line-clamp-2 text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
-                                {entry.item.origin_name && <p className="mt-1 text-xs text-slate-400">{decodeUnicode(entry.item.origin_name)}</p>}
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {entry.hasNewEpisode && entry.latestEpisodeLabel && (
-                                  <span className="cp-chip border-amber-400/30 bg-amber-500/10 text-amber-200">Tập mới: {entry.latestEpisodeLabel}</span>
-                                )}
-                                {workspaceMode === "organize" && (
-                                  <button type="button" onClick={() => toggleSelectedMovie(entry.item.movie_slug)} className={`cp-chip border ${activeSelection ? "border-cinema-accent/60 bg-cinema-accent/15 text-white" : "border-white/10"}`}>
-                                    {activeSelection ? "Đã chọn" : "Chọn"}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                              <span className="cp-chip">{entry.continueItem ? `Đã xem ${entry.watchedEpisodes} tập` : "Chưa có tiến trình"}</span>
-                              <span className="cp-chip">{formatResumeLabel(entry.continueItem)}</span>
-                              <span className="cp-chip">Lần chạm gần nhất {entry.latestActivityLabel}</span>
-                              <span className="cp-chip border-sky-400/25 bg-sky-500/10 text-sky-200">
-                                {entry.item.note ? `Note: ${entry.item.note}` : activeWatchlist.name}
-                              </span>
-                            </div>
-
-                            <div className="mt-4 flex flex-wrap gap-2">
-                              <Link to={entry.ctaHref} className="cp-btn cp-btn-primary text-xs">{entry.ctaLabel}</Link>
-                              <button type="button" onClick={() => onMarkWatched(entry.item.movie_slug)} className="cp-btn cp-btn-ghost text-xs">
-                                Đã xem
-                              </button>
-                              <button type="button" onClick={() => void onSaveItemForLater(entry)} className="cp-btn cp-btn-ghost text-xs">
-                                Save for later
-                              </button>
-                              <button type="button" onClick={() => void removeMovieFromWatchlist(activeWatchlist.id, entry.item.movie_slug).then(reload)} className="cp-btn cp-btn-ghost text-xs">
-                                Bỏ khỏi collection
-                              </button>
-                              {workspaceMode === "prioritize" && (
-                                <>
-                                  <button type="button" onClick={() => void onPriorityMoveItem(entry.item.movie_slug, -1)} className="cp-btn cp-btn-ghost text-xs">↑ Ưu tiên</button>
-                                  <button type="button" onClick={() => void onPriorityMoveItem(entry.item.movie_slug, 1)} className="cp-btn cp-btn-ghost text-xs">↓ Hạ xuống</button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </article>
+                          <WatchlistMovieCard
+                            entry={entry}
+                            movie={movie}
+                            viewMode={viewMode}
+                            workspaceMode={workspaceMode}
+                            activeSelection={activeSelection}
+                            activeWatchlistName={activeWatchlist.name}
+                            resumeLabel={formatResumeLabel(entry.continueItem)}
+                            onToggleSelected={toggleSelectedMovie}
+                            onMarkWatched={onMarkWatched}
+                            onSaveForLater={() => void onSaveItemForLater(entry)}
+                            onRemove={() =>
+                              void removeMovieFromWatchlist(activeWatchlist.id, entry.item.movie_slug).then(async () => {
+                                setStatusBanner({ tone: "success", text: "Đã bỏ phim khỏi danh sách đang chọn." });
+                                await reload();
+                              })
+                            }
+                            onMoveUp={
+                              workspaceMode === "organize" && workspaceSort === "manual"
+                                ? () => void onPriorityMoveItem(entry.item.movie_slug, -1)
+                                : undefined
+                            }
+                            onMoveDown={
+                              workspaceMode === "organize" && workspaceSort === "manual"
+                                ? () => void onPriorityMoveItem(entry.item.movie_slug, 1)
+                                : undefined
+                            }
+                          />
+                        </div>
                       );
                     })}
                   </div>

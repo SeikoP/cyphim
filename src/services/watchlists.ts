@@ -144,6 +144,11 @@ function normalizeWatchlistItem(item: WatchlistItem, fallbackIndex: number): Wat
   };
 }
 
+function isMissingColumnError(error: unknown, columns: string[]): boolean {
+  const message = String((error as { message?: string } | null)?.message || error || "");
+  return columns.some((column) => message.includes(column));
+}
+
 function readLocalState(): LocalWatchlistState {
   const watchlists = safeLocalStorageGet<Watchlist[]>(getScopedStorageKey(WATCHLISTS_KEY), []);
   const items = safeLocalStorageGet<WatchlistItem[]>(getScopedStorageKey(WATCHLIST_ITEMS_KEY), []);
@@ -521,18 +526,36 @@ function mergeCloudStateWithLocal(cloudState: LocalWatchlistState, localState: L
 }
 
 async function fetchCloudState(userId: string): Promise<LocalWatchlistState> {
-  const [listsResult, itemsResult] = await Promise.all([
-    supabase
+  let listsResult: { data: Watchlist[] | null; error: unknown } = await supabase
+    .from("watchlists")
+    .select("id,user_id,name,description,is_private,icon,accent,sort_order,list_type,created_at,updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false });
+
+  let itemsResult: { data: WatchlistItem[] | null; error: unknown } = await supabase
+    .from("watchlist_items")
+    .select("id,watchlist_id,movie_slug,movie_name,poster_url,thumb_url,origin_name,current_episode,episode_current,year,added_at,saved_at,updated_at,sort_order,note")
+    .eq("user_id", userId)
+    .order("added_at", { ascending: false });
+
+  if (listsResult.error && isMissingColumnError(listsResult.error, ["icon", "accent", "sort_order", "list_type"])) {
+    listsResult = await supabase
       .from("watchlists")
       .select("id,user_id,name,description,is_private,created_at,updated_at")
       .eq("user_id", userId)
-      .order("updated_at", { ascending: false }),
-    supabase
+      .order("updated_at", { ascending: false });
+  }
+
+  if (
+    itemsResult.error &&
+    isMissingColumnError(itemsResult.error, ["thumb_url", "current_episode", "episode_current", "year", "saved_at", "updated_at", "sort_order", "note"])
+  ) {
+    itemsResult = await supabase
       .from("watchlist_items")
-      .select("id,watchlist_id,movie_slug,movie_name,poster_url,thumb_url,origin_name,current_episode,episode_current,year,added_at")
+      .select("id,watchlist_id,movie_slug,movie_name,poster_url,origin_name,added_at")
       .eq("user_id", userId)
-      .order("added_at", { ascending: false }),
-  ]);
+      .order("added_at", { ascending: false });
+  }
 
   if (listsResult.error || itemsResult.error) {
     throw listsResult.error || itemsResult.error;
@@ -556,11 +579,13 @@ async function insertCloudWatchlist(userId: string, watchlist: Watchlist): Promi
     list_type: watchlist.list_type || "custom",
   };
 
-  let { data, error } = await supabase
+  const initialInsert = await supabase
     .from("watchlists")
     .insert(fullPayload)
-    .select("id,user_id,name,description,is_private,created_at,updated_at")
+    .select("id,user_id,name,description,is_private,icon,accent,sort_order,list_type,created_at,updated_at")
     .single();
+  let data: Partial<Watchlist> | null = initialInsert.data as Partial<Watchlist> | null;
+  let error = initialInsert.error;
 
   if (error && ["icon", "accent", "sort_order", "list_type"].some((column) => String(error?.message || "").includes(column))) {
     const fallbackPayload = {
@@ -574,7 +599,7 @@ async function insertCloudWatchlist(userId: string, watchlist: Watchlist): Promi
       .insert(fallbackPayload)
       .select("id,user_id,name,description,is_private,created_at,updated_at")
       .single();
-    data = retry.data;
+    data = retry.data as Partial<Watchlist> | null;
     error = retry.error;
   }
 
