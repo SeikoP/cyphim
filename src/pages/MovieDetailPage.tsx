@@ -224,14 +224,18 @@ export function MovieDetailPage() {
     let cancelled = false;
 
     async function loadWatchlists() {
-      await syncWatchlistsWithCloud();
+      try {
+        await syncWatchlistsWithCloud();
+      } catch {
+        // Giữ màn chi tiết phim sống kể cả khi watchlist cloud đang lỗi hoặc schema cloud còn cũ.
+      }
       if (cancelled) return;
       const state = getLocalWatchlistsState();
       setWatchlists(state.watchlists);
       setSelectedWatchlistId(state.watchlists[0]?.id || "");
     }
 
-    loadWatchlists();
+    void loadWatchlists();
     return () => {
       cancelled = true;
     };
