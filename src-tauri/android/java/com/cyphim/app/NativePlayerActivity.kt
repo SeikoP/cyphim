@@ -266,6 +266,8 @@ class NativePlayerActivity : AppCompatActivity() {
       openOptionsSheet()
     }
 
+    val hasEpisodeNavigation = launchPayload.prevEpisode != null || launchPayload.nextEpisode != null
+    moreButton.visibility = if (hasEpisodeNavigation) View.VISIBLE else View.GONE
     prevButton.visibility = if (launchPayload.prevEpisode != null) View.VISIBLE else View.GONE
     nextButton.visibility = if (launchPayload.nextEpisode != null) View.VISIBLE else View.GONE
 
@@ -592,6 +594,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun openOptionsSheet() {
     if (isLocked) return
+    if (launchPayload.prevEpisode == null && launchPayload.nextEpisode == null) return
     controlsVisible = true
     optionsSheetOpen = true
     renderControlsVisibility()
