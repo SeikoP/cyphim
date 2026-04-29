@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Movie } from "../types/movie";
+import { safeLocalStorageGet } from "../runtime/storage/local-store";
+
+const FAVORITES_PENDING_OPS_KEY = "cyphim_favorites_pending_ops_v1";
 
 const {
   authGetUserSpy,
   fromSpy,
   upsertSpy,
   setFavoritesSpy,
-  getFavoritesState,
   setCloudFavorites,
-  setDeletePromise,
+  setDeleteShouldFail,
+  setLocalFavorites,
+  getLocalFavoritesState,
 } = vi.hoisted(() => {
   const state = {
-    localFavorites: [] as Movie[],
     cloudFavorites: [] as Array<Record<string, unknown>>,
-    deletePromise: Promise.resolve({ error: null }) as Promise<{ error: null }>,
+    deleteShouldFail: false,
+    localFavorites: [] as Array<Record<string, unknown>>,
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
@@ -40,7 +43,10 @@ const {
     const deleteChain: { eq: ReturnType<typeof vi.fn> } = {
       eq: vi.fn((field: string) => {
         if (field === "movie_slug") {
-          return state.deletePromise;
+          if (state.deleteShouldFail) {
+            return Promise.resolve({ error: { message: "delete failed" } });
+          }
+          return Promise.resolve({ error: null });
         }
         return deleteChain;
       }),
@@ -64,13 +70,16 @@ const {
     fromSpy,
     upsertSpy,
     setFavoritesSpy,
-    getFavoritesState: () => state,
     setCloudFavorites: (items: Array<Record<string, unknown>>) => {
       state.cloudFavorites = items;
     },
-    setDeletePromise: (promise: Promise<{ error: null }>) => {
-      state.deletePromise = promise;
+    setDeleteShouldFail: (value: boolean) => {
+      state.deleteShouldFail = value;
     },
+    setLocalFavorites: (items: Array<Record<string, unknown>>) => {
+      state.localFavorites = items;
+    },
+    getLocalFavoritesState: () => state.localFavorites,
   };
 });
 
@@ -104,34 +113,35 @@ vi.mock("./library", () => ({
   getContinueWatching: () => [],
   setContinueWatching: vi.fn(),
   mergeContinueWatching: vi.fn(() => []),
-  getFavorites: () => getFavoritesState().localFavorites,
+  getFavorites: () => getLocalFavoritesState() as never[],
   setFavorites: setFavoritesSpy,
-  mergeFavorites: (localItems: Movie[], cloudItems: Movie[]) => {
-    const map = new Map<string, Movie>();
-    for (const movie of cloudItems) {
-      if (movie?.slug) map.set(movie.slug, movie);
-    }
-    for (const movie of localItems) {
-      if (movie?.slug) map.set(movie.slug, movie);
-    }
-    return Array.from(map.values());
-  },
+  mergeFavorites: vi.fn(() => []),
 }));
 
 import { cloudRemoveFavorite, syncFavoritesWithCloud } from "./cloud";
+import { cloudUpsertFavorite } from "./cloud";
 
 describe("cloud favorites sync", () => {
   beforeEach(() => {
+    localStorage.clear();
     authGetUserSpy.mockClear();
     fromSpy.mockClear();
     upsertSpy.mockClear();
     setFavoritesSpy.mockClear();
-    getFavoritesState().localFavorites = [];
     setCloudFavorites([]);
-    setDeletePromise(Promise.resolve({ error: null }));
+    setDeleteShouldFail(false);
+    setLocalFavorites([]);
   });
 
-  it("does not rehydrate a favorite from cloud while a local removal is pending", async () => {
+  it("removes a queued favorite from cloud and hydrates the fresh snapshot", async () => {
+    await cloudRemoveFavorite("movie-1");
+    await syncFavoritesWithCloud();
+
+    expect(setFavoritesSpy).toHaveBeenCalledWith([]);
+    expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("keeps a failed removal queued and does not revive stale cloud favorites", async () => {
     setCloudFavorites([
       {
         movie_slug: "movie-1",
@@ -144,20 +154,73 @@ describe("cloud favorites sync", () => {
         updated_at: "2026-04-28T09:00:00.000Z",
       },
     ]);
+    setDeleteShouldFail(true);
 
-    let resolveDelete!: (value: { error: null }) => void;
-    const deletePromise = new Promise<{ error: null }>((resolve) => {
-      resolveDelete = resolve;
-    });
-    setDeletePromise(deletePromise);
+    await cloudRemoveFavorite("movie-1");
 
-    const pendingDelete = cloudRemoveFavorite("movie-1");
+    await expect(syncFavoritesWithCloud()).rejects.toThrow(
+      "Không thể đồng bộ toàn bộ mục yêu thích lên cloud.",
+    );
+    expect(setFavoritesSpy).not.toHaveBeenCalled();
+    expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toHaveLength(1);
+  });
+
+  it("flushes a rich favorite snapshot to cloud and hydrates the authoritative record", async () => {
+    setLocalFavorites([
+      {
+        slug: "movie-2",
+        name: "Movie 2",
+        origin_name: "Movie Two",
+        poster_url: "poster-local.jpg",
+        thumb_url: "thumb-local.jpg",
+        current_episode: "Tập 5",
+        episode_current: "5/12",
+        year: 2024,
+        quality: "4K",
+        lang: "VI",
+        time: "45 phút",
+        total_episodes: 12,
+      },
+    ]);
+    setCloudFavorites([
+      {
+        movie_slug: "movie-2",
+        movie_name: "Movie 2",
+        origin_name: "Movie Two",
+        poster_url: "poster-cloud.jpg",
+        thumb_url: "thumb-cloud.jpg",
+        current_episode: "Tập 6",
+        episode_current: "6/12",
+        year: 2025,
+        quality: "1080p",
+        lang: "EN",
+        time: "50 phút",
+        total_episodes: 12,
+        updated_at: "2026-04-28T09:00:00.000Z",
+      },
+    ]);
+
+    await cloudUpsertFavorite({ slug: "movie-2", name: "Movie 2" });
     await syncFavoritesWithCloud();
 
-    expect(setFavoritesSpy).toHaveBeenCalledWith([]);
-    expect(upsertSpy).not.toHaveBeenCalled();
-
-    resolveDelete({ error: null });
-    await pendingDelete;
+    const firstCall = upsertSpy.mock.calls[0] as unknown[] | undefined;
+    expect(firstCall).toBeTruthy();
+    const upsertPayload = firstCall?.[0] as Record<string, unknown>;
+    expect(upsertPayload.poster_url).toBe("poster-local.jpg");
+    expect(upsertPayload.thumb_url).toBe("thumb-local.jpg");
+    expect(upsertPayload.origin_name).toBe("Movie Two");
+    expect(upsertPayload.current_episode).toBe("Tập 5");
+    expect(upsertPayload.episode_current).toBe("5/12");
+    expect(upsertPayload.year).toBe(2024);
+    expect(upsertPayload.quality).toBe("4K");
+    expect(setFavoritesSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        slug: "movie-2",
+        poster_url: "poster-cloud.jpg",
+        thumb_url: "thumb-cloud.jpg",
+        current_episode: "Tập 6",
+        year: 2025,
+      }),
+    ]);
   });
 });

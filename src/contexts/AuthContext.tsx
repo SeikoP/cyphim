@@ -8,8 +8,11 @@ import {
 } from "react";
 import { supabase } from "../lib/supabase";
 import { setActiveStorageUserId } from "../runtime/storage/user-scope";
-import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary } from "../services/cloud";
+import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary, migrateGuestLibraryToAccount } from "../services/cloud";
 import { clearWatchHistorySyncStatus } from "../services/watch-history-sync-status";
+import { migrateGuestNotificationPrefsToAccount } from "../services/notification-prefs";
+import { migrateGuestUserSettingsToAccount } from "../services/user-settings";
+import { migrateGuestWatchlistsToAccount } from "../services/watchlists";
 
 interface AuthResult {
   error: string | null;
@@ -54,6 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearWatchHistorySyncStatus();
       return;
     }
+
+    migrateGuestLibraryToAccount(session.user.id);
+    migrateGuestUserSettingsToAccount(session.user.id);
+    migrateGuestNotificationPrefsToAccount(session.user.id);
+    migrateGuestWatchlistsToAccount(session.user.id);
 
     // Sync ngay khi đăng nhập
     syncCloudLibrary({ includeUserSettings: true }).catch(() => {

@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { safeLocalStorageGet } from "../runtime/storage/local-store";
+
 import type { ContinueWatchingItem } from "./library";
+
+const WATCH_HISTORY_PENDING_OPS_KEY = "cyphim_watch_history_pending_ops_v1";
 
 const {
   authGetUserSpy,
@@ -9,9 +13,8 @@ const {
   state,
 } = vi.hoisted(() => {
   const state = {
-    localItems: [] as ContinueWatchingItem[],
-    mergedItems: [] as ContinueWatchingItem[],
     cloudItems: [] as Array<Record<string, unknown>>,
+    deleteShouldFail: false,
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
@@ -36,7 +39,15 @@ const {
     }
 
     const deleteChain: { eq: ReturnType<typeof vi.fn> } = {
-      eq: vi.fn(() => deleteChain),
+      eq: vi.fn((field: string) => {
+        if (field === "episode_name") {
+          if (state.deleteShouldFail) {
+            return Promise.resolve({ error: { message: "delete failed" } });
+          }
+          return Promise.resolve({ error: null });
+        }
+        return deleteChain;
+      }),
     };
 
     return {
@@ -76,88 +87,134 @@ vi.mock("../runtime/recovery/operation-recovery", () => ({
 }));
 
 vi.mock("./library", () => ({
-  getContinueWatching: () => state.localItems,
+  getContinueWatching: () => [],
+  findContinueWatchingItem: vi.fn(() => null),
   setContinueWatching: setContinueWatchingSpy,
-  mergeContinueWatching: () => state.mergedItems,
+  mergeContinueWatching: vi.fn(() => []),
   getFavorites: () => [],
   setFavorites: vi.fn(),
-  mergeFavorites: () => [],
+  mergeFavorites: vi.fn(() => []),
 }));
 
-import { syncWatchHistoryWithCloud } from "./cloud";
+import { cloudRemoveWatchHistory, cloudUpsertWatchHistory, syncWatchHistoryWithCloud } from "./cloud";
 
 describe("cloud watch history sync", () => {
   beforeEach(() => {
+    localStorage.clear();
     authGetUserSpy.mockClear();
     fromSpy.mockClear();
     upsertSpy.mockClear();
     setContinueWatchingSpy.mockClear();
-    state.localItems = [];
-    state.mergedItems = [];
     state.cloudItems = [];
+    state.deleteShouldFail = false;
   });
 
-  it("pushes the merged item back to cloud when the cloud record is poorer", async () => {
-    state.localItems = [
-      {
-        movieSlug: "nguoi-phan-xu",
-        movieName: "Người Phán Xử",
-        posterUrl: "poster-local.jpg",
-        episodeName: "Tập 1A",
-        episodeSlug: "tap-1a",
-        embedUrl: "https://embed.local/ep1",
-        m3u8Url: "https://stream.local/ep1.m3u8",
-        subtitleLangUsed: "vi",
-        qualityWatched: "1080p",
-        deviceName: "Desktop",
-        currentTime: 612,
-        resumeTime: 613,
-        duration: 1560,
-        progressSource: "direct",
-        updatedAt: 1000,
-      },
-    ];
+  it("flushes a queued upsert before hydrating the cloud snapshot", async () => {
+    const item: ContinueWatchingItem = {
+      movieSlug: "nguoi-phan-xu",
+      movieName: "Người Phán Xử",
+      posterUrl: "poster-local.jpg",
+      thumbUrl: "thumb-local.jpg",
+      originName: "The Arbitrator",
+      year: 2017,
+      currentEpisode: "Tập 47",
+      episodeCurrent: "47/47",
+      episodeName: "Tập 1A",
+      episodeSlug: "tap-1a",
+      embedUrl: "https://embed.local/ep1",
+      m3u8Url: "https://stream.local/ep1.m3u8",
+      mediaUrl: "asset://episode.mp4",
+      mpegtsUrl: "asset://episode.ts",
+      subtitleLangUsed: "vi",
+      qualityWatched: "1080p",
+      deviceName: "Desktop",
+      currentTime: 612,
+      resumeTime: 613,
+      duration: 1560,
+      progressSource: "direct",
+      updatedAt: 1000,
+    };
 
     state.cloudItems = [
       {
         movie_slug: "nguoi-phan-xu",
         movie_name: "Người Phán Xử",
-        poster_url: "",
+        poster_url: "poster-cloud.jpg",
+        thumb_url: "thumb-cloud.jpg",
+        origin_name: "The Arbitrator Cloud",
+        year: 2018,
+        current_episode: "Tập 48",
+        episode_current: "48/48",
         episode_name: "Tập 1A",
-        episode_slug: "",
-        embed_url: "",
-        m3u8_url: "",
+        episode_slug: "tap-1a",
+        embed_url: "https://embed.cloud/ep1",
+        m3u8_url: "https://stream.cloud/ep1.m3u8",
+        media_url: "asset://cloud.mp4",
+        mpegts_url: "asset://cloud.ts",
         current_time_seconds: 613,
         resume_time_seconds: 613,
         duration_seconds: 1200,
-        progress_source: "",
+        progress_source: "hls",
+        subtitle_lang_used: "en",
+        quality_watched: "720p",
+        device_name: "Phone",
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await cloudUpsertWatchHistory(item);
+    await syncWatchHistoryWithCloud();
+
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "nguoi-phan-xu",
+        posterUrl: "poster-cloud.jpg",
+        thumbUrl: "thumb-cloud.jpg",
+        originName: "The Arbitrator Cloud",
+        year: 2018,
+        qualityWatched: "720p",
+      }),
+    ]);
+    const upsertPayload = upsertSpy.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(upsertPayload.thumb_url).toBe("thumb-local.jpg");
+    expect(upsertPayload.origin_name).toBe("The Arbitrator");
+    expect(upsertPayload.year).toBe(2017);
+    expect(upsertPayload.current_episode).toBe("Tập 47");
+    expect(upsertPayload.episode_current).toBe("47/47");
+    expect(upsertPayload.media_url).toBe("asset://episode.mp4");
+    expect(upsertPayload.mpegts_url).toBe("asset://episode.ts");
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("keeps a failed delete queued and does not rehydrate stale cloud data", async () => {
+    state.cloudItems = [
+      {
+        movie_slug: "movie-1",
+        movie_name: "Movie 1",
+        poster_url: "poster.jpg",
+        episode_name: "Tập 1",
+        episode_slug: "tap-1",
+        embed_url: "",
+        m3u8_url: "",
+        current_time_seconds: 120,
+        resume_time_seconds: 120,
+        duration_seconds: 1500,
+        progress_source: "direct",
         subtitle_lang_used: "",
         quality_watched: "",
         device_name: "",
         updated_at: "2026-04-28T10:00:00.000Z",
       },
     ];
+    state.deleteShouldFail = true;
 
-    state.mergedItems = [
-      {
-        ...state.localItems[0],
-        updatedAt: new Date("2026-04-28T10:00:00.000Z").getTime(),
-      },
-    ];
+    await cloudRemoveWatchHistory("movie-1", "Tập 1");
 
-    await syncWatchHistoryWithCloud();
-
-    expect(setContinueWatchingSpy).toHaveBeenCalledWith(state.mergedItems);
-    expect(upsertSpy).toHaveBeenCalledTimes(1);
-    const upsertPayload = upsertSpy.mock.calls[0]?.[0] as Record<string, unknown> | undefined;
-    expect(upsertPayload).toBeTruthy();
-    const payload = upsertPayload!;
-    expect(payload.episode_slug).toBe("tap-1a");
-    expect(payload.embed_url).toBe("https://embed.local/ep1");
-    expect(payload.m3u8_url).toBe("https://stream.local/ep1.m3u8");
-    expect(payload.subtitle_lang_used).toBe("vi");
-    expect(payload.quality_watched).toBe("1080p");
-    expect(payload.device_name).toBe("Desktop");
-    expect(payload.duration_seconds).toBe(1560);
+    await expect(syncWatchHistoryWithCloud()).rejects.toThrow(
+      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud.",
+    );
+    expect(setContinueWatchingSpy).not.toHaveBeenCalled();
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
   });
 });

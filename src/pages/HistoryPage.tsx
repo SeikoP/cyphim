@@ -87,6 +87,11 @@ function buildEpisodePlayerLink(input: {
   movieSlug: string;
   movieName: string;
   posterUrl: string;
+  thumbUrl?: string;
+  originName?: string;
+  year?: number;
+  currentEpisode?: string;
+  episodeCurrent?: string;
   serverName: string;
   episode: EpisodeItem;
   resumeAt?: number;
@@ -99,6 +104,22 @@ function buildEpisodePlayerLink(input: {
     episodeSlug: input.episode.slug || "",
     serverName: input.serverName,
   });
+
+  if (input.thumbUrl) {
+    params.set("thumbUrl", input.thumbUrl);
+  }
+  if (input.originName) {
+    params.set("originName", input.originName);
+  }
+  if (typeof input.year === "number" && Number.isFinite(input.year)) {
+    params.set("year", String(input.year));
+  }
+  if (input.currentEpisode) {
+    params.set("currentEpisode", input.currentEpisode);
+  }
+  if (input.episodeCurrent) {
+    params.set("episodeCurrent", input.episodeCurrent);
+  }
 
   if (input.episode.link_embed) {
     params.set("embedUrl", input.episode.link_embed);
@@ -446,6 +467,11 @@ export function HistoryPage() {
                             movieSlug: group.movieSlug,
                             movieName: group.movieName,
                             posterUrl,
+                            thumbUrl: group.latestEpisode.thumbUrl,
+                            originName: group.latestEpisode.originName,
+                            year: group.latestEpisode.year,
+                            currentEpisode: group.latestEpisode.currentEpisode,
+                            episodeCurrent: group.latestEpisode.episodeCurrent,
                             serverName: nextEpisode.serverName,
                             episode: nextEpisode.episode,
                           })}
@@ -619,9 +645,14 @@ export function HistoryPage() {
                                       movieSlug: group.movieSlug,
                                       movieName: group.movieName,
                                       posterUrl,
+                                      thumbUrl: group.latestEpisode.thumbUrl,
+                                      originName: group.latestEpisode.originName,
+                                      year: group.latestEpisode.year,
+                                      currentEpisode: group.latestEpisode.currentEpisode,
+                                      episodeCurrent: group.latestEpisode.episodeCurrent,
                                       serverName,
                                       episode,
-                                    resumeAt: watchedItem?.resumeTime ?? watchedItem?.currentTime,
+                                      resumeAt: watchedItem?.resumeTime ?? watchedItem?.currentTime,
                                     })}
                                     className={`cp-btn text-xs sm:text-sm ${watchedItem ? "cp-btn-primary" : "cp-btn-ghost"}`}
                                   >

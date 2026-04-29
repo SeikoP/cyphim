@@ -19,15 +19,15 @@ export default defineConfig({
     },
   },
   server: {
-    host: "0.0.0.0",
+    host: tauriDevHost || "0.0.0.0",
     port: 1420,
     strictPort: true,
     hmr: tauriDevHost
       ? {
           protocol: "ws",
           host: tauriDevHost,
-          port: 1420,
-          clientPort: 1420
+          port: 1421,
+          clientPort: 1421
         }
       : undefined
   },

@@ -13,6 +13,19 @@ try {
   # No existing dev server responding on the expected port.
 }
 
+if ($env:CY_PHIM_REQUIRE_EXISTING_VITE -eq "1") {
+  throw @"
+[vite] Khong tim thay dev server dang chay tai $viteUrl
+android:dev hien duoc cau hinh o che do reuse-only, nen ban can mo Vite truoc o terminal/tab rieng:
+
+  npm run vite:dev
+
+Sau khi thay dong '[vite] Reusing existing dev server at $viteUrl', moi chay tiep:
+
+  npm run android:dev
+"@
+}
+
 Push-Location $projectRoot
 try {
   npm run vite:dev

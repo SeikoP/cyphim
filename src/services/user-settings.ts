@@ -12,9 +12,16 @@ import { supabase } from '../lib/supabase';
 import { safeLocalStorageGet, safeLocalStorageSet } from '../runtime/storage/local-store';
 import { getScopedStorageKey } from '../runtime/storage/user-scope';
 import { UserSettings } from '../types/movie';
+import {
+    hasCompletedGuestImport,
+    markGuestImportCompleted,
+    readScopedStorageValueForUser,
+} from './account-sync';
 import { withRetry } from './cloud';
 
 const SETTINGS_STORAGE_KEY = 'cyphim_user_settings_v1';
+const SETTINGS_PENDING_KEY = 'cyphim_user_settings_pending_v1';
+const SETTINGS_GUEST_IMPORT_DOMAIN = 'user-settings';
 export const USER_SETTINGS_SYNCED_EVENT = 'cyphim:user-settings-synced';
 
 export interface UserSettingsSyncResult {
@@ -252,6 +259,20 @@ export function setLocalUserSettings(
     }
 }
 
+function getPendingUserSettings(): Omit<UserSettings, 'user_id'> | null {
+    const pending = safeLocalStorageGet<Partial<Omit<UserSettings, 'user_id'>> | null>(getScopedStorageKey(SETTINGS_PENDING_KEY), null);
+    return pending ? normalizeUserSettings(pending) : null;
+}
+
+function setPendingUserSettings(settings: Omit<UserSettings, 'user_id'> | null): void {
+    if (!settings) {
+        safeLocalStorageSet(getScopedStorageKey(SETTINGS_PENDING_KEY), null);
+        return;
+    }
+
+    safeLocalStorageSet(getScopedStorageKey(SETTINGS_PENDING_KEY), normalizeUserSettings(settings));
+}
+
 /**
  * Update single setting key in localStorage
  */
@@ -413,53 +434,53 @@ export async function cloudResetUserSettings(
 export async function syncUserSettings(userId: string): Promise<UserSettingsSyncResult | null> {
     if (!userId) return null;
 
-    // Fetch cloud settings
-    const cloudSettings = await cloudGetUserSettings(userId);
-
-    // Get local settings
     const localSettings = getLocalUserSettings();
+    const pendingSettings = getPendingUserSettings();
+    if (pendingSettings) {
+        const didWriteCloud = await cloudUpsertUserSettings(userId, pendingSettings);
+        if (didWriteCloud) {
+            setPendingUserSettings(null);
+        }
 
-    const merged = cloudSettings
-        ? mergeUserSettings(localSettings, cloudSettings)
-        : localSettings;
-    const freshness = compareSettingsFreshness(localSettings, cloudSettings);
-    const didUpdateLocal = !areUserSettingsEquivalent(localSettings, merged)
-        || normalizeUpdatedAt(localSettings.updated_at) !== normalizeUpdatedAt(merged.updated_at);
-
-    // Update local with merged result
-    setLocalUserSettings(merged);
-    if (didUpdateLocal) {
-        emitUserSettingsSynced({
+        return {
             userId,
-            settings: merged,
-            source: cloudSettings ? (freshness > 0 ? 'merged' : 'cloud') : 'local',
+            settings: localSettings,
+            source: 'local',
             localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
-            cloudUpdatedAt: normalizeUpdatedAt(cloudSettings?.updated_at) || null,
-            didUpdateLocal: true,
+            cloudUpdatedAt: null,
+            didUpdateLocal: false,
+            didWriteCloud,
+        };
+    }
+
+    const cloudSettings = await cloudGetUserSettings(userId);
+    if (!cloudSettings) {
+        return {
+            userId,
+            settings: localSettings,
+            source: 'local',
+            localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
+            cloudUpdatedAt: null,
+            didUpdateLocal: false,
             didWriteCloud: false,
-        });
+        };
     }
 
-    let didWriteCloud = false;
-    const shouldWriteCloud = cloudSettings
-        ? freshness > 0 && !areUserSettingsEquivalent(merged, cloudSettings)
-        : getSettingsTimestamp(localSettings) > 0;
+    const didUpdateLocal = !areUserSettingsEquivalent(localSettings, cloudSettings)
+        || normalizeUpdatedAt(localSettings.updated_at) !== normalizeUpdatedAt(cloudSettings.updated_at);
 
-    if (shouldWriteCloud) {
-        didWriteCloud = await cloudUpsertUserSettings(userId, merged);
-    }
-
+    setLocalUserSettings(cloudSettings);
     const result: UserSettingsSyncResult = {
         userId,
-        settings: merged,
-        source: cloudSettings ? (freshness > 0 ? 'merged' : 'cloud') : 'local',
+        settings: cloudSettings,
+        source: 'cloud',
         localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
-        cloudUpdatedAt: normalizeUpdatedAt(cloudSettings?.updated_at) || null,
+        cloudUpdatedAt: normalizeUpdatedAt(cloudSettings.updated_at) || null,
         didUpdateLocal,
-        didWriteCloud,
+        didWriteCloud: false,
     };
 
-    if (!didUpdateLocal && didWriteCloud) {
+    if (didUpdateLocal) {
         emitUserSettingsSynced(result);
     }
 
@@ -475,14 +496,39 @@ export async function updateAndSyncSetting(
     key: keyof Omit<UserSettings, 'user_id' | 'updated_at'>,
     value: unknown
 ): Promise<void> {
-    // 1. Update local immediately (instant UX)
     updateLocalUserSetting(key, value);
-
-    // 2. Sync to cloud async (never blocks)
+    const current = getLocalUserSettings();
     if (!userId) return;
 
-    const current = getLocalUserSettings();
-    cloudUpsertUserSettings(userId, current).catch((err) => {
-        console.error('Failed to sync setting to cloud:', err);
-    });
+    setPendingUserSettings(current);
+    cloudUpsertUserSettings(userId, current)
+        .then((didSync) => {
+            if (didSync) {
+                setPendingUserSettings(null);
+            }
+        })
+        .catch((err) => {
+            console.error('Failed to sync setting to cloud:', err);
+        });
+}
+
+export function migrateGuestUserSettingsToAccount(userId: string): void {
+    if (!userId || hasCompletedGuestImport(SETTINGS_GUEST_IMPORT_DOMAIN, userId)) {
+        return;
+    }
+
+    const guestSettings = readScopedStorageValueForUser<Partial<Omit<UserSettings, 'user_id'>> | null>(SETTINGS_STORAGE_KEY, null, null);
+    if (guestSettings) {
+        const currentSettings = getLocalUserSettings();
+        const normalizedGuestSettings = normalizeUserSettings(guestSettings);
+        const nextSettings = compareSettingsFreshness(currentSettings, normalizedGuestSettings) >= 0
+            ? currentSettings
+            : normalizedGuestSettings;
+        setLocalUserSettings(nextSettings);
+        if (!areUserSettingsEquivalent(nextSettings, getDefaultUserSettings())) {
+            setPendingUserSettings(nextSettings);
+        }
+    }
+
+    markGuestImportCompleted(SETTINGS_GUEST_IMPORT_DOMAIN, userId);
 }

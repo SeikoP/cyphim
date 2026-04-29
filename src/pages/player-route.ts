@@ -39,6 +39,22 @@ export function createResumePlayerSearchParams(
     resumeAt: String(item.resumeTime ?? item.currentTime),
   });
 
+  if (item.thumbUrl) {
+    params.set("thumbUrl", item.thumbUrl);
+  }
+  if (item.originName) {
+    params.set("originName", item.originName);
+  }
+  if (typeof item.year === "number" && Number.isFinite(item.year)) {
+    params.set("year", String(item.year));
+  }
+  if (item.currentEpisode) {
+    params.set("currentEpisode", item.currentEpisode);
+  }
+  if (item.episodeCurrent) {
+    params.set("episodeCurrent", item.episodeCurrent);
+  }
+
   appendResumePlaybackSourceParams(params, item);
   appendAndroidOriginToSearchParams(params, options?.origin);
   return params;

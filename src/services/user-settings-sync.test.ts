@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setActiveStorageUserId } from '../runtime/storage/user-scope';
+import { getScopedStorageKey, setActiveStorageUserId } from '../runtime/storage/user-scope';
+import { safeLocalStorageGet } from '../runtime/storage/local-store';
+
+const SETTINGS_PENDING_KEY = 'cyphim_user_settings_pending_v1';
 
 const {
   mockCloudState,
@@ -84,28 +87,31 @@ describe('User Settings Service - Sync', () => {
     expect(result?.settings).toEqual(snapshot);
   });
 
-  it('prefers newer local settings and syncs them back to cloud once', async () => {
+  it('flushes pending local settings before hydrating from cloud', async () => {
     setLocalUserSettings({
       ...DEFAULT_USER_SETTINGS,
       language: 'en',
       app_tone: 'ocean',
       updated_at: '2026-04-27T02:00:00.000Z',
     });
-    mockCloudState.row = {
-      user_id: 'user-1',
-      ...DEFAULT_USER_SETTINGS,
-      language: 'vi',
-      app_tone: 'ember',
-      updated_at: '2026-04-27T01:00:00.000Z',
-    };
+    localStorage.setItem(
+      getScopedStorageKey(SETTINGS_PENDING_KEY),
+      JSON.stringify({
+        ...DEFAULT_USER_SETTINGS,
+        language: 'en',
+        app_tone: 'ocean',
+        updated_at: '2026-04-27T02:00:00.000Z',
+      })
+    );
 
     const result = await syncUserSettings('user-1');
 
-    expect(result?.source).toBe('merged');
+    expect(result?.source).toBe('local');
     expect(result?.settings.language).toBe('en');
     expect(result?.settings.app_tone).toBe('ocean');
     expect(result?.didWriteCloud).toBe(true);
     expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(safeLocalStorageGet(getScopedStorageKey(SETTINGS_PENDING_KEY), null)).toBeNull();
   });
 
   it('prefers newer cloud settings and emits a refresh event for the active user', async () => {

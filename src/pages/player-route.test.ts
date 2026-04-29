@@ -28,6 +28,11 @@ describe("player route helpers", () => {
         movieSlug: "phim-online",
         movieName: "Phim Online",
         posterUrl: "",
+        thumbUrl: "https://img.example/thumb.jpg",
+        originName: "Online Movie",
+        year: 2024,
+        currentEpisode: "Tập 12",
+        episodeCurrent: "12/24",
         episodeName: "Tập 1",
         episodeSlug: "tap-1",
         embedUrl: "https://embed.example/1",
@@ -42,6 +47,11 @@ describe("player route helpers", () => {
 
     const params = new URLSearchParams(href.split("?")[1]);
     expect(params.get("posterUrl")).toBe("https://img.example/override.jpg");
+    expect(params.get("thumbUrl")).toBe("https://img.example/thumb.jpg");
+    expect(params.get("originName")).toBe("Online Movie");
+    expect(params.get("year")).toBe("2024");
+    expect(params.get("currentEpisode")).toBe("Tập 12");
+    expect(params.get("episodeCurrent")).toBe("12/24");
     expect(params.get("embedUrl")).toBe("https://embed.example/1");
     expect(params.get("m3u8Url")).toBe("https://stream.example/1.m3u8");
   });

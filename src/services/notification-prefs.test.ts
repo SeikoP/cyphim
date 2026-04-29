@@ -2,8 +2,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getScopedStorageKey, setActiveStorageUserId } from "../runtime/storage/user-scope";
+import { safeLocalStorageGet } from "../runtime/storage/local-store";
 
 const PREFS_STORAGE_KEY = "cyphim_notification_prefs_v1";
+const PREFS_PENDING_KEY = "cyphim_notification_prefs_pending_v1";
 
 const {
   authGetUserSpy,
@@ -63,12 +65,20 @@ describe("notification prefs sync", () => {
     upsertSpy.mockClear();
   });
 
-  it("keeps newer local prefs over older cloud prefs", async () => {
+  it("flushes pending local prefs before hydrating from cloud", async () => {
     writeLocalPrefs({
       ...DEFAULT_NOTIFICATION_PREFS,
       push_enabled: false,
       updated_at: "2026-04-28T10:00:00.000Z",
     });
+    localStorage.setItem(
+      getScopedStorageKey(PREFS_PENDING_KEY),
+      JSON.stringify({
+        ...DEFAULT_NOTIFICATION_PREFS,
+        push_enabled: false,
+        updated_at: "2026-04-28T10:00:00.000Z",
+      }),
+    );
     state.cloudPrefs = {
       user_id: "user-1",
       ...DEFAULT_NOTIFICATION_PREFS,
@@ -80,6 +90,7 @@ describe("notification prefs sync", () => {
 
     expect(getLocalNotificationPrefs().push_enabled).toBe(false);
     expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(safeLocalStorageGet(getScopedStorageKey(PREFS_PENDING_KEY), null)).toBeNull();
   });
 
   it("hydrates newer cloud prefs into local state", async () => {

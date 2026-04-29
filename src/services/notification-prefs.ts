@@ -2,9 +2,16 @@ import { supabase } from "../lib/supabase";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import type { NotificationPrefs } from "../types/movie";
+import {
+  hasCompletedGuestImport,
+  markGuestImportCompleted,
+  readScopedStorageValueForUser,
+} from "./account-sync";
 import { withRetry } from "./cloud";
 
 const PREFS_STORAGE_KEY = "cyphim_notification_prefs_v1";
+const PREFS_PENDING_KEY = "cyphim_notification_prefs_pending_v1";
+const PREFS_GUEST_IMPORT_DOMAIN = "notification-prefs";
 
 export type NotificationPrefKey = keyof Omit<NotificationPrefs, "user_id" | "updated_at">;
 type NotificationPrefUiState = Omit<NotificationPrefs, "user_id" | "updated_at">;
@@ -116,6 +123,15 @@ function setLocalStoredNotificationPrefs(value: Partial<NotificationPrefStoredSt
   safeLocalStorageSet(getScopedStorageKey(PREFS_STORAGE_KEY), normalizeNotificationPrefs(value));
 }
 
+function getPendingNotificationPrefs(): NotificationPrefStoredState | null {
+  const pending = safeLocalStorageGet<Partial<NotificationPrefStoredState> | null>(getScopedStorageKey(PREFS_PENDING_KEY), null);
+  return pending ? normalizeNotificationPrefs(pending) : null;
+}
+
+function setPendingNotificationPrefs(value: Partial<NotificationPrefStoredState> | null): void {
+  safeLocalStorageSet(getScopedStorageKey(PREFS_PENDING_KEY), value ? normalizeNotificationPrefs(value) : null);
+}
+
 export function getLocalNotificationPrefs(): NotificationPrefUiState {
   return toComparablePrefs(getLocalStoredNotificationPrefs());
 }
@@ -190,28 +206,21 @@ export async function syncNotificationPrefsWithCloud(): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
 
-  const local = getLocalStoredNotificationPrefs();
-  const cloud = await cloudGetNotificationPrefs(user.id);
-  const merged = cloud ? mergeNotificationPrefs(local, cloud) : local;
-
-  setLocalStoredNotificationPrefs(merged);
-
-  const freshness = comparePrefsFreshness(local, cloud);
-  const shouldWriteCloud = cloud
-    ? freshness > 0 && !areNotificationPrefsEquivalent(merged, cloud)
-    : getPrefsTimestamp(local) > 0;
-
-  if (!shouldWriteCloud) {
+  const pending = getPendingNotificationPrefs();
+  if (pending) {
+    const synced = await cloudUpsertNotificationPrefs(user.id, pending);
+    if (synced) {
+      setPendingNotificationPrefs(null);
+    }
     return;
   }
 
-  const synced = await cloudUpsertNotificationPrefs(user.id, merged);
-  if (synced) {
-    setLocalStoredNotificationPrefs({
-      ...merged,
-      updated_at: new Date().toISOString(),
-    });
+  const cloud = await cloudGetNotificationPrefs(user.id);
+  if (!cloud) {
+    return;
   }
+
+  setLocalStoredNotificationPrefs(cloud);
 }
 
 export async function updateAndSyncNotificationPref(
@@ -223,7 +232,38 @@ export async function updateAndSyncNotificationPref(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
 
-  cloudUpsertNotificationPrefs(user.id, next).catch(() => {
-    // Không chặn UX nếu cloud lỗi.
+  setPendingNotificationPrefs({
+    ...next,
+    updated_at: new Date().toISOString(),
   });
+  cloudUpsertNotificationPrefs(user.id, next)
+    .then((didSync) => {
+      if (didSync) {
+        setPendingNotificationPrefs(null);
+      }
+    })
+    .catch(() => {
+      // Không chặn UX nếu cloud lỗi.
+    });
+}
+
+export function migrateGuestNotificationPrefsToAccount(userId: string): void {
+  if (!userId || hasCompletedGuestImport(PREFS_GUEST_IMPORT_DOMAIN, userId)) {
+    return;
+  }
+
+  const guestPrefs = readScopedStorageValueForUser<Partial<NotificationPrefStoredState> | null>(PREFS_STORAGE_KEY, null, null);
+  if (guestPrefs) {
+    const currentPrefs = getLocalStoredNotificationPrefs();
+    const normalizedGuestPrefs = normalizeNotificationPrefs(guestPrefs);
+    const nextPrefs = comparePrefsFreshness(currentPrefs, normalizedGuestPrefs) >= 0
+      ? currentPrefs
+      : normalizedGuestPrefs;
+    setLocalStoredNotificationPrefs(nextPrefs);
+    if (!areNotificationPrefsEquivalent(nextPrefs, DEFAULT_NOTIFICATION_PREFS)) {
+      setPendingNotificationPrefs(nextPrefs);
+    }
+  }
+
+  markGuestImportCompleted(PREFS_GUEST_IMPORT_DOMAIN, userId);
 }
