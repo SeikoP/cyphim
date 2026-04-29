@@ -1,7 +1,24 @@
 import { supabase } from "../lib/supabase";
 import { registerOperationFailure, registerOperationRecovery } from "../runtime/recovery/operation-recovery";
+import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import type { Movie } from "../types/movie";
-import { getContinueWatching, getFavorites, mergeContinueWatching, mergeFavorites, setContinueWatching, setFavorites, type ContinueWatchingItem } from "./library";
+import {
+  CONTINUE_STORAGE_KEY,
+  FAVORITES_STORAGE_KEY,
+  findContinueWatchingItem,
+  getContinueWatching,
+  getFavorites,
+  mergeContinueWatching,
+  mergeFavorites,
+  setContinueWatching,
+  setFavorites,
+  type ContinueWatchingItem,
+} from "./library";
+import {
+  hasCompletedGuestImport,
+  markGuestImportCompleted,
+  readScopedStorageValueForUser,
+} from "./account-sync";
 import { syncNotificationPrefsWithCloud } from "./notification-prefs";
 import { syncUserSettings } from "./user-settings";
 import {
@@ -14,35 +31,97 @@ import { syncWatchlistsWithCloud } from "./watchlists";
 let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const pendingWatchHistoryRemovalKeys = new Set<string>();
-const pendingFavoriteRemovalSlugs = new Set<string>();
+const WATCH_HISTORY_PENDING_OPS_KEY = "cyphim_watch_history_pending_ops_v1";
+const FAVORITES_PENDING_OPS_KEY = "cyphim_favorites_pending_ops_v1";
+const WATCH_HISTORY_GUEST_IMPORT_DOMAIN = "watch-history";
+const FAVORITES_GUEST_IMPORT_DOMAIN = "favorites";
 
-function hasMeaningfulText(value: string | undefined): boolean {
-  return typeof value === "string" && value.trim().length > 0;
-}
+type WatchHistoryPendingOp =
+  | {
+      type: "upsert-entry";
+      key: string;
+      item: ContinueWatchingItem;
+    }
+  | {
+      type: "delete-entry";
+      key: string;
+      movieSlug: string;
+      episodeName: string;
+    };
 
-function shouldRefreshCloudWatchMetadata(local: ContinueWatchingItem, cloud: ContinueWatchingItem | undefined): boolean {
-  if (!cloud) return true;
-
-  if (local.duration > (cloud.duration || 0)) {
-    return true;
-  }
-
-  return (
-    (hasMeaningfulText(local.movieName) && !hasMeaningfulText(cloud.movieName))
-    || (hasMeaningfulText(local.posterUrl) && !hasMeaningfulText(cloud.posterUrl))
-    || (hasMeaningfulText(local.episodeSlug) && !hasMeaningfulText(cloud.episodeSlug))
-    || (hasMeaningfulText(local.embedUrl) && !hasMeaningfulText(cloud.embedUrl))
-    || (hasMeaningfulText(local.m3u8Url) && !hasMeaningfulText(cloud.m3u8Url))
-    || (hasMeaningfulText(local.subtitleLangUsed) && !hasMeaningfulText(cloud.subtitleLangUsed))
-    || (hasMeaningfulText(local.qualityWatched) && !hasMeaningfulText(cloud.qualityWatched))
-    || (hasMeaningfulText(local.deviceName) && !hasMeaningfulText(cloud.deviceName))
-    || (hasMeaningfulText(local.progressSource) && !hasMeaningfulText(cloud.progressSource))
-  );
-}
+type FavoritePendingOp =
+  | {
+      type: "add-favorite";
+      movie: Movie;
+    }
+  | {
+      type: "remove-favorite";
+      movieSlug: string;
+    };
 
 function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
   return `${movieSlug}__${episodeName}`;
+}
+
+function readWatchHistoryPendingOps(): WatchHistoryPendingOp[] {
+  const pending = safeLocalStorageGet<WatchHistoryPendingOp[]>(WATCH_HISTORY_PENDING_OPS_KEY, []);
+  return Array.isArray(pending) ? pending : [];
+}
+
+function writeWatchHistoryPendingOps(ops: WatchHistoryPendingOp[]): void {
+  safeLocalStorageSet(WATCH_HISTORY_PENDING_OPS_KEY, ops);
+}
+
+function enqueueWatchHistoryUpsert(item: ContinueWatchingItem): void {
+  const snapshot = buildWatchHistorySnapshot(item);
+  const key = createWatchHistoryKey(snapshot.movieSlug, snapshot.episodeName);
+  const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
+  filtered.push({
+    type: "upsert-entry",
+    key,
+    item: snapshot,
+  });
+  writeWatchHistoryPendingOps(filtered);
+}
+
+function enqueueWatchHistoryDelete(movieSlug: string, episodeName: string): void {
+  const key = createWatchHistoryKey(movieSlug, episodeName);
+  const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
+  filtered.push({
+    type: "delete-entry",
+    key,
+    movieSlug,
+    episodeName,
+  });
+  writeWatchHistoryPendingOps(filtered);
+}
+
+function readFavoritePendingOps(): FavoritePendingOp[] {
+  const pending = safeLocalStorageGet<FavoritePendingOp[]>(FAVORITES_PENDING_OPS_KEY, []);
+  return Array.isArray(pending) ? pending : [];
+}
+
+function writeFavoritePendingOps(ops: FavoritePendingOp[]): void {
+  safeLocalStorageSet(FAVORITES_PENDING_OPS_KEY, ops);
+}
+
+function enqueueFavoriteAdd(movie: Movie): void {
+  const snapshot = buildFavoriteSnapshot(movie);
+  const filtered = readFavoritePendingOps().filter((op) => {
+    if (op.type === "remove-favorite") return op.movieSlug !== snapshot.slug;
+    return op.movie.slug !== snapshot.slug;
+  });
+  filtered.push({ type: "add-favorite", movie: snapshot });
+  writeFavoritePendingOps(filtered);
+}
+
+function enqueueFavoriteRemove(movieSlug: string): void {
+  const filtered = readFavoritePendingOps().filter((op) => {
+    if (op.type === "remove-favorite") return op.movieSlug !== movieSlug;
+    return op.movie.slug !== movieSlug;
+  });
+  filtered.push({ type: "remove-favorite", movieSlug });
+  writeFavoritePendingOps(filtered);
 }
 
 function scheduleRealtimeWatchHistoryPull(delayMs = 60) {
@@ -63,10 +142,17 @@ export interface CloudWatchRecord {
   movie_slug: string;
   movie_name: string;
   poster_url: string;
+  thumb_url?: string;
+  origin_name?: string;
+  year?: number;
+  current_episode?: string;
+  episode_current?: string;
   episode_name: string;
   episode_slug?: string;
   embed_url?: string;
   m3u8_url?: string;
+  media_url?: string;
+  mpegts_url?: string;
   current_time_seconds?: number;
   resume_time_seconds?: number;
   duration_seconds?: number;
@@ -88,9 +174,121 @@ export interface CloudFavoriteRecord {
   origin_name?: string;
   poster_url?: string;
   thumb_url?: string;
+  year?: number;
+  quality?: string;
+  lang?: string;
+  time?: string;
+  total_episodes?: number;
   current_episode?: string;
   episode_current?: string;
   updated_at?: string;
+}
+
+function pickPreferredText(...values: Array<string | null | undefined>): string {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) {
+      return value;
+    }
+  }
+  return "";
+}
+
+function pickPreferredNumber(...values: Array<number | null | undefined>): number | undefined {
+  for (const value of values) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatchingItem {
+  const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
+  return {
+    ...existing,
+    ...item,
+    movieName: pickPreferredText(item.movieName, existing?.movieName, item.movieSlug),
+    posterUrl: pickPreferredText(item.posterUrl, existing?.posterUrl),
+    thumbUrl: pickPreferredText(item.thumbUrl, existing?.thumbUrl),
+    originName: pickPreferredText(item.originName, existing?.originName),
+    year: pickPreferredNumber(item.year, existing?.year),
+    currentEpisode: pickPreferredText(item.currentEpisode, existing?.currentEpisode),
+    episodeCurrent: pickPreferredText(item.episodeCurrent, existing?.episodeCurrent),
+    episodeSlug: pickPreferredText(item.episodeSlug, existing?.episodeSlug),
+    embedUrl: pickPreferredText(item.embedUrl, existing?.embedUrl),
+    m3u8Url: pickPreferredText(item.m3u8Url, existing?.m3u8Url),
+    mediaUrl: pickPreferredText(item.mediaUrl, existing?.mediaUrl),
+    mpegtsUrl: pickPreferredText(item.mpegtsUrl, existing?.mpegtsUrl),
+    subtitleLangUsed: pickPreferredText(item.subtitleLangUsed, existing?.subtitleLangUsed),
+    qualityWatched: pickPreferredText(item.qualityWatched, existing?.qualityWatched),
+    deviceName: pickPreferredText(item.deviceName, existing?.deviceName, getRuntimeDeviceName()),
+    updatedAt: item.updatedAt || existing?.updatedAt || Date.now(),
+  };
+}
+
+function buildFavoriteSnapshot(movie: Movie): Movie {
+  const existing = getFavorites().find((item) => item.slug === movie.slug);
+  return {
+    ...existing,
+    ...movie,
+    slug: movie.slug,
+    name: pickPreferredText(movie.name, existing?.name, movie.slug),
+    origin_name: pickPreferredText(movie.origin_name, movie.original_name, existing?.origin_name, existing?.original_name),
+    original_name: pickPreferredText(movie.original_name, movie.origin_name, existing?.original_name, existing?.origin_name),
+    poster_url: pickPreferredText(movie.poster_url, existing?.poster_url, movie.thumb_url, existing?.thumb_url),
+    thumb_url: pickPreferredText(movie.thumb_url, existing?.thumb_url, movie.poster_url, existing?.poster_url),
+    current_episode: pickPreferredText(movie.current_episode, existing?.current_episode),
+    episode_current: pickPreferredText(movie.episode_current, existing?.episode_current),
+    quality: pickPreferredText(movie.quality, existing?.quality),
+    lang: pickPreferredText(movie.lang, existing?.lang),
+    time: pickPreferredText(movie.time, existing?.time),
+    year: pickPreferredNumber(movie.year, existing?.year),
+    total_episodes: pickPreferredNumber(movie.total_episodes, existing?.total_episodes),
+  };
+}
+
+function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
+  return {
+    movieSlug: record.movie_slug,
+    movieName: record.movie_name,
+    posterUrl: record.poster_url,
+    thumbUrl: record.thumb_url || "",
+    originName: record.origin_name || "",
+    year: record.year,
+    currentEpisode: record.current_episode || "",
+    episodeCurrent: record.episode_current || "",
+    episodeName: record.episode_name,
+    episodeSlug: record.episode_slug || "",
+    embedUrl: record.embed_url || "",
+    m3u8Url: record.m3u8_url || "",
+    mediaUrl: record.media_url || "",
+    mpegtsUrl: record.mpegts_url || "",
+    currentTime: record.current_time_seconds || record.current_time || 0,
+    resumeTime: record.resume_time_seconds || record.current_time_seconds || record.current_time || 0,
+    duration: record.duration_seconds || record.duration || 0,
+    progressSource: record.progress_source || "estimated",
+    subtitleLangUsed: record.subtitle_lang_used || "",
+    qualityWatched: record.quality_watched || "",
+    deviceName: record.device_name || "",
+    updatedAt: record.updated_at ? new Date(record.updated_at).getTime() : 0,
+  };
+}
+
+function mapCloudFavoriteRecord(record: CloudFavoriteRecord): Movie {
+  return {
+    slug: record.movie_slug,
+    name: record.movie_name,
+    origin_name: record.origin_name || "",
+    poster_url: record.poster_url || "",
+    thumb_url: record.thumb_url || "",
+    quality: record.quality || "",
+    lang: record.lang || "",
+    time: record.time || "",
+    total_episodes: record.total_episodes,
+    current_episode: record.current_episode || "",
+    episode_current: record.episode_current || "",
+    year: record.year,
+  };
 }
 
 async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
@@ -133,25 +331,29 @@ function getRuntimeDeviceName(): string {
   return "Web";
 }
 
-/** Upsert a watch-history record for the currently signed-in user */
-export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-
+async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
+    const snapshot = buildWatchHistorySnapshot(item);
     const basePayload = {
-      user_id: user.id,
-      movie_slug: item.movieSlug,
-      movie_name: item.movieName,
-      poster_url: item.posterUrl,
-      episode_name: item.episodeName,
-      episode_slug: item.episodeSlug || "",
-      embed_url: item.embedUrl || "",
-      m3u8_url: item.m3u8Url || "",
-      current_time_seconds: item.currentTime,
-      resume_time_seconds: item.resumeTime ?? item.currentTime,
-      duration_seconds: item.duration,
-      updated_at: new Date(item.updatedAt || Date.now()).toISOString(),
+      user_id: userId,
+      movie_slug: snapshot.movieSlug,
+      movie_name: snapshot.movieName,
+      poster_url: snapshot.posterUrl,
+      thumb_url: snapshot.thumbUrl || "",
+      origin_name: snapshot.originName || "",
+      year: snapshot.year,
+      current_episode: snapshot.currentEpisode || "",
+      episode_current: snapshot.episodeCurrent || "",
+      episode_name: snapshot.episodeName,
+      episode_slug: snapshot.episodeSlug || "",
+      embed_url: snapshot.embedUrl || "",
+      m3u8_url: snapshot.m3u8Url || "",
+      media_url: snapshot.mediaUrl || "",
+      mpegts_url: snapshot.mpegtsUrl || "",
+      current_time_seconds: snapshot.currentTime,
+      resume_time_seconds: snapshot.resumeTime ?? snapshot.currentTime,
+      duration_seconds: snapshot.duration,
+      updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString(),
     };
 
     const withSourcePayload = {
@@ -161,9 +363,9 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
 
     const withMetadataPayload = {
       ...withSourcePayload,
-      subtitle_lang_used: item.subtitleLangUsed || "",
-      quality_watched: item.qualityWatched || "",
-      device_name: item.deviceName || getRuntimeDeviceName(),
+      subtitle_lang_used: snapshot.subtitleLangUsed || "",
+      quality_watched: snapshot.qualityWatched || "",
+      device_name: snapshot.deviceName || getRuntimeDeviceName(),
     };
 
     let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_name" });
@@ -171,7 +373,21 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
     // Tương thích ngược: nếu DB chưa có các cột metadata mới thì fallback về payload cũ.
     if (
       error &&
-      ["subtitle_lang_used", "quality_watched", "device_name", "episode_slug", "embed_url", "resume_time_seconds"].some((column) =>
+      [
+        "subtitle_lang_used",
+        "quality_watched",
+        "device_name",
+        "episode_slug",
+        "embed_url",
+        "resume_time_seconds",
+        "thumb_url",
+        "origin_name",
+        "year",
+        "current_episode",
+        "episode_current",
+        "media_url",
+        "mpegts_url",
+      ].some((column) =>
         String(error?.message || "").includes(column)
       )
     ) {
@@ -189,6 +405,27 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
   });
 }
 
+async function deleteWatchHistoryEntry(userId: string, movieSlug: string, episodeName: string): Promise<void> {
+  const { error } = await supabase
+    .from("watch_history")
+    .delete()
+    .eq("user_id", userId)
+    .eq("movie_slug", movieSlug)
+    .eq("episode_name", episodeName);
+
+  if (error) {
+    throw error;
+  }
+}
+
+/** Upsert a watch-history record for the currently signed-in user */
+export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  enqueueWatchHistoryUpsert(item);
+}
+
 /** Fetch watch history from cloud and convert to local format */
 export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
   const { data: { user } } = await supabase.auth.getUser();
@@ -203,61 +440,46 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
 
   if (error || !data) return [];
 
-  return data.map((r: CloudWatchRecord) => ({
-    movieSlug: r.movie_slug,
-    movieName: r.movie_name,
-    posterUrl: r.poster_url,
-    episodeName: r.episode_name,
-    episodeSlug: r.episode_slug || "",
-    embedUrl: r.embed_url || "",
-    m3u8Url: r.m3u8_url || "",
-    currentTime: r.current_time_seconds || r.current_time || 0,
-    resumeTime: r.resume_time_seconds || r.current_time_seconds || r.current_time || 0,
-    duration: r.duration_seconds || r.duration || 0,
-    progressSource: r.progress_source || "estimated",
-    subtitleLangUsed: r.subtitle_lang_used || "",
-    qualityWatched: r.quality_watched || "",
-    deviceName: r.device_name || "",
-    updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : 0,
-  }));
+  return data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
 }
 
 export async function syncWatchHistoryWithCloud(): Promise<void> {
   try {
-    const cloudItems = (await cloudGetWatchHistory()).filter(
-      (item) => !pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))
-    );
-    const localItems = getContinueWatching();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
 
-    const merged = mergeContinueWatching(localItems, cloudItems);
-    setContinueWatching(merged);
-
-    const cloudMap = new Map(cloudItems.map((item) => [`${item.movieSlug}__${item.episodeName}`, item]));
-    const pendingPush = merged.filter((item) => {
-      if (pendingWatchHistoryRemovalKeys.has(createWatchHistoryKey(item.movieSlug, item.episodeName))) {
-        return false;
-      }
-      const cloudItem = cloudMap.get(`${item.movieSlug}__${item.episodeName}`);
-      return (
-        !cloudItem ||
-        item.updatedAt > cloudItem.updatedAt ||
-        Math.abs((item.resumeTime ?? item.currentTime) - (cloudItem.resumeTime ?? cloudItem.currentTime)) > 1.5 ||
-        shouldRefreshCloudWatchMetadata(item, cloudItem)
-      );
-    });
-    const enrichingKeys = pendingPush
-      .filter((item) => shouldRefreshCloudWatchMetadata(item, cloudMap.get(`${item.movieSlug}__${item.episodeName}`)))
-      .map((item) => createWatchHistoryKey(item.movieSlug, item.episodeName));
+    let pendingOps = readWatchHistoryPendingOps();
+    const enrichingKeys = pendingOps
+      .filter((op): op is Extract<WatchHistoryPendingOp, { type: "upsert-entry" }> => op.type === "upsert-entry")
+      .map((op) => op.key);
 
     beginWatchHistorySync(enrichingKeys);
 
-    const results = await Promise.allSettled(pendingPush.map((item) => cloudUpsertWatchHistory(item)));
-    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
-    if (rejected.length > 0) {
-      clearWatchHistoryEnrichment();
-      throw rejected[0].reason;
+    if (pendingOps.length > 0) {
+      const remainingOps: WatchHistoryPendingOp[] = [];
+      for (const op of pendingOps) {
+        try {
+          if (op.type === "upsert-entry") {
+            await pushWatchHistoryEntry(user.id, op.item);
+          } else {
+            await deleteWatchHistoryEntry(user.id, op.movieSlug, op.episodeName);
+          }
+        } catch {
+          remainingOps.push(op);
+        }
+      }
+
+      writeWatchHistoryPendingOps(remainingOps);
+      pendingOps = remainingOps;
     }
 
+    if (pendingOps.length > 0) {
+      clearWatchHistoryEnrichment();
+      throw new Error("Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
+    }
+
+    const cloudItems = await cloudGetWatchHistory();
+    setContinueWatching(cloudItems);
     completeWatchHistorySync();
   } catch (error) {
     clearWatchHistoryEnrichment();
@@ -290,24 +512,7 @@ export async function cloudGetLatestWatchHistoryEntry(
   const { data, error } = await query;
   if (error || !data?.length) return null;
 
-  const latest = data[0] as CloudWatchRecord;
-  return {
-    movieSlug: latest.movie_slug,
-    movieName: latest.movie_name,
-    posterUrl: latest.poster_url,
-    episodeName: latest.episode_name,
-    episodeSlug: latest.episode_slug || "",
-    embedUrl: latest.embed_url || "",
-    m3u8Url: latest.m3u8_url || "",
-    currentTime: latest.current_time_seconds || latest.current_time || 0,
-    resumeTime: latest.resume_time_seconds || latest.current_time_seconds || latest.current_time || 0,
-    duration: latest.duration_seconds || latest.duration || 0,
-    progressSource: latest.progress_source || "direct",
-    subtitleLangUsed: latest.subtitle_lang_used || "",
-    qualityWatched: latest.quality_watched || "",
-    deviceName: latest.device_name || "",
-    updatedAt: latest.updated_at ? new Date(latest.updated_at).getTime() : 0,
-  };
+  return mapCloudWatchRecord(data[0] as CloudWatchRecord);
 }
 
 export async function startWatchHistoryRealtimeSync(): Promise<void> {
@@ -365,23 +570,66 @@ export function stopWatchHistoryRealtimeSync(): void {
 
 /** Remove a specific watch-history entry */
 export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string): Promise<void> {
-  const key = createWatchHistoryKey(movieSlug, episodeName);
-  pendingWatchHistoryRemovalKeys.add(key);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
-    pendingWatchHistoryRemovalKeys.delete(key);
     return;
   }
 
-  try {
-    await supabase
-      .from("watch_history")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("movie_slug", movieSlug)
-      .eq("episode_name", episodeName);
-  } finally {
-    pendingWatchHistoryRemovalKeys.delete(key);
+  enqueueWatchHistoryDelete(movieSlug, episodeName);
+}
+
+async function pushFavorite(userId: string, movie: Movie): Promise<void> {
+  await withRetry(async () => {
+    const snapshot = buildFavoriteSnapshot(movie);
+    const payload = {
+      user_id: userId,
+      movie_slug: snapshot.slug,
+      movie_name: snapshot.name,
+      origin_name: snapshot.origin_name || snapshot.original_name || "",
+      poster_url: snapshot.poster_url || "",
+      thumb_url: snapshot.thumb_url || "",
+      current_episode: snapshot.current_episode || "",
+      episode_current: snapshot.episode_current || "",
+      year: snapshot.year,
+      quality: snapshot.quality || "",
+      lang: snapshot.lang || "",
+      time: snapshot.time || "",
+      total_episodes: snapshot.total_episodes,
+    };
+
+    let { error } = await supabase.from("favorites").upsert(payload, { onConflict: "user_id,movie_slug" });
+    if (
+      error &&
+      ["year", "quality", "lang", "time", "total_episodes"].some((column) =>
+        String(error?.message || "").includes(column)
+      )
+    ) {
+      const fallback = {
+        user_id: userId,
+        movie_slug: snapshot.slug,
+        movie_name: snapshot.name,
+        origin_name: snapshot.origin_name || snapshot.original_name || "",
+        poster_url: snapshot.poster_url || "",
+        thumb_url: snapshot.thumb_url || "",
+        current_episode: snapshot.current_episode || "",
+        episode_current: snapshot.episode_current || "",
+      };
+      const retry = await supabase.from("favorites").upsert(fallback, { onConflict: "user_id,movie_slug" });
+      error = retry.error;
+    }
+    if (error) throw error;
+  });
+}
+
+async function deleteFavorite(userId: string, movieSlug: string): Promise<void> {
+  const { error } = await supabase
+    .from("favorites")
+    .delete()
+    .eq("user_id", userId)
+    .eq("movie_slug", movieSlug);
+
+  if (error) {
+    throw error;
   }
 }
 
@@ -389,40 +637,16 @@ export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || !movie.slug) return;
 
-  await withRetry(async () => {
-    const payload = {
-      user_id: user.id,
-      movie_slug: movie.slug,
-      movie_name: movie.name,
-      origin_name: movie.origin_name || movie.original_name || "",
-      poster_url: movie.poster_url || "",
-      thumb_url: movie.thumb_url || "",
-      current_episode: movie.current_episode || "",
-      episode_current: movie.episode_current || "",
-    };
-
-    const { error } = await supabase.from("favorites").upsert(payload, { onConflict: "user_id,movie_slug" });
-    if (error) throw error;
-  });
+  enqueueFavoriteAdd(movie);
 }
 
 export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
-  pendingFavoriteRemovalSlugs.add(movieSlug);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || !movieSlug) {
-    pendingFavoriteRemovalSlugs.delete(movieSlug);
     return;
   }
 
-  try {
-    await supabase
-      .from("favorites")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("movie_slug", movieSlug);
-  } finally {
-    pendingFavoriteRemovalSlugs.delete(movieSlug);
-  }
+  enqueueFavoriteRemove(movieSlug);
 }
 
 export async function cloudGetFavorites(): Promise<Movie[]> {
@@ -431,36 +655,71 @@ export async function cloudGetFavorites(): Promise<Movie[]> {
 
   const { data, error } = await supabase
     .from("favorites")
-    .select("movie_slug,movie_name,origin_name,poster_url,thumb_url,current_episode,episode_current,updated_at")
+    .select("*")
     .eq("user_id", user.id)
     .order("updated_at", { ascending: false })
     .limit(80);
 
   if (error || !data) return [];
 
-  return data.map((r: CloudFavoriteRecord) => ({
-    slug: r.movie_slug,
-    name: r.movie_name,
-    origin_name: r.origin_name || "",
-    poster_url: r.poster_url || "",
-    thumb_url: r.thumb_url || "",
-    current_episode: r.current_episode || "",
-    episode_current: r.episode_current || "",
-  }));
+  return data.map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
 }
 
 export async function syncFavoritesWithCloud(): Promise<void> {
-  const [cloudItems, localItems] = await Promise.all([
-    cloudGetFavorites().then((items) => items.filter((item) => item.slug && !pendingFavoriteRemovalSlugs.has(item.slug))),
-    Promise.resolve(getFavorites())
-  ]);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
 
-  const merged = mergeFavorites(localItems, cloudItems);
-  setFavorites(merged);
+  let pendingOps = readFavoritePendingOps();
+  if (pendingOps.length > 0) {
+    const remainingOps: FavoritePendingOp[] = [];
+    for (const op of pendingOps) {
+      try {
+        if (op.type === "add-favorite") {
+          await pushFavorite(user.id, op.movie);
+        } else {
+          await deleteFavorite(user.id, op.movieSlug);
+        }
+      } catch {
+        remainingOps.push(op);
+      }
+    }
 
-  const cloudSlugs = new Set(cloudItems.map((item) => item.slug));
-  const pendingPush = merged.filter((movie) => movie.slug && !cloudSlugs.has(movie.slug) && !pendingFavoriteRemovalSlugs.has(movie.slug));
-  await Promise.allSettled(pendingPush.map((movie) => cloudUpsertFavorite(movie)));
+    writeFavoritePendingOps(remainingOps);
+    pendingOps = remainingOps;
+  }
+
+  if (pendingOps.length > 0) {
+    throw new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud.");
+  }
+
+  const cloudItems = await cloudGetFavorites();
+  setFavorites(cloudItems);
+}
+
+export async function migrateGuestLibraryToAccount(userId: string): Promise<void> {
+  if (!userId) return;
+
+  if (!hasCompletedGuestImport(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId)) {
+    const guestItems = readScopedStorageValueForUser<ContinueWatchingItem[]>(CONTINUE_STORAGE_KEY, null, []);
+    if (Array.isArray(guestItems) && guestItems.length > 0) {
+      const mergedHistory = mergeContinueWatching(getContinueWatching(), guestItems);
+      setContinueWatching(mergedHistory);
+      mergedHistory.forEach((item) => enqueueWatchHistoryUpsert(item));
+    }
+    markGuestImportCompleted(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId);
+  }
+
+  if (!hasCompletedGuestImport(FAVORITES_GUEST_IMPORT_DOMAIN, userId)) {
+    const guestFavorites = readScopedStorageValueForUser<Movie[]>(FAVORITES_STORAGE_KEY, null, []);
+    if (Array.isArray(guestFavorites) && guestFavorites.length > 0) {
+      const mergedFavorites = mergeFavorites(getFavorites(), guestFavorites);
+      setFavorites(mergedFavorites);
+      mergedFavorites.forEach((movie) => {
+        if (movie.slug) enqueueFavoriteAdd(movie);
+      });
+    }
+    markGuestImportCompleted(FAVORITES_GUEST_IMPORT_DOMAIN, userId);
+  }
 }
 
 // Điểm vào đồng bộ tổng, dùng cho login bootstrap và mở rộng tính năng mới sau này.

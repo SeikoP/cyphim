@@ -24,6 +24,8 @@ export type MobileGestureHud = {
   label: string;
   detail: string;
   side?: "left" | "right" | "center";
+  placement?: "center" | "top";
+  tone?: "default" | "seek-compact";
 } | null;
 
 export type SeekFlash = {
@@ -86,6 +88,8 @@ export interface PlaybackRuntimeState {
   playbackDuration: number;
   isSeekingSlider: boolean;
   brightnessLevel: number;
+  sleepTimerMinutes: number;
+  sleepTimerRemainingSeconds: number;
   gestureHud: MobileGestureHud;
   seekFlash: SeekFlash;
 }

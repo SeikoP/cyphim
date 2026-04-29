@@ -220,6 +220,11 @@ export function HomePage() {
 
       setStoredFavorites(nextFavorites);
       setFavorites(nextFavorites.slice(0, homePreviewLimit));
+      detailBySlug.forEach((hydratedMovie) => {
+        void cloudUpsertFavorite(hydratedMovie).catch(() => {
+          // Không chặn UX nếu cloud enrich tạm thời lỗi.
+        });
+      });
     });
 
     return () => {

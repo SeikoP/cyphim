@@ -133,7 +133,11 @@ export interface WatchlistItem {
   movie_slug: string;
   movie_name: string;
   poster_url?: string;
+  thumb_url?: string;
   origin_name?: string;
+  current_episode?: string;
+  episode_current?: string;
+  year?: number;
   added_at?: string;
 }
 

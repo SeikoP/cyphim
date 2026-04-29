@@ -132,6 +132,14 @@ Lệnh này sẽ:
 npm run android:dev
 ```
 
+Lưu ý:
+- Nếu đang cắm đúng 1 điện thoại Android qua USB, `npm run android:dev` sẽ tự chọn thiết bị đó và không cần `Android Studio`.
+- Nếu không có thiết bị USB, Tauri có thể rơi sang luồng mở `Android Studio`.
+- `npm run android:dev` chủ yếu hiển thị build/watch log phía máy tính. Log runtime của app Android nằm trên thiết bị qua `adb logcat`.
+- Nếu cần xem log runtime Android, mở terminal khác và chạy `npm run android:logs`.
+- Nếu terminal render lỗi hoặc bị nhảy tab, log build/dev mới nhất luôn được ghi tại `.tmp/logs/android-dev.latest.log`.
+- Nếu gặp lỗi ở bước `Opening Android Studio`, chạy `powershell -ExecutionPolicy Bypass -File .\scripts\setup-android.ps1 -CheckOnly` để kiểm tra môi trường.
+
 ### Build Android
 
 ```bash

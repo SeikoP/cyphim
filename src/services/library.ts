@@ -2,14 +2,19 @@ import type { Movie } from "../types/movie";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 
-const FAVORITES_KEY = "cyphim_favorites_v1";
-const CONTINUE_KEY = "cyphim_continue_v1";
+export const FAVORITES_STORAGE_KEY = "cyphim_favorites_v1";
+export const CONTINUE_STORAGE_KEY = "cyphim_continue_v1";
 export const LIBRARY_UPDATED_EVENT = "cyphim:library-updated";
 
 export interface ContinueWatchingItem {
   movieSlug: string;
   movieName: string;
   posterUrl: string;
+  thumbUrl?: string;
+  originName?: string;
+  year?: number;
+  currentEpisode?: string;
+  episodeCurrent?: string;
   episodeName: string;
   episodeSlug?: string;
   embedUrl?: string;
@@ -109,11 +114,11 @@ function writeJson<T>(key: string, value: T) {
 }
 
 export function getFavorites(): Movie[] {
-  return readJson<Movie[]>(FAVORITES_KEY, []);
+  return readJson<Movie[]>(FAVORITES_STORAGE_KEY, []);
 }
 
 export function setFavorites(items: Movie[]) {
-  writeJson(FAVORITES_KEY, items.slice(0, 80));
+  writeJson(FAVORITES_STORAGE_KEY, items.slice(0, 80));
 }
 
 export function mergeFavorites(localItems: Movie[], cloudItems: Movie[]): Movie[] {
@@ -148,7 +153,7 @@ export function toggleFavorite(movie: Movie): boolean {
 
   if (exists) {
     writeJson(
-      FAVORITES_KEY,
+      FAVORITES_STORAGE_KEY,
       favorites.filter((item) => item.slug !== movie.slug)
     );
     return false;
@@ -172,7 +177,7 @@ export function toggleFavorite(movie: Movie): boolean {
     country: movie.country
   };
 
-  writeJson(FAVORITES_KEY, [minimal, ...favorites].slice(0, 80));
+  writeJson(FAVORITES_STORAGE_KEY, [minimal, ...favorites].slice(0, 80));
   return true;
 }
 
@@ -182,14 +187,14 @@ export function removeFavoriteBySlug(slug: string): boolean {
   if (!exists) return false;
 
   writeJson(
-    FAVORITES_KEY,
+    FAVORITES_STORAGE_KEY,
     favorites.filter((movie) => movie.slug !== slug)
   );
   return true;
 }
 
 export function getContinueWatching(): ContinueWatchingItem[] {
-  const items = readJson<ContinueWatchingItem[]>(CONTINUE_KEY, []);
+  const items = readJson<ContinueWatchingItem[]>(CONTINUE_STORAGE_KEY, []);
   return items.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -197,7 +202,7 @@ export function setContinueWatching(items: ContinueWatchingItem[]) {
   const normalized = [...items]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 60);
-  writeJson(CONTINUE_KEY, normalized);
+  writeJson(CONTINUE_STORAGE_KEY, normalized);
 }
 
 export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudItems: ContinueWatchingItem[]): ContinueWatchingItem[] {
@@ -212,6 +217,11 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       ...existing,
       ...item,
       posterUrl: item.posterUrl || existing?.posterUrl || "",
+      thumbUrl: item.thumbUrl || existing?.thumbUrl || "",
+      originName: item.originName || existing?.originName || "",
+      year: item.year || existing?.year,
+      currentEpisode: item.currentEpisode || existing?.currentEpisode || "",
+      episodeCurrent: item.episodeCurrent || existing?.episodeCurrent || "",
       movieName: item.movieName || existing?.movieName || item.movieSlug,
       episodeSlug: item.episodeSlug || existing?.episodeSlug,
       embedUrl: item.embedUrl || existing?.embedUrl,
@@ -243,6 +253,11 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     ...item,
     // Giữ poster/link cũ nếu payload mới thiếu để tránh thẻ "Xem tiếp" bị mất ảnh.
     posterUrl: item.posterUrl || existing?.posterUrl || "",
+    thumbUrl: item.thumbUrl || existing?.thumbUrl || "",
+    originName: item.originName || existing?.originName || "",
+    year: item.year || existing?.year,
+    currentEpisode: item.currentEpisode || existing?.currentEpisode || "",
+    episodeCurrent: item.episodeCurrent || existing?.episodeCurrent || "",
     embedUrl: item.embedUrl || existing?.embedUrl,
     m3u8Url: item.m3u8Url || existing?.m3u8Url,
     mediaUrl: item.mediaUrl || existing?.mediaUrl,
@@ -259,7 +274,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
 
   const nearEnd = isNearEnd(normalizedItem);
   if (!options?.forceKeep && (normalizedItem.currentTime < 5 || nearEnd)) {
-    writeJson(CONTINUE_KEY, list.slice(0, 60));
+    writeJson(CONTINUE_STORAGE_KEY, list.slice(0, 60));
     return;
   }
 
@@ -267,7 +282,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     return;
   }
 
-  writeJson(CONTINUE_KEY, [normalizedItem, ...list].slice(0, 60));
+  writeJson(CONTINUE_STORAGE_KEY, [normalizedItem, ...list].slice(0, 60));
 }
 
 export function findContinueWatchingItem(
@@ -283,7 +298,7 @@ export function removeContinueWatching(movieSlug: string, episodeName: string) {
   const list = getContinueWatching().filter(
     (entry) => !(entry.movieSlug === movieSlug && entry.episodeName === episodeName)
   );
-  writeJson(CONTINUE_KEY, list);
+  writeJson(CONTINUE_STORAGE_KEY, list);
 }
 
 export function clearContinueWatchingSourceCache() {
@@ -294,12 +309,12 @@ export function clearContinueWatchingSourceCache() {
     mediaUrl: "",
     mpegtsUrl: "",
   }));
-  writeJson(CONTINUE_KEY, sanitized);
+  writeJson(CONTINUE_STORAGE_KEY, sanitized);
 }
 
 export function onLibraryUpdated(listener: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (!event.key || event.key === FAVORITES_KEY || event.key === CONTINUE_KEY) {
+    if (!event.key || event.key === FAVORITES_STORAGE_KEY || event.key === CONTINUE_STORAGE_KEY) {
       listener();
     }
   };

@@ -85,7 +85,11 @@ const {
             movie_slug: payload.movie_slug,
             movie_name: payload.movie_name,
             poster_url: payload.poster_url,
+            thumb_url: payload.thumb_url,
             origin_name: payload.origin_name,
+            current_episode: payload.current_episode,
+            episode_current: payload.episode_current,
+            year: payload.year,
             added_at: "2026-04-28T10:05:00.000Z",
           };
           state.cloudItems = [
@@ -157,6 +161,11 @@ const MOVIE: Movie = {
   slug: "nguoi-phan-xu",
   name: "Người Phán Xử",
   poster_url: "poster.jpg",
+  thumb_url: "thumb.jpg",
+  origin_name: "The Arbitrator",
+  current_episode: "Tập 47",
+  episode_current: "47/47",
+  year: 2017,
 };
 
 describe("watchlists sync", () => {
@@ -182,6 +191,8 @@ describe("watchlists sync", () => {
 
     expect(state.cloudWatchlists.some((item) => item.name === "Đêm phim")).toBe(true);
     expect(state.cloudItems.some((item) => item.movie_slug === MOVIE.slug)).toBe(true);
+    expect(state.cloudItems.find((item) => item.movie_slug === MOVIE.slug)?.thumb_url).toBe("thumb.jpg");
+    expect(state.cloudItems.find((item) => item.movie_slug === MOVIE.slug)?.current_episode).toBe("Tập 47");
 
     const syncedWatchlist = getLocalWatchlistsState().watchlists.find((item) => item.name === "Đêm phim");
     expect(syncedWatchlist?.id.startsWith("cloud-")).toBe(true);

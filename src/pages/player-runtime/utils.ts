@@ -26,6 +26,11 @@ export interface PlaybackRouteState {
   movieSlug: string;
   movieName: string;
   posterUrl: string;
+  thumbUrl: string;
+  originName: string;
+  year: number;
+  currentEpisode: string;
+  episodeCurrent: string;
   episodeName: string;
   episodeSlug: string;
   serverName: string;
@@ -42,6 +47,11 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     movieSlug: searchParams.get("movieSlug") || "unknown",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
     posterUrl: searchParams.get("posterUrl") || "",
+    thumbUrl: searchParams.get("thumbUrl") || "",
+    originName: searchParams.get("originName") || "",
+    year: Number(searchParams.get("year") || "0") || 0,
+    currentEpisode: searchParams.get("currentEpisode") || "",
+    episodeCurrent: searchParams.get("episodeCurrent") || "",
     episodeName: searchParams.get("episodeName") || "tap-1",
     episodeSlug: searchParams.get("episodeSlug") || "",
     serverName: searchParams.get("serverName") || "",

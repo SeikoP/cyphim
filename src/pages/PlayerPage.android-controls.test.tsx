@@ -47,6 +47,8 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       playbackTime: 125,
       playbackDuration: 1500,
       brightnessLevel: 1,
+      sleepTimerMinutes: 0,
+      sleepTimerRemainingSeconds: 0,
       gestureHud: null,
       seekFlash: null,
       ...overrides,
@@ -89,10 +91,12 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       enterLandscapeFullscreen: vi.fn(),
       toggleFullscreenOrientation: vi.fn(),
       toggleAspectMode: vi.fn(),
+      setAspectMode: vi.fn(),
       handleQualityChange: vi.fn(),
       onSeekChange: vi.fn(),
       beginSliderSeek: vi.fn(),
       finishSliderSeek: vi.fn(),
+      setSleepTimer: vi.fn(),
       clearAutoplay: vi.fn(),
       onChangeServer: vi.fn(),
       jumpToEpisode: vi.fn(),
@@ -215,6 +219,8 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
     expect(screen.getByText("Đang phát")).toBeTruthy();
     expect(screen.getByText("Tập kế tiếp")).toBeTruthy();
+    expect(screen.getByText("Điều khiển nhanh")).toBeTruthy();
+    expect(screen.getByText("Hẹn giờ tắt")).toBeTruthy();
     expect(screen.getByText("Server / Chất lượng")).toBeTruthy();
     expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn VIP" })).toBeTruthy();

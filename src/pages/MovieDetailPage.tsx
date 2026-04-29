@@ -542,6 +542,11 @@ export function MovieDetailPage() {
       episodeSlug: episode.slug || "",
       movieName: movie.name || movie.origin_name || movie.original_name || slug,
       posterUrl: poster || "",
+      thumbUrl: movie.thumb_url || "",
+      originName: movie.origin_name || movie.original_name || "",
+      year: movie.year ? String(movie.year) : "",
+      currentEpisode: movie.current_episode || "",
+      episodeCurrent: movie.episode_current || "",
       serverName,
     });
     appendAndroidOriginToSearchParams(

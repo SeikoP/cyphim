@@ -2,6 +2,11 @@ import { supabase } from "../lib/supabase";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import type { Movie, Watchlist, WatchlistItem } from "../types/movie";
+import {
+  hasCompletedGuestImport,
+  markGuestImportCompleted,
+  readScopedStorageValueForUser,
+} from "./account-sync";
 import { withRetry } from "./cloud";
 import { getFavorites, removeFavoriteBySlug } from "./library";
 
@@ -9,10 +14,22 @@ const WATCHLISTS_KEY = "cyphim_watchlists_v1";
 const WATCHLIST_ITEMS_KEY = "cyphim_watchlist_items_v1";
 const WATCHLIST_PENDING_OPS_KEY = "cyphim_watchlists_pending_ops_v1";
 const DEFAULT_WATCHLIST_NAME = "Yêu thích";
+const WATCHLISTS_GUEST_IMPORT_DOMAIN = "watchlists";
 
 type LocalWatchlistState = {
   watchlists: Watchlist[];
   items: WatchlistItem[];
+};
+
+type WatchlistItemSnapshot = {
+  movie_slug: string;
+  movie_name: string;
+  poster_url: string;
+  thumb_url: string;
+  origin_name: string;
+  current_episode: string;
+  episode_current: string;
+  year?: number;
 };
 
 type WatchlistPendingOp =
@@ -32,7 +49,11 @@ type WatchlistPendingOp =
       movie_slug: string;
       movie_name: string;
       poster_url: string;
+      thumb_url: string;
       origin_name: string;
+      current_episode: string;
+      episode_current: string;
+      year?: number;
     }
   | {
       type: "remove-movie";
@@ -97,7 +118,11 @@ function ensureDefaultWatchlist(state: LocalWatchlistState): LocalWatchlistState
       movie_slug: movie.slug,
       movie_name: movie.name,
       poster_url: movie.poster_url || movie.thumb_url || "",
+      thumb_url: movie.thumb_url || movie.poster_url || "",
       origin_name: movie.origin_name || movie.original_name || "",
+      current_episode: movie.current_episode || "",
+      episode_current: movie.episode_current || "",
+      year: movie.year,
       added_at: nowIso(),
     }));
 
@@ -128,8 +153,25 @@ function createLocalWatchlistItem(watchlistId: string, movie: Movie): WatchlistI
     movie_slug: movie.slug,
     movie_name: movie.name,
     poster_url: movie.poster_url || movie.thumb_url || "",
+    thumb_url: movie.thumb_url || movie.poster_url || "",
     origin_name: movie.origin_name || movie.original_name || "",
+    current_episode: movie.current_episode || "",
+    episode_current: movie.episode_current || "",
+    year: movie.year,
     added_at: nowIso(),
+  };
+}
+
+function buildWatchlistItemSnapshot(movie: Movie): WatchlistItemSnapshot {
+  return {
+    movie_slug: movie.slug,
+    movie_name: movie.name,
+    poster_url: movie.poster_url || movie.thumb_url || "",
+    thumb_url: movie.thumb_url || movie.poster_url || "",
+    origin_name: movie.origin_name || movie.original_name || "",
+    current_episode: movie.current_episode || "",
+    episode_current: movie.episode_current || "",
+    year: movie.year,
   };
 }
 
@@ -225,10 +267,7 @@ function enqueueAddMovie(ops: WatchlistPendingOp[], watchlistId: string, movie: 
     {
       type: "add-movie",
       watchlistId,
-      movie_slug: movie.slug,
-      movie_name: movie.name,
-      poster_url: movie.poster_url || movie.thumb_url || "",
-      origin_name: movie.origin_name || movie.original_name || "",
+      ...buildWatchlistItemSnapshot(movie),
     },
   ];
 }
@@ -287,7 +326,7 @@ async function fetchCloudState(userId: string): Promise<LocalWatchlistState> {
       .order("updated_at", { ascending: false }),
     supabase
       .from("watchlist_items")
-      .select("id,watchlist_id,movie_slug,movie_name,poster_url,origin_name,added_at")
+      .select("id,watchlist_id,movie_slug,movie_name,poster_url,thumb_url,origin_name,current_episode,episode_current,year,added_at")
       .eq("user_id", userId)
       .order("added_at", { ascending: false }),
   ]);
@@ -331,20 +370,40 @@ async function deleteCloudWatchlist(userId: string, watchlistId: string): Promis
 async function upsertCloudWatchlistItem(
   userId: string,
   watchlistId: string,
-  item: Pick<WatchlistItem, "movie_slug" | "movie_name" | "poster_url" | "origin_name">
+  item: Pick<WatchlistItem, "movie_slug" | "movie_name" | "poster_url" | "thumb_url" | "origin_name" | "current_episode" | "episode_current" | "year">
 ): Promise<void> {
   await withRetry(async () => {
-    const { error } = await supabase.from("watchlist_items").upsert(
-      {
+    const fullPayload = {
+      user_id: userId,
+      watchlist_id: watchlistId,
+      movie_slug: item.movie_slug,
+      movie_name: item.movie_name,
+      poster_url: item.poster_url || "",
+      thumb_url: item.thumb_url || "",
+      origin_name: item.origin_name || "",
+      current_episode: item.current_episode || "",
+      episode_current: item.episode_current || "",
+      year: item.year,
+    };
+
+    let { error } = await supabase.from("watchlist_items").upsert(fullPayload, { onConflict: "watchlist_id,movie_slug" });
+    if (
+      error &&
+      ["thumb_url", "current_episode", "episode_current", "year"].some((column) =>
+        String(error?.message || "").includes(column)
+      )
+    ) {
+      const fallbackPayload = {
         user_id: userId,
         watchlist_id: watchlistId,
         movie_slug: item.movie_slug,
         movie_name: item.movie_name,
         poster_url: item.poster_url || "",
         origin_name: item.origin_name || "",
-      },
-      { onConflict: "watchlist_id,movie_slug" }
-    );
+      };
+      const retry = await supabase.from("watchlist_items").upsert(fallbackPayload, { onConflict: "watchlist_id,movie_slug" });
+      error = retry.error;
+    }
 
     if (error) throw error;
   }, 2);
@@ -564,4 +623,63 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
 
   const authoritative = ensureDefaultWatchlist(await fetchCloudState(user.id));
   writeLocalState(authoritative);
+}
+
+export function migrateGuestWatchlistsToAccount(userId: string): void {
+  if (!userId || hasCompletedGuestImport(WATCHLISTS_GUEST_IMPORT_DOMAIN, userId)) {
+    return;
+  }
+
+  const guestWatchlists = readScopedStorageValueForUser<Watchlist[]>(WATCHLISTS_KEY, null, []);
+  const guestItems = readScopedStorageValueForUser<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, null, []);
+  const currentState = getLocalWatchlistsState();
+  const currentPending = readPendingOps();
+
+  let nextState = currentState;
+  let nextPending = currentPending;
+  const guestCustomLists = (Array.isArray(guestWatchlists) ? guestWatchlists : [])
+    .filter((watchlist) => watchlist.name?.trim().toLowerCase() !== DEFAULT_WATCHLIST_NAME.toLowerCase());
+
+  for (const guestWatchlist of guestCustomLists) {
+    const alreadyExists = nextState.watchlists.some((watchlist) => watchlist.name.trim().toLowerCase() === guestWatchlist.name.trim().toLowerCase());
+    if (alreadyExists) {
+      continue;
+    }
+
+    const localWatchlist = createLocalWatchlistRecord(guestWatchlist.name, guestWatchlist.description || "");
+    nextState = {
+      watchlists: [localWatchlist, ...nextState.watchlists],
+      items: [
+        ...guestItems
+          .filter((item) => item.watchlist_id === guestWatchlist.id)
+          .map((item) => ({
+            ...item,
+            id: `local-item-${localWatchlist.id}-${item.movie_slug}`,
+            watchlist_id: localWatchlist.id,
+          })),
+        ...nextState.items,
+      ],
+    };
+    nextPending = enqueueCreateWatchlist(nextPending, localWatchlist);
+    guestItems
+      .filter((item) => item.watchlist_id === guestWatchlist.id)
+      .forEach((item) => {
+        nextPending.push({
+          type: "add-movie",
+          watchlistId: localWatchlist.id,
+          movie_slug: item.movie_slug,
+          movie_name: item.movie_name,
+          poster_url: item.poster_url || "",
+          thumb_url: item.thumb_url || "",
+          origin_name: item.origin_name || "",
+          current_episode: item.current_episode || "",
+          episode_current: item.episode_current || "",
+          year: item.year,
+        });
+      });
+  }
+
+  writeLocalState(nextState);
+  writePendingOps(nextPending);
+  markGuestImportCompleted(WATCHLISTS_GUEST_IMPORT_DOMAIN, userId);
 }

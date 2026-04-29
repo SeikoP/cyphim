@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "identifier": "com.cyphim.app",
   "build": {
-    "beforeDevCommand": "powershell -ExecutionPolicy Bypass -File ./scripts/ensure-vite-dev.ps1",
+    "beforeDevCommand": "node ./scripts/ensure-vite-dev.mjs",
     "beforeBuildCommand": "npm run vite:build",
     "devUrl": "http://127.0.0.1:1420",
     "frontendDist": "../dist"

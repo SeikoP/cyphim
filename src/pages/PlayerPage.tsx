@@ -139,6 +139,8 @@ export function PlayerPage() {
       playbackTime,
       playbackDuration,
       brightnessLevel,
+      sleepTimerMinutes,
+      sleepTimerRemainingSeconds,
       gestureHud,
       seekFlash,
     },
@@ -174,10 +176,12 @@ export function PlayerPage() {
       enterLandscapeFullscreen,
       toggleFullscreenOrientation,
       toggleAspectMode,
+      setAspectMode,
       handleQualityChange,
       onSeekChange,
       beginSliderSeek,
       finishSliderSeek,
+      setSleepTimer,
       clearAutoplay,
       onChangeServer,
       jumpToEpisode,
@@ -249,6 +253,7 @@ export function PlayerPage() {
     currentSourceLabel,
     currentQualityLabel !== "auto" ? currentQualityLabel : "Tự động",
   ].filter(Boolean);
+  const sleepTimerChoices = [0, 15, 30, 45, 60] as const;
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -264,7 +269,7 @@ export function PlayerPage() {
   const renderGestureHud = () => {
     if (!gestureHud) return null;
     return (
-      <div className={`cp-player-gesture-hud cp-player-gesture-hud--${gestureHud.side || "center"}`} aria-live="polite">
+      <div className={`cp-player-gesture-hud cp-player-gesture-hud--${gestureHud.side || "center"} ${gestureHud.placement === "top" ? "cp-player-gesture-hud--top" : ""} ${gestureHud.tone === "seek-compact" ? "cp-player-gesture-hud--seek-compact" : ""}`} aria-live="polite">
         <span className={`cp-player-gesture-hud__icon cp-player-gesture-hud__icon--${gestureHud.type}`} aria-hidden="true">
           {gestureHud.type === "seek" ? <IconSeekHud className="cp-player-svg-icon cp-player-svg-icon--lg" /> : gestureHud.type === "volume" ? <IconVolume className="cp-player-svg-icon cp-player-svg-icon--lg" /> : <IconBrightness className="cp-player-svg-icon cp-player-svg-icon--lg" />}
         </span>
@@ -695,6 +700,122 @@ export function PlayerPage() {
         </div>
       )}
 
+      {isAndroidCompact && isInlineVideoSurface && (
+        <div className="cp-control-slab space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Điều khiển nhanh</p>
+            {sleepTimerRemainingSeconds > 0 && <span className="text-[11px] text-amber-300">{formatDuration(sleepTimerRemainingSeconds)}</span>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                seekBy(-10, { reveal: false });
+                closeSidebarSheet();
+                hideControls();
+              }}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              Lùi 10s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                seekBy(10, { reveal: false });
+                closeSidebarSheet();
+                hideControls();
+              }}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              Tới 10s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                togglePlayerLock();
+                closeSidebarSheet();
+              }}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              {isPlayerLocked ? "Mở khóa" : "Khóa control"}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleFullscreenOrientation()}
+              className={`cp-btn text-xs ${isAutoRotateEnabled ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              Auto xoay {isAutoRotateEnabled ? "Bật" : "Tắt"}
+            </button>
+            {isFullscreen && (
+              <button
+                type="button"
+                onClick={() => enterLandscapeFullscreen()}
+                className="cp-btn cp-btn-ghost text-xs"
+              >
+                Ưu tiên ngang
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAspectMode("contain")}
+              className={`cp-btn text-xs ${playerAspectMode === "contain" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              Vừa khung
+            </button>
+            <button
+              type="button"
+              onClick={() => setAspectMode("cover")}
+              className={`cp-btn text-xs ${playerAspectMode === "cover" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              Lấp đầy
+            </button>
+            <button
+              type="button"
+              onClick={() => setAspectMode("fill")}
+              className={`cp-btn text-xs ${playerAspectMode === "fill" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            >
+              Kéo giãn
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleAspectMode()}
+              className="cp-btn cp-btn-ghost text-xs"
+            >
+              Đổi nhanh
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAndroidCompact && isInlineVideoSurface && (
+        <div className="cp-control-slab space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Hẹn giờ tắt</p>
+            <span className="text-[11px] text-slate-500">{sleepTimerMinutes > 0 ? `${sleepTimerMinutes} phút` : "Off"}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {sleepTimerChoices.map((minutes) => {
+              const active = minutes === sleepTimerMinutes;
+              return (
+                <button
+                  key={`sleep-${minutes}`}
+                  type="button"
+                  onClick={() => setSleepTimer(minutes)}
+                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                >
+                  {minutes === 0 ? "Off" : `${minutes}p`}
+                </button>
+              );
+            })}
+          </div>
+          {sleepTimerRemainingSeconds > 0 && (
+            <p className="text-[11px] text-slate-400">Tự dừng sau {formatDuration(sleepTimerRemainingSeconds)}.</p>
+          )}
+        </div>
+      )}
+
       {availableServers.length > 0 && (
         <div className="cp-control-slab space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -708,7 +829,10 @@ export function PlayerPage() {
                 <button
                   key={server.name}
                   type="button"
-                  onClick={() => onChangeServer(server.name)}
+                  onClick={() => {
+                    onChangeServer(server.name);
+                    if (isAndroidCompact) closeSidebarSheet();
+                  }}
                   aria-label={`Chọn ${server.name}`}
                   className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
                 >
@@ -719,13 +843,22 @@ export function PlayerPage() {
           </div>
           {playerKind === "hls" && qualityOptions.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
-              <button onClick={() => handleQualityChange(-1)} className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}>
+              <button
+                onClick={() => {
+                  handleQualityChange(-1);
+                  if (isAndroidCompact) closeSidebarSheet();
+                }}
+                className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
+              >
                 Tự động
               </button>
               {qualityOptions.map((quality, idx) => (
                 <button
                   key={idx}
-                  onClick={() => handleQualityChange(idx)}
+                  onClick={() => {
+                    handleQualityChange(idx);
+                    if (isAndroidCompact) closeSidebarSheet();
+                  }}
                   className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
                   title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
                 >
@@ -844,12 +977,12 @@ export function PlayerPage() {
         aria-label="Tùy chọn phát"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="cp-mobile-player-sheet__header">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tùy chọn phát</p>
-            <h2 className="text-base font-semibold text-white">{formatEpisodeLabel(episodeName)}</h2>
+            <p className="cp-mobile-player-sheet__eyebrow">Tùy chọn phát</p>
+            <h2 className="cp-mobile-player-sheet__title">{formatEpisodeLabel(episodeName)}</h2>
           </div>
-          <button type="button" onClick={() => closeSidebarSheet()} className="cp-player-icon" aria-label="Đóng tùy chọn phát">
+          <button type="button" onClick={() => closeSidebarSheet()} className="cp-player-icon cp-player-icon--sheet-close" aria-label="Đóng tùy chọn phát">
             ×
           </button>
         </div>
