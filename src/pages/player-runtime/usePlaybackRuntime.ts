@@ -26,6 +26,7 @@ interface UsePlaybackRuntimeOptions {
   searchParams: URLSearchParams;
   setSearchParams: (nextParams: URLSearchParams, options?: { replace?: boolean }) => void;
   runtimeStatus: AppRuntimeStatus | null;
+  preferNativeDirectPlayback?: boolean;
   settings: {
     volume: number;
     autoplay: boolean;
@@ -79,7 +80,7 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
 });
 
 export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
-  const { routeState, searchParams, setSearchParams, runtimeStatus, settings, updateVolume } = options;
+  const { routeState, searchParams, setSearchParams, runtimeStatus, preferNativeDirectPlayback = false, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
   const platformProfile = useMemo(() => getPlaybackPlatformProfile(isAndroidCompact), [isAndroidCompact]);
   const resumeSeed = useMemo(() => resolveResumeSeed(routeState.resumeAt, settings.resume_behavior), [routeState.resumeAt, settings.resume_behavior]);
@@ -96,6 +97,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const gestureHudTimerRef = useRef<number | null>(null);
   const seekFlashTimerRef = useRef<number | null>(null);
   const viewportSyncFrameRef = useRef<number | null>(null);
+  const visualStateSyncRef = useRef({ at: 0, time: 0 });
   const playbackAttachmentRef = useRef<PlaybackSourceAttachment | null>(null);
   const attachSessionRef = useRef(0);
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
@@ -189,15 +191,24 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
   }, []);
 
-  const syncVisualState = useCallback(() => {
+  const syncVisualState = useCallback((options?: { force?: boolean }) => {
     const video = videoRef.current;
     if (!video) return;
+    const nextTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const now = Date.now();
+    if (!options?.force && isAndroidCompact) {
+      const previous = visualStateSyncRef.current;
+      if (now - previous.at < 500 && Math.abs(nextTime - previous.time) < 0.5) {
+        return;
+      }
+    }
+    visualStateSyncRef.current = { at: now, time: nextTime };
     setSessionState({
-      playbackTime: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+      playbackTime: nextTime,
       playbackDuration: Number.isFinite(video.duration) ? video.duration : 0,
       isPlaying: !video.paused && !video.ended,
     });
-  }, [setSessionState]);
+  }, [isAndroidCompact, setSessionState]);
 
   const clearPendingResume = useCallback(() => {
     resumeController.clearPendingResume();
@@ -213,7 +224,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!video) return false;
 
     applyResumePosition(video);
-    syncVisualState();
+    syncVisualState({ force: true });
 
     if (!force && resumeController.getPendingResume() > 0) {
       return false;
@@ -250,7 +261,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
           playerContainer.style.setProperty("--cp-player-viewport-height", `${window.innerHeight}px`);
           playerContainer.style.setProperty("--cp-player-viewport-width", `${window.innerWidth}px`);
         }
-        syncVisualState();
+        syncVisualState({ force: true });
       });
     });
   }, [syncVisualState]);
@@ -626,7 +637,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       video.currentTime = gesture.latestPreviewTime;
       resumeController.markUserSeek(gesture.latestPreviewTime);
       setSessionState({ playbackTime: gesture.latestPreviewTime, controlsVisible: false });
-      syncVisualState();
+      syncVisualState({ force: true });
       persistPlaybackProgress({ forceKeep: true, forceCloud: true });
     }
 
@@ -666,7 +677,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!gesture?.active || gesture.pointerId !== event.pointerId) return;
     mobileGestureRef.current = null;
     setSessionState({ gestureHud: null });
-    syncVisualState();
+    syncVisualState({ force: true });
     revealControls();
   }, [revealControls, setSessionState, syncVisualState]);
 
@@ -965,6 +976,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     resolvedM3u8Url: state.resolvedM3u8Url,
     resolvedMediaUrl: state.resolvedMediaUrl,
     resolvedMpegtsUrl: state.resolvedMpegtsUrl,
+    preferNativeDirectPlayback,
     recoveryKey,
     startupTimeoutMs: platformProfile.startupTimeoutMs,
     setSessionState,
@@ -1104,31 +1116,31 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
     const onPause = () => {
       clearControlsTimer();
-      syncVisualState();
+      syncVisualState({ force: true });
       progressWriter.capture(video, true);
       setSessionState({ controlsVisible: true, phase: "paused" });
     };
     const onPlay = () => {
       applyResumePosition(video);
-      syncVisualState();
+      syncVisualState({ force: true });
       setSessionState({ isPlaying: true, phase: "playing" });
       scheduleControlsHide({ isPlaying: true, phase: "playing" });
     };
     const onSeeked = () => {
-      syncVisualState();
+      syncVisualState({ force: true });
       progressWriter.capture(video, true);
     };
     const onLoadedMetadata = () => {
       applyResumePosition(video);
-      syncVisualState();
+      syncVisualState({ force: true });
     };
     const onDurationChange = () => {
       applyResumePosition(video);
-      syncVisualState();
+      syncVisualState({ force: true });
     };
     const onEnded = () => {
       progressWriter.handleEnded(video);
-      syncVisualState();
+      syncVisualState({ force: true });
       setSessionState({ controlsVisible: true, phase: "ended" });
     };
     const onPageHide = () => progressWriter.capture(video, true);
@@ -1252,7 +1264,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const finishSliderSeek = useCallback(() => {
     setSessionState({ isSeekingSlider: false });
-    syncVisualState();
+    syncVisualState({ force: true });
     persistPlaybackProgress({ forceKeep: true, forceCloud: true });
     revealControls();
   }, [persistPlaybackProgress, revealControls, setSessionState, syncVisualState]);

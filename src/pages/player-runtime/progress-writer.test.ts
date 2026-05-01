@@ -55,9 +55,19 @@ describe("playback progress writer", () => {
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
     expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
 
-    video.currentTime = 12.4;
+    video.currentTime = 14.4;
+    writer.capture(video, false);
+    expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+
+    video.currentTime = 15.6;
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(2);
+    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+
+    video.currentTime = 31;
+    writer.capture(video, false);
+    expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(3);
     expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(2);
   });
 

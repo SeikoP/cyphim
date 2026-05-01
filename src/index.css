@@ -5641,6 +5641,69 @@ select optgroup {
   }
 }
 
+/* ===== Android performance overrides ===== */
+.cp-player-native-launch {
+  display: flex;
+  height: 100%;
+  min-height: 12rem;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: #000;
+  color: #e5e7eb;
+  text-align: center;
+}
+
+.cp-player-native-launch__title {
+  margin: 0;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.cp-player-native-launch__body {
+  margin: 0.35rem auto 0;
+  max-width: 28rem;
+  color: #94a3b8;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.cp-app-shell--android .cp-editorial-card,
+.cp-app-shell--android .cp-catalog-film,
+.cp-app-shell--android .cp-android-discovery-result,
+.cp-app-shell--android .cp-notification-card,
+.cp-app-shell--android .cp-detail-section {
+  contain: layout paint style;
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 260px;
+}
+
+.cp-app-shell--android .cp-player-icon,
+.cp-app-shell--android .cp-player-gesture-hud,
+.cp-app-shell--android .cp-player-seek-flash,
+.cp-app-shell--android .cp-player-mobile-meta,
+.cp-app-shell--android .cp-player-mobile-center-button,
+.cp-app-shell--android .cp-player-mobile-actions,
+.cp-app-shell--android .cp-player-mobile-lockchip,
+.cp-app-shell--android .cp-mobile-sheet-backdrop,
+.cp-app-shell--android .cp-android-sheet-backdrop {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cp-app-shell--android .cp-player-mobile-overlay .cp-player-mobile-meta,
+.cp-app-shell--android .cp-player-mobile-overlay .cp-player-mobile-center-controls,
+.cp-app-shell--android .cp-player-mobile-overlay .cp-player-controls-mobile {
+  filter: none;
+  transition-duration: 140ms;
+  will-change: transform, opacity;
+}
+
 /* ===== hover: chỉ kích hoạt trên thiết bị có con trỏ (không áp dụng khi touch-only) ===== */
 @media (hover: none) {
   .cp-btn:hover {

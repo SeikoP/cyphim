@@ -12,7 +12,7 @@
         android:background="@color/cp_player_black"
         app:resize_mode="fit"
         app:show_buffering="when_playing"
-        app:surface_type="texture_view"
+        app:surface_type="surface_view"
         app:use_controller="false" />
 
     <View
@@ -41,132 +41,172 @@
         android:background="@drawable/cp_player_scrim_top"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingTop="12dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="10dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nativePlayerClose"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="40dp"
-            android:minWidth="0dp"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:text="Đóng"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            app:backgroundTint="#18000000"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/cp_player_group_border" />
+        android:paddingLeft="10dp"
+        android:paddingTop="10dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="8dp"
-            android:layout_marginRight="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/cp_player_panel"
-            android:orientation="vertical"
-            android:paddingLeft="12dp"
-            android:paddingTop="9dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="9dp">
+            android:background="@drawable/cp_player_group"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="6dp"
+            android:paddingTop="5dp"
+            android:paddingRight="6dp"
+            android:paddingBottom="5dp">
 
-            <TextView
-                android:id="@+id/nativePlayerTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerClose"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="Đóng"
+                android:minHeight="34dp"
+                android:minWidth="34dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text=""
+                android:textAllCaps="false"
                 android:textColor="@android:color/white"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textSize="11sp"
+                app:backgroundTint="#18000000"
+                app:cornerRadius="17dp"
+                app:icon="@drawable/cp_player_ic_close"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
+                app:strokeColor="@android:color/transparent" />
 
-            <TextView
-                android:id="@+id/nativePlayerMeta"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:textColor="@color/cp_player_text_muted"
-                android:textSize="11sp" />
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingLeft="2dp"
+                android:paddingRight="2dp">
+
+                <TextView
+                    android:id="@+id/nativePlayerTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/nativePlayerMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/cp_player_text_muted"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerAspectRatio"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="Đổi tỷ lệ khung hình"
+                android:minHeight="34dp"
+                android:minWidth="34dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text=""
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                app:backgroundTint="#18000000"
+                app:cornerRadius="17dp"
+                app:icon="@drawable/cp_player_ic_aspect"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
+                app:strokeColor="@android:color/transparent" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerRotate"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="Đổi hướng màn hình"
+                android:minHeight="34dp"
+                android:minWidth="34dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text=""
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                app:backgroundTint="#18000000"
+                app:cornerRadius="17dp"
+                app:icon="@drawable/cp_player_ic_rotate"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
+                app:strokeColor="@android:color/transparent" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerLock"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="Khóa điều khiển"
+                android:minHeight="34dp"
+                android:minWidth="34dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text=""
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                app:backgroundTint="#18000000"
+                app:cornerRadius="17dp"
+                app:icon="@drawable/cp_player_ic_lock"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
+                app:strokeColor="@android:color/transparent" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/nativePlayerMore"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="Chọn tập"
+                android:minHeight="34dp"
+                android:minWidth="34dp"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text=""
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                app:backgroundTint="#18000000"
+                app:cornerRadius="17dp"
+                app:icon="@drawable/cp_player_ic_list"
+                app:iconPadding="0dp"
+                app:iconTint="@android:color/white"
+                app:strokeColor="@android:color/transparent" />
         </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nativePlayerAspectRatio"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
-            android:contentDescription="Đổi tỷ lệ khung hình"
-            android:minHeight="40dp"
-            android:minWidth="48dp"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:text="Khung"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            app:backgroundTint="#18000000"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/cp_player_group_border" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nativePlayerRotate"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
-            android:contentDescription="Đổi hướng màn hình"
-            android:minHeight="40dp"
-            android:minWidth="48dp"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:text="Ngang"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            app:backgroundTint="#18000000"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/cp_player_group_border" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nativePlayerLock"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
-            android:contentDescription="Khóa điều khiển"
-            android:minHeight="40dp"
-            android:minWidth="48dp"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:text="Khóa"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            app:backgroundTint="#18000000"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/cp_player_group_border" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nativePlayerMore"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="40dp"
-            android:minWidth="0dp"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:text="Tập"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            app:backgroundTint="#18000000"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/cp_player_group_border" />
     </LinearLayout>
 
     <LinearLayout
@@ -176,8 +216,8 @@
         android:layout_gravity="center"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="12dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp">
 
         <LinearLayout
             android:layout_width="wrap_content"
@@ -185,16 +225,16 @@
             android:background="@drawable/cp_player_group"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:padding="2dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekBack"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:contentDescription="Tua lùi 10 giây"
-                android:minHeight="48dp"
-                android:minWidth="48dp"
+                android:minHeight="42dp"
+                android:minWidth="42dp"
                 android:text=""
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="21dp"
@@ -206,15 +246,15 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerPlayPause"
                 style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginHorizontal="4dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="2dp"
                 android:contentDescription="Tạm dừng"
-                android:minHeight="56dp"
-                android:minWidth="56dp"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
                 android:text=""
                 app:backgroundTint="@color/cp_player_accent"
-                app:cornerRadius="28dp"
+                app:cornerRadius="24dp"
                 app:icon="@drawable/cp_player_ic_pause"
                 app:iconPadding="0dp"
                 app:iconTint="@android:color/white" />
@@ -222,11 +262,11 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekForward"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:contentDescription="Tua tới 10 giây"
-                android:minHeight="48dp"
-                android:minWidth="48dp"
+                android:minHeight="42dp"
+                android:minWidth="42dp"
                 android:text=""
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="21dp"
@@ -244,65 +284,57 @@
         android:layout_gravity="bottom"
         android:background="@drawable/cp_player_scrim_bottom"
         android:orientation="vertical"
-        android:paddingLeft="16dp"
-        android:paddingTop="14dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="16dp">
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/cp_player_panel"
+            android:background="@drawable/cp_player_group"
             android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingLeft="14dp"
-            android:paddingTop="12dp"
-            android:paddingRight="14dp"
-            android:paddingBottom="12dp">
+            android:orientation="horizontal"
+            android:paddingLeft="10dp"
+            android:paddingTop="5dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="5dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/nativePlayerTimeCurrent"
+                android:layout_width="44dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/nativePlayerTimeCurrent"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0:00"
-                    android:textColor="@android:color/white"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <TextView
-                    android:id="@+id/nativePlayerTimeDuration"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0:00"
-                    android:textColor="@color/cp_player_text_muted"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                android:gravity="left|center_vertical"
+                android:text="0:00"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <SeekBar
                 android:id="@+id/nativePlayerSeekBar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_width="0dp"
+                android:layout_height="24dp"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp"
+                android:layout_weight="1"
                 android:max="0"
-                android:minHeight="34dp"
-                android:paddingLeft="4dp"
-                android:paddingTop="6dp"
-                android:paddingRight="4dp"
-                android:paddingBottom="6dp"
+                android:minHeight="24dp"
+                android:paddingLeft="0dp"
+                android:paddingTop="2dp"
+                android:paddingRight="0dp"
+                android:paddingBottom="2dp"
                 android:progressTint="@color/cp_player_accent"
                 android:splitTrack="false"
                 android:thumbTint="@color/cp_player_accent" />
+
+            <TextView
+                android:id="@+id/nativePlayerTimeDuration"
+                android:layout_width="44dp"
+                android:layout_height="wrap_content"
+                android:gravity="right|center_vertical"
+                android:text="0:00"
+                android:textColor="@color/cp_player_text_muted"
+                android:textSize="11sp" />
         </LinearLayout>
 
     </LinearLayout>
@@ -394,6 +426,20 @@
                 app:cornerRadius="16dp"
                 app:strokeColor="@android:color/transparent" />
         </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="12dp"
+            android:fillViewport="false"
+            android:overScrollMode="ifContentScrolls">
+
+            <LinearLayout
+                android:id="@+id/nativePlayerEpisodeList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
     </LinearLayout>
 
     <LinearLayout
@@ -419,7 +465,10 @@
             android:textColor="@android:color/white"
             android:textSize="14sp"
             app:backgroundTint="@color/cp_player_accent_alt"
-            app:cornerRadius="21dp" />
+            app:cornerRadius="21dp"
+            app:icon="@drawable/cp_player_ic_unlock"
+            app:iconPadding="8dp"
+            app:iconTint="@android:color/white" />
     </LinearLayout>
 
 </FrameLayout>

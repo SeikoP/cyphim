@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { isTauri } from "@tauri-apps/api/core";
 import { AndroidEpisodeRail } from "../features/player/components/AndroidEpisodeRail";
 import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
@@ -13,13 +14,18 @@ import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
+import { cloudUpsertWatchHistory } from "../services/cloud";
 import { mediaRuntime } from "../runtime";
 import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
+import { upsertContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
+import { decodeUnicode } from "../services/api";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
+import type { RuntimeNativePlayerCheckpoint, RuntimeNativePlayerEpisodeTarget, RuntimeStreamKind } from "../runtime/api/types";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
+import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
 
@@ -31,16 +37,38 @@ function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function buildNativeEpisodeTarget(episode: EpisodeItem | undefined, serverName: string): RuntimeNativePlayerEpisodeTarget | null {
+  if (!episode) return null;
+  return {
+    episodeName: episode.name,
+    episodeSlug: episode.slug || null,
+    serverName,
+    embedUrl: episode.link_embed || episode.embed || null,
+    m3u8Url: episode.link_m3u8 || episode.m3u8 || null,
+    mediaUrl: null,
+    mpegtsUrl: null,
+  };
+}
+
 export function PlayerPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { settings, updateVolume } = useSettings();
   const runtimeStatus = useRuntimeStatus();
+  const isAndroidTauriDevice = runtimeStatus?.config.device === "android" && isTauri();
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState("");
   const [embedResumeHintDismissed, setEmbedResumeHintDismissed] = useState(false);
   const [embedResumeMessage, setEmbedResumeMessage] = useState("");
   const [offlineDownloads, setOfflineDownloads] = useState(() => getOfflineDownloads());
+  const [nativePlayerMessage, setNativePlayerMessage] = useState("");
+  const [nativePlayerBusy, setNativePlayerBusy] = useState(false);
+  const [nativeFailedKey, setNativeFailedKey] = useState("");
+  const [nativeDismissedKey, setNativeDismissedKey] = useState("");
+  const nativeLaunchKeyRef = useRef("");
+  const nativeLaunchInFlightRef = useRef("");
+  const nativeLastLocalSaveRef = useRef({ at: 0, position: 0 });
+  const nativeLastCloudSaveRef = useRef({ at: 0, position: 0 });
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
@@ -102,7 +130,7 @@ export function PlayerPage() {
       finishMobileGesture,
       cancelMobileGesture,
       togglePlayerLock,
-      enterLandscapeFullscreen,
+      toggleFullscreenOrientation,
       toggleAspectMode,
       handleQualityChange,
       onSeekChange,
@@ -120,6 +148,7 @@ export function PlayerPage() {
     searchParams,
     setSearchParams,
     runtimeStatus,
+    preferNativeDirectPlayback: isAndroidTauriDevice,
     settings,
     updateVolume,
   });
@@ -194,6 +223,100 @@ export function PlayerPage() {
     return items.slice(normalizedStart, end);
   }, [currentEpisodeIndex, currentServer]);
   const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > androidInlineEpisodeItems.length);
+  const androidNativeDirectSource = useMemo((): { kind: RuntimeStreamKind; url: string } | null => {
+    if (!isAndroidTauriDevice) return null;
+    if (resolvedM3u8Url) return { kind: "hls", url: resolvedM3u8Url };
+    if (resolvedMediaUrl) return { kind: "media", url: resolvedMediaUrl };
+    if (resolvedMpegtsUrl) return { kind: "mpegts", url: resolvedMpegtsUrl };
+    return null;
+  }, [isAndroidTauriDevice, resolvedM3u8Url, resolvedMediaUrl, resolvedMpegtsUrl]);
+  const androidNativeLaunchKey = androidNativeDirectSource
+    ? [
+        routeState.movieSlug,
+        routeState.episodeSlug || routeState.episodeName,
+        routeState.serverName || resolvedServerName,
+        androidNativeDirectSource.kind,
+        androidNativeDirectSource.url,
+      ].join("::")
+    : "";
+  const shouldShowAndroidNativeLauncher = Boolean(
+      isAndroidCompact &&
+      androidNativeDirectSource &&
+      androidNativeLaunchKey &&
+      nativeFailedKey !== androidNativeLaunchKey
+  );
+  const shouldUseAndroidNativePlayer = shouldShowAndroidNativeLauncher && nativeDismissedKey !== androidNativeLaunchKey;
+  const nativePrevEpisode = currentServer && currentEpisodeIndex > 0
+    ? buildNativeEpisodeTarget(currentServer.items[currentEpisodeIndex - 1], currentServer.name)
+    : null;
+  const nativeNextEpisode = currentServer && currentEpisodeIndex >= 0
+    ? buildNativeEpisodeTarget(currentServer.items[currentEpisodeIndex + 1], currentServer.name)
+    : null;
+  const nativeEpisodeTargets = useMemo(() => {
+    if (!currentServer) return [];
+    return currentServer.items.map((episode) => buildNativeEpisodeTarget(episode, currentServer.name)).filter(Boolean);
+  }, [currentServer]);
+
+  const buildNativeWatchItem = useCallback((currentTime: number, duration: number): ContinueWatchingItem | null => {
+    if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return null;
+    const safeCurrentTime = Math.max(0, currentTime);
+    const safeDuration = Math.max(0, duration);
+
+    return {
+      movieSlug: routeState.movieSlug,
+      movieName: decodeUnicode(routeState.movieName || routeState.movieSlug),
+      posterUrl: routeState.posterUrl,
+      thumbUrl: routeState.thumbUrl,
+      originName: decodeUnicode(routeState.originName || ""),
+      year: routeState.year || undefined,
+      currentEpisode: routeState.currentEpisode,
+      episodeCurrent: routeState.episodeCurrent,
+      episodeName: routeState.episodeName,
+      episodeSlug: routeState.episodeSlug,
+      embedUrl: resolvedEmbedUrl || "",
+      m3u8Url: resolvedM3u8Url || "",
+      mediaUrl: resolvedMediaUrl || "",
+      mpegtsUrl: resolvedMpegtsUrl || "",
+      currentTime: safeCurrentTime,
+      resumeTime: safeCurrentTime,
+      duration: safeDuration,
+      progressSource: "direct",
+      subtitleLangUsed: settings.subtitle_lang,
+      qualityWatched: currentQualityLabel,
+      updatedAt: Date.now(),
+    };
+  }, [
+    currentQualityLabel,
+    resolvedEmbedUrl,
+    resolvedM3u8Url,
+    resolvedMediaUrl,
+    resolvedMpegtsUrl,
+    routeState,
+    settings.subtitle_lang,
+  ]);
+
+  const persistNativePlaybackProgress = useCallback((
+    checkpoint: Pick<RuntimeNativePlayerCheckpoint, "position" | "duration" | "ended">,
+    options?: { force?: boolean }
+  ) => {
+    const item = buildNativeWatchItem(checkpoint.position, checkpoint.duration);
+    if (!item) return;
+
+    const now = Date.now();
+    const localDelta = Math.abs(item.currentTime - nativeLastLocalSaveRef.current.position);
+    const shouldSaveLocal = options?.force || localDelta >= 5 || now - nativeLastLocalSaveRef.current.at >= 5000;
+    if (!shouldSaveLocal) return;
+
+    nativeLastLocalSaveRef.current = { at: now, position: item.currentTime };
+    upsertContinueWatching(item, { forceKeep: options?.force && !checkpoint.ended });
+
+    const cloudDelta = Math.abs(item.currentTime - nativeLastCloudSaveRef.current.position);
+    const shouldSaveCloud = options?.force || cloudDelta >= 20 || now - nativeLastCloudSaveRef.current.at >= 20000;
+    if (shouldSaveCloud) {
+      nativeLastCloudSaveRef.current = { at: now, position: item.currentTime };
+      void cloudUpsertWatchHistory(item).catch(() => {});
+    }
+  }, [buildNativeWatchItem]);
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -204,7 +327,117 @@ export function PlayerPage() {
   useEffect(() => {
     setEmbedResumeHintDismissed(false);
     setEmbedResumeMessage("");
+    setNativePlayerMessage("");
+    nativeLaunchKeyRef.current = "";
+    nativeLaunchInFlightRef.current = "";
+    setNativeFailedKey("");
+    setNativeDismissedKey("");
+    nativeLastLocalSaveRef.current = { at: 0, position: 0 };
+    nativeLastCloudSaveRef.current = { at: 0, position: 0 };
   }, [movieSlug, episodeName, episodeSlug]);
+
+  const openAndroidNativePlayer = useCallback((options?: { force?: boolean }) => {
+    if (!androidNativeDirectSource || !androidNativeLaunchKey) return;
+    if (nativeLaunchInFlightRef.current === androidNativeLaunchKey) return;
+    if (!options?.force && nativeLaunchKeyRef.current === androidNativeLaunchKey) return;
+
+    if (options?.force) {
+      setNativeFailedKey("");
+      setNativeDismissedKey("");
+    }
+
+    nativeLaunchKeyRef.current = androidNativeLaunchKey;
+    nativeLaunchInFlightRef.current = androidNativeLaunchKey;
+    setNativePlayerBusy(true);
+    setNativePlayerMessage("Đang mở trình phát Android...");
+
+    void mediaRuntime.launchNativePlayer({
+      mediaId: `${movieSlug}__${formattedEpisodeName}`,
+      movieSlug,
+      movieName: decodeUnicode(routeState.movieName || movieSlug),
+      posterUrl: routeState.posterUrl,
+      episodeName: routeState.episodeName,
+      episodeSlug: routeState.episodeSlug,
+      sourceKind: androidNativeDirectSource.kind,
+      sourceUrl: androidNativeDirectSource.url,
+      title: `${decodeUnicode(routeState.movieName || movieSlug)} - ${formattedEpisodeName}`,
+      resumeAt: Math.max(routeState.resumeAt || 0, playbackTime || 0, nativeLastLocalSaveRef.current.position || 0),
+      serverName: resolvedServerName || routeState.serverName || "",
+      episodes: nativeEpisodeTargets,
+      currentEpisodeIndex,
+      nextEpisode: nativeNextEpisode,
+      prevEpisode: nativePrevEpisode,
+    }, {
+      onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint),
+    }).then((result) => {
+      persistNativePlaybackProgress({
+        position: result.position,
+        duration: result.duration,
+        ended: result.ended || result.status === "ended",
+      }, { force: true });
+
+      if (result.requestedAction === "next" && nativeNextEpisode && currentServer) {
+        const target = currentServer.items[currentEpisodeIndex + 1];
+        if (target) {
+          nativeLaunchKeyRef.current = "";
+          jumpToEpisode(target, currentServer.name);
+          return;
+        }
+      }
+
+      if (result.requestedAction === "prev" && nativePrevEpisode && currentServer) {
+        const target = currentServer.items[currentEpisodeIndex - 1];
+        if (target) {
+          nativeLaunchKeyRef.current = "";
+          jumpToEpisode(target, currentServer.name);
+          return;
+        }
+      }
+
+      if (result.requestedAction?.startsWith("episode:") && currentServer) {
+        const targetIndex = Number(result.requestedAction.slice("episode:".length));
+        const target = Number.isFinite(targetIndex) ? currentServer.items[targetIndex] : null;
+        if (target) {
+          nativeLaunchKeyRef.current = "";
+          jumpToEpisode(target, currentServer.name);
+          return;
+        }
+      }
+
+      setNativeDismissedKey(androidNativeLaunchKey);
+      setNativePlayerMessage(result.ended ? "Đã xem xong trong trình phát Android." : "Đã đóng trình phát Android.");
+    }).catch((error) => {
+      setNativeFailedKey(androidNativeLaunchKey);
+      setNativeDismissedKey("");
+      nativeLaunchKeyRef.current = "";
+      setNativePlayerMessage(error instanceof Error ? `${error.message} Đang chuyển sang trình phát WebView.` : "Trình phát Android lỗi. Đang chuyển sang WebView.");
+    }).finally(() => {
+      if (nativeLaunchInFlightRef.current === androidNativeLaunchKey) {
+        nativeLaunchInFlightRef.current = "";
+      }
+      setNativePlayerBusy(false);
+    });
+  }, [
+    androidNativeDirectSource,
+    androidNativeLaunchKey,
+    currentEpisodeIndex,
+    currentServer,
+    formattedEpisodeName,
+    jumpToEpisode,
+    movieSlug,
+    nativeNextEpisode,
+    nativePrevEpisode,
+    nativeEpisodeTargets,
+    persistNativePlaybackProgress,
+    playbackTime,
+    resolvedServerName,
+    routeState,
+  ]);
+
+  useEffect(() => {
+    if (!shouldUseAndroidNativePlayer) return;
+    openAndroidNativePlayer();
+  }, [openAndroidNativePlayer, shouldUseAndroidNativePlayer]);
 
   const handleDownloadCurrentEpisode = async () => {
     if (!canDownloadCurrentEpisode || !currentDownloadSourceUrl) {
@@ -361,7 +594,7 @@ export function PlayerPage() {
           onBack={handleAndroidBack}
           onOpenSidebarSheet={openSidebarSheet}
           onTogglePlayerLock={togglePlayerLock}
-          onEnterLandscapeFullscreen={enterLandscapeFullscreen}
+          onToggleFullscreenOrientation={toggleFullscreenOrientation}
           onToggleAspectMode={toggleAspectMode}
           onToggleFullscreen={onToggleFullscreen}
           onSeekBy={seekBy}
@@ -463,6 +696,9 @@ export function PlayerPage() {
       )}
 
       {playerError && <div className="cp-error">{playerError}</div>}
+      {nativePlayerMessage && !shouldShowAndroidNativeLauncher && (
+        <div className="cp-control-slab text-sm text-slate-300">{nativePlayerMessage}</div>
+      )}
 
       {isResolvingSource && !resolvedEmbedUrl && !resolvedM3u8Url && !resolvedMpegtsUrl && !resolvedMediaUrl && (
         <div className="cp-control-slab text-sm text-slate-300">Đang tải nguồn phát cho tập này...</div>
@@ -519,35 +755,54 @@ export function PlayerPage() {
           >
             {(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
               <div className={`cp-player-media-frame cp-player-media-frame--aspect-${playerAspectMode}`}>
-                <video
-                  ref={videoRef}
-                  className={`h-full w-full bg-black cp-player-video cp-player-video--aspect-${playerAspectMode}`}
-                  autoPlay
-                  playsInline
-                  title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
-                  onClick={() => {
-                    if (isAndroidTapOverlayEnabled) return;
-                    if (controlsVisible) hideControls();
-                    else revealControls();
-                  }}
-                />
-                {isAndroidTapOverlayEnabled && (
-                  <div
-                    className="cp-player-gesture-layer"
-                    onPointerDown={handleGesturePointerDown}
-                    onPointerMove={handleGesturePointerMove}
-                    onPointerUp={finishMobileGesture}
-                    onPointerCancel={cancelMobileGesture}
-                    aria-label="Vùng thao tác một tay"
-                  />
+                {shouldShowAndroidNativeLauncher ? (
+                  <div className="cp-player-native-launch">
+                    <div>
+                      <p className="cp-player-native-launch__title">{nativePlayerBusy ? "Đang mở trình phát Android" : "Trình phát Android"}</p>
+                      <p className="cp-player-native-launch__body">{nativePlayerMessage || "Nguồn trực tiếp sẽ phát bằng Media3 để giảm lag trên Android."}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-primary"
+                      onClick={() => openAndroidNativePlayer({ force: true })}
+                      disabled={nativePlayerBusy}
+                    >
+                      {nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <video
+                      ref={videoRef}
+                      className={`h-full w-full bg-black cp-player-video cp-player-video--aspect-${playerAspectMode}`}
+                      autoPlay
+                      playsInline
+                      title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
+                      onClick={() => {
+                        if (isAndroidTapOverlayEnabled) return;
+                        if (controlsVisible) hideControls();
+                        else revealControls();
+                      }}
+                    />
+                    {isAndroidTapOverlayEnabled && (
+                      <div
+                        className="cp-player-gesture-layer"
+                        onPointerDown={handleGesturePointerDown}
+                        onPointerMove={handleGesturePointerMove}
+                        onPointerUp={finishMobileGesture}
+                        onPointerCancel={cancelMobileGesture}
+                        aria-label="Vùng thao tác một tay"
+                      />
+                    )}
+                    {isAndroidCompact && isFullscreen && (
+                      <div className="cp-player-brightness-overlay" style={{ opacity: clampNumber(1 - brightnessLevel, 0, 0.65) }} aria-hidden="true" />
+                    )}
+                    <PlayerSeekFlash seekFlash={seekFlash} />
+                    <PlayerGestureHud gestureHud={gestureHud} useUnifiedGestureHud={useUnifiedGestureHud} />
+                    {renderVideoControls()}
+                    {isAndroidCompact && isFullscreen && sidebarOpen && renderCompactSidebarSheet()}
+                  </>
                 )}
-                {isAndroidCompact && isFullscreen && (
-                  <div className="cp-player-brightness-overlay" style={{ opacity: clampNumber(1 - brightnessLevel, 0, 0.65) }} aria-hidden="true" />
-                )}
-                <PlayerSeekFlash seekFlash={seekFlash} />
-                <PlayerGestureHud gestureHud={gestureHud} useUnifiedGestureHud={useUnifiedGestureHud} />
-                {renderVideoControls()}
-                {isAndroidCompact && isFullscreen && sidebarOpen && renderCompactSidebarSheet()}
               </div>
             ) : resolvedEmbedUrl ? (
               <div className="cp-player-media-frame">

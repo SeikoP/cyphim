@@ -21,6 +21,7 @@ interface SourceAttachmentControllerOptions {
   resolvedM3u8Url: string;
   resolvedMediaUrl: string;
   resolvedMpegtsUrl: string;
+  preferNativeDirectPlayback?: boolean;
   recoveryKey: string;
   startupTimeoutMs: number;
   setSessionState: SetPlaybackRuntimeState;
@@ -42,6 +43,7 @@ export function useSourceAttachmentController({
   resolvedM3u8Url,
   resolvedMediaUrl,
   resolvedMpegtsUrl,
+  preferNativeDirectPlayback = false,
   recoveryKey,
   startupTimeoutMs,
   setSessionState,
@@ -92,7 +94,21 @@ export function useSourceAttachmentController({
     });
 
     const attachSource = async () => {
-      if (!video) return;
+      if (!video || preferNativeDirectPlayback) {
+        if (video) {
+          video.pause();
+          video.removeAttribute("src");
+          video.load();
+        }
+        if (resolvedM3u8Url) {
+          setSessionState({ playerKind: "hls", playbackSurface: "native", phase: "ready" });
+        } else if (resolvedMediaUrl) {
+          setSessionState({ playerKind: "media", playbackSurface: "native", phase: "ready" });
+        } else if (resolvedMpegtsUrl) {
+          setSessionState({ playerKind: "mpegts", playbackSurface: "native", phase: "ready" });
+        }
+        return;
+      }
 
       if (resolvedM3u8Url) {
         setSessionState({
@@ -221,6 +237,7 @@ export function useSourceAttachmentController({
     resolvedM3u8Url,
     resolvedMediaUrl,
     resolvedMpegtsUrl,
+    preferNativeDirectPlayback,
     setSessionState,
     startupPlayRequestRef,
     startupTimeoutMs,

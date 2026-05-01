@@ -56,5 +56,23 @@ fn sync_android_dir(relative_source: &str, relative_target: &[&str]) {
 fn main() {
     sync_android_dir("android", &[]);
     sync_android_dir("android-jniLibs", &["jniLibs"]);
-    tauri_build::build()
+    const IMMERSIVE_MODE_COMMANDS: &[&str] = &["set_enabled", "set_orientation"];
+    const NATIVE_PLAYER_COMMANDS: &[&str] = &["launch", "open_external"];
+
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .plugin(
+                "immersive-mode",
+                tauri_build::InlinedPlugin::new()
+                    .commands(IMMERSIVE_MODE_COMMANDS)
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
+                "native-player",
+                tauri_build::InlinedPlugin::new()
+                    .commands(NATIVE_PLAYER_COMMANDS)
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            ),
+    )
+    .expect("failed to run tauri build");
 }

@@ -7,6 +7,9 @@ interface CreatePlaybackProgressWriterOptions {
   createPayload: (currentTime: number, duration: number, resumeTime: number) => ContinueWatchingItem | null;
 }
 
+const LOCAL_PROGRESS_SAVE_INTERVAL_SECONDS = 5;
+const CLOUD_PROGRESS_SYNC_INTERVAL_SECONDS = 20;
+
 export function createPlaybackProgressWriter(options: CreatePlaybackProgressWriterOptions) {
   const { controller, createPayload } = options;
 
@@ -23,7 +26,8 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
 
     const shouldPushCloud =
       persistOptions?.forceCloud ||
-      Math.abs(resumeTime - controller.getLastCloudSyncTime()) >= 1.2;
+      controller.getLastCloudSyncTime() <= 0 ||
+      Math.abs(resumeTime - controller.getLastCloudSyncTime()) >= CLOUD_PROGRESS_SYNC_INTERVAL_SECONDS;
 
     if (shouldPushCloud) {
       controller.setLastCloudSyncTime(resumeTime);
@@ -53,7 +57,7 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
         : controller.getLastPersistedResume();
 
     controller.setLatestProgress({ currentTime, duration, resumeTime: nextResumeTime });
-    if (!force && Math.abs(currentTime - controller.getLastSavedTime()) < 1) return;
+    if (!force && Math.abs(currentTime - controller.getLastSavedTime()) < LOCAL_PROGRESS_SAVE_INTERVAL_SECONDS) return;
     controller.setLastSavedTime(currentTime);
     persist(video, { forceKeep: force, forceCloud: force });
   };

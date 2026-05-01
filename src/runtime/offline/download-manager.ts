@@ -3,6 +3,9 @@ import { openPath } from "@tauri-apps/plugin-opener";
 import { registerOperationFailure, registerOperationRecovery } from "../recovery/operation-recovery";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, inferOfflineDownloadKind, removeOfflineDownload, updateOfflineDownload, type OfflineDownloadItem } from "../../services/offline-downloads";
 import type {
+  RuntimeNativePlayerCheckpoint,
+  RuntimeNativePlayerLaunchRequest,
+  RuntimeNativePlayerResult,
   RuntimeDownloadProgressEvent,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
@@ -28,13 +31,18 @@ const NATIVE_PLAYER_EXTERNAL_TARGETS = [
   "plugin:native_player|open_external",
 ];
 
-interface NativePlayerResult {
-  status: "close" | "ended" | "error" | string;
-  position: number;
-  duration: number;
-  ended: boolean;
-  requestedAction?: string | null;
-  error?: string | null;
+let activeNativePlayerLaunch: {
+  key: string;
+  promise: Promise<RuntimeNativePlayerResult>;
+} | null = null;
+
+function createNativePlayerLaunchKey(request: RuntimeNativePlayerLaunchRequest): string {
+  return [
+    request.movieSlug,
+    request.episodeSlug || request.episodeName,
+    request.sourceKind,
+    request.sourceUrl,
+  ].join("::");
 }
 
 async function getEventModule() {
@@ -42,6 +50,60 @@ async function getEventModule() {
     eventModulePromise = import("@tauri-apps/api/event");
   }
   return eventModulePromise;
+}
+
+export async function launchRuntimeNativePlayer(
+  request: RuntimeNativePlayerLaunchRequest,
+  options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void }
+): Promise<RuntimeNativePlayerResult> {
+  if (!isTauri()) {
+    throw new Error("Trình phát Android chỉ hoạt động trong ứng dụng Tauri Android.");
+  }
+
+  const launchKey = createNativePlayerLaunchKey(request);
+  if (activeNativePlayerLaunch) {
+    if (activeNativePlayerLaunch.key === launchKey) {
+      return activeNativePlayerLaunch.promise;
+    }
+    throw new Error("Trình phát Android đang mở.");
+  }
+
+  const progressChannel = new Channel<RuntimeNativePlayerCheckpoint>((checkpoint) => {
+    options?.onProgress?.(checkpoint);
+  });
+  const launchPromise = invokeFirstAvailable<RuntimeNativePlayerResult>(NATIVE_PLAYER_LAUNCH_TARGETS, {
+    sourceKind: request.sourceKind,
+    sourceUrl: request.sourceUrl,
+    title: request.title,
+    resumeAt: request.resumeAt ?? 0,
+    movieSlug: request.movieSlug,
+    movieName: request.movieName,
+    posterUrl: request.posterUrl || null,
+    episodeName: request.episodeName,
+    episodeSlug: request.episodeSlug || null,
+    serverName: request.serverName || "",
+    episodes: request.episodes || [],
+    currentEpisodeIndex: request.currentEpisodeIndex ?? -1,
+    nextEpisode: request.nextEpisode || null,
+    prevEpisode: request.prevEpisode || null,
+    progressChannel,
+  }, true).then((result) => {
+    if (result.status === "error") {
+      throw new Error(result.error || "Trình phát Android không mở được nguồn video này.");
+    }
+
+    return result;
+  }).finally(() => {
+    if (activeNativePlayerLaunch?.promise === launchPromise) {
+      activeNativePlayerLaunch = null;
+    }
+  });
+
+  activeNativePlayerLaunch = {
+    key: launchKey,
+    promise: launchPromise,
+  };
+  return launchPromise;
 }
 
 function getProgressLabel(stage: RuntimeOfflineProgressStage, percent: number, fallbackMessage?: string): string {
@@ -216,7 +278,7 @@ export async function openRuntimeOfflineItem(item: OfflineDownloadItem): Promise
   };
 }
 
-export async function openRuntimeOfflineItemInNativePlayer(item: OfflineDownloadItem): Promise<NativePlayerResult> {
+export async function openRuntimeOfflineItemInNativePlayer(item: OfflineDownloadItem): Promise<RuntimeNativePlayerResult> {
   if (!item.filePath || !isTauri()) {
     throw new Error("Không thể mở bản tải offline.");
   }
@@ -228,26 +290,21 @@ export async function openRuntimeOfflineItemInNativePlayer(item: OfflineDownload
   const inspectedKind = await invoke<RuntimeOfflinePlayableItem["streamKind"]>("inspect_offline_media_kind", {
     path: item.filePath,
   }).catch(() => item.streamKind || inferOfflineDownloadKind(item));
-  const progressChannel = new Channel(() => {});
-  const result = await invokeFirstAvailable<NativePlayerResult>(NATIVE_PLAYER_LAUNCH_TARGETS, {
+  const result = await launchRuntimeNativePlayer({
+    mediaId: `${item.movieSlug}__${item.episodeName}`,
     sourceKind: inspectedKind,
     sourceUrl: item.filePath,
     title: `${item.movieName} - ${item.episodeName}`,
     resumeAt: 0,
     movieSlug: item.movieSlug,
     movieName: item.movieName,
-    posterUrl: item.posterUrl || null,
+    posterUrl: item.posterUrl || undefined,
     episodeName: item.episodeName,
-    episodeSlug: null,
+    episodeSlug: undefined,
     serverName: "Offline",
     nextEpisode: null,
     prevEpisode: null,
-    progressChannel,
-  }, true);
-
-  if (result.status === "error") {
-    throw new Error(result.error || "Trình phát Android không mở được file offline.");
-  }
+  });
 
   return result;
 }

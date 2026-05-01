@@ -1,24 +1,27 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getOfflineDownloads } from "../../services/offline-downloads";
 import type {
+  RuntimeNativePlayerCheckpoint,
+  RuntimeNativePlayerLaunchRequest,
+  RuntimeNativePlayerResult,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
   RuntimeOfflinePlayableItem,
 } from "./types";
-import { deleteRuntimeOfflineItem, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, openRuntimeOfflineItemInNativePlayer, startRuntimeOfflineDownload } from "../offline/download-manager";
+import { deleteRuntimeOfflineItem, launchRuntimeNativePlayer, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, openRuntimeOfflineItemInNativePlayer, startRuntimeOfflineDownload } from "../offline/download-manager";
 
 const IMMERSIVE_MODE_PLUGIN_TARGETS = [
-  "plugin:immersiveMode|setEnabled",
-  "plugin:immersive-mode|setEnabled",
-  "plugin:immersiveMode|set_enabled",
   "plugin:immersive-mode|set_enabled",
+  "plugin:immersiveMode|set_enabled",
+  "plugin:immersive-mode|setEnabled",
+  "plugin:immersiveMode|setEnabled",
 ];
 
 const PLAYER_ORIENTATION_PLUGIN_TARGETS = [
-  "plugin:immersiveMode|setOrientation",
-  "plugin:immersive-mode|setOrientation",
-  "plugin:immersiveMode|set_orientation",
   "plugin:immersive-mode|set_orientation",
+  "plugin:immersiveMode|set_orientation",
+  "plugin:immersive-mode|setOrientation",
+  "plugin:immersiveMode|setOrientation",
 ];
 
 async function setAndroidPlayerImmersiveMode(enabled: boolean): Promise<void> {
@@ -96,6 +99,13 @@ class MediaRuntimeApi {
       throw new Error("Không tìm thấy bản tải offline.");
     }
     await openRuntimeOfflineItemInNativePlayer(item);
+  }
+
+  async launchNativePlayer(
+    request: RuntimeNativePlayerLaunchRequest,
+    options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void }
+  ): Promise<RuntimeNativePlayerResult> {
+    return launchRuntimeNativePlayer(request, options);
   }
 
   async setPlayerImmersiveMode(enabled: boolean): Promise<void> {
