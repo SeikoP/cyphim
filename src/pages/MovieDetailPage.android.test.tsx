@@ -83,6 +83,7 @@ vi.mock("../services/offline-source", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
   normalizeDescription: (value: string) => value,
 }));
@@ -153,11 +154,13 @@ describe("MovieDetailPage android compact", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("link", { name: "Xem ngay" })).toBeTruthy();
+      expect(screen.getAllByRole("link", { name: "Xem ngay" }).length).toBeGreaterThan(0);
     });
 
     expect(screen.getByText("Danh sách tập")).toBeTruthy();
     expect(screen.getByText("Chọn server: VIP")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tập" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lưu" })).toBeTruthy();
     expect(screen.queryByText("Tải offline")).toBeNull();
     expect(screen.queryByText("Chọn tất cả tập có thể tải")).toBeNull();
   });

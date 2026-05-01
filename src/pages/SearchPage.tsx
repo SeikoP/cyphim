@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useSettings } from "../contexts/SettingsContext";
@@ -360,7 +361,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
           onSearchSubmit={onSubmit}
           suggestions={dynamicSuggestions}
           controls={(
-            <div className="flex items-center gap-2">
+            <div className="cp-android-control-row">
               <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
                 Loại: {activeSearchTypeLabel}
               </button>
@@ -623,21 +624,12 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
       )}
 
       {isMobileSheetOpen && (
-        <div className="cp-android-sheet-backdrop" role="presentation" onClick={closeMobileSheet}>
-          <div className="cp-android-sheet" role="dialog" aria-modal="true" aria-label="Bộ điều khiển khám phá" onClick={(event) => event.stopPropagation()}>
-            <div className="cp-android-sheet__grip" aria-hidden="true" />
-            <div className="cp-android-sheet__head">
-              <div>
-                <p className="cp-eyebrow">Android discovery</p>
-                <h2 className="cp-android-sheet__title">
-                  {mobileSheetState === "type" ? "Loại phim" : mobileSheetState === "sort" ? "Sắp xếp kết quả" : "Lọc kết quả"}
-                </h2>
-              </div>
-              <button type="button" onClick={closeMobileSheet} className="cp-notification-close" aria-label="Đóng bộ điều khiển khám phá">
-                ×
-              </button>
-            </div>
-
+        <AndroidBottomSheet
+          eyebrow="Android discovery"
+          title={mobileSheetState === "type" ? "Loại phim" : mobileSheetState === "sort" ? "Sắp xếp kết quả" : "Lọc kết quả"}
+          ariaLabel="Bộ điều khiển khám phá"
+          onClose={closeMobileSheet}
+        >
             {mobileSheetState === "type" && (
               <div className="space-y-2">
                 {visibleTypeTabs.map((tab) => (
@@ -730,8 +722,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </AndroidBottomSheet>
       )}
     </section>
   );

@@ -1410,6 +1410,21 @@ select optgroup {
     animation: cp-notification-sheet-enter 220ms cubic-bezier(.2,.8,.2,1);
   }
 
+  .cp-android-sheet__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .cp-android-sheet__footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    gap: 0.75rem;
+    padding-top: 0.35rem;
+    background: linear-gradient(180deg, rgba(8, 11, 18, 0), rgba(8, 11, 18, 0.92) 32%, rgba(8, 11, 18, 0.99));
+  }
+
   .cp-android-sheet__grip {
     align-self: center;
     width: 2.75rem;
@@ -1486,6 +1501,56 @@ select optgroup {
   .cp-android-discovery-controls {
     background:
       linear-gradient(180deg, rgba(20, 24, 34, 0.92), rgba(13, 16, 24, 0.96));
+  }
+
+  .cp-android-control-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .cp-android-control-row .cp-btn {
+    min-height: 3rem;
+    padding-inline: 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .cp-android-thumb-action-bar {
+    position: sticky;
+    bottom: calc(var(--cp-android-bottom-nav-height) + env(safe-area-inset-bottom) + 0.45rem);
+    z-index: 28;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-inline: -0.1rem;
+    border-radius: 1.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(180deg, rgba(18, 22, 31, 0.94), rgba(8, 11, 18, 0.98));
+    box-shadow: 0 18px 46px -30px rgba(0, 0, 0, 0.9);
+    padding: 0.55rem;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .cp-android-thumb-action-bar .cp-btn {
+    min-height: 3rem;
+    padding-inline: 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .cp-android-hero-card {
+    border-radius: 1.45rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background:
+      radial-gradient(circle at top right, rgb(var(--cp-accent-rgb) / 0.16), transparent 36%),
+      linear-gradient(180deg, rgba(22, 26, 36, 0.9), rgba(11, 14, 21, 0.96));
+    box-shadow: 0 24px 48px -34px rgba(0, 0, 0, 0.86);
+  }
+
+  .cp-android-primary-list-item {
+    border-color: rgba(255, 255, 255, 0.09);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025));
   }
 
   .cp-android-discovery-suggestions .cp-chip {
@@ -4027,6 +4092,59 @@ select optgroup {
     height: 0.74rem;
   }
 
+  .cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline {
+    top: 0.12rem;
+    left: 0.14rem;
+    right: 0.14rem;
+    transform: translateY(-0.35rem) scale(0.98);
+  }
+
+  .cp-player-mobile-overlay--inline.is-visible .cp-player-mobile-meta--inline {
+    transform: translateY(0) scale(1);
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta {
+    top: max(0.38rem, env(safe-area-inset-top));
+    gap: 0.28rem;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(3, 6, 12, 0.78);
+    padding: 0.22rem;
+    box-shadow:
+      0 16px 34px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta__copy {
+    gap: 0.02rem;
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta__title {
+    font-size: 0.68rem;
+    line-height: 1.04;
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta__hint {
+    font-size: 0.52rem;
+    color: rgba(226, 232, 240, 0.86);
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-topbutton {
+    min-width: 1.82rem;
+    min-height: 1.82rem;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-topbutton--label {
+    padding-inline: 0.55rem;
+    font-size: 0.66rem;
+  }
+
+  .cp-player-mobile-overlay--fullscreen .cp-player-mobile-topbar-actions {
+    gap: 0.2rem;
+  }
+
   .cp-player-mobile-meta__copy {
     min-width: 0;
     display: flex;
@@ -4825,6 +4943,14 @@ select optgroup {
     max-width: min(100%, 1560px);
   }
 }
+
+  .cp-player-stage.cp-player-stage--android {
+    border-radius: 0.35rem;
+  }
+
+  .cp-player-shell-fullscreen.cp-player-stage--android {
+    border-radius: 0;
+  }
 
   .cp-episode-grid {
     display: grid;

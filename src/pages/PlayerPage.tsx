@@ -493,7 +493,7 @@ export function PlayerPage() {
 
           <div
             ref={playerContainerRef}
-            className={`cp-player-stage cp-player-shell ${isFullscreen ? "cp-player-shell-fullscreen" : ""} ${isFullscreen ? `cp-player-shell-fullscreen-${fullscreenOrientationMode}` : ""} ${isPlayerLocked ? "cp-player-shell-locked" : ""} ${isDesktopLightsOff ? "cp-player-stage-lights-off" : ""}`}
+            className={`cp-player-stage cp-player-shell ${isAndroidCompact ? "cp-player-stage--android" : ""} ${isFullscreen ? "cp-player-shell-fullscreen" : ""} ${isFullscreen ? `cp-player-shell-fullscreen-${fullscreenOrientationMode}` : ""} ${isPlayerLocked ? "cp-player-shell-locked" : ""} ${isDesktopLightsOff ? "cp-player-stage-lights-off" : ""}`}
             onMouseEnter={() => handlePlayerPointerEnter()}
             onMouseLeave={() => handlePlayerPointerLeave()}
             onMouseMove={() => {

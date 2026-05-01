@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
@@ -913,7 +914,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   onClick: () => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`),
                 }))}
                 controls={(
-                  <div className="flex items-center gap-2">
+                  <div className="cp-android-control-row">
                     <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
                       Loại: {LIST_TYPE_LABELS[listType]}
                     </button>
@@ -1049,21 +1050,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       </div>
 
       {isMobileSheetOpen && (
-        <div className="cp-android-sheet-backdrop" role="presentation" onClick={closeMobileSheet}>
-          <div className="cp-android-sheet" role="dialog" aria-modal="true" aria-label="Bộ điều khiển duyệt phim" onClick={(event) => event.stopPropagation()}>
-            <div className="cp-android-sheet__grip" aria-hidden="true" />
-            <div className="cp-android-sheet__head">
-              <div>
-                <p className="cp-eyebrow">Android browse</p>
-                <h2 className="cp-android-sheet__title">
-                  {mobileSheetState === "type" ? "Chọn luồng duyệt" : mobileSheetState === "sort" ? "Sắp xếp danh sách" : "Lọc danh sách"}
-                </h2>
-              </div>
-              <button type="button" onClick={closeMobileSheet} className="cp-notification-close" aria-label="Đóng bộ điều khiển duyệt phim">
-                ×
-              </button>
-            </div>
-
+        <AndroidBottomSheet
+          eyebrow="Android browse"
+          title={mobileSheetState === "type" ? "Chọn luồng duyệt" : mobileSheetState === "sort" ? "Sắp xếp danh sách" : "Lọc danh sách"}
+          ariaLabel="Bộ điều khiển duyệt phim"
+          onClose={closeMobileSheet}
+        >
             {mobileSheetState === "type" && (
               <div className="space-y-2">
                 {LIST_TYPE_OPTIONS.map(([value, label]) => (
@@ -1171,8 +1163,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </AndroidBottomSheet>
       )}
     </section>
   );

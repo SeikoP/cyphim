@@ -81,7 +81,7 @@ export function AndroidPlayerOverlay({
   onFinishSliderSeek,
 }: AndroidPlayerOverlayProps) {
   return (
-    <div className={`cp-player-mobile-overlay pointer-events-none absolute inset-0 z-10 ${(controlsVisible || isPlayerLocked) ? "is-visible" : "is-hidden"}`}>
+    <div className={`cp-player-mobile-overlay ${isFullscreen ? "cp-player-mobile-overlay--fullscreen" : "cp-player-mobile-overlay--inline"} pointer-events-none absolute inset-0 z-10 ${(controlsVisible || isPlayerLocked) ? "is-visible" : "is-hidden"}`}>
       {!isPlayerLocked && (
         <>
           <div className={`cp-player-mobile-meta ${isFullscreen ? "" : "cp-player-mobile-meta--inline"}`} data-player-control="true">

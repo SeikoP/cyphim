@@ -68,10 +68,6 @@ function createIdleDetailState(): HistoryDetailState {
   };
 }
 
-function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
-  return `${movieSlug}__${episodeName}`;
-}
-
 async function getMovieDetailWithTimeout(movieSlug: string): Promise<MovieDetail> {
   return await Promise.race([
     getMovieDetail(movieSlug),
@@ -189,9 +185,6 @@ export function HistoryPage() {
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
 
   const groups = useMemo(() => groupHistoryItems(items), [items]);
-  const newestGroup = groups[0] ?? null;
-  const newestGroupKey = newestGroup ? createWatchHistoryKey(newestGroup.latestEpisode.movieSlug, newestGroup.latestEpisode.episodeName) : "";
-  const isNewestGroupEnriching = newestGroupKey ? syncStatus.enrichingKeys.includes(newestGroupKey) : false;
   const historySyncBadge = !user
     ? {
         label: "Chỉ lưu trên thiết bị này",
@@ -202,15 +195,10 @@ export function HistoryPage() {
           label: "Cloud suy giảm",
           tone: "danger",
         }
-      : syncStatus.enrichingKeys.length > 0
-        ? {
-            label: "Đang làm giàu dữ liệu",
-            tone: "active",
-          }
-        : {
-            label: "Đã đồng bộ",
-            tone: "success",
-          };
+      : {
+          label: "Đã đồng bộ",
+          tone: "success",
+        };
 
   const onRemoveHistory = (movieSlug: string, episodeName: string) => {
     removeContinueWatching(movieSlug, episodeName);
@@ -406,11 +394,6 @@ export function HistoryPage() {
                         <div>
                           <p className="line-clamp-2 text-lg font-semibold text-white">{decodeUnicode(group.movieName)}</p>
                           <p className="mt-1 text-[11px] text-slate-400">Cập nhật: {formatDate(group.latestUpdatedAt)}</p>
-                          {index === 0 && isNewestGroupEnriching && (
-                            <span className="cp-history-sync-badge cp-history-sync-badge--active mt-2 inline-flex">
-                              Đang làm giàu dữ liệu
-                            </span>
-                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="cp-chip">{group.items.length} tập</span>

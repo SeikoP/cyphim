@@ -94,10 +94,13 @@ describe("HomePage android compact", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Xem tiếp")).toBeTruthy();
+      expect(screen.getByText("Mở phim đang dở.")).toBeTruthy();
     });
 
     expect(screen.getByText("Đang nổi bật")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tìm phim" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Khám phá" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tải xuống" })).toBeTruthy();
     expect(screen.queryByText("Xu hướng quốc tế")).toBeNull();
     expect(screen.queryByText("Yêu thích")).toBeNull();
   });
