@@ -185,6 +185,7 @@ export function HistoryPage() {
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
 
   const groups = useMemo(() => groupHistoryItems(items), [items]);
+  const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   const historySyncBadge = !user
     ? {
         label: "Chỉ lưu trên thiết bị này",
@@ -192,11 +193,11 @@ export function HistoryPage() {
       }
     : recoveryState?.failures
       ? {
-          label: "Cloud suy giảm",
+          label: isAndroidCompact ? "Cache thiết bị" : "Cloud suy giảm",
           tone: "danger",
         }
       : {
-          label: "Đã đồng bộ",
+          label: isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : "Đã đồng bộ",
           tone: "success",
         };
 

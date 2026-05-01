@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
-import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
-import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, TMDB_YEARS, type TmdbMediaType, type TmdbMovie } from "../services/api";
+import {
+  getTmdbPosterUrl,
+  getTmdbRanking,
+  getTmdbTitle,
+  TMDB_GENRES,
+  TMDB_REGIONS,
+  TMDB_YEARS,
+  type TmdbMediaType,
+  type TmdbMovie,
+  type TmdbRankingSort,
+  type TmdbRatingThreshold,
+  type TmdbTimeWindow,
+  type TmdbVoteCountThreshold,
+} from "../services/api";
 import { normalizeDescription } from "../services/text";
 import { translateToVietnamese } from "../services/translation";
 
@@ -19,16 +29,65 @@ const TABS: Tab[] = [
   { label: "Series / TV", mediaType: "tv" },
 ];
 
-const CACHE_PREFIX = "tmdb_ranking_v3_";
+const TIME_WINDOWS: Array<{ label: string; value: TmdbTimeWindow }> = [
+  { label: "Tuần", value: "week" },
+  { label: "Ngày", value: "day" },
+];
+
+const SORT_OPTIONS: Array<{ label: string; value: TmdbRankingSort }> = [
+  { label: "Phổ biến", value: "popularity.desc" },
+  { label: "Điểm cao", value: "vote_average.desc" },
+  { label: "Mới phát hành", value: "release_date.desc" },
+  { label: "Nhiều vote", value: "vote_count.desc" },
+];
+
+const RATING_OPTIONS: Array<{ label: string; value: TmdbRatingThreshold }> = [
+  { label: "Mọi điểm", value: 0 },
+  { label: "6+", value: 6 },
+  { label: "7+", value: 7 },
+  { label: "8+", value: 8 },
+];
+
+const VOTE_COUNT_OPTIONS: Array<{ label: string; value: TmdbVoteCountThreshold }> = [
+  { label: "Mọi vote", value: 0 },
+  { label: "100+", value: 100 },
+  { label: "500+", value: 500 },
+  { label: "1000+", value: 1000 },
+];
+
+const DEFAULT_TIME_WINDOW: TmdbTimeWindow = "week";
+const DEFAULT_SORT_BY: TmdbRankingSort = "popularity.desc";
+const DEFAULT_RATING: TmdbRatingThreshold = 0;
+const DEFAULT_VOTE_COUNT: TmdbVoteCountThreshold = 0;
+const CACHE_PREFIX = "tmdb_ranking_v4_";
 const CACHE_TTL = 30 * 60 * 1000;
 
-function cacheKey(mediaType: TmdbMediaType, region: string) {
-  return CACHE_PREFIX + mediaType + "_" + (region || "global");
+function cacheKey(filters: {
+  mediaType: TmdbMediaType;
+  timeWindow: TmdbTimeWindow;
+  region: string;
+  year: number;
+  sortBy: TmdbRankingSort;
+  genreId: string;
+  rating: TmdbRatingThreshold;
+  voteCount: TmdbVoteCountThreshold;
+}) {
+  return [
+    CACHE_PREFIX,
+    filters.mediaType,
+    filters.timeWindow,
+    filters.region || "global",
+    filters.year || "all-years",
+    filters.sortBy,
+    filters.genreId || "all-genres",
+    filters.rating || "all-ratings",
+    filters.voteCount || "all-votes",
+  ].join("_");
 }
 
-function loadCache(mediaType: TmdbMediaType, region: string): TmdbMovie[] | null {
+function loadCache(key: string): TmdbMovie[] | null {
   try {
-    const raw = localStorage.getItem(cacheKey(mediaType, region));
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { updatedAt: number; items: TmdbMovie[] };
     if (Date.now() - parsed.updatedAt > CACHE_TTL) return null;
@@ -36,9 +95,9 @@ function loadCache(mediaType: TmdbMediaType, region: string): TmdbMovie[] | null
   } catch { return null; }
 }
 
-function saveCache(mediaType: TmdbMediaType, region: string, items: TmdbMovie[]) {
+function saveCache(key: string, items: TmdbMovie[]) {
   try {
-    localStorage.setItem(cacheKey(mediaType, region), JSON.stringify({ updatedAt: Date.now(), items }));
+    localStorage.setItem(key, JSON.stringify({ updatedAt: Date.now(), items }));
   } catch { /* bỏ qua */ }
 }
 
@@ -48,7 +107,11 @@ export function RankingPage() {
   const [desktopActiveTab, setDesktopActiveTab] = useState<TmdbMediaType>("all");
   const [desktopRegion, setDesktopRegion] = useState("");
   const [desktopYear, setDesktopYear] = useState(0);
-  const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
+  const [desktopTimeWindow, setDesktopTimeWindow] = useState<TmdbTimeWindow>(DEFAULT_TIME_WINDOW);
+  const [desktopSortBy, setDesktopSortBy] = useState<TmdbRankingSort>(DEFAULT_SORT_BY);
+  const [desktopGenreId, setDesktopGenreId] = useState("");
+  const [desktopRating, setDesktopRating] = useState<TmdbRatingThreshold>(DEFAULT_RATING);
+  const [desktopVoteCount, setDesktopVoteCount] = useState<TmdbVoteCountThreshold>(DEFAULT_VOTE_COUNT);
   const [moviesByType, setMoviesByType] = useState<Record<TmdbMediaType, TmdbMovie[]>>({ all: [], movie: [], tv: [] });
   const [loadingTypes, setLoadingTypes] = useState<Set<TmdbMediaType>>(new Set<TmdbMediaType>(["all", "movie", "tv"]));
   const [error, setError] = useState<string | null>(null);
@@ -59,13 +122,79 @@ export function RankingPage() {
     rankingMediaType: "all",
     rankingRegion: "",
     rankingYear: 0,
+    rankingTimeWindow: DEFAULT_TIME_WINDOW,
+    rankingSortBy: DEFAULT_SORT_BY,
+    rankingGenreId: "",
+    rankingRating: DEFAULT_RATING,
+    rankingVoteCount: DEFAULT_VOTE_COUNT,
   });
-  const searchKeyword = session.keyword;
   const activeTab = isAndroidCompact ? session.rankingMediaType : desktopActiveTab;
   const region = isAndroidCompact ? session.rankingRegion : desktopRegion;
   const year = isAndroidCompact ? session.rankingYear : desktopYear;
+  const timeWindow = isAndroidCompact ? session.rankingTimeWindow : desktopTimeWindow;
+  const sortBy = isAndroidCompact ? session.rankingSortBy : desktopSortBy;
+  const genreId = isAndroidCompact ? session.rankingGenreId : desktopGenreId;
+  const rating = isAndroidCompact ? session.rankingRating : desktopRating;
+  const voteCount = isAndroidCompact ? session.rankingVoteCount : desktopVoteCount;
+  const hasCustomFilters = Boolean(
+    activeTab !== "all" ||
+    region ||
+    year ||
+    timeWindow !== DEFAULT_TIME_WINDOW ||
+    sortBy !== DEFAULT_SORT_BY ||
+    genreId ||
+    rating ||
+    voteCount
+  );
 
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, "/xep-hang"));
+
+  const patchRankingFilter = (patch: Partial<{
+    mediaType: TmdbMediaType;
+    timeWindow: TmdbTimeWindow;
+    region: string;
+    year: number;
+    sortBy: TmdbRankingSort;
+    genreId: string;
+    rating: TmdbRatingThreshold;
+    voteCount: TmdbVoteCountThreshold;
+  }>) => {
+    if (isAndroidCompact) {
+      patchSession({
+        ...(patch.mediaType !== undefined ? { rankingMediaType: patch.mediaType } : {}),
+        ...(patch.timeWindow !== undefined ? { rankingTimeWindow: patch.timeWindow } : {}),
+        ...(patch.region !== undefined ? { rankingRegion: patch.region } : {}),
+        ...(patch.year !== undefined ? { rankingYear: patch.year } : {}),
+        ...(patch.sortBy !== undefined ? { rankingSortBy: patch.sortBy } : {}),
+        ...(patch.genreId !== undefined ? { rankingGenreId: patch.genreId } : {}),
+        ...(patch.rating !== undefined ? { rankingRating: patch.rating } : {}),
+        ...(patch.voteCount !== undefined ? { rankingVoteCount: patch.voteCount } : {}),
+      });
+      return;
+    }
+
+    if (patch.mediaType !== undefined) setDesktopActiveTab(patch.mediaType);
+    if (patch.timeWindow !== undefined) setDesktopTimeWindow(patch.timeWindow);
+    if (patch.region !== undefined) setDesktopRegion(patch.region);
+    if (patch.year !== undefined) setDesktopYear(patch.year);
+    if (patch.sortBy !== undefined) setDesktopSortBy(patch.sortBy);
+    if (patch.genreId !== undefined) setDesktopGenreId(patch.genreId);
+    if (patch.rating !== undefined) setDesktopRating(patch.rating);
+    if (patch.voteCount !== undefined) setDesktopVoteCount(patch.voteCount);
+  };
+
+  const clearRankingFilters = () => {
+    patchRankingFilter({
+      mediaType: "all",
+      timeWindow: DEFAULT_TIME_WINDOW,
+      region: "",
+      year: 0,
+      sortBy: DEFAULT_SORT_BY,
+      genreId: "",
+      rating: DEFAULT_RATING,
+      voteCount: DEFAULT_VOTE_COUNT,
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -74,8 +203,9 @@ export function RankingPage() {
     setError(null);
 
     async function loadTab(mediaType: TmdbMediaType) {
-      const cacheKeyStr = `${mediaType}_${region}_${year}`;
-      const cached = loadCache(mediaType, cacheKeyStr);
+      const filters = { mediaType, timeWindow, region, year, sortBy, genreId, rating, voteCount };
+      const key = cacheKey(filters);
+      const cached = loadCache(key);
       if (cached) {
         if (!cancelled) {
           setMoviesByType((prev) => ({ ...prev, [mediaType]: cached }));
@@ -85,9 +215,9 @@ export function RankingPage() {
       }
 
       try {
-        const items = await getTmdbTrending(mediaType, "week", region, year);
+        const items = await getTmdbRanking(filters);
         if (!cancelled) {
-          saveCache(mediaType, cacheKeyStr, items);
+          saveCache(key, items);
           setMoviesByType((prev) => ({ ...prev, [mediaType]: items }));
         }
       } catch (err) {
@@ -101,7 +231,7 @@ export function RankingPage() {
     types.forEach((t) => loadTab(t));
 
     return () => { cancelled = true; };
-  }, [region, year]);
+  }, [genreId, rating, region, sortBy, timeWindow, voteCount, year]);
 
   function handleSearch(movie: TmdbMovie) {
     navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`);
@@ -109,16 +239,6 @@ export function RankingPage() {
 
   const isLoading = loadingTypes.has(activeTab);
   const movies = moviesByType[activeTab];
-  const isMobileSheetOpen = isAndroidCompact && mobileSheetState !== "closed";
-  const closeMobileSheet = () => setMobileSheetState("closed");
-  const activeTabLabel = TABS.find((item) => item.mediaType === activeTab)?.label || "Tất cả";
-  const activeRegionLabel = TMDB_REGIONS.find((item) => item.code === region)?.label || "Toàn cầu";
-  const rankingSessionChips = [
-    activeTabLabel,
-    activeRegionLabel,
-    year ? `Năm ${year}` : "Tất cả năm",
-  ];
-
   useEffect(() => {
     let cancelled = false;
     const candidates = movies.slice(0, 12).filter((movie) => movie.overview?.trim());
@@ -153,62 +273,6 @@ export function RankingPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
-      {isAndroidCompact && (
-        <AndroidDiscoveryShell
-          title="Khám phá xu hướng"
-          summary="Xu hướng TMDB cũng nhập vào cùng shell Android, để bạn tìm theo tên rồi quay lại dòng phim đang nóng mà không đổi ngữ cảnh."
-          heroPosterUrl={movies[0]?.poster_path ? getTmdbPosterUrl(movies[0].poster_path, "w300") : ""}
-          heroMeta={rankingSessionChips}
-          searchValue={searchKeyword}
-          onSearchChange={(value) => patchSession({ keyword: value })}
-          onSearchSubmit={(event) => {
-            event.preventDefault();
-            const next = searchKeyword.trim();
-            if (!next) return;
-            patchSession({ keyword: next });
-            navigate(`/tim-kiem?keyword=${encodeURIComponent(next)}`);
-          }}
-          suggestions={[
-            { label: "Top tuần này", onClick: () => patchSession({ rankingRegion: "", rankingYear: 0, rankingMediaType: "all" }) },
-            { label: "Hàn Quốc", onClick: () => patchSession({ rankingRegion: "KR" }) },
-            { label: "Nhật Bản", onClick: () => patchSession({ rankingRegion: "JP" }) },
-            { label: "Phim lẻ", onClick: () => patchSession({ rankingMediaType: "movie" }) },
-          ]}
-          controls={(
-            <div className="cp-android-control-row">
-              <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                Loại: {activeTabLabel}
-              </button>
-              <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                {region || year ? "Lọc (1+)" : "Lọc"}
-              </button>
-              <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                Xu hướng
-              </button>
-            </div>
-          )}
-          sessionTitle="Bảng xu hướng đang mở"
-          sessionSummary="Cùng một shell khám phá, nhưng nguồn phim ở đây đến từ TMDB và bấm vào poster sẽ chuyển sang tìm trong thư viện app."
-          sessionChips={rankingSessionChips}
-          activeFilters={(region || year) ? (
-            <div className="flex flex-wrap gap-2">
-              {region && (
-                <button type="button" onClick={() => patchSession({ rankingRegion: "" })} className="cp-chip cp-chip-active">
-                  {activeRegionLabel} ×
-                </button>
-              )}
-              {year > 0 && (
-                <button type="button" onClick={() => patchSession({ rankingYear: 0 })} className="cp-chip cp-chip-active">
-                  Năm {year} ×
-                </button>
-              )}
-            </div>
-          ) : null}
-        >
-          <div />
-        </AndroidDiscoveryShell>
-      )}
-
       {!isAndroidCompact && (
         <div className="cp-reveal mb-12 sm:mb-14">
           <p className="cp-eyebrow mb-2">Xu hướng tuần này</p>
@@ -219,14 +283,15 @@ export function RankingPage() {
 
       <div className={`cp-reveal cp-panel ${isAndroidCompact ? "mb-5" : "mb-8"} p-4`} style={{ animationDelay: "40ms" }}>
         {/* Tabs loại phim */}
-        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
           {TABS.map((tab) => (
             <button
               key={tab.mediaType}
               type="button"
               role="tab"
               aria-selected={activeTab === tab.mediaType}
-              onClick={() => isAndroidCompact ? patchSession({ rankingMediaType: tab.mediaType }) : setDesktopActiveTab(tab.mediaType)}
+              onClick={() => patchRankingFilter({ mediaType: tab.mediaType })}
               className={`cp-btn transition ${activeTab === tab.mediaType
                 ? "cp-btn-primary"
                 : "cp-btn-ghost"
@@ -235,6 +300,52 @@ export function RankingPage() {
               {tab.label}
             </button>
           ))}
+          </div>
+          {hasCustomFilters && (
+            <button type="button" onClick={clearRankingFilters} className="cp-btn cp-btn-ghost text-xs">
+              Xóa lọc
+            </button>
+          )}
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Thời gian:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc xu hướng theo thời gian">
+            {TIME_WINDOWS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => patchRankingFilter({ timeWindow: item.value })}
+                aria-pressed={timeWindow === item.value}
+                className={`cp-chip cursor-pointer transition ${timeWindow === item.value
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Sắp xếp:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sắp xếp xu hướng">
+            {SORT_OPTIONS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => patchRankingFilter({ sortBy: item.value })}
+                aria-pressed={sortBy === item.value}
+                className={`cp-chip cursor-pointer transition ${sortBy === item.value
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Bộ lọc quốc gia */}
@@ -245,7 +356,7 @@ export function RankingPage() {
               <button
                 key={r.code}
                 type="button"
-                onClick={() => isAndroidCompact ? patchSession({ rankingRegion: r.code }) : setDesktopRegion(r.code)}
+                onClick={() => patchRankingFilter({ region: r.code })}
                 aria-pressed={region === r.code}
                 className={`cp-chip cursor-pointer transition ${region === r.code
                   ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
@@ -258,13 +369,33 @@ export function RankingPage() {
           </div>
         </div>
 
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Thể loại:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo thể loại TMDB">
+            {TMDB_GENRES.map((genre) => (
+              <button
+                key={genre.id || "all-genres"}
+                type="button"
+                onClick={() => patchRankingFilter({ genreId: genre.id })}
+                aria-pressed={genreId === genre.id}
+                className={`cp-chip cursor-pointer transition ${genreId === genre.id
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {genre.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Bộ lọc năm */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-400">Năm:</span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo năm">
             <button
               type="button"
-              onClick={() => isAndroidCompact ? patchSession({ rankingYear: 0 }) : setDesktopYear(0)}
+              onClick={() => patchRankingFilter({ year: 0 })}
               aria-pressed={year === 0}
               className={`cp-chip cursor-pointer transition ${year === 0
                 ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
@@ -277,7 +408,7 @@ export function RankingPage() {
               <button
                 key={y}
                 type="button"
-                onClick={() => isAndroidCompact ? patchSession({ rankingYear: y }) : setDesktopYear(y)}
+                onClick={() => patchRankingFilter({ year: y })}
                 aria-pressed={year === y}
                 className={`cp-chip cursor-pointer transition ${year === y
                   ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
@@ -285,6 +416,46 @@ export function RankingPage() {
                   }`}
               >
                 {y}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Điểm:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo điểm TMDB">
+            {RATING_OPTIONS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => patchRankingFilter({ rating: item.value })}
+                aria-pressed={rating === item.value}
+                className={`cp-chip cursor-pointer transition ${rating === item.value
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Lượt vote:</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo lượt vote TMDB">
+            {VOTE_COUNT_OPTIONS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => patchRankingFilter({ voteCount: item.value })}
+                aria-pressed={voteCount === item.value}
+                className={`cp-chip cursor-pointer transition ${voteCount === item.value
+                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
+                  : "hover:border-white/25 hover:text-white"
+                  }`}
+              >
+                {item.label}
               </button>
             ))}
           </div>
@@ -349,67 +520,6 @@ export function RankingPage() {
             );
           })}
         </div>
-      )}
-
-      {isMobileSheetOpen && (
-        <AndroidBottomSheet
-          eyebrow="Android discovery"
-          title={mobileSheetState === "type" ? "Loại xu hướng" : mobileSheetState === "filters" ? "Lọc xu hướng" : "Nguồn dữ liệu"}
-          ariaLabel="Bộ điều khiển xu hướng"
-          onClose={closeMobileSheet}
-        >
-            {mobileSheetState === "type" && (
-              <div className="space-y-2">
-                {TABS.map((tab) => (
-                  <button
-                    key={tab.mediaType}
-                    type="button"
-                    onClick={() => {
-                      patchSession({ rankingMediaType: tab.mediaType });
-                      closeMobileSheet();
-                    }}
-                    className={`cp-android-sheet-option ${activeTab === tab.mediaType ? "is-active" : ""}`}
-                  >
-                    <span>{tab.label}</span>
-                    <span>{activeTab === tab.mediaType ? "Đang dùng" : "Chọn"}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {mobileSheetState === "filters" && (
-              <div className="space-y-3">
-                <select value={region} onChange={(event) => patchSession({ rankingRegion: event.target.value })} className="cp-select" aria-label="Lọc xu hướng theo quốc gia">
-                  {TMDB_REGIONS.map((item) => (
-                    <option key={item.code} value={item.code}>{item.label}</option>
-                  ))}
-                </select>
-                <select value={year ? String(year) : ""} onChange={(event) => patchSession({ rankingYear: Number(event.target.value) || 0 })} className="cp-select" aria-label="Lọc xu hướng theo năm">
-                  <option value="">Tất cả năm</option>
-                  {TMDB_YEARS.slice(0, 12).map((item) => (
-                    <option key={item} value={String(item)}>{item}</option>
-                  ))}
-                </select>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => patchSession({ rankingRegion: "", rankingYear: 0 })} className="cp-btn cp-btn-ghost flex-1 justify-center">
-                    Xóa lọc
-                  </button>
-                  <button type="button" onClick={closeMobileSheet} className="cp-btn cp-btn-primary flex-1 justify-center">
-                    Xong
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {mobileSheetState === "sort" && (
-              <div className="space-y-2">
-                <button type="button" onClick={closeMobileSheet} className="cp-android-sheet-option is-active">
-                  <span>TMDB trending tuần này</span>
-                  <span>Đang dùng</span>
-                </button>
-              </div>
-            )}
-        </AndroidBottomSheet>
       )}
     </div>
   );

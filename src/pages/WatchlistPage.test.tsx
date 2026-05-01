@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WatchlistPage } from "./WatchlistPage";
 
 const state = vi.hoisted(() => ({
+  uiProfile: "default",
   watchlists: [
     {
       id: "favorites",
@@ -77,7 +78,7 @@ vi.mock("../contexts/AuthContext", () => ({
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
     config: {
-      uiProfile: "default",
+      uiProfile: state.uiProfile,
     },
   }),
 }));
@@ -132,6 +133,7 @@ vi.mock("../services/watchlists", () => ({
 describe("WatchlistPage hub", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+    state.uiProfile = "default";
     state.watchlists = [
       {
         id: "favorites",
@@ -293,5 +295,32 @@ describe("WatchlistPage hub", () => {
 
     expect(screen.getByRole("link", { name: "Xem tập mới" })).toBeTruthy();
     expect(screen.queryByText("Chưa có phim nào đủ tín hiệu để ưu tiên ngay.")).toBeNull();
+  });
+
+  it("renders a compact Android hub without the desktop workspace upfront", async () => {
+    state.uiProfile = "android-compact";
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach-xem?list=weekend"]}>
+        <Routes>
+          <Route path="/danh-sach-xem" element={<WatchlistPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Nên xem tiếp")).toBeTruthy();
+    });
+
+    expect(screen.getByText("Chọn list")).toBeTruthy();
+    expect(screen.getAllByText("Movie Two").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Collection Workspace")).toBeNull();
+    expect(screen.queryByPlaceholderText("Tên danh sách")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(screen.getByPlaceholderText("Tên danh sách")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Quản lý" }));
+    expect(screen.getByText("0 mục đang chọn")).toBeTruthy();
   });
 });

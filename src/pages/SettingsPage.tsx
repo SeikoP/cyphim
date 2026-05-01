@@ -125,6 +125,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const recoveryEntries = Object.entries(getPlaybackRecoverySnapshot());
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   const visibleTabs = isAndroidCompact ? ANDROID_SETTINGS_TABS : SETTINGS_TABS;
   const settingsSearchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const requestedTab = settingsSearchParams.get("tab");
@@ -210,12 +211,13 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     return `Preset Đi thẳng hiện sẽ mở ${CATALOG_LIST_TYPE_LABELS[settings.catalog_default_list_type].toLowerCase()}, ưu tiên ${scopeLabel} và giữ nhịp sắp xếp ${defaultCatalogSortLabel.toLowerCase()}.`;
   }, [defaultCatalogSortLabel, defaultCategoryLabel, defaultCountryLabel, settings.catalog_default_list_type]);
   const browseSyncChips = useMemo(() => {
-    const chips = ["Lưu cục bộ ngay"];
-    if (user && runtimeStatus?.config.cloudEnabled) chips.push("Sync cloud tự động");
-    else if (user) chips.push("Cloud đang suy giảm");
+    const chips = [isAndroidCompact && user ? "Cache thiết bị" : "Lưu cục bộ ngay"];
+    if (isAndroidCloudAuthoritative) chips.push("Cloud là nguồn chính");
+    else if (user && runtimeStatus?.config.cloudEnabled) chips.push("Sync cloud tự động");
+    else if (user) chips.push("Đang dùng cache thiết bị");
     else chips.push("Đăng nhập để sync cloud");
     return chips;
-  }, [runtimeStatus?.config.cloudEnabled, user]);
+  }, [isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus?.config.cloudEnabled, user]);
   const featuredBrowseCountries = useMemo(
     () => countryOptions.filter((item) => FEATURED_BROWSE_COUNTRY_SLUGS.includes(item.slug)).slice(0, 6),
     [countryOptions]
@@ -603,7 +605,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
               {user ? (
                 <>
                   <p className="mt-2 text-lg font-semibold text-white">{decodeUnicode(user.email || "Đã đăng nhập")}</p>
-                  <p className="mt-1 text-sm text-slate-300">Thiết bị này đang liên kết với thư viện cloud cá nhân của bạn.</p>
+                  <p className="mt-1 text-sm text-slate-300">
+                    {isAndroidCloudAuthoritative
+                      ? "Android đang dùng cloud làm nguồn chính; cache thiết bị chỉ dùng để mở nhanh và fallback."
+                      : "Thiết bị này đang liên kết với thư viện cloud cá nhân của bạn."}
+                  </p>
                 </>
               ) : (
                 <>
@@ -620,17 +626,19 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                   {user ? "Đã liên kết tài khoản" : "Chưa liên kết"}
                 </span>
                 <span className={`cp-chip ${runtimeStatus?.config.cloudEnabled ? "cp-chip-active" : "cp-chip-soft"}`}>
-                  {runtimeStatus?.config.cloudEnabled ? "Cloud đang kết nối" : "Cloud đang suy giảm"}
+                  {isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : runtimeStatus?.config.cloudEnabled ? "Cloud đang kết nối" : "Cloud đang suy giảm"}
                 </span>
                 <span className="cp-chip">
-                  {user && runtimeStatus?.config.cloudEnabled ? "Có thể đồng bộ đa thiết bị" : "Chỉ lưu trên thiết bị này"}
+                  {isAndroidCloudAuthoritative ? "Cache thiết bị dự phòng" : user && runtimeStatus?.config.cloudEnabled ? "Có thể đồng bộ đa thiết bị" : "Chỉ lưu trên thiết bị này"}
                 </span>
               </div>
               <p className="mt-3 text-sm text-slate-300">
                 {user
-                  ? runtimeStatus?.config.cloudEnabled
+                  ? isAndroidCloudAuthoritative
+                    ? "Lịch sử xem, yêu thích, cài đặt và watchlist trên Android sẽ lấy cloud làm nguồn chính sau mỗi lần đồng bộ thành công."
+                    : runtimeStatus?.config.cloudEnabled
                     ? "Lịch sử xem, yêu thích và cài đặt sẽ được giữ đồng bộ khi bạn dùng cùng tài khoản trên thiết bị khác."
-                    : "Tài khoản vẫn còn đăng nhập, nhưng kết nối cloud hiện không ổn định nên dữ liệu có thể tạm chỉ lưu cục bộ."
+                    : "Tài khoản vẫn còn đăng nhập, nhưng kết nối cloud hiện không ổn định nên Android đang dùng cache thiết bị và chờ đồng bộ lại."
                   : "Đăng nhập để xem rõ bạn đang dùng tài khoản nào và mang dữ liệu cá nhân sang thiết bị khác."}
               </p>
             </div>

@@ -1,13 +1,14 @@
 import { supabase } from "../lib/supabase";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
+import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie, Watchlist, WatchlistItem } from "../types/movie";
 import {
   hasCompletedGuestImport,
   markGuestImportCompleted,
   readScopedStorageValueForUser,
 } from "./account-sync";
-import { withRetry } from "./cloud";
+import { withRetry, type LibrarySyncMode } from "./cloud";
 import { getFavorites, removeFavoriteBySlug } from "./library";
 
 const WATCHLISTS_KEY = "cyphim_watchlists_v1";
@@ -23,6 +24,18 @@ type LocalWatchlistState = {
   watchlists: Watchlist[];
   items: WatchlistItem[];
 };
+
+interface WatchlistSyncOptions {
+  mode?: LibrarySyncMode;
+}
+
+function isCloudAuthoritative(options?: WatchlistSyncOptions): boolean {
+  return (options?.mode ?? getDefaultWatchlistSyncMode()) === "cloud-authoritative";
+}
+
+function getDefaultWatchlistSyncMode(): LibrarySyncMode {
+  return getRuntimeStatus()?.config.device === "android" ? "cloud-authoritative" : "local-first";
+}
 
 type WatchlistUpdateInput = Partial<Pick<Watchlist, "name" | "description" | "is_private" | "icon" | "accent" | "sort_order">>;
 type MoveWatchlistItemsOptions = { movieSlugs: string[]; fromWatchlistId: string; toWatchlistId: string; copy?: boolean };
@@ -724,7 +737,7 @@ export function getWatchlistItems(watchlistId: string): WatchlistItem[] {
   return sortWatchlistItems(state.items.filter((item) => item.watchlist_id === watchlistId));
 }
 
-export async function cloudGetWatchlists(): Promise<LocalWatchlistState> {
+export async function cloudGetWatchlists(options: WatchlistSyncOptions = {}): Promise<LocalWatchlistState> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return getLocalWatchlistsState();
 
@@ -735,7 +748,9 @@ export async function cloudGetWatchlists(): Promise<LocalWatchlistState> {
 
   try {
     const cloudState = await fetchCloudState(user.id);
-    const merged = ensureDefaultWatchlist(mergeCloudStateWithLocal(cloudState, getLocalWatchlistsState()));
+    const merged = ensureDefaultWatchlist(
+      isCloudAuthoritative(options) ? cloudState : mergeCloudStateWithLocal(cloudState, getLocalWatchlistsState())
+    );
     writeLocalState(merged);
     return merged;
   } catch {
@@ -1030,7 +1045,7 @@ export async function reorderWatchlistItems({ watchlistId, orderedMovieSlugs }: 
   }
 }
 
-export async function syncWatchlistsWithCloud(): Promise<void> {
+export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
   const localState = getLocalWatchlistsState();
   if (!user) {
@@ -1042,7 +1057,9 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
   if (pendingOps.length === 0) {
     try {
       const cloudState = await fetchCloudState(user.id);
-      const merged = ensureDefaultWatchlist(mergeCloudStateWithLocal(cloudState, localState));
+      const merged = ensureDefaultWatchlist(
+        isCloudAuthoritative(options) ? cloudState : mergeCloudStateWithLocal(cloudState, localState)
+      );
       writeLocalState(merged);
       return;
     } catch {
@@ -1128,7 +1145,9 @@ export async function syncWatchlistsWithCloud(): Promise<void> {
   }
 
   const authoritativeCloud = await fetchCloudState(user.id);
-  const authoritative = ensureDefaultWatchlist(mergeCloudStateWithLocal(authoritativeCloud, workingState));
+  const authoritative = ensureDefaultWatchlist(
+    isCloudAuthoritative(options) ? authoritativeCloud : mergeCloudStateWithLocal(authoritativeCloud, workingState)
+  );
   writeLocalState(authoritative);
 }
 

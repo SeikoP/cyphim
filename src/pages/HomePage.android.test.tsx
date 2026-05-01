@@ -76,9 +76,17 @@ vi.mock("../services/api", () => ({
   getTmdbTrending: vi.fn().mockResolvedValue([
     { id: 1, title: "Trending One", media_type: "tv", poster_path: "/one.jpg", release_date: "2024-01-01" },
     { id: 2, title: "Trending Two", media_type: "movie", poster_path: "/two.jpg", release_date: "2023-01-01" },
+    { id: 3, title: "Trending Three", media_type: "movie", poster_path: "/three.jpg", release_date: "2023-01-01" },
+    { id: 4, title: "Trending Four", media_type: "tv", poster_path: "/four.jpg", release_date: "2023-01-01" },
+    { id: 5, title: "Trending Five", media_type: "movie", poster_path: "/five.jpg", release_date: "2023-01-01" },
+    { id: 6, title: "Trending Six", media_type: "tv", poster_path: "/six.jpg", release_date: "2023-01-01" },
   ]),
   getMovieDetail: vi.fn(),
-  TMDB_REGIONS: [],
+  TMDB_REGIONS: [
+    { code: "", label: "Quốc tế" },
+    { code: "VN", label: "Việt Nam" },
+    { code: "KR", label: "Hàn Quốc" },
+  ],
 }));
 
 vi.mock("../services/text", () => ({
@@ -98,9 +106,16 @@ describe("HomePage android compact", () => {
     });
 
     expect(screen.getByText("Đang nổi bật")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tìm phim" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Khám phá" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Tải xuống" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bảng xếp hạng" }).getAttribute("href")).toBe("/xep-hang");
+    expect(screen.getByRole("button", { name: "Series" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phim lẻ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Việt Nam" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText("Trending Six")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: "Tìm phim" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Khám phá" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Tải xuống" })).toBeNull();
     expect(screen.queryByText("Xu hướng quốc tế")).toBeNull();
     expect(screen.queryByText("Yêu thích")).toBeNull();
   });

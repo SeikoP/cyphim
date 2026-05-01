@@ -125,8 +125,8 @@ describe("SettingsPage", () => {
 
     expect(notificationHtml).toContain("Tài khoản hiện tại");
     expect(notificationHtml).toContain("user@example.com");
-    expect(notificationHtml).toContain("Cloud đang kết nối");
-    expect(notificationHtml).toContain("Có thể đồng bộ đa thiết bị");
+    expect(notificationHtml).toContain("Cloud là nguồn chính");
+    expect(notificationHtml).toContain("Cache thiết bị dự phòng");
     expect(deviceHtml).toContain("Tải xuống trên thiết bị này");
     expect(deviceHtml).not.toContain("Quản trị cache runtime");
     expect(renderPage("playback")).toContain("Mock Settings Panel");

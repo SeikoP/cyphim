@@ -67,7 +67,7 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("SearchPage android flow", () => {
-  it("submits the keyword through navigate and keeps results when switching discovery type", async () => {
+  it("submits the keyword through navigate with name-only Android search", async () => {
     navigateSpy.mockReset();
 
     render(
@@ -80,8 +80,9 @@ describe("SearchPage android flow", () => {
       expect(screen.getAllByText("One Piece").length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Loại:/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Phim bộ 1 phim/i }));
+    expect(screen.queryByRole("button", { name: /Loại:/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
     expect(screen.getAllByText("One Piece").length).toBeGreaterThan(0);
 
     const input = screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" });

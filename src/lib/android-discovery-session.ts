@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { OPhimListType, OPhimSortField, OPhimSortType, TmdbMediaType } from "../services/api";
+import type { OPhimListType, OPhimSortField, OPhimSortType, TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/api";
 
 export type AndroidDiscoverySourceKind =
   | "search"
@@ -26,6 +26,11 @@ export interface AndroidDiscoverySessionState {
   rankingMediaType: TmdbMediaType;
   rankingRegion: string;
   rankingYear: number;
+  rankingTimeWindow: TmdbTimeWindow;
+  rankingSortBy: TmdbRankingSort;
+  rankingGenreId: string;
+  rankingRating: TmdbRatingThreshold;
+  rankingVoteCount: TmdbVoteCountThreshold;
 }
 
 export interface AndroidDiscoverySessionHydration {
@@ -43,6 +48,11 @@ export interface AndroidDiscoverySessionHydration {
   rankingMediaType?: TmdbMediaType;
   rankingRegion?: string;
   rankingYear?: number;
+  rankingTimeWindow?: TmdbTimeWindow;
+  rankingSortBy?: TmdbRankingSort;
+  rankingGenreId?: string;
+  rankingRating?: TmdbRatingThreshold;
+  rankingVoteCount?: TmdbVoteCountThreshold;
 }
 
 const STORAGE_KEY = "cp_android_discovery_session_v2";
@@ -62,6 +72,11 @@ export const DEFAULT_ANDROID_DISCOVERY_SESSION: AndroidDiscoverySessionState = {
   rankingMediaType: "all",
   rankingRegion: "",
   rankingYear: 0,
+  rankingTimeWindow: "week",
+  rankingSortBy: "popularity.desc",
+  rankingGenreId: "",
+  rankingRating: 0,
+  rankingVoteCount: 0,
 };
 
 function normalizeYear(value: string | number | undefined): string {
@@ -154,6 +169,21 @@ export function hydrateAndroidDiscoverySession(
   if (hydration.rankingYear !== undefined) {
     next.rankingYear = hydration.rankingYear;
   }
+  if (hydration.rankingTimeWindow) {
+    next.rankingTimeWindow = hydration.rankingTimeWindow;
+  }
+  if (hydration.rankingSortBy) {
+    next.rankingSortBy = hydration.rankingSortBy;
+  }
+  if (cleanHydrationValue(hydration.rankingGenreId) !== undefined) {
+    next.rankingGenreId = hydration.rankingGenreId ?? "";
+  }
+  if (hydration.rankingRating !== undefined) {
+    next.rankingRating = hydration.rankingRating;
+  }
+  if (hydration.rankingVoteCount !== undefined) {
+    next.rankingVoteCount = hydration.rankingVoteCount;
+  }
 
   return enforceLockedFilters(next);
 }
@@ -206,6 +236,11 @@ export function resetAndroidDiscoverySession(
     rankingMediaType: previous.rankingMediaType,
     rankingRegion: previous.rankingRegion,
     rankingYear: previous.rankingYear,
+    rankingTimeWindow: previous.rankingTimeWindow,
+    rankingSortBy: previous.rankingSortBy,
+    rankingGenreId: previous.rankingGenreId,
+    rankingRating: previous.rankingRating,
+    rankingVoteCount: previous.rankingVoteCount,
   });
 }
 
@@ -221,7 +256,12 @@ export function useAndroidDiscoverySession(
     lockedCategory,
     lockedCountry,
     rankingMediaType,
+    rankingGenreId,
+    rankingRating,
     rankingRegion,
+    rankingSortBy,
+    rankingTimeWindow,
+    rankingVoteCount,
     rankingYear,
     searchType,
     sortField,
@@ -244,7 +284,12 @@ export function useAndroidDiscoverySession(
       lockedCategory,
       lockedCountry,
       rankingMediaType,
+      rankingGenreId,
+      rankingRating,
       rankingRegion,
+      rankingSortBy,
+      rankingTimeWindow,
+      rankingVoteCount,
       rankingYear,
       searchType,
       sortField,
@@ -261,7 +306,12 @@ export function useAndroidDiscoverySession(
     lockedCategory,
     lockedCountry,
     rankingMediaType,
+    rankingGenreId,
+    rankingRating,
     rankingRegion,
+    rankingSortBy,
+    rankingTimeWindow,
+    rankingVoteCount,
     rankingYear,
     searchType,
     sortField,

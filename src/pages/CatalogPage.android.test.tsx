@@ -63,7 +63,7 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("CatalogPage android flow", () => {
-  it("opens mobile filter and sort sheets, then reflects the chosen state", async () => {
+  it("keeps the Android discovery surface search-first without visible filter tags", async () => {
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
         <Routes>
@@ -76,25 +76,24 @@ describe("CatalogPage android flow", () => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
     expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
+    expect(screen.getByText("Phim trong lượt duyệt")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Loại:/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
+    expect(screen.queryByText("Phiên khám phá hiện tại")).toBeNull();
+    expect(screen.queryByLabelText("Thể loại nổi bật")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
-    expect(screen.getByText("Lọc danh sách")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+    expect(screen.getByText("Bộ lọc lượt duyệt")).toBeTruthy();
+    expect(screen.getByText("Loại phim")).toBeTruthy();
+    expect(screen.getByText("Sắp xếp")).toBeTruthy();
+    expect(screen.getByText("Năm")).toBeTruthy();
+    expect(screen.getByText("Thể loại")).toBeTruthy();
+    expect(screen.getByText("Quốc gia")).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Lọc theo thể loại" }), {
-      target: { value: "hanh-dong" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Xong" }));
-
     await waitFor(() => {
-      expect(screen.getByText("Bạn đang thu hẹp theo Hành động.")).toBeTruthy();
-      expect(screen.getByText("Lọc (1)")).toBeTruthy();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Sắp xếp" }));
-    fireEvent.click(screen.getByRole("button", { name: "Năm mới nhất Chọn" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Sắp xếp: Năm mới nhất")).toBeTruthy();
+      expect(screen.queryByText("Bộ lọc lượt duyệt")).toBeNull();
     });
   });
 });

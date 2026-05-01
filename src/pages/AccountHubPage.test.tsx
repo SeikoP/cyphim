@@ -101,7 +101,8 @@ describe("AccountHubPage", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Đăng nhập để đồng bộ")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Đăng nhập" }).getAttribute("href")).toBe("/auth");
+    expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
 
     await waitFor(() => {
       expect(screen.getByText("Shared Movie")).toBeTruthy();
@@ -120,14 +121,14 @@ describe("AccountHubPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Đồng bộ ngay" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đồng bộ" })).toBeTruthy();
     });
 
-    expect(screen.queryByText("Đăng nhập để đồng bộ")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
     expect(screen.getByText("Shared Movie")).toBeTruthy();
-    expect(screen.getByText("Tài khoản hiện tại")).toBeTruthy();
+    expect(screen.getByText("Tài khoản")).toBeTruthy();
     expect(screen.getByText("user@example.com")).toBeTruthy();
-    expect(screen.getAllByText("Cloud đang kết nối").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Lần đồng bộ gần nhất/i)).toBeTruthy();
+    expect(screen.getAllByText("Cloud là nguồn chính").length).toBeGreaterThan(0);
+    expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
   });
 });

@@ -247,6 +247,41 @@ describe("cloud watch history sync", () => {
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
   });
 
+  it("uses the cloud snapshot as authoritative when requested", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 1",
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 1800,
+        updatedAt: 1000,
+      },
+    ];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-cloud",
+        movie_name: "Movie Cloud",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        current_time_seconds: 450,
+        resume_time_seconds: 450,
+        duration_seconds: 2400,
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(mergeContinueWatchingSpy).not.toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ movieSlug: "movie-cloud" }),
+    ]);
+  });
+
   it("keeps a failed delete queued and does not rehydrate stale cloud data", async () => {
     state.cloudItems = [
       {

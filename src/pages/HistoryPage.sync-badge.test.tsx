@@ -15,6 +15,12 @@ const state = vi.hoisted(() => ({
     enrichingKeys: [] as string[],
   },
   recovery: [] as Array<{ operation: "cloud-sync"; failures: number; lastError: string | null; lastFailureAt: number | null; lastRecoveredAt: number | null }>,
+  runtime: {
+    config: {
+      uiProfile: "desktop",
+      cloudEnabled: true,
+    },
+  },
 }));
 
 vi.mock("../contexts/AuthContext", () => ({
@@ -33,11 +39,7 @@ vi.mock("../runtime/content/episode-tracker", () => ({
 }));
 
 vi.mock("../runtime/status/runtime-status", () => ({
-  useRuntimeStatus: () => ({
-    config: {
-      uiProfile: "desktop",
-    },
-  }),
+  useRuntimeStatus: () => state.runtime,
 }));
 
 vi.mock("../services/watch-history-sync-status", () => ({
@@ -95,6 +97,12 @@ describe("HistoryPage sync badges", () => {
       enrichingKeys: [],
     };
     state.recovery = [];
+    state.runtime = {
+      config: {
+        uiProfile: "desktop",
+        cloudEnabled: true,
+      },
+    };
   });
 
   it("shows synced state in the hero after a successful sync", () => {
@@ -122,6 +130,23 @@ describe("HistoryPage sync badges", () => {
 
     expect(screen.queryByText("Đang làm giàu dữ liệu")).toBeNull();
     expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
+  });
+
+  it("shows cloud as authoritative for healthy Android users", () => {
+    state.runtime = {
+      config: {
+        uiProfile: "android-compact",
+        cloudEnabled: true,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <HistoryPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Cloud là nguồn chính")).toBeTruthy();
   });
 
   it("shows device-only badge for guests", () => {

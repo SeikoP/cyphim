@@ -1,6 +1,7 @@
 import { supabase } from "../lib/supabase";
 import { registerOperationFailure, registerOperationRecovery } from "../runtime/recovery/operation-recovery";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
+import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie } from "../types/movie";
 import {
   CONTINUE_STORAGE_KEY,
@@ -35,6 +36,17 @@ const WATCH_HISTORY_PENDING_OPS_KEY = "cyphim_watch_history_pending_ops_v1";
 const FAVORITES_PENDING_OPS_KEY = "cyphim_favorites_pending_ops_v1";
 const WATCH_HISTORY_GUEST_IMPORT_DOMAIN = "watch-history";
 const FAVORITES_GUEST_IMPORT_DOMAIN = "favorites";
+
+export type LibrarySyncMode = "local-first" | "cloud-authoritative";
+
+interface DomainSyncOptions {
+  mode?: LibrarySyncMode;
+}
+
+function resolveLibrarySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
+  if (mode) return mode;
+  return getRuntimeStatus()?.config.device === "android" ? "cloud-authoritative" : "local-first";
+}
 
 type WatchHistoryPendingOp =
   | {
@@ -314,6 +326,7 @@ export { withRetry };
 
 export interface SyncCloudLibraryOptions {
   includeUserSettings?: boolean;
+  mode?: LibrarySyncMode;
 }
 
 function getRuntimeDeviceName(): string {
@@ -443,8 +456,9 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
   return data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
 }
 
-export async function syncWatchHistoryWithCloud(): Promise<void> {
+export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {}): Promise<void> {
   try {
+    const mode = resolveLibrarySyncMode(options.mode);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
@@ -477,16 +491,18 @@ export async function syncWatchHistoryWithCloud(): Promise<void> {
       const hasPendingDelete = pendingOps.some((op) => op.type === "delete-entry");
       if (!hasPendingDelete) {
         const cloudItems = await cloudGetWatchHistory();
-        const mergedItems = mergeContinueWatching(getContinueWatching(), cloudItems);
-        setContinueWatching(mergedItems);
+        setContinueWatching(
+          mode === "cloud-authoritative" ? cloudItems : mergeContinueWatching(getContinueWatching(), cloudItems)
+        );
       }
       clearWatchHistoryEnrichment();
       throw new Error("Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
     }
 
     const cloudItems = await cloudGetWatchHistory();
-    const mergedItems = mergeContinueWatching(getContinueWatching(), cloudItems);
-    setContinueWatching(mergedItems);
+    setContinueWatching(
+      mode === "cloud-authoritative" ? cloudItems : mergeContinueWatching(getContinueWatching(), cloudItems)
+    );
     completeWatchHistorySync();
   } catch (error) {
     clearWatchHistoryEnrichment();
@@ -645,6 +661,9 @@ export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
   if (!user || !movie.slug) return;
 
   enqueueFavoriteAdd(movie);
+  if (resolveLibrarySyncMode() === "cloud-authoritative") {
+    await syncFavoritesWithCloud({ mode: "cloud-authoritative" });
+  }
 }
 
 export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
@@ -654,6 +673,9 @@ export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
   }
 
   enqueueFavoriteRemove(movieSlug);
+  if (resolveLibrarySyncMode() === "cloud-authoritative") {
+    await syncFavoritesWithCloud({ mode: "cloud-authoritative" });
+  }
 }
 
 export async function cloudGetFavorites(): Promise<Movie[]> {
@@ -672,7 +694,8 @@ export async function cloudGetFavorites(): Promise<Movie[]> {
   return data.map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
 }
 
-export async function syncFavoritesWithCloud(): Promise<void> {
+export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): Promise<void> {
+  void options;
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
 
@@ -732,14 +755,15 @@ export async function migrateGuestLibraryToAccount(userId: string): Promise<void
 // Điểm vào đồng bộ tổng, dùng cho login bootstrap và mở rộng tính năng mới sau này.
 export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): Promise<void> {
   const { includeUserSettings = true } = options;
+  const mode = resolveLibrarySyncMode(options.mode);
   const { data: { user } } = await supabase.auth.getUser();
 
   const results = await Promise.allSettled([
-    syncWatchHistoryWithCloud(),
-    syncFavoritesWithCloud(),
-    user && includeUserSettings ? syncUserSettings(user.id) : Promise.resolve(),
+    syncWatchHistoryWithCloud({ mode }),
+    syncFavoritesWithCloud({ mode }),
+    user && includeUserSettings ? syncUserSettings(user.id, { mode }) : Promise.resolve(),
     syncNotificationPrefsWithCloud(),
-    syncWatchlistsWithCloud(),
+    syncWatchlistsWithCloud({ mode }),
   ]);
 
   const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
