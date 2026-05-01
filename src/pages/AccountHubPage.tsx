@@ -36,6 +36,7 @@ export function AccountHubPage() {
   const runtimeStatus = useRuntimeStatus();
   const watchHistorySyncStatus = useWatchHistorySyncStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
     if (hasBrowserHistoryEntry()) {
       navigate(-1);
@@ -145,7 +146,9 @@ export function AccountHubPage() {
     : "Bạn vẫn có thể lưu phim cục bộ và xem bộ sưu tập chung. Đăng nhập khi muốn đồng bộ giữa nhiều thiết bị và bật tín hiệu cá nhân trên Android.";
 
   const localLibrarySummary = user
-    ? "Thư viện cá nhân đang gắn với tài khoản hiện tại."
+    ? isAndroidCloudAuthoritative
+      ? "Cloud là nguồn chính; thiết bị này chỉ giữ cache để mở nhanh."
+      : "Thư viện cá nhân đang dùng cache thiết bị cho tới khi cloud ổn định."
     : "Thư viện hiện tại chỉ nằm trên thiết bị này cho tới khi bạn đăng nhập và đồng bộ.";
 
   const accountIdentity = useMemo(() => {
@@ -160,8 +163,10 @@ export function AccountHubPage() {
 
   const cloudStatusLabel = user
     ? runtimeStatus?.config.cloudEnabled
-      ? "Cloud đang kết nối"
-      : "Cloud đang suy giảm"
+      ? isAndroidCompact
+        ? "Cloud là nguồn chính"
+        : "Cloud đang kết nối"
+      : "Đang dùng cache thiết bị"
     : "Chưa liên kết cloud";
 
   const cloudStatusClassName = user && runtimeStatus?.config.cloudEnabled
@@ -190,10 +195,166 @@ export function AccountHubPage() {
     return [
       user ? "Đã đăng nhập" : "Khách",
       runtimeStatus?.config.device === "android" ? "Android" : runtimeStatus?.config.device || "Thiết bị khác",
-      runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cloud suy giảm",
+      isAndroidCloudAuthoritative ? "Cloud chính" : runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cache thiết bị",
       isAndroidCompact ? "Mobile hub" : "Hub đầy đủ",
     ];
-  }, [isAndroidCompact, runtimeStatus, user]);
+  }, [isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus, user]);
+
+  if (isAndroidCompact) {
+    return (
+      <section className="mx-auto w-full max-w-3xl space-y-3 px-3 py-3">
+        <div className="cp-detail-section cp-reveal overflow-hidden p-0">
+          <div className="relative isolate overflow-hidden rounded-[inherit]">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,92,69,0.16),transparent_34%),radial-gradient(circle_at_bottom_right,rgba(56,189,248,0.14),transparent_28%),linear-gradient(145deg,rgba(10,13,20,0.98),rgba(16,20,30,0.9))]" aria-hidden="true" />
+            <div className="relative p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-xl font-black text-white">
+                  {accountInitial}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cinema-accentSoft">Tài khoản</p>
+                  <h1 className="truncate text-lg font-bold text-white">{accountIdentity}</h1>
+                  <p className="mt-1 truncate text-xs text-slate-400">{cloudStatusLabel}</p>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Xem tiếp</p>
+                  <p className="mt-1 text-xl font-black text-white">{continueCount}</p>
+                </article>
+                <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Yêu thích</p>
+                  <p className="mt-1 text-xl font-black text-white">{favoriteCount}</p>
+                </article>
+                <article className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Tải xuống</p>
+                  <p className="mt-1 text-xl font-black text-white">{downloadCount}</p>
+                </article>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <span className={`cp-chip ${user ? "cp-chip-active" : "cp-chip-soft"}`}>
+                  {user ? "Đã đăng nhập" : "Khách"}
+                </span>
+                <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
+                  {cloudStatusLabel}
+                </span>
+                <span className="cp-chip">{lastSyncAt ? formatRelativeTime(new Date(lastSyncAt).toISOString()) : "Chưa đồng bộ"}</span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleManualSync()}
+                    disabled={syncing || (runtimeStatus ? !runtimeStatus.config.cloudEnabled : false)}
+                    className="cp-btn cp-btn-primary min-h-11 justify-center whitespace-nowrap text-sm"
+                  >
+                    {syncing ? "Đang đồng bộ" : "Đồng bộ"}
+                  </button>
+                ) : (
+                  <Link to="/auth" className="cp-btn cp-btn-primary min-h-11 justify-center whitespace-nowrap text-sm">
+                    Đăng nhập
+                  </Link>
+                )}
+                <Link to="/cai-dat" className="cp-btn cp-btn-ghost min-h-11 justify-center whitespace-nowrap text-sm">
+                  Cài đặt
+                </Link>
+              </div>
+              {syncMessage && (
+                <p className={`mt-3 text-sm ${syncMessage.includes("thất bại") || syncMessage.includes("Không thể") ? "text-red-300" : "text-slate-200"}`}>
+                  {syncMessage}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "30ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Truy cập nhanh</p>
+              <h2 className="cp-title-section mt-1">Thư viện của bạn</h2>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Link to="/lich-su" className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
+              Lịch sử
+            </Link>
+            <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
+              Danh sách
+            </Link>
+            <Link to="/tai-xuong" className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
+              Tải xuống
+            </Link>
+            <Link to="/xep-hang" className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
+              Xếp hạng
+            </Link>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">
+            {isAndroidCloudAuthoritative
+              ? "Android đang dùng cloud làm nguồn chính; cache thiết bị chỉ để mở nhanh khi cần."
+              : localLibrarySummary}
+          </p>
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "60ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Cộng đồng</p>
+              <h2 className="cp-title-section mt-1">Phim nổi bật</h2>
+            </div>
+            {sharedFavorites.length > 0 && <span className="cp-chip">{sharedFavorites.length} phim</span>}
+          </div>
+
+          {loadingSharedFavorites ? (
+            <LoadingSkeleton rows={3} className="mt-4" />
+          ) : sharedFavoritesError ? (
+            <div className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">
+              {sharedFavoritesError}
+            </div>
+          ) : sharedFavorites.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+              Chưa có phim nổi bật trong bộ sưu tập chung.
+            </div>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {sharedFavorites.slice(0, 4).map((item, index) => {
+                const poster = getSharedFavoritePoster(item);
+                const title = decodeUnicode(item.movieName || item.movieSlug);
+                const episodeLabel = formatEpisodeLabel(item.currentEpisode || item.episodeCurrent || "");
+
+                return (
+                  <Link
+                    key={`${item.movieSlug}-${index}`}
+                    to={`/phim/${item.movieSlug}`}
+                    className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5"
+                  >
+                    <div className="h-16 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-900">
+                      {poster ? (
+                        <img src={poster} alt={title} className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[9px] text-slate-500">No</div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="cp-chip">#{index + 1}</span>
+                        <span className="truncate text-[11px] font-semibold text-slate-400">{item.favoriteCount} lượt yêu thích</span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-sm font-semibold text-white">{title}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">{episodeLabel || formatRelativeTime(item.latestFavoritedAt)}</p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
@@ -224,7 +385,7 @@ export function AccountHubPage() {
                     {cloudStatusLabel}
                   </span>
                   <span className="cp-chip">
-                    {user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ là chính"}
+                    {isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ/cache"}
                   </span>
                 </div>
               </div>
@@ -347,7 +508,9 @@ export function AccountHubPage() {
             <p className="mt-2 text-sm text-slate-300">
               {!user && runtimeStatus?.config.device === "android"
                 ? "Android guest chỉ giữ yêu thích cục bộ. Badge tập mới và feed phim đã lưu sẽ bật lại sau khi bạn đăng nhập."
-                : "Khi đã đăng nhập, app có thể dùng thư viện cá nhân để dựng tín hiệu tập mới và các nhịp đồng bộ liên quan."}
+                : isAndroidCloudAuthoritative
+                  ? "Khi đã đăng nhập trên Android, lịch sử xem, yêu thích và watchlist lấy cloud làm nguồn chính; cache thiết bị chỉ dùng để mở nhanh và fallback khi mạng lỗi."
+                  : "Khi cloud suy giảm, Android vẫn đọc cache thiết bị nhưng các thay đổi cần đồng bộ lại trước khi được xem là hoàn tất."}
             </p>
             <div className="mt-4 flex flex-wrap gap-2 text-xs">
               <span className="cp-chip">Cloud {runtimeStatus?.config.cloudEnabled ? "bật" : "suy giảm"}</span>

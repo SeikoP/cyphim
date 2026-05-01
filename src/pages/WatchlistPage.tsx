@@ -530,6 +530,327 @@ export function WatchlistPage() {
     );
   }
 
+  if (isAndroidCompact) {
+    const androidNextUpItems = nextUpInsights.length > 0 ? nextUpInsights : [];
+    const androidResumeItems = androidNextUpItems.length > 0 ? [] : resumeFallbackInsights;
+
+    return (
+      <section className="mx-auto w-full max-w-3xl space-y-3 px-3 py-3">
+        <div className={`cp-reveal overflow-hidden p-4 ${UI_CLASSNAMES.sectionPanel}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="cp-title-page">Danh sách xem</h1>
+              <p className="mt-1 line-clamp-1 text-sm text-slate-400">
+                Mở nhanh phim đang chờ, tập mới và list đang dùng.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateCollectionOpen((prev) => !prev)}
+              className="cp-btn cp-btn-primary shrink-0 whitespace-nowrap text-xs"
+            >
+              {createCollectionOpen ? "Đóng" : "Tạo"}
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-4 gap-2">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">List</p>
+              <p className="mt-1 text-lg font-black text-white">{watchlists.length}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Phim</p>
+              <p className="mt-1 text-lg font-black text-white">{totalItems}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Xem</p>
+              <p className="mt-1 text-lg font-black text-white">{totalContinueMovies}</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Mới</p>
+              <p className="mt-1 text-lg font-black text-white">{totalNewEpisodes}</p>
+            </div>
+          </div>
+        </div>
+
+        {statusBanner && (
+          <div
+            className={`cp-panel cp-reveal p-3 text-sm ${
+              statusBanner.tone === "warning"
+                ? "border border-amber-400/25 bg-amber-500/10 text-amber-100"
+                : "border border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
+            }`}
+          >
+            {statusBanner.text}
+          </div>
+        )}
+
+        <div className={`cp-reveal overflow-hidden p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "30ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Next Up</p>
+              <h2 className="cp-title-section mt-1">Nên xem tiếp</h2>
+            </div>
+            <span className="cp-chip">{androidNextUpItems.length || androidResumeItems.length}</span>
+          </div>
+          <div className="mt-3 space-y-2">
+            {androidNextUpItems.length > 0 ? (
+              androidNextUpItems.map((entry) => (
+                <Link
+                  key={`android-next-up-${entry.item.movie_slug}`}
+                  to={entry.ctaHref}
+                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5"
+                >
+                  <div className="h-16 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-900">
+                    {entry.item.poster_url || entry.item.thumb_url ? (
+                      <img src={entry.item.poster_url || entry.item.thumb_url} alt={decodeUnicode(entry.item.movie_name)} className="h-full w-full object-cover" loading="lazy" />
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-1 text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
+                    <p className="mt-1 truncate text-xs text-slate-400">
+                      {entry.hasNewEpisode && entry.latestEpisodeLabel
+                        ? `Có ${entry.latestEpisodeLabel} mới`
+                        : entry.continueItem
+                          ? formatResumeLabel(entry.continueItem)
+                          : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
+                    </p>
+                  </div>
+                  <span className="cp-btn cp-btn-primary shrink-0 px-3 py-2 text-xs">{entry.ctaLabel}</span>
+                </Link>
+              ))
+            ) : androidResumeItems.length > 0 ? (
+              androidResumeItems.map((entry) => (
+                <Link
+                  key={`android-resume-${entry.continueItem.movieSlug}`}
+                  to={entry.ctaHref}
+                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5"
+                >
+                  <div className="h-16 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-900">
+                    {entry.continueItem.posterUrl ? (
+                      <img src={entry.continueItem.posterUrl} alt={decodeUnicode(entry.continueItem.movieName)} className="h-full w-full object-cover" loading="lazy" />
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-1 text-sm font-semibold text-white">{decodeUnicode(entry.continueItem.movieName)}</p>
+                    <p className="mt-1 truncate text-xs text-slate-400">
+                      {entry.hasNewEpisode && entry.latestEpisodeLabel
+                        ? `Có ${entry.latestEpisodeLabel} mới`
+                        : `${formatEpisodeLabel(entry.continueItem.episodeName)} · ${formatResumeLabel(entry.continueItem)}`}
+                    </p>
+                  </div>
+                  <span className="cp-btn cp-btn-primary shrink-0 px-3 py-2 text-xs">{entry.ctaLabel}</span>
+                </Link>
+              ))
+            ) : (
+              <p className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+                Chưa có phim nào đủ tín hiệu để ưu tiên ngay.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {createCollectionOpen && (
+          <div className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "45ms" }}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="cp-eyebrow">Tạo nhanh</p>
+                <h2 className="cp-title-section mt-1">Danh sách mới</h2>
+              </div>
+              <span className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(createAccent)}`}>
+                {createIcon}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              <input value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Tên danh sách" className="cp-input h-11 px-3 text-sm" />
+              <input value={createDescription} onChange={(event) => setCreateDescription(event.target.value)} placeholder="Mô tả ngắn" className="cp-input h-11 px-3 text-sm" />
+              <div className="cp-android-chip-row">
+                {WATCHLIST_ICONS.slice(0, 6).map((icon) => (
+                  <button
+                    key={icon}
+                    type="button"
+                    onClick={() => setCreateIcon(icon)}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border text-lg transition ${
+                      createIcon === icon ? "border-cinema-accent/60 bg-cinema-accent/12 text-white" : "border-white/10 bg-white/[0.03] text-slate-300"
+                    }`}
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => void onCreateWatchlist()} className="cp-btn cp-btn-primary min-h-11 w-full justify-center text-sm">
+                Tạo danh sách
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "60ms" }}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="cp-eyebrow">Collections</p>
+              <h2 className="cp-title-section mt-1">Chọn list</h2>
+            </div>
+            <span className="cp-chip">{watchlists.length}</span>
+          </div>
+          <div className="cp-android-chip-row mt-3">
+            {watchlists.map((watchlist, index) => {
+              const active = activeWatchlist?.id === watchlist.id;
+              const itemCount = itemsByList[watchlist.id]?.length || 0;
+              return (
+                <button
+                  key={watchlist.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveWatchlistId(watchlist.id);
+                    setSearchParams((prev) => {
+                      const next = new URLSearchParams(prev);
+                      next.set("list", watchlist.id);
+                      return next;
+                    });
+                  }}
+                  className={`min-w-[180px] rounded-2xl border p-3 text-left transition ${
+                    active ? "border-cinema-accent/45 bg-cinema-accent/10" : "border-white/10 bg-white/[0.03]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className={`flex h-9 w-9 items-center justify-center rounded-xl border ${getWatchlistAccentClass(watchlist.accent)}`}>
+                      {getWatchlistDisplayIcon(watchlist, index)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-white">{watchlist.name}</span>
+                      <span className="block text-xs text-slate-400">{itemCount} phim</span>
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {activeWatchlist && (
+          <div className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "90ms" }}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border ${getWatchlistAccentClass(activeWatchlist.accent)}`}>
+                    {activeWatchlist.icon || "🎬"}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-lg font-semibold text-white">{activeWatchlist.name}</h2>
+                    <p className="mt-0.5 truncate text-xs text-slate-400">{activeItems.length} phim · {activeWatchlist.is_private ? "Riêng tư" : "Có thể chia sẻ"}</p>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode((mode) => (mode === "organize" ? "browse" : "organize"))}
+                className={`cp-btn whitespace-nowrap text-xs ${workspaceMode === "organize" ? "cp-btn-primary" : "cp-btn-ghost"}`}
+              >
+                {workspaceMode === "organize" ? "Xem" : "Quản lý"}
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <input
+                value={workspaceSearch}
+                onChange={(event) => setWorkspaceSearch(event.target.value)}
+                placeholder="Tìm trong list..."
+                className="cp-input h-11 min-w-0 flex-1 px-3 text-sm"
+              />
+              <button type="button" onClick={() => void onShareWatchlist(activeWatchlist)} className="cp-btn cp-btn-ghost h-11 shrink-0 px-3 text-xs">
+                Chia sẻ
+              </button>
+            </div>
+
+            {workspaceMode === "organize" && (
+              <div className="mt-3 space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                {activeWatchlist.list_type !== "system" && (
+                  <div className="grid gap-2">
+                    <input value={editName} onChange={(event) => setEditName(event.target.value)} className="cp-input h-10 px-3 text-sm" aria-label="Tên collection" />
+                    <input value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="cp-input h-10 px-3 text-sm" aria-label="Mô tả collection" />
+                    <button type="button" onClick={() => void onApplyCollectionEdit()} className="cp-btn cp-btn-primary min-h-10 justify-center text-xs">
+                      Lưu thông tin
+                    </button>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="cp-chip">{selectedMovieSlugs.length} mục đang chọn</span>
+                  <select value={bulkTargetWatchlistId} onChange={(event) => setBulkTargetWatchlistId(event.target.value)} className="cp-select min-h-10 flex-1 text-sm">
+                    <option value="">Collection đích</option>
+                    {watchlists.filter((watchlist) => watchlist.id !== activeWatchlist.id).map((watchlist) => (
+                      <option key={watchlist.id} value={watchlist.id}>{watchlist.name}</option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={() => void onBulkMove(false)} className="cp-btn cp-btn-primary text-xs" disabled={!bulkTargetWatchlistId || selectedMovieSlugs.length === 0}>
+                    Chuyển
+                  </button>
+                  <button type="button" onClick={() => void onBulkRemove()} className="cp-btn cp-btn-ghost text-xs" disabled={selectedMovieSlugs.length === 0}>
+                    Bỏ
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loading ? (
+              <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">Đang tải...</div>
+            ) : visibleInsights.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+                Danh sách này chưa có phim phù hợp với bộ lọc hiện tại.
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                {visibleInsights.map((entry, index) => {
+                  const title = decodeUnicode(entry.item.movie_name);
+                  const poster = entry.item.poster_url || entry.item.thumb_url;
+                  const activeSelection = selectedMovieSlugs.includes(entry.item.movie_slug);
+                  return (
+                    <div key={entry.item.id} className="relative">
+                      <Link
+                        to={entry.ctaHref}
+                        className="group block overflow-hidden rounded-2xl border border-white/10 bg-slate-950"
+                        style={{ animationDelay: `${120 + index * 20}ms` }}
+                        aria-label={title}
+                      >
+                        <div className="relative aspect-[2/3]">
+                          {poster ? (
+                            <img src={poster} alt={title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
+                          ) : (
+                            <div className="h-full w-full bg-white/[0.04]" />
+                          )}
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2.5">
+                            <p className="line-clamp-2 text-sm font-semibold leading-snug text-white">{title}</p>
+                            <p className="mt-1 truncate text-[11px] text-slate-300">
+                              {entry.hasNewEpisode && entry.latestEpisodeLabel
+                                ? entry.latestEpisodeLabel
+                                : entry.continueItem
+                                  ? formatResumeLabel(entry.continueItem)
+                                  : formatRelativeDate(entry.item.saved_at || entry.item.added_at)}
+                            </p>
+                          </div>
+                        </div>
+                      </Link>
+                      {workspaceMode === "organize" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectedMovie(entry.item.movie_slug)}
+                          className={`absolute right-2 top-2 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                            activeSelection ? "border-cinema-accent/60 bg-cinema-accent text-white" : "border-white/20 bg-black/70 text-white"
+                          }`}
+                        >
+                          {activeSelection ? "Đã chọn" : "Chọn"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-8">
       <div className={`cp-reveal overflow-hidden p-5 sm:p-6 ${UI_CLASSNAMES.sectionPanel}`}>

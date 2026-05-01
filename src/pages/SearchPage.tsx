@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useSettings } from "../contexts/SettingsContext";
@@ -12,10 +11,8 @@ import {
 } from "../lib/android-navigation";
 import {
   useAndroidDiscoverySession,
-  type AndroidDiscoverySearchType,
   type AndroidDiscoverySourceKind,
 } from "../lib/android-discovery-session";
-import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
 import { buildCatalogBrowseHref } from "../services/personalization";
@@ -43,12 +40,6 @@ const TYPE_TABS: { key: FilterType; label: string }[] = [
 
 const SEARCH_SUGGESTIONS = ["One Piece", "Detective Conan", "Breaking Bad", "Anime", "Trung Quốc"];
 
-const SEARCH_SORT_OPTIONS: Array<{ value: SortBy; label: string }> = [
-  { value: "lien-quan", label: "Liên quan nhất" },
-  { value: "moi-nhat", label: "Mới nhất" },
-  { value: "ten-az", label: "Tên A→Z" },
-];
-
 interface SearchPageProps {
   androidDiscoveryPreset?: {
     title?: string;
@@ -68,22 +59,6 @@ function getMovieDisplayYear(movie: Movie): string {
   return "";
 }
 
-function mapSessionSortToView(sortField: string, sortType: string): SortBy {
-  if (sortType === "asc") return "ten-az";
-  if (sortField === "year" || sortField === "_id") return "moi-nhat";
-  return "lien-quan";
-}
-
-function mapViewSortToSession(sortBy: SortBy) {
-  if (sortBy === "ten-az") {
-    return { sortField: "modified.time" as const, sortType: "asc" as const };
-  }
-  if (sortBy === "moi-nhat") {
-    return { sortField: "year" as const, sortType: "desc" as const };
-  }
-  return { sortField: "modified.time" as const, sortType: "desc" as const };
-}
-
 export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const [params] = useSearchParams();
   const keyword = androidDiscoveryPreset?.keyword ?? (params.get("keyword") || "");
@@ -94,7 +69,6 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [desktopActiveType, setDesktopActiveType] = useState<FilterType>("tat-ca");
   const [desktopSortBy, setDesktopSortBy] = useState<SortBy>("lien-quan");
-  const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const navigate = useNavigate();
   const location = useLocation();
   const runtimeStatus = useRuntimeStatus();
@@ -118,20 +92,16 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     [location]
   );
 
-  const {
-    session,
-    patchSession,
-    clearUnlocked,
-  } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
+  const { patchSession } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (androidDiscoveryPreset?.keyword ? "keyword" : "search"),
     keyword,
   });
 
-  const activeType = (isAndroidCompact ? session.searchType : desktopActiveType) as FilterType;
-  const sortBy = isAndroidCompact ? mapSessionSortToView(session.sortField, session.sortType) : desktopSortBy;
-  const yearFilter = isAndroidCompact ? session.year : "";
-  const categoryFilter = isAndroidCompact ? session.category : "";
-  const countryFilter = isAndroidCompact ? session.country : "";
+  const activeType = isAndroidCompact ? "tat-ca" : desktopActiveType;
+  const sortBy = isAndroidCompact ? "lien-quan" : desktopSortBy;
+  const yearFilter = "";
+  const categoryFilter = "";
+  const countryFilter = "";
 
   useEffect(() => {
     setInputKeyword(keyword);
@@ -233,24 +203,6 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     .slice(0, 6);
   const visibleTypeTabs = isAndroidCompact ? TYPE_TABS.filter((tab) => tab.key !== "hoat-hinh") : TYPE_TABS;
   const searchIntent = keyword.trim();
-  const activeFilterCount = [yearFilter, categoryFilter, countryFilter].filter(Boolean).length;
-  const activeSearchTypeLabel = visibleTypeTabs.find((tab) => tab.key === activeType)?.label || "Tất cả";
-  const activeSearchFilterLabels = [
-    yearFilter ? `Năm ${yearFilter}` : "",
-    categoryOptions.find((item) => item.slug === categoryFilter)?.name || "",
-    countryOptions.find((item) => item.slug === countryFilter)?.name || "",
-  ].filter(Boolean) as string[];
-  const searchSessionTitle = searchIntent ? `Kết quả cho "${searchIntent}"` : "Khám phá theo tên phim";
-  const searchSessionSummary = searchIntent
-    ? activeFilterCount > 0 || activeType !== "tat-ca"
-      ? `Đã giữ lại ${filtered.length}/${movies.length} kết quả theo ${[activeSearchTypeLabel !== "Tất cả" ? activeSearchTypeLabel : "", ...activeSearchFilterLabels].filter(Boolean).join(" · ")}.`
-      : `Đang hiện ${filtered.length} kết quả gần nhất để bạn mở phim nhanh.`
-    : "Gõ tên phim nếu đã biết đích, hoặc dùng quick filters để đi vào đúng nhánh xem.";
-  const searchSessionChips = [
-    `${filtered.length} kết quả`,
-    activeSearchTypeLabel,
-    ...activeSearchFilterLabels,
-  ];
   const resultLabel = searchIntent ? `"${searchIntent}"` : "không có từ khóa";
   const heroSummary = isAndroidCompact
     ? "Nhập tên phim để mở nhanh. Lọc sâu và dạo theo gu được giữ ở khu Khám phá."
@@ -260,126 +212,20 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     : "Tìm kiếm dùng để tới đích nhanh. Khám phá là nơi bạn đi vòng, đổi gu, lọc theo quốc gia, thể loại, năm và nhịp cập nhật như đang dạo một thư viện phim.";
 
   const androidTitle = androidDiscoveryPreset?.title || "Khám phá phim";
-  const androidSummary = androidDiscoveryPreset?.summary || "Tìm theo tên, đổi loại phim, rồi siết thêm bộ lọc trong cùng một màn hình.";
-  const isMobileSheetOpen = isAndroidCompact && mobileSheetState !== "closed";
-  const closeMobileSheet = () => setMobileSheetState("closed");
-  const heroMovie = filtered[0] ?? movies[0] ?? null;
-  const heroPosterUrl = heroMovie ? getPosterUrl(heroMovie) : "";
-  const heroMeta = [
-    searchIntent ? `${movies.length} kết quả gốc` : "Theo tên phim",
-    activeSearchTypeLabel !== "Tất cả" ? activeSearchTypeLabel : "",
-    activeFilterCount > 0 ? `${activeFilterCount} bộ lọc` : "",
-  ].filter(Boolean) as string[];
-  const dynamicSuggestions = useMemo(() => {
-    if (searchIntent && movies.length > 0) {
-      const topCategories = Array.from(new Map(
-        movies.flatMap((movie) => (movie.category || []).map((item) => [item.slug, item.name] as const))
-      ).entries()).slice(0, 2);
-      const topCountries = Array.from(new Map(
-        movies.flatMap((movie) => (movie.country || []).map((item) => [item.slug, item.name] as const))
-      ).entries()).slice(0, 2);
-      const yearCandidates = Array.from(new Set(movies.map((movie) => getMovieDisplayYear(movie)).filter(Boolean))).sort((a, b) => Number(b) - Number(a));
-      return [
-        ...topCategories.map(([slug, name]) => ({
-          label: name,
-          onClick: () => patchSession({ category: slug }),
-        })),
-        ...topCountries.map(([slug, name]) => ({
-          label: name,
-          onClick: () => patchSession({ country: slug }),
-        })),
-        ...(yearCandidates[0]
-          ? [{
-              label: `Năm ${yearCandidates[0]}`,
-              onClick: () => patchSession({ year: yearCandidates[0] }),
-            }]
-          : []),
-      ];
-    }
-
-    return [
-      ...featuredCategories.slice(0, 2).map((item) => ({
-        label: item.name,
-        onClick: () => navigate(`/the-loai/${item.slug}`),
-      })),
-      ...featuredCountries.slice(0, 2).map((item) => ({
-        label: item.name,
-        onClick: () => navigate(`/quoc-gia/${item.slug}`),
-      })),
-      ...SEARCH_SUGGESTIONS.slice(0, 2).map((item) => ({
-        label: item,
-        onClick: () => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`),
-      })),
-    ].slice(0, 5);
-  }, [featuredCategories, featuredCountries, movies, navigate, patchSession, searchIntent]);
-
-  const activeFilterNodes = (activeType !== "tat-ca" || activeFilterCount > 0) ? (
-    <div className="flex flex-wrap gap-2">
-      {activeType !== "tat-ca" && (
-        <button
-          type="button"
-          onClick={() => patchSession({ searchType: "tat-ca" })}
-          className="cp-chip cp-chip-active"
-        >
-          {activeSearchTypeLabel} ×
-        </button>
-      )}
-      {yearFilter && (
-        <button type="button" onClick={() => patchSession({ year: "" })} className="cp-chip cp-chip-active">
-          Năm {yearFilter} ×
-        </button>
-      )}
-      {categoryFilter && (
-        <button type="button" onClick={() => patchSession({ category: "" })} className="cp-chip cp-chip-active">
-          {categoryOptions.find((item) => item.slug === categoryFilter)?.name || categoryFilter} ×
-        </button>
-      )}
-      {countryFilter && (
-        <button type="button" onClick={() => patchSession({ country: "" })} className="cp-chip cp-chip-active">
-          {countryOptions.find((item) => item.slug === countryFilter)?.name || countryFilter} ×
-        </button>
-      )}
-      <button type="button" onClick={clearUnlocked} className="cp-chip cp-chip-reset">
-        Xóa lọc
-      </button>
-    </div>
-  ) : null;
+  const androidSummary = androidDiscoveryPreset?.summary || "Chỉ nhập tên phim để mở nhanh. Bộ lọc sâu nằm ở luồng Khám phá.";
 
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, defaultCatalogHref));
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
+    <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>
       {isAndroidCompact ? (
         <AndroidDiscoveryShell
-          eyebrow="Khám phá"
           title={androidTitle}
           summary={androidSummary}
-          heroPosterUrl={heroPosterUrl}
-          heroMeta={heroMeta}
           searchValue={inputKeyword}
           onSearchChange={setInputKeyword}
           onSearchSubmit={onSubmit}
-          suggestions={dynamicSuggestions}
-          controls={(
-            <div className="cp-android-control-row">
-              <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                Loại: {activeSearchTypeLabel}
-              </button>
-              <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                {activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : "Lọc"}
-              </button>
-              <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                Sắp xếp
-              </button>
-            </div>
-          )}
-          sessionTitle={searchSessionTitle}
-          sessionSummary={searchSessionSummary}
-          sessionChips={searchSessionChips}
-          activeFilters={activeFilterNodes}
-        >
-          <div />
-        </AndroidDiscoveryShell>
+        />
       ) : (
         <div className="cp-search-hero cp-reveal">
           <div className="cp-search-hero__backdrop" aria-hidden="true" />
@@ -514,7 +360,9 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
                 </Link>
               </div>
             ) : (
-              <span className="cp-chip cp-chip-soft">Đang dùng session Android</span>
+              <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-sm">
+                Mở khám phá
+              </Link>
             )}
           </div>
 
@@ -543,7 +391,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
               Không có phim nào khớp với nhóm kết quả hiện tại.
             </div>
           ) : (
-            <div className={`grid gap-3 ${isAndroidCompact ? "grid-cols-1" : "sm:grid-cols-2 2xl:grid-cols-3"}`}>
+            <div className={`grid gap-3 ${isAndroidCompact ? "cp-android-discovery-result-list grid-cols-1" : "sm:grid-cols-2 2xl:grid-cols-3"}`}>
               {filtered.map((movie) => {
                 const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
                 const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
@@ -619,110 +467,8 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
       {!keyword.trim() && (
         <div className="cp-search-empty px-4 py-8 text-center text-slate-400">
           <p className="mb-3 text-4xl">⌕</p>
-          <p className="text-sm">Nhập tên phim để bắt đầu, rồi tinh tiếp bằng loại phim, bộ lọc hoặc sắp xếp ngay trên cùng màn.</p>
+          <p className="text-sm">Nhập tên phim để bắt đầu. Nếu muốn lọc sâu, mở luồng Khám phá.</p>
         </div>
-      )}
-
-      {isMobileSheetOpen && (
-        <AndroidBottomSheet
-          eyebrow="Android discovery"
-          title={mobileSheetState === "type" ? "Loại phim" : mobileSheetState === "sort" ? "Sắp xếp kết quả" : "Lọc kết quả"}
-          ariaLabel="Bộ điều khiển khám phá"
-          onClose={closeMobileSheet}
-        >
-            {mobileSheetState === "type" && (
-              <div className="space-y-2">
-                {visibleTypeTabs.map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => {
-                      patchSession({ searchType: tab.key as AndroidDiscoverySearchType });
-                      closeMobileSheet();
-                    }}
-                    className={`cp-android-sheet-option ${activeType === tab.key ? "is-active" : ""}`}
-                  >
-                    <span>{tab.label}</span>
-                    <span>{typeCounts[tab.key]} phim</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {mobileSheetState === "sort" && (
-              <div className="space-y-2">
-                {SEARCH_SORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => {
-                      patchSession(mapViewSortToSession(option.value));
-                      closeMobileSheet();
-                    }}
-                    className={`cp-android-sheet-option ${sortBy === option.value ? "is-active" : ""}`}
-                  >
-                    <span>{option.label}</span>
-                    <span>{sortBy === option.value ? "Đang dùng" : "Chọn"}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {mobileSheetState === "filters" && (
-              <div className="space-y-3">
-                <select
-                  value={yearFilter}
-                  onChange={(event) => patchSession({ year: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo năm"
-                >
-                  <option value="">Tất cả năm</option>
-                  {Array.from(new Set(movies.map((movie) => getMovieDisplayYear(movie)).filter(Boolean))).sort((a, b) => Number(b) - Number(a)).map((yearOption) => (
-                    <option key={yearOption} value={yearOption}>
-                      {yearOption}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={categoryFilter}
-                  onChange={(event) => patchSession({ category: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo thể loại"
-                >
-                  <option value="">Tất cả thể loại</option>
-                  {categoryOptions.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={countryFilter}
-                  onChange={(event) => patchSession({ country: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo quốc gia"
-                >
-                  <option value="">Tất cả quốc gia</option>
-                  {countryOptions.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex gap-2">
-                  <button type="button" onClick={clearUnlocked} className="cp-btn cp-btn-ghost flex-1 justify-center">
-                    Xóa lọc
-                  </button>
-                  <button type="button" onClick={closeMobileSheet} className="cp-btn cp-btn-primary flex-1 justify-center">
-                    Xong
-                  </button>
-                </div>
-              </div>
-            )}
-        </AndroidBottomSheet>
       )}
     </section>
   );

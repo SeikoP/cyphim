@@ -6,7 +6,6 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
-import { MovieCard } from "../components/MovieCard";
 import { useSettings } from "../contexts/SettingsContext";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -65,6 +64,15 @@ function getSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): strin
   return sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất";
 }
 
+function getAndroidMovieTypeLabel(movie: Movie): string {
+  const categorySlugs = (movie.category || []).map((item) => item.slug);
+  if (categorySlugs.includes("hoat-hinh")) return "Hoạt hình";
+  const episodeCount = movie.total_episodes ?? 0;
+  const currentEpisode = String(movie.current_episode || movie.episode_current || "").toLowerCase();
+  if (episodeCount === 1 || currentEpisode.includes("full")) return "Phim lẻ";
+  return "Phim bộ";
+}
+
 interface CatalogPageProps {
   androidDiscoveryPreset?: {
     title?: string;
@@ -76,7 +84,30 @@ interface CatalogPageProps {
   };
 }
 
-const DISCOVERY_SUGGESTIONS = ["One Piece", "Phim bộ Hàn", "Phim lẻ mới", "Anime", "Trung Quốc"];
+function AndroidCatalogMovieRow({ movie }: { movie: Movie }) {
+  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
+  const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
+  const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
+  const year = getMovieDisplayYear(movie);
+  const country = movie.country?.[0]?.name || "";
+  const category = movie.category?.[0]?.name || "";
+  const typeLabel = getAndroidMovieTypeLabel(movie);
+  const meta = [episode || year, country || category].filter(Boolean).join(" · ");
+
+  return (
+    <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-result group">
+      <div className="cp-android-discovery-result__poster">
+        <img src={getPosterUrl(movie)} alt={title} loading="lazy" />
+      </div>
+      <span className="cp-android-discovery-result__type">{typeLabel}</span>
+      <div className="cp-android-discovery-result__body">
+        <h3>{title}</h3>
+        <p>{meta || origin || "Mở phim"}</p>
+      </div>
+      <span className="cp-android-discovery-result__open">Mở</span>
+    </Link>
+  );
+}
 
 export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const { settings } = useSettings();
@@ -96,7 +127,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
 
   const forcedFilters = androidDiscoveryPreset?.forcedFilters;
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
-  const { session, patchSession, clearUnlocked, clearAll } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
+  const { session, patchSession, clearUnlocked } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
     listType: androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"),
     sortField: (searchParams.get("sort_field") as OPhimSortField | null) || "modified.time",
@@ -443,6 +474,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     countryOptions.find((item) => item.slug === country)?.name,
     year ? `Năm ${year}` : "",
   ].filter(Boolean) as string[];
+  const androidFilterSummary = activeFilterLabels.length > 0 ? activeFilterLabels.join(" · ") : "Đang duyệt rộng";
   const catalogSummary = isAndroidCompact
     ? "Vào thẳng các lối duyệt nhanh theo gu rồi tinh tiếp bằng chip thể loại, quốc gia và năm."
     : "Đi theo nhịp thư viện điện ảnh: chọn một lối vào hợp gu, rồi tinh bằng quốc gia, thể loại và năm phát hành thay vì bắt đầu từ một ô tìm kiếm trống.";
@@ -474,98 +506,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return `${pathname}?${next.toString()}`;
   }, [androidDiscoveryPreset, category, country, listType, sortField, sortType, year]);
   const androidTitle = androidDiscoveryPreset?.title || LIST_TYPE_LABELS[listType];
-  const androidSummary = androidDiscoveryPreset?.summary || "Tìm theo tên nếu đã biết phim, hoặc đổi loại, lọc và sắp xếp ngay trong cùng luồng khám phá.";
   const isForcedCategory = Boolean(forcedFilters?.category);
   const isForcedCountry = Boolean(forcedFilters?.country);
-  const discoverySessionSummary = activeFilterLabels.length > 0
-    ? `Bạn đang thu hẹp theo ${activeFilterLabels.join(" · ")}.`
-    : "Đang duyệt rộng để quét nhanh nhiều phim hơn.";
-  const discoverySessionChips = [
-    `Sắp xếp: ${sortLabel}`,
-    `Trang ${page}/${totalPages}`,
-    ...activeFilterLabels,
-  ];
-  const heroMeta = [
-    LIST_TYPE_LABELS[listType],
-    activeFilterCount > 0 ? `${activeFilterCount} bộ lọc` : "",
-    movies.length > 0 ? `${movies.length} phim / trang` : "",
-  ].filter(Boolean) as string[];
-  const dynamicSuggestions = useMemo(() => {
-    const topCategories = categoryOptions
-      .filter((item) => FEATURED_CATEGORY_SLUGS.includes(item.slug))
-      .filter((item) => item.slug !== category)
-      .slice(0, 2)
-      .map((item) => ({
-        label: item.name,
-        onClick: () => patchSession({ category: item.slug }),
-      }));
-    const topCountries = countryOptions
-      .filter((item) => FEATURED_COUNTRY_SLUGS.includes(item.slug))
-      .filter((item) => item.slug !== country)
-      .slice(0, 2)
-      .map((item) => ({
-        label: item.name,
-        onClick: () => patchSession({ country: item.slug }),
-      }));
-    const newestYear = String(new Date().getFullYear());
-    const newestChip = year !== newestYear
-      ? [{ label: `Năm ${newestYear}`, onClick: () => patchSession({ year: newestYear }) }]
-      : [];
-
-    return [
-      ...topCategories,
-      ...topCountries,
-      ...newestChip,
-    ].slice(0, 5);
-  }, [category, categoryOptions, country, countryOptions, patchSession, year]);
-  const activeFilterNodes = activeFilterCount > 0 ? (
-    <div className="flex flex-wrap gap-2">
-      {category && (
-        <button
-          type="button"
-          onClick={() => {
-            if (!isForcedCategory) patchSession({ category: "" });
-          }}
-          disabled={isForcedCategory}
-          className={`cp-chip ${isForcedCategory ? "cp-chip-locked" : "cp-chip-active"}`}
-        >
-          {categoryOptions.find((item) => item.slug === category)?.name || category}
-          {isForcedCategory ? " · khóa" : " ×"}
-        </button>
-      )}
-      {country && (
-        <button
-          type="button"
-          onClick={() => {
-            if (!isForcedCountry) patchSession({ country: "" });
-          }}
-          disabled={isForcedCountry}
-          className={`cp-chip ${isForcedCountry ? "cp-chip-locked" : "cp-chip-active"}`}
-        >
-          {countryOptions.find((item) => item.slug === country)?.name || country}
-          {isForcedCountry ? " · khóa" : " ×"}
-        </button>
-      )}
-      {year && (
-        <button type="button" onClick={() => patchSession({ year: "" })} className="cp-chip cp-chip-active">
-          Năm {year} ×
-        </button>
-      )}
-      <button type="button" onClick={clearFilters} className="cp-chip cp-chip-reset">
-        Xóa lọc
-      </button>
-      {(isForcedCategory || isForcedCountry) && (
-        <button type="button" onClick={clearAll} className="cp-chip cp-chip-soft">
-          Reset phiên
-        </button>
-      )}
-    </div>
-  ) : null;
-
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, browseRootHref));
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
+    <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>
       {!isAndroidCompact && (
       <div className="cp-detail-section cp-reveal mb-4 overflow-hidden p-0">
         <div className="relative isolate">
@@ -897,9 +843,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             <>
               <AndroidDiscoveryShell
                 title={androidTitle}
-                summary={androidSummary}
-                heroPosterUrl={spotlightMovie ? getPosterUrl(spotlightMovie) : ""}
-                heroMeta={heroMeta}
+                summary={`${LIST_TYPE_LABELS[listType]} · ${movies.length} phim · Trang ${page}/${totalPages}`}
                 searchValue={searchKeyword}
                 onSearchChange={(value) => patchSession({ keyword: value })}
                 onSearchSubmit={(event) => {
@@ -909,66 +853,73 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   patchSession({ keyword: next });
                   navigate(`/tim-kiem?keyword=${encodeURIComponent(next)}`);
                 }}
-                suggestions={dynamicSuggestions.length > 0 ? dynamicSuggestions : DISCOVERY_SUGGESTIONS.map((item) => ({
-                  label: item,
-                  onClick: () => navigate(`/tim-kiem?keyword=${encodeURIComponent(item)}`),
-                }))}
-                controls={(
-                  <div className="cp-android-control-row">
-                    <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                      Loại: {LIST_TYPE_LABELS[listType]}
-                    </button>
-                    <button type="button" onClick={() => setMobileSheetState("filters")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                      {activeFilterCount > 0 ? `Lọc (${activeFilterCount})` : "Lọc"}
-                    </button>
-                    <button type="button" onClick={() => setMobileSheetState("sort")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
-                      Sắp xếp
-                    </button>
-                  </div>
-                )}
-                sessionTitle={androidTitle}
-                sessionSummary={discoverySessionSummary}
-                sessionChips={discoverySessionChips}
-                activeFilters={activeFilterNodes}
-              >
-                <div />
-              </AndroidDiscoveryShell>
+              />
             </>
           )}
 
-          <div className={`cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4 ${isAndroidCompact ? "cp-android-discovery-inlinebar" : ""}`} style={{ animationDelay: "60ms" }}>
-            <div>
-              <p className="text-sm text-slate-300">
-                Trang <span className="font-semibold text-white">{page}</span> / {totalPages}
-                {movies.length > 0 && <span className="text-slate-500"> · {movies.length} phim trong lượt duyệt này</span>}
-              </p>
-              {!isAndroidCompact && activeFilterLabels.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {activeFilterLabels.map((item) => (
-                    <span key={item} className="cp-chip">{item}</span>
-                  ))}
-                </div>
-              )}
+          {isAndroidCompact ? (
+            <div className="cp-android-browse-pager cp-reveal" style={{ animationDelay: "60ms" }}>
+              <div className="cp-android-browse-pager__copy">
+                <span>{LIST_TYPE_LABELS[listType]}</span>
+                <strong>Trang {page}/{totalPages}</strong>
+                <p>{movies.length > 0 ? `${movies.length} phim trong lượt duyệt` : "Sẵn sàng tải lượt duyệt"}</p>
+              </div>
+              <div className="cp-android-browse-pager__actions" aria-label="Chuyển trang">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
+                  className="cp-android-page-button"
+                  aria-label="Trang trước"
+                >
+                  Trước
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setFilterParams({ page: String(page + 1) })}
+                  className="cp-android-page-button cp-android-page-button--next"
+                  aria-label="Trang sau"
+                >
+                  Sau
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-                className="cp-btn cp-btn-ghost text-sm"
-              >
-                Trước
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setFilterParams({ page: String(page + 1) })}
-                className="cp-btn cp-btn-ghost text-sm"
-              >
-                Sau
-              </button>
+          ) : (
+            <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
+              <div>
+                <p className="text-sm text-slate-300">
+                  Trang <span className="font-semibold text-white">{page}</span> / {totalPages}
+                  {movies.length > 0 && <span className="text-slate-500"> · {movies.length} phim trong lượt duyệt này</span>}
+                </p>
+                {activeFilterLabels.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {activeFilterLabels.map((item) => (
+                      <span key={item} className="cp-chip">{item}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
+                  className="cp-btn cp-btn-ghost text-sm"
+                >
+                  Trước
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setFilterParams({ page: String(page + 1) })}
+                  className="cp-btn cp-btn-ghost text-sm"
+                >
+                  Sau
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {loading && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -987,21 +938,41 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           )}
 
           {!loading && movies.length > 0 && (
-            <div className="cp-catalog-gallery">
+            <div className={`cp-catalog-gallery ${isAndroidCompact ? "cp-catalog-gallery--android" : ""}`}>
               <div className="cp-catalog-gallery__head">
-                <div>
-                  <p className="cp-eyebrow">Danh sách đang hiển thị</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">Kho phim của lượt duyệt này</h2>
-                </div>
-                <div className="cp-catalog-gallery__meta">
-                  <span>{movies.length} phim</span>
-                  <span>{LIST_TYPE_LABELS[listType]}</span>
-                </div>
+                {isAndroidCompact ? (
+                  <div className="cp-android-gallery-head">
+                    <div className="cp-android-gallery-head__top">
+                      <h2>Phim trong lượt duyệt</h2>
+                      <button
+                        type="button"
+                        onClick={() => setMobileSheetState("filters")}
+                        className="cp-btn cp-btn-primary cp-android-gallery-filter-button"
+                      >
+                        Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+                      </button>
+                    </div>
+                    <p className="cp-android-gallery-summary">
+                      {movies.length} phim · {sortLabel} · {androidFilterSummary}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <p className="cp-eyebrow">Danh sách đang hiển thị</p>
+                      <h2 className="mt-1 text-xl font-semibold text-white">Kho phim của lượt duyệt này</h2>
+                    </div>
+                    <div className="cp-catalog-gallery__meta">
+                      <span>{movies.length} phim</span>
+                      <span>{LIST_TYPE_LABELS[listType]}</span>
+                    </div>
+                  </>
+                )}
               </div>
               {isAndroidCompact ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="cp-android-discovery-result-list">
                   {movies.map((movie) => (
-                    <MovieCard key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} compact />
+                    <AndroidCatalogMovieRow key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
                   ))}
                 </div>
               ) : (
@@ -1052,7 +1023,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       {isMobileSheetOpen && (
         <AndroidBottomSheet
           eyebrow="Android browse"
-          title={mobileSheetState === "type" ? "Chọn luồng duyệt" : mobileSheetState === "sort" ? "Sắp xếp danh sách" : "Lọc danh sách"}
+          title={mobileSheetState === "type" ? "Chọn luồng duyệt" : mobileSheetState === "sort" ? "Sắp xếp danh sách" : "Bộ lọc lượt duyệt"}
           ariaLabel="Bộ điều khiển duyệt phim"
           onClose={closeMobileSheet}
         >
@@ -1108,52 +1079,110 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             )}
 
             {mobileSheetState === "filters" && (
-              <div className="space-y-3">
-                <select
-                  value={year}
-                  onChange={(event) => setFilterParams({ year: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo năm phát hành"
-                >
-                  <option value="">Tất cả năm</option>
-                  {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
-                    <option key={yearOption} value={String(yearOption)}>
-                      {yearOption}
-                    </option>
-                  ))}
-                </select>
+              <div className="cp-android-filter-panel">
+                <section className="cp-android-filter-group" aria-label="Loại phim">
+                  <h3>Loại phim</h3>
+                  <div className="cp-android-filter-option-grid">
+                    {LIST_TYPE_OPTIONS.map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          patchSession({ listType: value });
+                          navigate(`/danh-sach/${value}`);
+                          const next = new URLSearchParams(searchParams);
+                          next.set("page", "1");
+                          setSearchParams(next, { replace: true });
+                        }}
+                        className={`cp-android-filter-option ${listType === value ? "is-active" : ""}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </section>
 
-                <select
-                  value={category}
-                  onChange={(event) => setFilterParams({ category: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo thể loại"
-                  disabled={isForcedCategory}
-                >
-                  <option value="">Tất cả thể loại</option>
-                  {categoryOptions.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+                <section className="cp-android-filter-group" aria-label="Sắp xếp">
+                  <h3>Sắp xếp</h3>
+                  <div className="cp-android-filter-option-grid">
+                    {[
+                      { value: "modified.time:desc", label: "Mới cập nhật" },
+                      { value: "_id:desc", label: "Mới thêm" },
+                      { value: "year:desc", label: "Năm mới nhất" },
+                      { value: "year:asc", label: "Năm cũ nhất" },
+                    ].map((option) => {
+                      const active = `${sortField}:${sortType}` === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => {
+                            const [nextField, nextType] = option.value.split(":");
+                            setFilterParams({ sort_field: nextField, sort_type: nextType });
+                          }}
+                          className={`cp-android-filter-option ${active ? "is-active" : ""}`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
 
-                <select
-                  value={country}
-                  onChange={(event) => setFilterParams({ country: event.target.value })}
-                  className="cp-select"
-                  aria-label="Lọc theo quốc gia"
-                  disabled={isForcedCountry}
-                >
-                  <option value="">Tất cả quốc gia</option>
-                  {countryOptions.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+                <section className="cp-android-filter-group">
+                  <h3>Năm</h3>
+                  <select
+                    value={year}
+                    onChange={(event) => setFilterParams({ year: event.target.value })}
+                    className="cp-select"
+                    aria-label="Lọc theo năm phát hành"
+                  >
+                    <option value="">Tất cả năm</option>
+                    {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                      <option key={yearOption} value={String(yearOption)}>
+                        {yearOption}
+                      </option>
+                    ))}
+                  </select>
+                </section>
 
-                <div className="flex gap-2">
+                <section className="cp-android-filter-group">
+                  <h3>Thể loại</h3>
+                  <select
+                    value={category}
+                    onChange={(event) => setFilterParams({ category: event.target.value })}
+                    className="cp-select"
+                    aria-label="Lọc theo thể loại"
+                    disabled={isForcedCategory}
+                  >
+                    <option value="">Tất cả thể loại</option>
+                    {categoryOptions.map((item) => (
+                      <option key={item.slug} value={item.slug}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </section>
+
+                <section className="cp-android-filter-group">
+                  <h3>Quốc gia</h3>
+                  <select
+                    value={country}
+                    onChange={(event) => setFilterParams({ country: event.target.value })}
+                    className="cp-select"
+                    aria-label="Lọc theo quốc gia"
+                    disabled={isForcedCountry}
+                  >
+                    <option value="">Tất cả quốc gia</option>
+                    {countryOptions.map((item) => (
+                      <option key={item.slug} value={item.slug}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </section>
+
+                <div className="flex gap-2 pt-1">
                   <button type="button" onClick={clearFilters} className="cp-btn cp-btn-ghost flex-1 justify-center">
                     Xóa lọc
                   </button>

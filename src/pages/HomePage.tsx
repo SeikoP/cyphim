@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AndroidThumbActionBar } from "../components/AndroidThumbActionBar";
 import { useSettings } from "../contexts/SettingsContext";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { createAndroidNavigationOrigin, getLocationHref } from "../lib/android-navigation";
@@ -297,7 +296,7 @@ export function HomePage() {
   };
 
   const trendingRows = useMemo(
-    () => trending.slice(0, isAndroidCompact ? 4 : HOME_TRENDING_PREVIEW_LIMIT),
+    () => trending.slice(0, isAndroidCompact ? 6 : HOME_TRENDING_PREVIEW_LIMIT),
     [isAndroidCompact, trending]
   );
   const preferredHomeSpotlight = pickHomeSpotlightSource(settings.home_spotlight_source, continueItems.length, favorites.length);
@@ -446,18 +445,6 @@ export function HomePage() {
           )}
         </div>
 
-        <AndroidThumbActionBar>
-          <button type="button" onClick={() => navigate("/tim-kiem")} className="cp-btn cp-btn-primary justify-center">
-            Tìm phim
-          </button>
-          <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost justify-center">
-            Khám phá
-          </Link>
-          <Link to="/tai-xuong" className="cp-btn cp-btn-ghost justify-center">
-            Tải xuống
-          </Link>
-        </AndroidThumbActionBar>
-
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
           <p className="cp-eyebrow">Tìm nhanh</p>
           <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
@@ -491,9 +478,35 @@ export function HomePage() {
               <p className="cp-eyebrow">Gợi ý nhanh</p>
               <h2 className="cp-title-section mt-1">Đang nổi bật</h2>
             </div>
-            <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-xs">
-              Mở kho phim
+            <Link to="/xep-hang" className="cp-btn cp-btn-ghost whitespace-nowrap text-xs">
+              Bảng xếp hạng
             </Link>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <div className={`flex items-center gap-1 rounded-lg p-1 ${UI_CLASSNAMES.segmented}`}>
+              <button
+                type="button"
+                onClick={() => setTrendingType("tv")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "tv" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
+              >
+                Series
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrendingType("movie")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "movie" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
+              >
+                Phim lẻ
+              </button>
+            </div>
+            <div className="cp-android-chip-row">
+              {QUICK_REGIONS.map((item) => (
+                <button key={item.code || "global"} type="button" onClick={() => setRegion(item.code)} className={regionButtonClass(item.code)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {isTrendingLoading ? (
@@ -504,7 +517,7 @@ export function HomePage() {
             </div>
           ) : trendingRows.length > 0 ? (
             <div className="mt-4 space-y-3">
-              {trendingRows.slice(0, 4).map((movie) => (
+              {trendingRows.slice(0, 6).map((movie) => (
                 <button
                   key={movie.id}
                   type="button"
@@ -575,11 +588,11 @@ export function HomePage() {
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
                   to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin }) : "/lich-su"}
-                  className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
+                  className="cp-btn cp-btn-primary min-h-12 justify-center whitespace-nowrap text-sm"
                 >
-                  {heroContinueSpotlight ? "Xem tiếp" : "Mở lịch sử"}
+                  {heroContinueSpotlight ? "Xem tiếp" : "Lịch sử"}
                 </Link>
-                <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm">
+                <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
                   Khám phá
                 </Link>
               </div>
@@ -723,8 +736,8 @@ export function HomePage() {
                       Mở chi tiết phim
                     </Link>
                   )}
-                  <Link to="/lich-su" className="cp-btn cp-btn-ghost">
-                    Mở lịch sử xem
+                  <Link to="/lich-su" className="cp-btn cp-btn-ghost whitespace-nowrap">
+                    Lịch sử
                   </Link>
                 </div>
                 <div className="cp-home-spotlight-stats mt-5">

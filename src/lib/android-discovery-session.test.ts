@@ -4,6 +4,7 @@ import {
   clearUnlockedAndroidDiscoverySession,
   hydrateAndroidDiscoverySession,
   patchAndroidDiscoverySession,
+  resetAndroidDiscoverySession,
 } from "./android-discovery-session";
 
 describe("android discovery session", () => {
@@ -65,5 +66,28 @@ describe("android discovery session", () => {
     expect(next.searchType).toBe("tat-ca");
     expect(next.category).toBe("phieu-luu");
     expect(next.country).toBe("");
+  });
+
+  it("preserves ranking filters across reset", () => {
+    const next = resetAndroidDiscoverySession({
+      ...DEFAULT_ANDROID_DISCOVERY_SESSION,
+      rankingMediaType: "movie",
+      rankingRegion: "KR",
+      rankingYear: 2026,
+      rankingTimeWindow: "day",
+      rankingSortBy: "vote_average.desc",
+      rankingGenreId: "action",
+      rankingRating: 8,
+      rankingVoteCount: 500,
+    });
+
+    expect(next.rankingMediaType).toBe("movie");
+    expect(next.rankingRegion).toBe("KR");
+    expect(next.rankingYear).toBe(2026);
+    expect(next.rankingTimeWindow).toBe("day");
+    expect(next.rankingSortBy).toBe("vote_average.desc");
+    expect(next.rankingGenreId).toBe("action");
+    expect(next.rankingRating).toBe(8);
+    expect(next.rankingVoteCount).toBe(500);
   });
 });

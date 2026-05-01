@@ -17,7 +17,7 @@ import {
     markGuestImportCompleted,
     readScopedStorageValueForUser,
 } from './account-sync';
-import { withRetry } from './cloud';
+import { withRetry, type LibrarySyncMode } from './cloud';
 
 const SETTINGS_STORAGE_KEY = 'cyphim_user_settings_v1';
 const SETTINGS_PENDING_KEY = 'cyphim_user_settings_pending_v1';
@@ -32,6 +32,10 @@ export interface UserSettingsSyncResult {
     cloudUpdatedAt: string | null;
     didUpdateLocal: boolean;
     didWriteCloud: boolean;
+}
+
+interface UserSettingsSyncOptions {
+    mode?: LibrarySyncMode;
 }
 
 /**
@@ -431,7 +435,8 @@ export async function cloudResetUserSettings(
  * Sync user settings: fetch cloud and merge with local
  * Called during login in AuthContext
  */
-export async function syncUserSettings(userId: string): Promise<UserSettingsSyncResult | null> {
+export async function syncUserSettings(userId: string, options: UserSettingsSyncOptions = {}): Promise<UserSettingsSyncResult | null> {
+    void options;
     if (!userId) return null;
 
     const localSettings = getLocalUserSettings();

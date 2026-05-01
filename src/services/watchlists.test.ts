@@ -5,6 +5,8 @@ import { getScopedStorageKey, setActiveStorageUserId } from "../runtime/storage/
 import type { Movie } from "../types/movie";
 
 const PENDING_KEY = "cyphim_watchlists_pending_ops_v1";
+const WATCHLISTS_KEY = "cyphim_watchlists_v1";
+const WATCHLIST_ITEMS_KEY = "cyphim_watchlist_items_v1";
 
 const {
   authGetUserSpy,
@@ -326,5 +328,44 @@ describe("watchlists sync", () => {
     const pendingAfterRecovery = JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]");
     expect(pendingAfterRecovery).toHaveLength(0);
     expect(state.cloudWatchlists.some((item) => item.name === "Lưu tạm")).toBe(true);
+  });
+
+  it("lets cloud state replace local-only watchlists in authoritative mode", async () => {
+    localStorage.setItem(getScopedStorageKey(WATCHLISTS_KEY), JSON.stringify([
+      {
+        id: "local-only",
+        name: "Local only",
+        description: "",
+        is_private: false,
+        icon: "L",
+        accent: "ember",
+        sort_order: 1,
+        list_type: "custom",
+        created_at: "2026-04-27T10:00:00.000Z",
+        updated_at: "2026-04-27T10:00:00.000Z",
+      },
+    ]));
+    localStorage.setItem(getScopedStorageKey(WATCHLIST_ITEMS_KEY), JSON.stringify([]));
+    state.cloudWatchlists = [
+      {
+        id: "cloud-list",
+        user_id: "user-1",
+        name: "Cloud list",
+        description: "",
+        is_private: false,
+        icon: "C",
+        accent: "ocean",
+        sort_order: 1,
+        list_type: "custom",
+        created_at: "2026-04-28T10:00:00.000Z",
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchlistsWithCloud({ mode: "cloud-authoritative" });
+
+    const synced = getLocalWatchlistsState();
+    expect(synced.watchlists.some((item) => item.name === "Cloud list")).toBe(true);
+    expect(synced.watchlists.some((item) => item.name === "Local only")).toBe(false);
   });
 });

@@ -103,7 +103,7 @@ describe("Header android shell", () => {
     expect(screen.getByText("Tải xuống")).toBeTruthy();
     expect(screen.getAllByText("Tài khoản").length).toBeGreaterThan(0);
     expect(screen.getByText("user")).toBeTruthy();
-    expect(screen.getByText("Cloud bật")).toBeTruthy();
+    expect(screen.getByText("Cloud chính")).toBeTruthy();
     expect(screen.queryByText("Thư viện")).toBeNull();
     expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();
