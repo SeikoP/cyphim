@@ -174,6 +174,7 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("button", { name: "Thoát toàn màn hình" })).toBeTruthy();
+    expect(document.querySelector(".cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
@@ -183,6 +184,23 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.queryByText("Nguồn phát:")).toBeNull();
     expect(screen.queryByText("Chất lượng:")).toBeNull();
     expect(screen.getByText("25:00")).toBeTruthy();
+  });
+
+  it("keeps Android controls visible while paused", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isPlaying: false,
+      controlsVisible: true,
+      phase: "paused",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(document.querySelector(".cp-player-mobile-overlay.is-visible")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phát" })).toBeTruthy();
   });
 
   it("uses the top-right fullscreen action in normal mode", () => {
@@ -199,6 +217,8 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByText("Now Playing")).toBeTruthy();
     expect(screen.queryByText("Còn lại 22:55")).toBeNull();
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
+    expect(document.querySelector(".cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline")).toBeTruthy();
+    expect(document.querySelector(".cp-player-stage--android")).toBeTruthy();
     expect(screen.getByText("Chọn Tập")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phát Tập 1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();

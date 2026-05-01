@@ -270,7 +270,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const shouldAutoHideEmbedControls = current.playerKind === "embed";
     const shouldAutoHideVideoControls = isVideoPlayerKind(current.playerKind) && !current.isSeekingSlider;
     const shouldKeepVisibleForPanel = current.isCompactControlMenuOpen || (isAndroidCompact && current.sidebarOpen);
+    const shouldKeepVisibleForPausedVideo = isVideoPlayerKind(current.playerKind) && (!current.isPlaying || current.phase === "paused" || current.phase === "ended");
     if ((!shouldAutoHideEmbedControls && !shouldAutoHideVideoControls) || shouldKeepVisibleForPanel) {
+      if (!current.controlsVisible) {
+        setSessionState({ controlsVisible: true });
+      }
+      return;
+    }
+    if (shouldKeepVisibleForPausedVideo) {
       if (!current.controlsVisible) {
         setSessionState({ controlsVisible: true });
       }
@@ -1096,6 +1103,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       progressWriter.capture(video, false);
     };
     const onPause = () => {
+      clearControlsTimer();
       syncVisualState();
       progressWriter.capture(video, true);
       setSessionState({ controlsVisible: true, phase: "paused" });
@@ -1103,8 +1111,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const onPlay = () => {
       applyResumePosition(video);
       syncVisualState();
-      setSessionState({ phase: "playing" });
-      scheduleControlsHide();
+      setSessionState({ isPlaying: true, phase: "playing" });
+      scheduleControlsHide({ isPlaying: true, phase: "playing" });
     };
     const onSeeked = () => {
       syncVisualState();
@@ -1197,7 +1205,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       clearSoftRecoverTimer();
     };
-  }, [applyResumePosition, progressWriter, scheduleControlsHide, setSessionState, state.playerKind, syncVisualState]);
+  }, [applyResumePosition, clearControlsTimer, progressWriter, scheduleControlsHide, setSessionState, state.playerKind, syncVisualState]);
 
   useEffect(() => {
     if (state.controlsVisible && (isAndroidCompact || !state.isPointerInsidePlayer)) {

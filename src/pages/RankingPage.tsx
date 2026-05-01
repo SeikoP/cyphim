@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
@@ -174,7 +175,7 @@ export function RankingPage() {
             { label: "Phim lẻ", onClick: () => patchSession({ rankingMediaType: "movie" }) },
           ]}
           controls={(
-            <div className="flex items-center gap-2">
+            <div className="cp-android-control-row">
               <button type="button" onClick={() => setMobileSheetState("type")} className="cp-btn cp-btn-ghost min-h-11 flex-1 justify-center text-sm">
                 Loại: {activeTabLabel}
               </button>
@@ -351,21 +352,12 @@ export function RankingPage() {
       )}
 
       {isMobileSheetOpen && (
-        <div className="cp-android-sheet-backdrop" role="presentation" onClick={closeMobileSheet}>
-          <div className="cp-android-sheet" role="dialog" aria-modal="true" aria-label="Bộ điều khiển xu hướng" onClick={(event) => event.stopPropagation()}>
-            <div className="cp-android-sheet__grip" aria-hidden="true" />
-            <div className="cp-android-sheet__head">
-              <div>
-                <p className="cp-eyebrow">Android discovery</p>
-                <h2 className="cp-android-sheet__title">
-                  {mobileSheetState === "type" ? "Loại xu hướng" : mobileSheetState === "filters" ? "Lọc xu hướng" : "Nguồn dữ liệu"}
-                </h2>
-              </div>
-              <button type="button" onClick={closeMobileSheet} className="cp-notification-close" aria-label="Đóng bộ điều khiển xu hướng">
-                ×
-              </button>
-            </div>
-
+        <AndroidBottomSheet
+          eyebrow="Android discovery"
+          title={mobileSheetState === "type" ? "Loại xu hướng" : mobileSheetState === "filters" ? "Lọc xu hướng" : "Nguồn dữ liệu"}
+          ariaLabel="Bộ điều khiển xu hướng"
+          onClose={closeMobileSheet}
+        >
             {mobileSheetState === "type" && (
               <div className="space-y-2">
                 {TABS.map((tab) => (
@@ -417,8 +409,7 @@ export function RankingPage() {
                 </button>
               </div>
             )}
-          </div>
-        </div>
+        </AndroidBottomSheet>
       )}
     </div>
   );

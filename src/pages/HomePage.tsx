@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AndroidThumbActionBar } from "../components/AndroidThumbActionBar";
 import { useSettings } from "../contexts/SettingsContext";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { createAndroidNavigationOrigin, getLocationHref } from "../lib/android-navigation";
@@ -394,40 +395,11 @@ export function HomePage() {
   if (isAndroidCompact) {
     return (
       <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
-        <div className="cp-detail-section cp-reveal p-4">
-          <p className="cp-eyebrow">Android Flow</p>
-          <h1 className="cp-title-page mt-2">Mở nhanh bộ phim tiếp theo.</h1>
-          <p className="cp-subtitle mt-2">Tìm phim, quay lại đúng tập đang dở hoặc chọn nhanh một phim đang nổi bật.</p>
-
-          <form onSubmit={onSearch} className="mt-4">
-            <div className="flex items-center gap-2">
-              <input
-                value={searchKeyword}
-                onChange={(event) => setSearchKeyword(event.target.value)}
-                className="cp-input h-12 flex-1 px-4"
-                placeholder="Tìm phim hoặc diễn viên..."
-                aria-label="Tìm phim"
-              />
-              <button type="submit" className="cp-btn cp-btn-primary shrink-0 px-4">
-                Tìm
-              </button>
-            </div>
-          </form>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            {SEARCH_SHORTCUTS.map((chip) => (
-              <Link key={chip.href} to={chip.href} className="cp-chip whitespace-nowrap">
-                {chip.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+        <div className="cp-android-hero-card cp-reveal p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="cp-eyebrow">Tiếp tục</p>
-              <h2 className="cp-title-section mt-1">Xem tiếp</h2>
+              <h1 className="cp-title-page mt-1">Mở phim đang dở.</h1>
             </div>
             <Link to="/lich-su" className="cp-btn cp-btn-ghost text-xs">
               Lịch sử
@@ -443,7 +415,7 @@ export function HomePage() {
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
                     to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
-                    className="cp-soft-row flex items-center gap-3 p-3"
+                    className="cp-soft-row cp-android-primary-list-item flex items-center gap-3 p-3"
                   >
                     <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
                       {poster ? (
@@ -472,6 +444,45 @@ export function HomePage() {
               Chưa có phim đang xem dở. Hãy tìm phim hoặc mở danh sách mới cập nhật.
             </div>
           )}
+        </div>
+
+        <AndroidThumbActionBar>
+          <button type="button" onClick={() => navigate("/tim-kiem")} className="cp-btn cp-btn-primary justify-center">
+            Tìm phim
+          </button>
+          <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost justify-center">
+            Khám phá
+          </Link>
+          <Link to="/tai-xuong" className="cp-btn cp-btn-ghost justify-center">
+            Tải xuống
+          </Link>
+        </AndroidThumbActionBar>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+          <p className="cp-eyebrow">Tìm nhanh</p>
+          <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
+          <form onSubmit={onSearch} className="mt-4">
+            <div className="flex items-center gap-2">
+              <input
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+                className="cp-input h-12 flex-1 px-4"
+                placeholder="Tìm phim hoặc diễn viên..."
+                aria-label="Tìm phim"
+              />
+              <button type="submit" className="cp-btn cp-btn-primary shrink-0 px-4">
+                Tìm
+              </button>
+            </div>
+          </form>
+
+          <div className="cp-android-chip-row mt-3">
+            {SEARCH_SHORTCUTS.map((chip) => (
+              <Link key={chip.href} to={chip.href} className="cp-chip whitespace-nowrap">
+                {chip.label}
+              </Link>
+            ))}
+          </div>
         </div>
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>

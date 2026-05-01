@@ -107,7 +107,7 @@ describe("HistoryPage sync badges", () => {
     expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
   });
 
-  it("shows enrich badge in the hero and on the newest movie while enriching", () => {
+  it("hides enrich badges while background metadata enrichment is running", () => {
     state.syncStatus = {
       phase: "enriching",
       lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
@@ -120,7 +120,8 @@ describe("HistoryPage sync badges", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getAllByText("Đang làm giàu dữ liệu")).toHaveLength(2);
+    expect(screen.queryByText("Đang làm giàu dữ liệu")).toBeNull();
+    expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
   });
 
   it("shows device-only badge for guests", () => {

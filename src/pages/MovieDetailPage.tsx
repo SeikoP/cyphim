@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
+import { AndroidThumbActionBar } from "../components/AndroidThumbActionBar";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
@@ -167,6 +169,7 @@ export function MovieDetailPage() {
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
+  const [androidServerSheetOpen, setAndroidServerSheetOpen] = useState(false);
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(0);
   const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState("");
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
@@ -806,33 +809,57 @@ export function MovieDetailPage() {
           </div>
         </div>
 
+        <AndroidThumbActionBar labelledBy="danh-sach-tap-title">
+          {firstPlayableEpisodeTarget ? (
+            <Link
+              to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
+              className="cp-btn cp-btn-primary justify-center"
+            >
+              Xem ngay
+            </Link>
+          ) : (
+            <span className="cp-btn cp-btn-ghost justify-center opacity-60">Chưa có</span>
+          )}
+          <button
+            type="button"
+            onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            className="cp-btn cp-btn-ghost justify-center"
+          >
+            Tập
+          </button>
+          <button
+            type="button"
+            aria-pressed={favorite}
+            onClick={() => onToggleFavorite()}
+            className={`cp-btn justify-center ${favorite ? "cp-btn-primary" : "cp-btn-ghost"}`}
+          >
+            {favorite ? "Đã lưu" : "Lưu"}
+          </button>
+        </AndroidThumbActionBar>
+
         <div id="danh-sach-tap" className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="cp-eyebrow">Phát ngay</p>
-              <h2 className="cp-title-section mt-1">Danh sách tập</h2>
+              <h2 id="danh-sach-tap-title" className="cp-title-section mt-1">Danh sách tập</h2>
             </div>
             <span className="cp-chip">{totalPlayableEpisodes} tập</span>
           </div>
 
           {servers.length > 1 && (
-            <details className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-              <summary className="cursor-pointer list-none text-sm font-semibold text-white">
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setAndroidServerSheetOpen(true)}
+                className="cp-android-sheet-option"
+                aria-haspopup="dialog"
+              >
+                <span>
                 Chọn server: {androidServer?.name || "Mặc định"}
-              </summary>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {servers.map((server) => (
-                  <button
-                    key={server.name}
-                    type="button"
-                    onClick={() => setSelectedAndroidServerName(server.name)}
-                    className={`cp-btn text-xs ${androidServer?.name === server.name ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                  >
-                    {server.name}
-                  </button>
-                ))}
-              </div>
-            </details>
+                </span>
+                <span>Đổi</span>
+              </button>
+            </div>
           )}
 
           {downloadMessage && (
@@ -942,6 +969,32 @@ export function MovieDetailPage() {
             </div>
           )}
         </div>
+
+        {androidServerSheetOpen && (
+          <AndroidBottomSheet
+            eyebrow="Android playback"
+            title="Chọn server phát"
+            ariaLabel="Chọn server phát"
+            onClose={() => setAndroidServerSheetOpen(false)}
+          >
+            <div className="space-y-2">
+              {servers.map((server) => (
+                <button
+                  key={server.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAndroidServerName(server.name);
+                    setAndroidServerSheetOpen(false);
+                  }}
+                  className={`cp-android-sheet-option ${androidServer?.name === server.name ? "is-active" : ""}`}
+                >
+                  <span>{server.name}</span>
+                  <span>{server.items.length} tập</span>
+                </button>
+              ))}
+            </div>
+          </AndroidBottomSheet>
+        )}
       </section>
     );
   }
