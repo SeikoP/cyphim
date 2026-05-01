@@ -63,9 +63,9 @@ export function chooseOfflineDownloadSource(
 
     if (embedUrl) {
       return {
-        status: "unsupported-android-embed",
-        reason: "Android offline hiện chưa hỗ trợ ổn định nguồn chỉ có embed. Cần m3u8 để tải và remux ra file media.",
-        downloadable: false,
+        status: "downloadable-via-embed",
+        reason: "Sẽ thử resolve nguồn embed. Nguồn m3u8 vẫn ổn định hơn cho Android offline.",
+        downloadable: true,
         sourceUrl: embedUrl,
         kind: "media",
         sourceType: "embed",

@@ -715,7 +715,7 @@ export function MovieDetailPage() {
       return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
     }
     if (option.availabilityStatus === "downloadable-via-embed") {
-      return <span className="text-[11px] text-sky-200">Tải qua nguồn embed</span>;
+      return <span className="text-[11px] text-sky-200">{isAndroidDevice ? option.availabilityReason : "Tải qua nguồn embed"}</span>;
     }
     return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
   };

@@ -1,254 +1,88 @@
 # CyPhim
 
-CyPhim là ứng dụng xem phim xây trên `Tauri + React + TypeScript + TailwindCSS`, dùng chung lõi giao diện và playback cho:
-- Desktop Windows
-- Android qua Tauri Mobile
-- Web UI trong quá trình phát triển
+CyPhim là ứng dụng xem phim đa nền tảng dành cho người dùng tiếng Việt. Dự án kết hợp giao diện web hiện đại với lớp ứng dụng desktop và Android để mang lại trải nghiệm duyệt phim, xem phim, quản lý lịch sử và tải ngoại tuyến trong cùng một sản phẩm.
 
-## Tính năng chính
+Trọng tâm của CyPhim là tạo một ứng dụng xem phim gọn, nhanh và thực dụng: người dùng có thể tìm nội dung, xem chi tiết phim, chọn tập, đổi nguồn phát, tiếp tục xem từ vị trí cũ, lưu phim yêu thích và đồng bộ dữ liệu cá nhân khi đăng nhập.
 
-- Giao diện dark cinema style, tối ưu cho desktop và Android compact
-- Phát `HLS (m3u8)`, `media` trực tiếp, `MPEG-TS`, và `embed`
-- Runtime playback thống nhất cho desktop và Android
-- Lưu tiến trình xem, tiếp tục xem, lịch sử xem, yêu thích
-- Hỗ trợ đổi tập, đổi server, autoplay tập tiếp theo
-- Tải file Android theo luồng offline hiện có
-- Đồng bộ cloud qua Supabase cho các phần dữ liệu hỗ trợ
+## Mục Tiêu Dự Án
 
-## Công nghệ dùng
+CyPhim được xây dựng như một ứng dụng xem phim hoàn chỉnh thay vì chỉ là giao diện tra cứu phim. Dự án hướng tới ba mục tiêu chính:
 
-- Frontend: `React 18`, `TypeScript`, `React Router`, `TailwindCSS`, `Vite`
-- Player: `hls.js`, `mpegts.js`
-- Desktop/Mobile shell: `Tauri 2`
-- Cloud: `Supabase`
-- Test: `Vitest`
+- Mang lại trải nghiệm xem phim ổn định trên desktop và Android.
+- Gom các luồng cá nhân như lịch sử xem, tiếp tục xem, yêu thích, danh sách xem và cài đặt vào một nơi.
+- Hỗ trợ các tình huống sử dụng thực tế như xem bằng nguồn HLS, nguồn nhúng, phát toàn màn hình và tải phim về thiết bị.
 
-## Cấu trúc thư mục
+## Nền Tảng Hỗ Trợ
 
-- `src/`: giao diện React, pages, services, runtime client
-- `src/pages/player-runtime/`: runtime playback mới
-- `src/services/`: API, library, cloud, settings
-- `src-tauri/`: phần native Tauri bằng Rust
-- `scripts/`: script hỗ trợ build, Android signing, offline resolver
-- `.github/workflows/`: CI, staging, release
+CyPhim dùng chung một lõi giao diện cho nhiều môi trường:
 
-## Repo hygiene
+- Windows desktop, thông qua Tauri.
+- Android, thông qua Tauri Mobile và phần Android gốc.
+- Giao diện web nội bộ, dùng cho phát triển và kiểm thử trải nghiệm.
 
-Repo chỉ giữ `source-of-truth` và một phần nhỏ vendor runtime bắt buộc.
+Bản Android có thêm các điều chỉnh riêng cho màn hình nhỏ, điều hướng chạm và luồng phát/tải phù hợp với thiết bị di động.
 
-Generated hoặc artifact không được track:
-- `dist/`
-- `.tmp/`
-- `src-tauri/target/`
-- `src-tauri/gen/android/`
-- bugreport zip, log dev/debug, screenshot tạm
+## Trải Nghiệm Người Dùng
 
-Hiện tại `src-tauri/android-jniLibs/` vẫn được giữ trong repo vì Android offline/remux đang phụ thuộc `libffmpeg_exec.so` được đóng gói sẵn lúc build.
-`src-tauri/gen/schemas/` vẫn được giữ vì capability/config hiện tham chiếu trực tiếp tới các file schema này.
+Ứng dụng có các màn hình chính phục vụ toàn bộ vòng đời xem phim:
 
-## Yêu cầu môi trường
+- Trang chủ để khám phá nội dung mới và các nhóm phim nổi bật.
+- Danh mục, thể loại, quốc gia, từ khóa và diễn viên để duyệt phim theo ngữ cảnh.
+- Tìm kiếm phim với giao diện tối ưu cho cả desktop và Android.
+- Trang chi tiết phim để xem thông tin, danh sách tập, nguồn phát và trạng thái cá nhân.
+- Trang phát phim với điều khiển riêng cho desktop và Android.
+- Lịch sử xem, danh sách xem, yêu thích và trang tải xuống.
+- Khu vực tài khoản và cài đặt để quản lý đồng bộ, cá nhân hóa và thông báo.
 
-Tối thiểu cần:
-- `Node.js 20+`
-- `npm`
-- `Rust` qua `rustup`
+Giao diện được thiết kế theo phong cách tối, tập trung vào nội dung phim và giảm nhiễu khi xem. Trên Android, ứng dụng ưu tiên thao tác chạm, bố cục gọn và các thanh điều hướng phù hợp với màn hình dọc.
 
-Nếu làm Android thêm:
-- `Android Studio`
-- `Android SDK`
-- `Android NDK`
-- `Java 17`
+## Phát Video
 
-## Cài đặt
+CyPhim có lớp phát video riêng để xử lý nhiều loại nguồn khác nhau, gồm HLS, media trực tiếp, MPEG-TS và nguồn nhúng. Lớp này chịu trách nhiệm chọn nguồn, gắn trình phát, lưu tiến trình, khôi phục vị trí xem, xử lý toàn màn hình và tự phát tập tiếp theo khi phù hợp.
 
-```bash
-npm install
-```
+Trên desktop, trải nghiệm phát tập trung vào player trong ứng dụng. Trên Android, dự án có thêm phần phát gốc bằng Kotlin và AndroidX Media3 để tối ưu cho thiết bị di động, điều khiển chạm và chế độ toàn màn hình.
 
-## Biến môi trường local
+## Tải Ngoại Tuyến
 
-Repo chỉ giữ file mẫu:
+CyPhim hỗ trợ tải phim để xem ngoại tuyến. Luồng desktop và Android có khác biệt vì cách hệ điều hành xử lý file media không giống nhau.
 
-```bash
-npm run env:local:init
-```
+Trên Android, ứng dụng ưu tiên tạo file media thật trong thư mục tải xuống của thiết bị. Với nguồn HLS, ứng dụng tải dữ liệu cần thiết rồi chuyển đổi thành file media bằng ffmpeg được đóng gói sẵn trong ứng dụng. Mục tiêu là để người dùng có một file video hoàn chỉnh, dễ mở bằng trình phát ngoài khi cần.
 
-Lệnh trên sẽ tạo `.env.local` từ `.env.example`.
+Trên desktop, ứng dụng có thể xử lý linh hoạt hơn, bao gồm phát lại từ dữ liệu ngoại tuyến và giữ phương án dự phòng khi quá trình chuyển đổi không khả dụng.
 
-Điền các giá trị cần thiết trong `.env.local`:
+## Đồng Bộ Và Cá Nhân Hóa
 
-```env
-VITE_OPHIM_BASE_URL=https://ophim1.com
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-VITE_TMDB_TOKEN=your-tmdb-read-token
-VITE_OFFLINE_RESOLVER_URL=http://127.0.0.1:4319
-```
+CyPhim dùng Supabase cho các tính năng tài khoản và đồng bộ dữ liệu. Khi được cấu hình đầy đủ, người dùng có thể đồng bộ:
 
-Lưu ý:
-- `.env`, `.env.local` và `.env.production` không còn được track trong repo
-- local dev nên dùng `.env.local`
-- Staging/production trên GitHub Actions dùng `Repository variables` và `Repository secrets`
+- Phim yêu thích.
+- Lịch sử xem và vị trí tiếp tục xem.
+- Danh sách xem.
+- Cài đặt cá nhân.
+- Tùy chọn thông báo.
+- Một số dữ liệu chia sẻ liên quan đến yêu thích.
 
-## Chạy dự án
+Ứng dụng vẫn có các lớp lưu trữ cục bộ để phục vụ trải nghiệm trên máy, đồng thời tách rõ những phần có thể đồng bộ đám mây và những phần chỉ thuộc thiết bị.
 
-### Web/dev UI
+## Kiến Trúc Tổng Quan
 
-```bash
-npm run vite:dev
-```
+Phần giao diện được xây bằng React và TypeScript, tổ chức quanh các trang, thành phần dùng chung, service dữ liệu và lớp runtime. Runtime của ứng dụng phụ trách các việc như khởi động dịch vụ nền, trạng thái hệ thống, bộ nhớ đệm, lưu trữ cục bộ, lịch tác vụ, tải ngoại tuyến và khôi phục lỗi.
 
-### Desktop dev
+Phần desktop và mobile được đóng gói bằng Tauri. Backend Rust xử lý các tác vụ native như tải ngoại tuyến, xóa file đã tải, nhận diện loại media và chuẩn hóa đường dẫn phát lại. Với Android, dự án có thêm lớp nguồn Android riêng để duy trì các thay đổi Kotlin, giao diện phát gốc, manifest, tài nguyên và icon một cách bền vững.
 
-```bash
-npm run desktop:dev
-```
+Cấu trúc này giúp CyPhim dùng chung phần lớn logic sản phẩm, nhưng vẫn có đủ điểm mở để tối ưu riêng cho desktop và Android.
 
-Hoặc dùng script Windows:
+## Công Nghệ Chính
 
-```bash
-npm run run:desktop
-```
+- React, TypeScript, React Router, TailwindCSS và Vite cho giao diện.
+- Tauri 2 và Rust cho lớp ứng dụng desktop/mobile.
+- Kotlin và AndroidX Media3 cho phần phát gốc trên Android.
+- hls.js và mpegts.js cho các nguồn phát trên webview.
+- Supabase cho tài khoản và đồng bộ dữ liệu.
+- Vitest và Testing Library cho kiểm thử.
+- GitHub Actions cho kiểm tra chất lượng, dựng bản thử nghiệm và phát hành.
 
-### Build desktop
+## Định Hướng
 
-```bash
-npm run desktop:build
-```
+CyPhim đang được phát triển theo hướng ứng dụng xem phim cá nhân đầy đủ hơn: ổn định hóa phát video, cải thiện tải ngoại tuyến, tối ưu trải nghiệm Android, mở rộng đồng bộ tài khoản và tinh chỉnh các màn hình khám phá nội dung.
 
-### Khởi tạo Android lần đầu
-
-```bash
-npm run android:init
-```
-
-Lệnh này sẽ:
-- regenerate `src-tauri/gen/android/`
-- đồng bộ Android launcher icons từ `src-tauri/icons/android/`
-
-### Chạy Android dev
-
-```bash
-npm run android:dev
-```
-
-Lưu ý:
-- Nếu đang cắm đúng 1 điện thoại Android qua USB, `npm run android:dev` sẽ tự chọn thiết bị đó và không cần `Android Studio`.
-- Nếu không có thiết bị USB, Tauri có thể rơi sang luồng mở `Android Studio`.
-- `npm run android:dev` chủ yếu hiển thị build/watch log phía máy tính. Log runtime của app Android nằm trên thiết bị qua `adb logcat`.
-- Nếu cần xem log runtime Android, mở terminal khác và chạy `npm run android:logs`.
-- Nếu terminal render lỗi hoặc bị nhảy tab, log build/dev mới nhất luôn được ghi tại `.tmp/logs/android-dev.latest.log`.
-- Nếu gặp lỗi ở bước `Opening Android Studio`, chạy `powershell -ExecutionPolicy Bypass -File .\scripts\setup-android.ps1 -CheckOnly` để kiểm tra môi trường.
-
-### Build Android
-
-```bash
-npm run android:build
-```
-
-### Build Android release APK
-
-```bash
-npm run android:build:release
-```
-
-## Script hữu ích
-
-- `npm run typecheck`: kiểm tra TypeScript
-- `npm run lint`: chạy ESLint
-- `npm run test`: chạy test
-- `npm run vite:build`: build frontend
-- `npm run android:prepare`: đảm bảo Android generated project đã tồn tại và icon đã sync
-- `npm run version:sync -- <x.y.z>`: đồng bộ version cho app
-- `npm run android:signing:setup`: setup signing Android release
-- `npm run android:icons:sync`: đồng bộ icon Android
-- `npm run android:ffmpeg:build:wsl -- <abi> [ffmpeg-version]`: rebuild `libffmpeg_exec.so` cho Android bằng script WSL
-- `npm run offline:resolver`: chạy offline resolver local
-- `npm run offline:resolver:lan`: chạy offline resolver qua PowerShell
-
-## Offline và Android
-
-Luồng Android hiện tại ưu tiên:
-- tải file về máy
-- phát từ nguồn phù hợp khi có `mediaUrl` hoặc `mpegtsUrl`
-
-Tài liệu liên quan:
-- [docs/android-offline-resolver.md](docs/android-offline-resolver.md)
-
-### Android generated project
-
-- `src-tauri/gen/android/` là generated tree, không còn được track.
-- Khi thư mục này chưa tồn tại, dùng `npm run android:prepare` hoặc `npm run android:init`.
-- `npm run android:init` dùng khi muốn regenerate sạch toàn bộ Android project files.
-
-### Android ffmpeg vendor binary
-
-- Nguồn vendor binary nằm ở `src-tauri/android-jniLibs/<abi>/libffmpeg_exec.so`
-- Các file này hiện được build từ script `scripts/build-android-ffmpeg-wsl.sh`
-- Script tải FFmpeg chính thức, cross-compile theo ABI, rồi xuất ra `src-tauri/android-jniLibs/`
-- Chỉ rebuild khi:
-  - thay đổi pipeline remux/offline native
-  - cần thêm ABI
-  - cần nâng version FFmpeg
-  - binary hiện tại không còn chạy ổn trên Android target
-
-## CI/CD
-
-Repo hiện có 3 workflow:
-
-- [ci.yml](.github/workflows/ci.yml)
-  - chạy trên `push main/develop` và `pull_request`
-  - gồm `typecheck`, `lint`, `test`, `vite build`, `cargo check`
-
-- [staging.yml](.github/workflows/staging.yml)
-  - chạy khi `push main`
-  - build Windows desktop và Android APK
-  - chỉ upload artifact nội bộ, không tạo release
-
-- [release.yml](.github/workflows/release.yml)
-  - chạy thủ công qua `workflow_dispatch`
-  - tự bump `patch/minor/major`
-  - tạo tag desktop + Android
-  - build production
-  - tạo GitHub Releases
-  - mirror sang repo public nếu có cấu hình
-  - gửi thông báo Discord
-
-### GitHub Actions cần cấu hình
-
-`Repository variables`
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- `VITE_TMDB_TOKEN`
-- `PUBLIC_RELEASES_REPOSITORY`
-- optional `VITE_OPHIM_BASE_URL`
-- optional `VITE_OFFLINE_RESOLVER_URL`
-
-`Repository secrets`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-- `ANDROID_KEYSTORE_BASE64`
-- `DISCORD_RELEASE_WEBHOOK`
-- `PUBLIC_RELEASES_TOKEN`
-
-`Environment`
-- `production`
-
-## Test và kiểm tra nhanh
-
-```bash
-npm run typecheck
-npm run test
-```
-
-Nếu cần kiểm tra build frontend:
-
-```bash
-npm run vite:build
-```
-
-## Ghi chú
-
-- Ứng dụng dùng route phù hợp cho static bundle/Tauri
-- Player hiện đã tách phần runtime playback ra khỏi `PlayerPage` để giảm lỗi resume/fullscreen/source lifecycle
-- Một số luồng release phụ thuộc vào secrets thật trên GitHub, không thể kiểm chứng hoàn toàn trong local
+Ưu tiên của dự án là giữ trải nghiệm xem phim mượt, giảm lỗi khi đổi nguồn hoặc đổi tập, đồng thời bảo toàn dữ liệu cá nhân như lịch sử xem, tiến trình và danh sách phim của người dùng.

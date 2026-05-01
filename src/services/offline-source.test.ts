@@ -126,7 +126,7 @@ describe("offline source selection", () => {
     });
   });
 
-  it("disables android offline when only embed is available", () => {
+  it("allows android embed-only sources as best-effort fallback", () => {
     const source = chooseOfflineDownloadSource(
       {
         link_embed: "https://embed.example/watch/123",
@@ -136,9 +136,9 @@ describe("offline source selection", () => {
     );
 
     expect(source).toEqual({
-      status: "unsupported-android-embed",
-      reason: "Android offline hiện chưa hỗ trợ ổn định nguồn chỉ có embed. Cần m3u8 để tải và remux ra file media.",
-      downloadable: false,
+      status: "downloadable-via-embed",
+      reason: "Sẽ thử resolve nguồn embed. Nguồn m3u8 vẫn ổn định hơn cho Android offline.",
+      downloadable: true,
       sourceUrl: "https://embed.example/watch/123",
       kind: "media",
       sourceType: "embed",

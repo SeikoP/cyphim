@@ -5,7 +5,7 @@ use std::{
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, Mutex},
@@ -424,6 +424,14 @@ fn ensure_non_empty_media_file(path: &Path, context: &str) -> Result<(), String>
         return Err(format!("{context}: file media đầu ra đang rỗng."));
     }
     Ok(())
+}
+
+fn temp_download_path(output_path: &Path) -> PathBuf {
+    let file_name = output_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("cyphim_download");
+    output_path.with_file_name(format!("{file_name}.part"))
 }
 
 fn infer_media_mime_from_path(path: &Path) -> Option<&'static str> {
@@ -1352,15 +1360,35 @@ async fn download_binary_to_file(
     let total_size = response.content_length().unwrap_or(0);
     let mut downloaded: u64 = 0;
     let mut stream = response.bytes_stream();
-    let mut buffer = Vec::new();
+    let temp_path = temp_download_path(output_path);
+    if temp_path.exists() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    let mut file = fs::File::create(&temp_path)
+        .map_err(|e| format!("Không tạo được file tạm khi tải offline: {e}"))?;
+    let mut preview = Vec::with_capacity(4096);
 
     use futures_util::StreamExt;
     while let Some(chunk_result) = stream.next().await {
-        let chunk = chunk_result.map_err(|e| format!("Đọc dữ liệu tải về thất bại: {e}"))?;
-        buffer.extend_from_slice(&chunk);
+        let chunk = match chunk_result {
+            Ok(chunk) => chunk,
+            Err(e) => {
+                drop(file);
+                let _ = fs::remove_file(&temp_path);
+                return Err(format!("Đọc dữ liệu tải về thất bại: {e}"));
+            }
+        };
+        if preview.len() < 4096 {
+            let remaining = 4096 - preview.len();
+            preview.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        }
+        if let Err(e) = file.write_all(&chunk) {
+            drop(file);
+            let _ = fs::remove_file(&temp_path);
+            return Err(format!("Không ghi dữ liệu tải xuống file tạm: {e}"));
+        }
         downloaded += chunk.len() as u64;
 
-        // Emit progress event
         if let (Some(app_handle), Some(id)) = (app, download_id) {
             if let Some(state) = &progress_state {
                 if total_size > 0 {
@@ -1379,12 +1407,35 @@ async fn download_binary_to_file(
             }
         }
     }
+    if let Err(e) = file.flush() {
+        drop(file);
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("Không flush được file tải tạm: {e}"));
+    }
+    drop(file);
 
-    if looks_like_html_document(&content_type, &buffer[..buffer.len().min(4096)]) {
+    if looks_like_html_document(&content_type, &preview) {
+        let _ = fs::remove_file(&temp_path);
         return Err("Nguồn embed trả về trang HTML, không thể tải trực tiếp. Hãy dùng luồng resolve embed trước khi tải offline.".to_string());
     }
 
-    fs::write(output_path, &buffer).map_err(|e| format!("Không ghi được file xuống đĩa: {e}"))?;
+    ensure_non_empty_media_file(&temp_path, "Tải offline").map_err(|e| {
+        let _ = fs::remove_file(&temp_path);
+        e
+    })?;
+    if output_path.exists() {
+        let _ = fs::remove_file(output_path);
+    }
+    fs::rename(&temp_path, output_path)
+        .or_else(|_| {
+            fs::copy(&temp_path, output_path).map(|_| {
+                let _ = fs::remove_file(&temp_path);
+            })
+        })
+        .map_err(|e| {
+            let _ = fs::remove_file(&temp_path);
+            format!("Không hoàn tất file tải offline: {e}")
+        })?;
     mark_task_completed(app, download_id, &progress_state);
     Ok(())
 }
@@ -1882,13 +1933,14 @@ async fn download_video_offline(
             ),
             Err(remux_error) => {
                 if cfg!(target_os = "android") {
+                    let _ = fs::remove_file(&output_path);
                     return Err(offline_error(
-                    "remux_failed",
-                    OfflineProgressStage::Remuxing,
-                    format!(
-                        "Đã tải được luồng TS nhưng không remux được sang MP4 để mở bằng ứng dụng Android: {remux_error}"
-                    ),
-                ));
+                        "remux_failed",
+                        OfflineProgressStage::Remuxing,
+                        format!(
+                            "Đã tải được luồng TS nhưng không remux được sang MP4 để mở bằng ứng dụng Android: {remux_error}"
+                        ),
+                    ));
                 }
                 (
                     output_path.to_string_lossy().to_string(),
