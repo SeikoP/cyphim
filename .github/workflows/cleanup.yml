@@ -1,0 +1,266 @@
+name: Cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Chi in nhung muc se xoa, khong xoa that
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      keep_release_tags:
+        description: So release/tag v* moi nhat can giu lai
+        required: true
+        default: "3"
+      delete_workflow_runs_older_than_days:
+        description: Xoa workflow runs cu hon so ngay nay
+        required: true
+        default: "30"
+      delete_artifacts_older_than_days:
+        description: Xoa artifacts cu hon so ngay nay
+        required: true
+        default: "14"
+      delete_caches_older_than_days:
+        description: Xoa GitHub Actions caches cu hon so ngay nay
+        required: true
+        default: "14"
+  schedule:
+    - cron: "23 18 * * 0"
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: cleanup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: cleanup old ci resources
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+      KEEP_RELEASE_TAGS: ${{ github.event.inputs.keep_release_tags || vars.CLEANUP_KEEP_RELEASE_TAGS || '3' }}
+      DELETE_WORKFLOW_RUNS_OLDER_THAN_DAYS: ${{ github.event.inputs.delete_workflow_runs_older_than_days || vars.CLEANUP_WORKFLOW_RUN_RETENTION_DAYS || '30' }}
+      DELETE_ARTIFACTS_OLDER_THAN_DAYS: ${{ github.event.inputs.delete_artifacts_older_than_days || vars.CLEANUP_ARTIFACT_RETENTION_DAYS || '14' }}
+      DELETE_CACHES_OLDER_THAN_DAYS: ${{ github.event.inputs.delete_caches_older_than_days || vars.CLEANUP_CACHE_RETENTION_DAYS || '14' }}
+
+    steps:
+      - name: Cleanup old releases, tags, workflow runs, and caches
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          require_positive_int() {
+            local name="$1"
+            local value="$2"
+            if ! [[ "$value" =~ ^[0-9]+$ ]] || [ "$value" -lt 1 ]; then
+              echo "${name} must be a positive integer, got: ${value}"
+              exit 1
+            fi
+          }
+
+          require_positive_int KEEP_RELEASE_TAGS "$KEEP_RELEASE_TAGS"
+          require_positive_int DELETE_WORKFLOW_RUNS_OLDER_THAN_DAYS "$DELETE_WORKFLOW_RUNS_OLDER_THAN_DAYS"
+          require_positive_int DELETE_ARTIFACTS_OLDER_THAN_DAYS "$DELETE_ARTIFACTS_OLDER_THAN_DAYS"
+          require_positive_int DELETE_CACHES_OLDER_THAN_DAYS "$DELETE_CACHES_OLDER_THAN_DAYS"
+
+          if [ "$DRY_RUN" != "true" ] && [ "$DRY_RUN" != "false" ]; then
+            echo "DRY_RUN must be true or false, got: ${DRY_RUN}"
+            exit 1
+          fi
+
+          cutoff_iso() {
+            local days="$1"
+            date -u -d "${days} days ago" +"%Y-%m-%dT%H:%M:%SZ"
+          }
+
+          should_delete_before() {
+            local timestamp="$1"
+            local cutoff="$2"
+            [ -n "$timestamp" ] && [[ "$timestamp" < "$cutoff" ]]
+          }
+
+          delete_release_and_tag() {
+            local tag="$1"
+            local release_id="$2"
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY RUN: would delete release and tag ${tag}"
+              return
+            fi
+
+            gh api --method DELETE "repos/${REPOSITORY}/releases/${release_id}" >/dev/null
+            gh api --method DELETE "repos/${REPOSITORY}/git/refs/tags/${tag}" >/dev/null
+            echo "Deleted release and tag ${tag}"
+          }
+
+          delete_tag() {
+            local tag="$1"
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY RUN: would delete tag ${tag}"
+              return
+            fi
+
+            gh api --method DELETE "repos/${REPOSITORY}/git/refs/tags/${tag}" >/dev/null
+            echo "Deleted tag ${tag}"
+          }
+
+          delete_workflow_run() {
+            local run_id="$1"
+            local display="$2"
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY RUN: would delete workflow run ${display}"
+              return
+            fi
+
+            gh api --method DELETE "repos/${REPOSITORY}/actions/runs/${run_id}" >/dev/null
+            echo "Deleted workflow run ${display}"
+          }
+
+          delete_artifact() {
+            local artifact_id="$1"
+            local display="$2"
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY RUN: would delete artifact ${display}"
+              return
+            fi
+
+            gh api --method DELETE "repos/${REPOSITORY}/actions/artifacts/${artifact_id}" >/dev/null
+            echo "Deleted artifact ${display}"
+          }
+
+          delete_cache() {
+            local cache_id="$1"
+            local display="$2"
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "DRY RUN: would delete cache ${display}"
+              return
+            fi
+
+            gh api --method DELETE "repos/${REPOSITORY}/actions/caches/${cache_id}" >/dev/null
+            echo "Deleted cache ${display}"
+          }
+
+          release_delete_count=0
+          orphan_tag_delete_count=0
+          workflow_run_delete_count=0
+          artifact_delete_count=0
+          cache_delete_count=0
+          workflow_cutoff="$(cutoff_iso "$DELETE_WORKFLOW_RUNS_OLDER_THAN_DAYS")"
+          artifact_cutoff="$(cutoff_iso "$DELETE_ARTIFACTS_OLDER_THAN_DAYS")"
+          cache_cutoff="$(cutoff_iso "$DELETE_CACHES_OLDER_THAN_DAYS")"
+
+          echo "Cleanup mode: dry_run=${DRY_RUN}"
+          echo "Keeping newest ${KEEP_RELEASE_TAGS} v* releases/tags"
+          echo "Deleting workflow runs older than ${workflow_cutoff}"
+          echo "Deleting artifacts older than ${artifact_cutoff}"
+          echo "Deleting caches older than ${cache_cutoff}"
+
+          mapfile -t tag_rows < <(
+            gh api --paginate "repos/${REPOSITORY}/git/matching-refs/tags/v" \
+              --jq '.[] | .ref | sub("^refs/tags/"; "") | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' |
+              sort -rV
+          )
+
+          declare -A retained_tags=()
+          declare -A deleted_release_tags=()
+
+          for index in "${!tag_rows[@]}"; do
+            tag="${tag_rows[$index]}"
+            if [ "$index" -lt "$KEEP_RELEASE_TAGS" ]; then
+              retained_tags["$tag"]=1
+            fi
+          done
+
+          mapfile -t release_rows < <(
+            gh api --paginate "repos/${REPOSITORY}/releases?per_page=100" \
+              --jq '.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | [.tag_name, .id, .created_at] | @tsv' |
+              sort -rV -k1,1
+          )
+
+          for index in "${!release_rows[@]}"; do
+            if [ "$index" -lt "$KEEP_RELEASE_TAGS" ]; then
+              continue
+            fi
+
+            IFS=$'\t' read -r tag release_id created_at <<< "${release_rows[$index]}"
+            echo "Release ${tag} created at ${created_at} is older than retention window"
+            delete_release_and_tag "$tag" "$release_id"
+            deleted_release_tags["$tag"]=1
+            release_delete_count=$((release_delete_count + 1))
+          done
+
+          for tag in "${tag_rows[@]}"; do
+            if [ -n "${retained_tags[$tag]:-}" ] || [ -n "${deleted_release_tags[$tag]:-}" ]; then
+              continue
+            fi
+
+            echo "Tag ${tag} is older than retention window and has no release cleanup record"
+            delete_tag "$tag"
+            orphan_tag_delete_count=$((orphan_tag_delete_count + 1))
+          done
+
+          mapfile -t run_rows < <(
+            gh api --paginate "repos/${REPOSITORY}/actions/runs?per_page=100" \
+              --jq '.workflow_runs[] | select(.status == "completed") | [.id, .name, .head_branch, .created_at] | @tsv'
+          )
+
+          for row in "${run_rows[@]}"; do
+            IFS=$'\t' read -r run_id run_name head_branch created_at <<< "$row"
+            if should_delete_before "$created_at" "$workflow_cutoff"; then
+              delete_workflow_run "$run_id" "${run_name} #${run_id} (${head_branch}, ${created_at})"
+              workflow_run_delete_count=$((workflow_run_delete_count + 1))
+            fi
+          done
+
+          mapfile -t artifact_rows < <(
+            gh api --paginate "repos/${REPOSITORY}/actions/artifacts?per_page=100" \
+              --jq '.artifacts[] | [.id, .name, .created_at] | @tsv'
+          )
+
+          for row in "${artifact_rows[@]}"; do
+            IFS=$'\t' read -r artifact_id artifact_name created_at <<< "$row"
+            if should_delete_before "$created_at" "$artifact_cutoff"; then
+              delete_artifact "$artifact_id" "${artifact_name} #${artifact_id} (${created_at})"
+              artifact_delete_count=$((artifact_delete_count + 1))
+            fi
+          done
+
+          mapfile -t cache_rows < <(
+            gh api --paginate "repos/${REPOSITORY}/actions/caches?per_page=100" \
+              --jq '.actions_caches[] | [.id, .key, .ref, .last_accessed_at] | @tsv'
+          )
+
+          for row in "${cache_rows[@]}"; do
+            IFS=$'\t' read -r cache_id cache_key cache_ref last_accessed_at <<< "$row"
+            if should_delete_before "$last_accessed_at" "$cache_cutoff"; then
+              delete_cache "$cache_id" "${cache_key} #${cache_id} (${cache_ref}, last accessed ${last_accessed_at})"
+              cache_delete_count=$((cache_delete_count + 1))
+            fi
+          done
+
+          {
+            echo "## Cleanup summary"
+            echo ""
+            echo "- Dry run: \`${DRY_RUN}\`"
+            echo "- Kept release tags: newest \`${KEEP_RELEASE_TAGS}\` matching \`vX.Y.Z\`"
+            echo "- Releases/tags selected: \`${release_delete_count}\`"
+            echo "- Orphan tags selected: \`${orphan_tag_delete_count}\`"
+            echo "- Workflow run cutoff: \`${workflow_cutoff}\`"
+            echo "- Workflow runs selected: \`${workflow_run_delete_count}\`"
+            echo "- Artifact cutoff: \`${artifact_cutoff}\`"
+            echo "- Artifacts selected: \`${artifact_delete_count}\`"
+            echo "- Cache cutoff: \`${cache_cutoff}\`"
+            echo "- Caches selected: \`${cache_delete_count}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
