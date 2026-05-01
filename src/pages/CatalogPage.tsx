@@ -97,7 +97,7 @@ function AndroidCatalogMovieRow({ movie }: { movie: Movie }) {
   return (
     <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-result group">
       <div className="cp-android-discovery-result__poster">
-        <img src={getPosterUrl(movie)} alt={title} loading="lazy" />
+        <img src={getPosterUrl(movie)} alt={title} loading="lazy" decoding="async" />
       </div>
       <span className="cp-android-discovery-result__type">{typeLabel}</span>
       <div className="cp-android-discovery-result__body">
@@ -121,6 +121,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
+  const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
   const warmedQuickBrowseKeysRef = useRef(new Set<string>());
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
@@ -236,6 +237,39 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       document.body.style.overflow = previousOverflow;
     };
   }, [isAndroidCompact, mobileSheetState]);
+
+  useEffect(() => {
+    if (!isAndroidCompact) {
+      setAndroidVisibleCount(movies.length);
+      return;
+    }
+
+    setAndroidVisibleCount(Math.min(12, movies.length));
+    if (movies.length <= 12) return;
+
+    let cancelled = false;
+    const schedule = "requestIdleCallback" in window
+      ? (callback: () => void) => {
+          const id = (window as Window & { requestIdleCallback: (cb: () => void, options?: { timeout: number }) => number })
+            .requestIdleCallback(callback, { timeout: 500 });
+          return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+        }
+      : (callback: () => void) => {
+          const id = window.setTimeout(callback, 120);
+          return () => window.clearTimeout(id);
+        };
+
+    const cancel = schedule(() => {
+      if (!cancelled) {
+        setAndroidVisibleCount(movies.length);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      cancel();
+    };
+  }, [isAndroidCompact, movies]);
 
   const setFilterParams = (patch: Record<string, string>) => {
     if (isAndroidCompact) {
@@ -971,7 +1005,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               </div>
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-result-list">
-                  {movies.map((movie) => (
+                  {movies.slice(0, androidVisibleCount).map((movie) => (
                     <AndroidCatalogMovieRow key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
                   ))}
                 </div>
@@ -994,6 +1028,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                             alt={title}
                             className="cp-catalog-film__poster"
                             loading="lazy"
+                            decoding="async"
                           />
                           <div className="cp-catalog-film__shade" />
                           <div className="cp-catalog-film__badges">

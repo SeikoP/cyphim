@@ -206,27 +206,41 @@ export function useFullscreenController({
     revealControls();
   }, [requestFullscreen, revealControls]);
 
-  const toggleFullscreenOrientation = useCallback(() => {
-    const nextAutoRotateEnabled = !state.isAutoRotateEnabled;
-    const nextMode = resolveOrientationModeFromScreen();
-    setSessionState({
-      isAutoRotateEnabled: nextAutoRotateEnabled,
-      isCompactControlMenuOpen: false,
-      ...(state.isFullscreen ? {
-        fullscreenOrientationMode: nextMode,
-        playerAspectMode: getFullscreenAspectMode(nextMode),
-      } : {}),
-    });
-    if (state.isFullscreen) {
-      if (nextAutoRotateEnabled) {
-        unlockOrientation();
-      } else {
-        lockOrientation(nextMode);
+  const toggleFullscreenOrientation = useCallback(async () => {
+    const targetMode: FullscreenOrientationMode =
+      state.fullscreenOrientationMode === "landscape" ? "portrait" : "landscape";
+    preferredFullscreenOrientationRef.current = targetMode;
+
+    if (!state.isFullscreen) {
+      const element = playerContainerRef.current;
+      if (!element) return;
+
+      if (document.fullscreenElement && document.fullscreenElement !== element) {
+        await document.exitFullscreen().catch(() => {});
       }
-      syncPlayerViewport();
-      revealControls();
+
+      const entered = await tryEnterPlayerFullscreen({
+        element,
+        video: videoRef.current as FullscreenVideoLike | null,
+        allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
+      });
+
+      if (!entered && !isAndroidCompact) return;
     }
-  }, [getFullscreenAspectMode, lockOrientation, revealControls, setSessionState, state.isAutoRotateEnabled, state.isFullscreen, syncPlayerViewport, unlockOrientation]);
+
+    setSessionState({
+      isPlayerLocked: false,
+      isAutoRotateEnabled: false,
+      fullscreenOrientationMode: targetMode,
+      sidebarOpen: false,
+      playerAspectMode: getFullscreenAspectMode(targetMode),
+      isFullscreen: true,
+      isCompactControlMenuOpen: false,
+    });
+    lockOrientation(targetMode);
+    syncPlayerViewport();
+    revealControls();
+  }, [getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, playerContainerRef, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport, videoRef]);
 
   const scheduleFullscreenReentry = useCallback(() => {
     pendingFullscreenReentryRef.current = true;

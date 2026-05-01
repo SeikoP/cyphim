@@ -54,3 +54,42 @@ export interface RuntimeOfflinePlayableItem extends MediaRuntimeIdentity {
   streamKind: RuntimeStreamKind;
   streamUrl: string;
 }
+
+export interface RuntimeNativePlayerEpisodeTarget {
+  episodeName: string;
+  episodeSlug?: string | null;
+  serverName: string;
+  embedUrl?: string | null;
+  m3u8Url?: string | null;
+  mediaUrl?: string | null;
+  mpegtsUrl?: string | null;
+}
+
+export interface RuntimeNativePlayerLaunchRequest extends MediaRuntimeIdentity {
+  sourceKind: RuntimeStreamKind;
+  sourceUrl: string;
+  title: string;
+  resumeAt?: number;
+  serverName?: string;
+  episodes?: RuntimeNativePlayerEpisodeTarget[];
+  currentEpisodeIndex?: number;
+  nextEpisode?: RuntimeNativePlayerEpisodeTarget | null;
+  prevEpisode?: RuntimeNativePlayerEpisodeTarget | null;
+}
+
+export interface RuntimeNativePlayerCheckpoint {
+  position: number;
+  duration: number;
+  ended: boolean;
+  isPlaying: boolean;
+  reason: string;
+}
+
+export interface RuntimeNativePlayerResult {
+  status: "close" | "ended" | "error" | string;
+  position: number;
+  duration: number;
+  ended: boolean;
+  requestedAction?: "next" | "prev" | string | null;
+  error?: string | null;
+}

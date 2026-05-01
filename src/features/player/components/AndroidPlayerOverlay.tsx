@@ -38,7 +38,7 @@ interface AndroidPlayerOverlayProps {
   onBack: () => void;
   onOpenSidebarSheet: () => void;
   onTogglePlayerLock: () => void;
-  onEnterLandscapeFullscreen: () => void;
+  onToggleFullscreenOrientation: () => void;
   onToggleAspectMode: () => void;
   onToggleFullscreen: () => void;
   onSeekBy: (seconds: number) => void;
@@ -71,7 +71,7 @@ export function AndroidPlayerOverlay({
   onBack,
   onOpenSidebarSheet,
   onTogglePlayerLock,
-  onEnterLandscapeFullscreen,
+  onToggleFullscreenOrientation,
   onToggleAspectMode,
   onToggleFullscreen,
   onSeekBy,
@@ -127,9 +127,9 @@ export function AndroidPlayerOverlay({
                 </button>
                 <button
                   type="button"
-                  onClick={onEnterLandscapeFullscreen}
+                  onClick={onToggleFullscreenOrientation}
                   className={`cp-player-mobile-topbutton pointer-events-auto ${isFullscreen && fullscreenOrientationMode === "landscape" ? "cp-player-mobile-topbutton--active" : ""}`}
-                  aria-label="Xoay ngang màn hình"
+                  aria-label="Xoay màn hình"
                 >
                   <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
                     <IconRotate className="cp-player-svg-icon cp-player-svg-icon--md" />

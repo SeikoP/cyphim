@@ -11,6 +11,8 @@
     "dialog:allow-confirm",
     "dialog:allow-open",
     "notification:default",
-    "opener:default"
+    "opener:default",
+    "immersive-mode:default",
+    "native-player:default"
   ]
 }

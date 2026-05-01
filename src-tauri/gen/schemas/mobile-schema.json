@@ -2379,6 +2379,66 @@
           "markdownDescription": "Denies the save command without any pre-configured scope."
         },
         {
+          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-set-enabled`\n- `allow-set-orientation`",
+          "type": "string",
+          "const": "immersive-mode:default",
+          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-set-enabled`\n- `allow-set-orientation`"
+        },
+        {
+          "description": "Enables the set_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "immersive-mode:allow-set-enabled",
+          "markdownDescription": "Enables the set_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_orientation command without any pre-configured scope.",
+          "type": "string",
+          "const": "immersive-mode:allow-set-orientation",
+          "markdownDescription": "Enables the set_orientation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "immersive-mode:deny-set-enabled",
+          "markdownDescription": "Denies the set_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_orientation command without any pre-configured scope.",
+          "type": "string",
+          "const": "immersive-mode:deny-set-orientation",
+          "markdownDescription": "Denies the set_orientation command without any pre-configured scope."
+        },
+        {
+          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-launch`\n- `allow-open-external`",
+          "type": "string",
+          "const": "native-player:default",
+          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-launch`\n- `allow-open-external`"
+        },
+        {
+          "description": "Enables the launch command without any pre-configured scope.",
+          "type": "string",
+          "const": "native-player:allow-launch",
+          "markdownDescription": "Enables the launch command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_external command without any pre-configured scope.",
+          "type": "string",
+          "const": "native-player:allow-open-external",
+          "markdownDescription": "Enables the open_external command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the launch command without any pre-configured scope.",
+          "type": "string",
+          "const": "native-player:deny-launch",
+          "markdownDescription": "Denies the launch command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_external command without any pre-configured scope.",
+          "type": "string",
+          "const": "native-player:deny-open-external",
+          "markdownDescription": "Denies the open_external command without any pre-configured scope."
+        },
+        {
           "description": "This permission set configures which\nnotification features are by default exposed.\n\n#### Granted Permissions\n\nIt allows all notification related features.\n\n\n#### This default permission set includes:\n\n- `allow-is-permission-granted`\n- `allow-request-permission`\n- `allow-notify`\n- `allow-register-action-types`\n- `allow-register-listener`\n- `allow-cancel`\n- `allow-get-pending`\n- `allow-remove-active`\n- `allow-get-active`\n- `allow-check-permissions`\n- `allow-show`\n- `allow-batch`\n- `allow-list-channels`\n- `allow-delete-channel`\n- `allow-create-channel`\n- `allow-permission-state`",
           "type": "string",
           "const": "notification:default",

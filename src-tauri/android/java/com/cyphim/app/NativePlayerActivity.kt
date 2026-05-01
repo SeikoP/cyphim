@@ -25,6 +25,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -78,7 +79,10 @@ class NativePlayerActivity : AppCompatActivity() {
     }
   }
   private val hideControlsRunnable = Runnable {
-    if (!isLocked && !optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
+    if (isLocked) {
+      controlsVisible = false
+      renderControlsVisibility()
+    } else if (!optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
       controlsVisible = false
       renderControlsVisibility()
     }
@@ -181,6 +185,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   override fun onPause() {
     super.onPause()
+    uiHandler.removeCallbacks(progressRunnable)
     emitCheckpoint("pause")
   }
 
@@ -316,6 +321,7 @@ class NativePlayerActivity : AppCompatActivity() {
       optionsSheetOpen = false
       isLocked = true
       controlsVisible = false
+      hudLabel.visibility = View.GONE
       renderControlsVisibility()
     }
 
@@ -436,7 +442,13 @@ class NativePlayerActivity : AppCompatActivity() {
 
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
           if (!gestureMoved) {
-            if (!isLocked) {
+            if (isLocked) {
+              controlsVisible = !controlsVisible
+              renderControlsVisibility()
+              if (controlsVisible) {
+                scheduleControlsAutoHide()
+              }
+            } else {
               if (optionsSheetOpen) {
                 closeOptionsSheet()
                 gestureMode = GestureMode.NONE
@@ -454,9 +466,13 @@ class NativePlayerActivity : AppCompatActivity() {
               player.seekTo(gesturePreviewSeekPosition)
               playbackEnded = false
               updatePlaybackUi()
+              uiHandler.removeCallbacks(hideHudRunnable)
+              uiHandler.postDelayed(hideHudRunnable, 250L)
             }
             emitCheckpoint("progress")
-            scheduleControlsAutoHide()
+            optionsSheetOpen = false
+            controlsVisible = false
+            renderControlsVisibility()
           }
           gestureMode = GestureMode.NONE
           gestureMoved = false
@@ -469,7 +485,17 @@ class NativePlayerActivity : AppCompatActivity() {
   }
 
   private fun configurePlayer() {
+    val loadControl = DefaultLoadControl.Builder()
+      .setBufferDurationsMs(
+        30_000,
+        90_000,
+        1_200,
+        2_500,
+      )
+      .build()
+
     player = ExoPlayer.Builder(this)
+      .setLoadControl(loadControl)
       .build()
       .apply {
         addListener(object : Player.Listener {
@@ -573,7 +599,8 @@ class NativePlayerActivity : AppCompatActivity() {
     playPauseButton.iconTint = ColorStateList.valueOf(getColor(android.R.color.white))
     playPauseButton.setIconResource(playPauseIcon)
     playPauseButton.contentDescription = if (player.isPlaying) "Tạm dừng" else if (playbackEnded) "Phát lại" else "Phát"
-    aspectRatioButton.text = aspectRatioMode.buttonLabel
+    aspectRatioButton.text = ""
+    aspectRatioButton.contentDescription = aspectRatioMode.hudLabel
   }
 
   private fun renderControlsVisibility() {
@@ -583,7 +610,7 @@ class NativePlayerActivity : AppCompatActivity() {
     controlsBottom.visibility = if (controlsAreVisible) View.VISIBLE else View.GONE
     optionsBackdrop.visibility = if (controlsAreVisible && optionsSheetOpen) View.VISIBLE else View.GONE
     optionsSheet.visibility = if (controlsAreVisible && optionsSheetOpen) View.VISIBLE else View.GONE
-    lockDock.visibility = if (isLocked) View.VISIBLE else View.GONE
+    lockDock.visibility = if (isLocked && controlsVisible) View.VISIBLE else View.GONE
   }
 
   private fun showControls() {
@@ -594,7 +621,9 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun scheduleControlsAutoHide() {
     uiHandler.removeCallbacks(hideControlsRunnable)
-    if (!isLocked && !optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
+    if (isLocked && controlsVisible) {
+      uiHandler.postDelayed(hideControlsRunnable, 1600L)
+    } else if (!isLocked && !optionsSheetOpen && player.isPlaying && !isScrubbing && !playbackEnded) {
       uiHandler.postDelayed(hideControlsRunnable, 2500L)
     }
   }
@@ -706,13 +735,15 @@ class NativePlayerActivity : AppCompatActivity() {
       playerView.resizeMode = aspectRatioMode.resizeMode
     }
     if (::aspectRatioButton.isInitialized) {
-      aspectRatioButton.text = aspectRatioMode.buttonLabel
+      aspectRatioButton.text = ""
+      aspectRatioButton.contentDescription = aspectRatioMode.hudLabel
     }
   }
 
   private fun updateRotateButtonLabel() {
     val isLandscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    rotateButton.text = if (isLandscapeNow) "Dọc" else "Ngang"
+    rotateButton.text = ""
+    rotateButton.contentDescription = if (isLandscapeNow) "Xoay dọc" else "Xoay ngang"
   }
 
   private fun hideSystemBars() {

@@ -2190,15 +2190,98 @@ async fn inspect_offline_media_kind(path: String) -> Result<String, String> {
     Ok("media".to_string())
 }
 
+#[cfg(target_os = "android")]
+#[derive(Deserialize, Serialize)]
+struct ImmersiveModeArgs {
+    enabled: bool,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Deserialize, Serialize)]
+struct PlayerOrientationArgs {
+    mode: String,
+}
+
+#[cfg(target_os = "android")]
+struct ImmersiveModePlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
+
+mod immersive_mode_commands {
+    #[cfg(target_os = "android")]
+    use super::{ImmersiveModeArgs, PlayerOrientationArgs};
+    use tauri::{AppHandle, Runtime};
+    #[cfg(target_os = "android")]
+    use tauri::Manager;
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn set_enabled<R: Runtime>(
+        app: AppHandle<R>,
+        enabled: bool,
+    ) -> Result<(), String> {
+        let plugin = app.state::<super::ImmersiveModePlugin<R>>();
+        plugin
+            .0
+            .run_mobile_plugin_async("setEnabled", ImmersiveModeArgs { enabled })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn set_enabled<R: Runtime>(
+        _app: AppHandle<R>,
+        _enabled: bool,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn set_orientation<R: Runtime>(
+        app: AppHandle<R>,
+        mode: String,
+    ) -> Result<(), String> {
+        let normalized_mode = match mode.as_str() {
+            "portrait" | "landscape" | "auto" => mode,
+            _ => "auto".to_string(),
+        };
+        let plugin = app.state::<super::ImmersiveModePlugin<R>>();
+        plugin
+            .0
+            .run_mobile_plugin_async(
+                "setOrientation",
+                PlayerOrientationArgs {
+                    mode: normalized_mode,
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn set_orientation<R: Runtime>(
+        _app: AppHandle<R>,
+        _mode: String,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("immersive-mode")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {
-                let _ = _api.register_android_plugin("com.cyphim.app", "ImmersiveModePlugin")?;
+                let handle = _api.register_android_plugin("com.cyphim.app", "ImmersiveModePlugin")?;
+                _app.manage(ImmersiveModePlugin(handle));
             }
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![
+            immersive_mode_commands::set_enabled,
+            immersive_mode_commands::set_orientation,
+        ])
         .build()
 }
 
@@ -2233,6 +2316,8 @@ struct NativePlayerPlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
 mod native_player_commands {
     use super::{NativeExternalOpenArgs, NativePlayerLaunchArgs};
     use tauri::{AppHandle, Runtime};
+    #[cfg(target_os = "android")]
+    use tauri::Manager;
 
     #[cfg(target_os = "android")]
     #[tauri::command]

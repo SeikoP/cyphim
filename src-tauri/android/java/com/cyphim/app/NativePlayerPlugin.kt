@@ -13,22 +13,32 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 @TauriPlugin
 class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun launch(invoke: Invoke) {
+    var sessionId: String? = null
     try {
       val args = invoke.parseArgs(NativePlayerLaunchArgs::class.java)
-      val sessionId = UUID.randomUUID().toString()
-      val payload = args.toPayload(sessionId)
-      NativePlayerBridge.openSession(sessionId, args.progressChannel)
+      if (!activeLaunch.compareAndSet(false, true)) {
+        invoke.reject("Trình phát Android đang mở.")
+        return
+      }
+
+      val activeSessionId = UUID.randomUUID().toString()
+      sessionId = activeSessionId
+      val payload = args.toPayload(activeSessionId)
+      NativePlayerBridge.openSession(activeSessionId, args.progressChannel)
       startActivityForResult(
         invoke,
         NativePlayerActivity.createIntent(activity, payload),
         "handleNativePlayerResult",
       )
     } catch (error: Exception) {
+      sessionId?.let { NativePlayerBridge.closeSession(it) }
+      activeLaunch.set(false)
       Logger.error(getLogTag(), error.message ?: "Không thể mở Android native player.", error)
       invoke.reject(error.message ?: "Không thể mở Android native player.")
     }
@@ -66,6 +76,7 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
 
   @ActivityCallback
   fun handleNativePlayerResult(invoke: Invoke, result: ActivityResult) {
+    activeLaunch.set(false)
     val payload = NativePlayerActivity.readResultPayload(result.data)
     if (payload != null) {
       NativePlayerBridge.closeSession(payload.sessionId)
@@ -92,5 +103,9 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
         error = null,
       ),
     )
+  }
+
+  companion object {
+    private val activeLaunch = AtomicBoolean(false)
   }
 }

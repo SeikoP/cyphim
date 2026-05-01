@@ -27,6 +27,8 @@ class NativePlayerLaunchArgs {
   lateinit var episodeName: String
   var episodeSlug: String? = null
   var serverName: String = ""
+  var episodes: ArrayList<NativePlayerEpisodeTarget> = arrayListOf()
+  var currentEpisodeIndex: Int = -1
   var nextEpisode: NativePlayerEpisodeTarget? = null
   var prevEpisode: NativePlayerEpisodeTarget? = null
   lateinit var progressChannel: Channel
@@ -44,6 +46,8 @@ class NativePlayerLaunchArgs {
       episodeName = episodeName,
       episodeSlug = episodeSlug,
       serverName = serverName,
+      episodes = episodes,
+      currentEpisodeIndex = currentEpisodeIndex,
       nextEpisode = nextEpisode,
       prevEpisode = prevEpisode,
     )
@@ -68,6 +72,8 @@ data class NativePlayerLaunchPayload(
   val episodeName: String,
   val episodeSlug: String?,
   val serverName: String,
+  val episodes: ArrayList<NativePlayerEpisodeTarget>,
+  val currentEpisodeIndex: Int,
   val nextEpisode: NativePlayerEpisodeTarget?,
   val prevEpisode: NativePlayerEpisodeTarget?,
 ) : Serializable

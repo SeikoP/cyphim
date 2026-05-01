@@ -7,7 +7,7 @@ export type FullscreenOrientationMode = "landscape" | "portrait";
 export type PlayerAspectMode = "contain" | "cover" | "fill";
 export type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 export type TapZone = "left" | "center" | "right";
-export type PlaybackSurfaceMode = "none" | "web";
+export type PlaybackSurfaceMode = "none" | "web" | "native";
 
 export interface QualityOption {
   height: number;

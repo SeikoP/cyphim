@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { createAndroidNavigationOrigin, getLocationHref, inferAndroidOriginKind } from "../lib/android-navigation";
-import { hasTrackedNewEpisode, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
+import { hasTrackedNewEpisode } from "../runtime/content/episode-tracker";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { getMovieStatusMeta } from "../services/movie-status";
 import { formatEpisodeLabel } from "../services/text";
@@ -10,17 +10,17 @@ import type { Movie } from "../types/movie";
 interface MovieCardProps {
   movie: Movie;
   compact?: boolean;
+  showNewEpisodeBadge?: boolean;
 }
 
-export function MovieCard({ movie, compact = false }: MovieCardProps) {
-  useEpisodeTrackerSnapshot();
+export function MovieCard({ movie, compact = false, showNewEpisodeBadge }: MovieCardProps) {
   const location = useLocation();
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "Không rõ tên");
   const poster = getPosterUrl(movie);
   const episode = movie.current_episode || movie.episode_current || "";
   const year = movie.year ? String(movie.year) : "";
   const statusMeta = getMovieStatusMeta(episode, movie.total_episodes);
-  const showNewBadge = !statusMeta.isCompleted && hasTrackedNewEpisode(movie.slug);
+  const showNewBadge = showNewEpisodeBadge ?? (!statusMeta.isCompleted && hasTrackedNewEpisode(movie.slug));
   const androidOrigin = createAndroidNavigationOrigin(
     inferAndroidOriginKind(location.pathname),
     getLocationHref(location)
@@ -40,6 +40,7 @@ export function MovieCard({ movie, compact = false }: MovieCardProps) {
             alt={title}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.05] group-hover:brightness-110"
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-slate-600">Không có poster</div>
