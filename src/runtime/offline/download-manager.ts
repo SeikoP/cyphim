@@ -17,18 +17,11 @@ import { resolveOfflineDownloadProvider } from "./offline-provider";
 let eventModulePromise: Promise<typeof import("@tauri-apps/api/event")> | null = null;
 
 const NATIVE_PLAYER_LAUNCH_TARGETS = [
-  "plugin:nativePlayer|launch",
   "plugin:native-player|launch",
-  "plugin:native_player|launch",
 ];
 
 const NATIVE_PLAYER_EXTERNAL_TARGETS = [
-  "plugin:nativePlayer|openExternal",
-  "plugin:native-player|openExternal",
-  "plugin:native_player|openExternal",
-  "plugin:nativePlayer|open_external",
   "plugin:native-player|open_external",
-  "plugin:native_player|open_external",
 ];
 
 let activeNativePlayerLaunch: {

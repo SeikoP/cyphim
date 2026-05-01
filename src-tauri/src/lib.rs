@@ -2298,6 +2298,10 @@ struct NativePlayerLaunchArgs {
     episode_name: String,
     episode_slug: Option<String>,
     server_name: String,
+    #[serde(default)]
+    episodes: Vec<serde_json::Value>,
+    #[serde(default)]
+    current_episode_index: i32,
     next_episode: Option<serde_json::Value>,
     prev_episode: Option<serde_json::Value>,
     progress_channel: serde_json::Value,

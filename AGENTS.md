@@ -36,6 +36,7 @@ For Android changes, prefer editing the durable source:
 - Put custom Android source/resources in `src-tauri/android/` when they should be copied into the generated app.
 - Update `scripts/ensure-android-generated.mjs` when generation needs to patch Gradle or generated project files.
 - Run `npm run android:prepare` after Android generation changes and verify the generated output.
+- When a phone is connected over USB, prefer adb for Android verification that does not require a rebuild, such as checking installed packages, activity stacks, logcat, screenshots, and force-stopping/relaunching the current installed app.
 - Keep `src-tauri/tauri.conf.json` as the source for the app identifier, product name, dev URL, and bundle settings.
 
 The debug Android package should match the Tauri CLI launch target unless the launch command is updated at the same time.
@@ -61,6 +62,7 @@ Before handing off changes:
 - Run `npm test` when behavior or shared utilities change.
 - Run `npm run lint` when touching code style or React/TypeScript source broadly.
 - For Android generation changes, run `npm run android:prepare`.
+- Do not run Android builds just to check changes. Prefer static checks, `npm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available. Only run `npm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build.
 
 If a command cannot be run, state exactly what was not verified and why.
 
