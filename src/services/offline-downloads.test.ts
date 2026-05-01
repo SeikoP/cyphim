@@ -6,6 +6,7 @@ import {
   getOfflineDownloads,
   inferOfflineDownloadKind,
   needsOfflineRemuxRedownload,
+  updateOfflineDownload,
 } from "./offline-downloads";
 
 describe("offline downloads", () => {
@@ -76,5 +77,22 @@ describe("offline downloads", () => {
       storageFormat: "media-file",
       streamKind: "media",
     })).toBe(false);
+  });
+
+  it("keeps active progress monotonic when native stages emit lower percentages", () => {
+    const task = beginOfflineDownload({
+      movieSlug: "movie-a",
+      movieName: "Movie A",
+      episodeName: "Tap 1",
+      sourceUrl: "https://cdn.example/master.m3u8",
+      sourceType: "hls",
+      kind: "hls",
+    });
+
+    updateOfflineDownload(task.id, { progressPercent: 90, progressStage: "downloading" });
+    updateOfflineDownload(task.id, { progressPercent: 91, progressStage: "remuxing" });
+    updateOfflineDownload(task.id, { progressPercent: 80, progressStage: "remuxing" });
+
+    expect(getOfflineDownloads()[0].progressPercent).toBe(91);
   });
 });

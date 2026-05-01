@@ -20,6 +20,17 @@ src-tauri/.cargo/
 
 # Temporary build/debug artifacts
 .tmp/
+artifacts/
 bugreport*.zip
+android-*.png
+tmp-*.png
+*-screen.png
+*-screenshot.png
+*-logcat.txt
+*.logcat.txt
+*.apk
+*.aab
+*.tmp
+*.temp
 *.err.log
 *.out.log

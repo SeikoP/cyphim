@@ -50,6 +50,12 @@ class NativePlayerLaunchArgs {
   }
 }
 
+@InvokeArg
+class NativeExternalOpenArgs {
+  lateinit var path: String
+  var mimeType: String? = null
+}
+
 data class NativePlayerLaunchPayload(
   val sessionId: String,
   val sourceKind: String,

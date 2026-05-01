@@ -1,4 +1,4 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { registerOperationFailure, registerOperationRecovery } from "../recovery/operation-recovery";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, inferOfflineDownloadKind, removeOfflineDownload, updateOfflineDownload, type OfflineDownloadItem } from "../../services/offline-downloads";
@@ -12,6 +12,30 @@ import type {
 import { resolveOfflineDownloadProvider } from "./offline-provider";
 
 let eventModulePromise: Promise<typeof import("@tauri-apps/api/event")> | null = null;
+
+const NATIVE_PLAYER_LAUNCH_TARGETS = [
+  "plugin:nativePlayer|launch",
+  "plugin:native-player|launch",
+  "plugin:native_player|launch",
+];
+
+const NATIVE_PLAYER_EXTERNAL_TARGETS = [
+  "plugin:nativePlayer|openExternal",
+  "plugin:native-player|openExternal",
+  "plugin:native_player|openExternal",
+  "plugin:nativePlayer|open_external",
+  "plugin:native-player|open_external",
+  "plugin:native_player|open_external",
+];
+
+interface NativePlayerResult {
+  status: "close" | "ended" | "error" | string;
+  position: number;
+  duration: number;
+  ended: boolean;
+  requestedAction?: string | null;
+  error?: string | null;
+}
 
 async function getEventModule() {
   if (!eventModulePromise) {
@@ -77,6 +101,32 @@ function parseOfflineRuntimeError(raw: unknown): {
     code: code || undefined,
     step: normalizedStep,
   };
+}
+
+async function invokeFirstAvailable<T>(targets: string[], args: Record<string, unknown>, wrapArgs = false): Promise<T> {
+  let lastError: unknown = null;
+  for (const target of targets) {
+    try {
+      return await invoke<T>(target, wrapArgs ? { args } : args);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError || "Không gọi được Android native plugin."));
+}
+
+function getOfflineMimeType(item: OfflineDownloadItem): string {
+  if (item.finalMimeHint) {
+    return item.finalMimeHint;
+  }
+  if (item.containerFormat === "mkv") {
+    return "video/x-matroska";
+  }
+  if (item.streamKind === "mpegts") {
+    return "video/mp2t";
+  }
+  return "video/mp4";
 }
 
 export async function startRuntimeOfflineDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
@@ -166,6 +216,42 @@ export async function openRuntimeOfflineItem(item: OfflineDownloadItem): Promise
   };
 }
 
+export async function openRuntimeOfflineItemInNativePlayer(item: OfflineDownloadItem): Promise<NativePlayerResult> {
+  if (!item.filePath || !isTauri()) {
+    throw new Error("Không thể mở bản tải offline.");
+  }
+
+  if (item.storageFormat === "hls-folder" || item.streamKind === "hls") {
+    throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng trình phát Android.");
+  }
+
+  const inspectedKind = await invoke<RuntimeOfflinePlayableItem["streamKind"]>("inspect_offline_media_kind", {
+    path: item.filePath,
+  }).catch(() => item.streamKind || inferOfflineDownloadKind(item));
+  const progressChannel = new Channel(() => {});
+  const result = await invokeFirstAvailable<NativePlayerResult>(NATIVE_PLAYER_LAUNCH_TARGETS, {
+    sourceKind: inspectedKind,
+    sourceUrl: item.filePath,
+    title: `${item.movieName} - ${item.episodeName}`,
+    resumeAt: 0,
+    movieSlug: item.movieSlug,
+    movieName: item.movieName,
+    posterUrl: item.posterUrl || null,
+    episodeName: item.episodeName,
+    episodeSlug: null,
+    serverName: "Offline",
+    nextEpisode: null,
+    prevEpisode: null,
+    progressChannel,
+  }, true);
+
+  if (result.status === "error") {
+    throw new Error(result.error || "Trình phát Android không mở được file offline.");
+  }
+
+  return result;
+}
+
 export async function deleteRuntimeOfflineItem(item: OfflineDownloadItem): Promise<void> {
   if (item.filePath && isTauri()) {
     await invoke("delete_offline_download", { path: item.filePath });
@@ -180,6 +266,16 @@ export async function openRuntimeOfflineItemExternally(item: OfflineDownloadItem
 
   if (item.storageFormat === "hls-folder" || item.streamKind === "hls") {
     throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng ứng dụng Android.");
+  }
+
+  try {
+    await invokeFirstAvailable<void>(NATIVE_PLAYER_EXTERNAL_TARGETS, {
+      path: item.filePath,
+      mimeType: getOfflineMimeType(item),
+    }, true);
+    return;
+  } catch {
+    // Desktop and older Android builds can still use the standard opener plugin.
   }
 
   await openPath(item.filePath);

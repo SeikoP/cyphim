@@ -40,6 +40,11 @@ export function DownloadsPage() {
   const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
 
   const openOfflineItem = async (item: OfflineDownloadItem) => {
+    if (isAndroid) {
+      await mediaRuntime.openOfflineItemInNativePlayerById(item.id);
+      return;
+    }
+
     const playable = await mediaRuntime.openOfflineItemById(item.id);
     const params = new URLSearchParams({
       movieSlug: item.movieSlug,
@@ -99,8 +104,9 @@ export function DownloadsPage() {
     const storageFormatLabel = item.storageFormat === "hls-folder" ? "HLS folder fallback" : "File media";
     const containerLabel = item.containerFormat ? item.containerFormat.toUpperCase() : "";
     const failureMeta = [item.failureCode, item.failureStep].filter(Boolean).join(" / ");
-    const canOpenCompletedItem = item.status === "completed" && (!isAndroid || canOpenOfflineItemExternally(item));
     const needsRedownloadAsMedia = Boolean(isAndroid && needsOfflineRemuxRedownload(item));
+    const canOpenCompletedItem = item.status === "completed" && !needsRedownloadAsMedia;
+    const canOpenExternalItem = canOpenOfflineItemExternally(item);
 
     return (
       <article key={item.id} className={`cp-soft-row flex gap-3 ${isAndroidCompact ? "p-2.5" : ""}`}>
@@ -156,7 +162,7 @@ export function DownloadsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    openOfflineItemExternally(item).catch(() => {
+                    openOfflineItem(item).catch(() => {
                       setBusyId("");
                     });
                   }}
@@ -182,6 +188,19 @@ export function DownloadsPage() {
                   </button>
                 </>
               )
+            )}
+            {isAndroid && canOpenExternalItem && (
+              <button
+                type="button"
+                onClick={() => {
+                  openOfflineItemExternally(item).catch(() => {
+                    setBusyId("");
+                  });
+                }}
+                className="cp-btn cp-btn-ghost text-xs"
+              >
+                Mở ngoài
+              </button>
             )}
             {needsRedownloadAsMedia && (
               <button
