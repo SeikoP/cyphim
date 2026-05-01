@@ -1,6 +1,7 @@
 import { REQUIRED_APP_ENV_KEYS } from "../../lib/env";
 import { detectAppRuntimeCapabilities } from "../capabilities/app-capabilities";
 import { getAppRuntimeConfig } from "../config/app-config";
+import { runtimeLogger } from "../core/logger";
 import { createRuntimeStatus, setRuntimeStatus } from "../status/runtime-status";
 import { runStorageMigrations } from "../storage/storage-migrations";
 
@@ -35,7 +36,7 @@ function buildEnvWarning(config: ReturnType<typeof getAppRuntimeConfig>): string
     `Thiếu biến môi trường bắt buộc: ${config.missingEnvKeys.join(", ")}. ` +
     "Ứng dụng vẫn khởi động nhưng các tính năng cloud/API có thể không hoạt động.";
 
-  console.warn("[bootstrap]", warningMessage);
+  runtimeLogger.warn("bootstrap.missing-env", { area: "bootstrap", missingEnvKeys: config.missingEnvKeys });
   window.__CYPHIM_BOOTSTRAP_WARNING__ = warningMessage;
   return warningMessage;
 }
@@ -87,7 +88,12 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
     const message = event.error instanceof Error
       ? `${event.error.message}${event.filename ? ` @ ${event.filename}:${event.lineno}:${event.colno}` : ""}`
       : event.message || "Lỗi runtime không xác định.";
-    console.error("[window.error]", event.error ?? event.message);
+    runtimeLogger.error("window.error", event.error ?? event.message, {
+      area: "bootstrap",
+      filename: event.filename,
+      line: event.lineno,
+      column: event.colno,
+    });
     if (window.__CYPHIM_APP_READY__) {
       window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
         detail: { message },
@@ -104,7 +110,7 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
       : typeof reason === "string"
         ? reason
         : "Promise bị reject nhưng không được xử lý.";
-    console.error("[window.unhandledrejection]", reason);
+    runtimeLogger.error("window.unhandledrejection", reason, { area: "bootstrap" });
     if (window.__CYPHIM_APP_READY__) {
       window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
         detail: { message },

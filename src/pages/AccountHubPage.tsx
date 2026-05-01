@@ -151,12 +151,12 @@ export function AccountHubPage() {
   const accountIdentity = useMemo(() => {
     if (!user?.email) return "Khách trên thiết bị này";
     return decodeUnicode(user.email);
-  }, [user?.email]);
+  }, [user]);
 
   const accountInitial = useMemo(() => {
     const source = user?.email?.trim() || "C";
     return source[0]?.toUpperCase() || "C";
-  }, [user?.email]);
+  }, [user]);
 
   const cloudStatusLabel = user
     ? runtimeStatus?.config.cloudEnabled

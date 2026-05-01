@@ -422,7 +422,7 @@ export function Header() {
     if (!user?.email) return "Đăng nhập";
     const localPart = decodeUnicode(user.email).split("@")[0] || "Tài khoản";
     return localPart.length > 12 ? `${localPart.slice(0, 12)}…` : localPart;
-  }, [user?.email]);
+  }, [user]);
 
   const updateNotificationOverlayPosition = useCallback(() => {
     const desktopAnchor = desktopNotificationButtonRef.current;

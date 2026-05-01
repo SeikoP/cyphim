@@ -21,7 +21,10 @@ const {
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
-  const upsertSpy = vi.fn(async (_payload?: unknown) => ({ error: state.upsertShouldFail ? { message: "upsert failed" } : null }));
+  const upsertSpy = vi.fn(async (payload?: unknown) => {
+    void payload;
+    return { error: state.upsertShouldFail ? { message: "upsert failed" } : null };
+  });
   const setContinueWatchingSpy = vi.fn();
   const mergeContinueWatchingSpy = vi.fn((localItems: ContinueWatchingItem[], cloudItems: ContinueWatchingItem[]) => [...localItems, ...cloudItems]);
 

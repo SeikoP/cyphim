@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
+import { isPlayableEpisode, normalizeAvailableServers } from "../domain/media/playback-sources";
 import {
   appendAndroidOriginToSearchParams,
   createAndroidNavigationOrigin,
@@ -288,21 +289,7 @@ export function MovieDetailPage() {
   }, [detail?.movie?.slug]);
 
   const servers = useMemo(() => {
-    if (!detail) return [] as Array<{ name: string; items: EpisodeItem[] }>;
-
-    return detail.episodes
-      .map((server, index) => {
-        const items = Array.isArray(server.items)
-          ? server.items
-          : Array.isArray(server.server_data)
-            ? server.server_data
-            : [];
-        return {
-          name: decodeUnicode(server.server_name || `Server ${index + 1}`),
-          items
-        };
-      })
-      .filter((server) => server.items.length > 0);
+    return normalizeAvailableServers(detail);
   }, [detail]);
 
   const movieSlugForDownload = detail?.movie?.slug || slug;
@@ -351,7 +338,7 @@ export function MovieDetailPage() {
 
   const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
   const totalPlayableEpisodes = useMemo(
-    () => servers.reduce((total, server) => total + server.items.filter((ep) => ep.link_embed || ep.link_m3u8).length, 0),
+    () => servers.reduce((total, server) => total + server.items.filter(isPlayableEpisode).length, 0),
     [servers]
   );
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
@@ -562,7 +549,7 @@ export function MovieDetailPage() {
 
   const firstPlayableEpisodeTarget = (() => {
     for (const server of servers) {
-      const episode = server.items.find((item) => item.link_embed || item.link_m3u8);
+      const episode = server.items.find(isPlayableEpisode);
       if (episode) {
         return {
           serverName: server.name,

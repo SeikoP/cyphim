@@ -1,5 +1,6 @@
 import { getOptionalEnv } from "../lib/env";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
+import { CyphimRuntimeError } from "../runtime/core/errors";
 import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
 import { decodeUnicode, normalizeDescription } from "./text";
@@ -67,18 +68,44 @@ async function requestOphim<T>(path: string): Promise<T> {
     try {
       const response = await fetch(url, { headers: { Accept: "application/json" } });
       const bodyText = await response.text();
-      if (!response.ok) throw new Error(`OPhim API lỗi ${response.status}`);
-      if (/^\s*</.test(bodyText)) throw new Error("OPhim trả về HTML");
+      if (!response.ok) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "ophim-http",
+          message: `OPhim API lỗi ${response.status}`,
+          context: { status: response.status, path, base },
+        });
+      }
+      if (/^\s*</.test(bodyText)) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "ophim-html-response",
+          message: "OPhim trả về HTML",
+          context: { path, base },
+        });
+      }
       const data = JSON.parse(bodyText) as Record<string, unknown>;
       // Cả v1 ("success") lẫn old (true) đều hợp lệ
-      if (data.status === "error" || data.status === false) throw new Error("OPhim status error");
+      if (data.status === "error" || data.status === false) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "ophim-status-error",
+          message: "OPhim status error",
+          context: { path, base },
+        });
+      }
       return data as T;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
     }
   }
 
-  throw lastError || new Error("Không thể gọi OPhim API.");
+  throw lastError || new CyphimRuntimeError({
+    kind: "api",
+    code: "ophim-unreachable",
+    message: "Không thể gọi OPhim API.",
+    context: { path },
+  });
 }
 
 function normalizeStringList(value: unknown): string[] {
@@ -576,7 +603,15 @@ export type TmdbTimeWindow = "day" | "week";
 
 async function tmdbRequest<T>(path: string): Promise<T> {
   const token = import.meta.env.VITE_TMDB_TOKEN as string | undefined;
-  if (!token) throw new Error("Thiếu VITE_TMDB_TOKEN trong .env");
+  if (!token) {
+    throw new CyphimRuntimeError({
+      kind: "config",
+      code: "tmdb-token-missing",
+      message: "Thiếu VITE_TMDB_TOKEN trong .env",
+      recoverable: true,
+      context: { service: "tmdb" },
+    });
+  }
 
   const response = await fetch(`${TMDB_BASE}${path}`, {
     headers: {
@@ -586,7 +621,12 @@ async function tmdbRequest<T>(path: string): Promise<T> {
   });
 
   if (!response.ok) {
-    throw new Error(`TMDB API lỗi ${response.status}: ${response.statusText}`);
+    throw new CyphimRuntimeError({
+      kind: "api",
+      code: "tmdb-http",
+      message: `TMDB API lỗi ${response.status}: ${response.statusText}`,
+      context: { status: response.status, path },
+    });
   }
 
   return response.json() as Promise<T>;

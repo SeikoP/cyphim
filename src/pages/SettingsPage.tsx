@@ -13,7 +13,7 @@ import { decodeUnicode, getTaxonomyOptions, type OPhimSortField, type OPhimSortT
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
 import { buildCatalogBrowseHref, CATALOG_LIST_TYPE_LABELS } from "../services/personalization";
-import type { AppTone, CatalogDefaultListType, CatalogDefaultSortField, CatalogDefaultSortType } from "../types/movie";
+import type { AppTone } from "../types/movie";
 
 type SettingsTab = "playback" | "browse" | "notifications" | "device" | "advanced";
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
@@ -347,7 +347,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       warmedQuickBrowseKeysRef.current.delete(cacheKey);
     }
   };
-  const isQuickBrowsePresetActive = (preset: {
+  const isQuickBrowsePresetActive = useCallback((preset: {
     listType: OPhimListType;
     sortField?: OPhimSortField;
     sortType?: OPhimSortType;
@@ -361,7 +361,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     && year === (preset.year || "")
     && category === (preset.category || "")
     && country === (preset.country || "")
-  );
+  ), [category, country, listType, sortField, sortType, year]);
   const defaultCountryLabel = countryOptions.find((item) => item.slug === defaultCatalogPreset.country)?.name || "";
   const defaultCategoryLabel = categoryOptions.find((item) => item.slug === defaultCatalogPreset.category)?.name || "";
   const quickBrowseCards = useMemo(() => [
@@ -419,11 +419,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     },
   ], [
     category,
-    categoryOptions,
     country,
-    countryOptions,
     currentYear,
+    defaultCategoryLabel,
     defaultCatalogPreset,
+    defaultCountryLabel,
+    isQuickBrowsePresetActive,
     listType,
     sortField,
     sortType,
@@ -470,7 +471,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     const next = new URLSearchParams(search);
     next.set("year", year);
     return `${pathname}?${next.toString()}`;
-  }, [androidDiscoveryPreset?.browseRootHref, category, country, listType, sortField, sortType, year]);
+  }, [androidDiscoveryPreset, category, country, listType, sortField, sortType, year]);
   const androidTitle = androidDiscoveryPreset?.title || LIST_TYPE_LABELS[listType];
   const androidSummary = androidDiscoveryPreset?.summary || "Tìm theo tên nếu đã biết phim, hoặc đổi loại, lọc và sắp xếp ngay trong cùng luồng khám phá.";
   const isForcedCategory = Boolean(forcedFilters?.category);
