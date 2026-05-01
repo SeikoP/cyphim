@@ -11,8 +11,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.content.res.ColorStateList
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -52,6 +55,7 @@ class NativePlayerActivity : AppCompatActivity() {
   private lateinit var moreButton: MaterialButton
   private lateinit var prevButton: MaterialButton
   private lateinit var nextButton: MaterialButton
+  private lateinit var episodeListView: LinearLayout
   private lateinit var playPauseButton: MaterialButton
   private lateinit var seekBackButton: MaterialButton
   private lateinit var seekForwardButton: MaterialButton
@@ -234,6 +238,7 @@ class NativePlayerActivity : AppCompatActivity() {
     moreButton = findViewById(R.id.nativePlayerMore)
     prevButton = findViewById(R.id.nativePlayerPrev)
     nextButton = findViewById(R.id.nativePlayerNext)
+    episodeListView = findViewById(R.id.nativePlayerEpisodeList)
     playPauseButton = findViewById(R.id.nativePlayerPlayPause)
     seekBackButton = findViewById(R.id.nativePlayerSeekBack)
     seekForwardButton = findViewById(R.id.nativePlayerSeekForward)
@@ -261,6 +266,9 @@ class NativePlayerActivity : AppCompatActivity() {
   }
 
   private fun configureButtons() {
+    configureTopbarIconButtons()
+    configureEpisodeList()
+
     closeButton.setOnClickListener {
       finishWithResult(
         status = if (playbackEnded) "ended" else "close",
@@ -273,7 +281,7 @@ class NativePlayerActivity : AppCompatActivity() {
       openOptionsSheet()
     }
 
-    val hasEpisodeNavigation = launchPayload.prevEpisode != null || launchPayload.nextEpisode != null
+    val hasEpisodeNavigation = launchPayload.prevEpisode != null || launchPayload.nextEpisode != null || launchPayload.episodes.isNotEmpty()
     moreButton.visibility = if (hasEpisodeNavigation) View.VISIBLE else View.GONE
     prevButton.visibility = if (launchPayload.prevEpisode != null) View.VISIBLE else View.GONE
     nextButton.visibility = if (launchPayload.nextEpisode != null) View.VISIBLE else View.GONE
@@ -347,6 +355,88 @@ class NativePlayerActivity : AppCompatActivity() {
     }
   }
 
+  private fun configureTopbarIconButtons() {
+    val white = ColorStateList.valueOf(getColor(android.R.color.white))
+    val buttons = listOf(
+      closeButton to R.drawable.cp_player_ic_close,
+      aspectRatioButton to R.drawable.cp_player_ic_aspect,
+      rotateButton to R.drawable.cp_player_ic_rotate,
+      lockButton to R.drawable.cp_player_ic_lock,
+      moreButton to R.drawable.cp_player_ic_list,
+    )
+
+    buttons.forEach { (button, iconResource) ->
+      button.text = ""
+      button.setIconResource(iconResource)
+      button.iconTint = white
+      button.iconPadding = 0
+      button.iconSize = dp(18)
+      button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+      button.minWidth = dp(34)
+      button.minimumWidth = dp(34)
+      button.minHeight = dp(34)
+      button.minimumHeight = dp(34)
+      button.insetTop = 0
+      button.insetBottom = 0
+    }
+  }
+
+  private fun configureEpisodeList() {
+    episodeListView.removeAllViews()
+    val episodes = launchPayload.episodes
+    if (episodes.isEmpty()) {
+      episodeListView.visibility = View.GONE
+      return
+    }
+
+    episodeListView.visibility = View.VISIBLE
+    val currentIndex = launchPayload.currentEpisodeIndex
+    episodes.forEachIndexed { index, episode ->
+      val button = MaterialButton(this).apply {
+        layoutParams = LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+          bottomMargin = dp(6)
+        }
+        minHeight = dp(40)
+        minimumHeight = dp(40)
+        insetTop = 0
+        insetBottom = 0
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setAllCaps(false)
+        textSize = 13f
+        text = if (index == currentIndex) {
+          "Đang phát · ${episode.episodeName}"
+        } else {
+          episode.episodeName
+        }
+        contentDescription = if (index == currentIndex) {
+          "Tập đang phát ${episode.episodeName}"
+        } else {
+          "Mở ${episode.episodeName}"
+        }
+        setTextColor(getColor(android.R.color.white))
+        backgroundTintList = ColorStateList.valueOf(getColor(if (index == currentIndex) R.color.cp_player_accent_alt else android.R.color.transparent))
+        strokeColor = ColorStateList.valueOf(getColor(R.color.cp_player_group_border))
+        strokeWidth = dp(1)
+        cornerRadius = dp(14)
+        setOnClickListener {
+          if (index == currentIndex) {
+            closeOptionsSheet()
+          } else {
+            finishWithResult(
+              status = "close",
+              requestedAction = "episode:$index",
+              error = null,
+            )
+          }
+        }
+      }
+      episodeListView.addView(button)
+    }
+  }
+
   private fun configureSeekBar() {
     seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
       override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -399,7 +489,7 @@ class NativePlayerActivity : AppCompatActivity() {
             if (absDx > absDy && absDx > 18f) {
               gestureMode = GestureMode.SEEK
             } else if (absDy > absDx && absDy > 18f) {
-              gestureMode = if (gestureStartX >= gestureLayer.width / 2f) GestureMode.VOLUME else GestureMode.BRIGHTNESS
+              gestureMode = resolveVerticalGestureMode()
             }
           }
 
@@ -552,6 +642,23 @@ class NativePlayerActivity : AppCompatActivity() {
     player.playWhenReady = true
   }
 
+  private fun resolveVerticalGestureMode(): GestureMode {
+    val width = gestureLayer.width.coerceAtLeast(1).toFloat()
+    val height = gestureLayer.height.coerceAtLeast(1).toFloat()
+    val yRatio = gestureStartY / height
+    val xRatio = gestureStartX / width
+
+    if (yRatio < 0.24f || yRatio > 0.82f) {
+      return GestureMode.NONE
+    }
+
+    return when {
+      xRatio <= 0.26f -> GestureMode.BRIGHTNESS
+      xRatio >= 0.74f -> GestureMode.VOLUME
+      else -> GestureMode.NONE
+    }
+  }
+
   private fun seekBy(deltaMs: Long) {
     val duration = if (player.duration != C.TIME_UNSET && player.duration > 0L) player.duration else Long.MAX_VALUE
     val targetPosition = (player.currentPosition + deltaMs).coerceIn(0L, duration)
@@ -596,7 +703,7 @@ class NativePlayerActivity : AppCompatActivity() {
     timeCurrentView.text = formatDuration(positionSeconds.toLong())
     timeDurationView.text = formatDuration(durationSeconds.toLong())
     val playPauseIcon = if (player.isPlaying) R.drawable.cp_player_ic_pause else R.drawable.cp_player_ic_play
-    playPauseButton.iconTint = ColorStateList.valueOf(getColor(android.R.color.white))
+    playPauseButton.iconTint = ColorStateList.valueOf(getColor(R.color.cp_player_black))
     playPauseButton.setIconResource(playPauseIcon)
     playPauseButton.contentDescription = if (player.isPlaying) "Tạm dừng" else if (playbackEnded) "Phát lại" else "Phát"
     aspectRatioButton.text = ""
@@ -630,7 +737,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun openOptionsSheet() {
     if (isLocked) return
-    if (launchPayload.prevEpisode == null && launchPayload.nextEpisode == null) return
+    if (launchPayload.prevEpisode == null && launchPayload.nextEpisode == null && launchPayload.episodes.isEmpty()) return
     controlsVisible = true
     optionsSheetOpen = true
     renderControlsVisibility()
@@ -646,6 +753,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun showHud(label: String) {
     hudLabel.text = label
+    hudLabel.translationY = -dp(62).toFloat()
     hudLabel.visibility = View.VISIBLE
     uiHandler.removeCallbacks(hideHudRunnable)
     uiHandler.postDelayed(hideHudRunnable, 800L)
@@ -787,6 +895,10 @@ private fun formatDuration(seconds: Long): String {
 private fun Double.roundToLongSafe(): Long {
   if (this.isNaN() || this.isInfinite()) return 0L
   return (this.coerceAtLeast(0.0)).roundToInt().toLong()
+}
+
+private fun Context.dp(value: Int): Int {
+  return (value * resources.displayMetrics.density).roundToInt()
 }
 
 private inline fun <reified T : java.io.Serializable> Intent.serializableExtraCompat(key: String): T? {

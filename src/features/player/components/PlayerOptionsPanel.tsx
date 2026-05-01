@@ -3,6 +3,7 @@ import { formatEpisodeLabel } from "../../../services/text";
 import type { PlayerServer } from "../../../domain/media/playback-sources";
 import type { EpisodeItem } from "../../../types/movie";
 import type { PlayerKind, QualityOption } from "../../../pages/player-runtime/types";
+import { IconDownload } from "./PlayerIcons";
 
 const EPISODE_PAGE_SIZE = 100;
 
@@ -93,25 +94,69 @@ export function PlayerOptionsPanel({
     onJumpToEpisode(episode, serverName);
     if (isAndroidCompact) onCloseSheet();
   };
+  const canUseDownloadAction = canOpenCurrentOfflineItem || canDownloadCurrentEpisode;
+  const downloadActionLabel = canOpenCurrentOfflineItem
+    ? (downloadBusy ? "Đang mở..." : "Mở file đã tải")
+    : currentOfflineCompleted
+      ? "Đã tải xong"
+      : downloadBusy
+        ? "Đang tải..."
+        : "Tải tập này";
+  const downloadActionHint = canOpenCurrentOfflineItem
+    ? "Phát bản đã tải bằng trình phát Android."
+    : currentOfflineCompleted
+      ? "Tập này đã có trong bộ nhớ máy."
+      : canDownloadCurrentEpisode
+        ? "Lưu tập hiện tại để xem offline."
+        : "Nguồn hiện tại chưa hỗ trợ tải offline.";
+  const handleDownloadAction = () => {
+    if (canOpenCurrentOfflineItem) {
+      onOpenDownloadedEpisode();
+      return;
+    }
+    if (canDownloadCurrentEpisode) {
+      onDownloadCurrentEpisode();
+    }
+  };
 
   return (
     <div className={`cp-soft-list ${compact ? "cp-soft-list--player-sheet" : ""}`}>
-      {isAndroidCompact && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Đang phát</p>
-              <h3 className="mt-1 text-sm font-semibold text-white">{formatEpisodeLabel(episodeName)}</h3>
-              <p className="mt-1 text-xs text-slate-400">{movieTitle}</p>
-            </div>
-            <span className="text-[11px] text-slate-500">{Math.floor(progressPercent)}%</span>
+      <div className={`cp-control-slab cp-player-options-now ${isAndroidCompact ? "cp-player-options-now--compact" : ""}`}>
+        <div className="cp-player-options-now__main">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Đang phát</p>
+            <h3 className="mt-1 truncate text-sm font-semibold text-white">{formatEpisodeLabel(episodeName)}</h3>
+            <p className="mt-1 truncate text-xs text-slate-400">{movieTitle}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <span className="cp-player-options-progress">{Math.floor(progressPercent)}%</span>
+        </div>
+        <div className="cp-player-options-download-card">
+          <div className="cp-player-options-download-card__copy">
+            <span className="cp-player-options-download-card__icon" aria-hidden="true">
+              <IconDownload className="cp-player-svg-icon cp-player-svg-icon--md" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-white">Tải tập hiện tại</p>
+              <p className="mt-0.5 text-[11px] text-slate-400">{downloadActionHint}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadAction}
+            disabled={!canUseDownloadAction || downloadBusy}
+            className="cp-btn cp-btn-primary cp-player-options-download-card__button text-xs"
+          >
+            {downloadActionLabel}
+          </button>
+        </div>
+        {(infoChips.length > 0 || downloadMessage || embedResumeMessage) && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
             {infoChips.map((chip) => (
               <span key={chip} className="cp-chip">{chip}</span>
             ))}
-          </div>
-          {(downloadMessage || embedResumeMessage) && (
+            </div>
+            {(downloadMessage || embedResumeMessage) && (
             <details className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
               <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-400">Chi tiết phát</summary>
               <div className="mt-2 space-y-1 text-[11px] text-slate-400">
@@ -119,9 +164,10 @@ export function PlayerOptionsPanel({
                 {embedResumeMessage && <p>{embedResumeMessage}</p>}
               </div>
             </details>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
 
       {availableServers.length > 0 && (
         <div className="cp-control-slab space-y-3">
@@ -239,37 +285,6 @@ export function PlayerOptionsPanel({
         </div>
       )}
 
-      {isAndroidCompact && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tải tập hiện tại</p>
-            {currentOfflineCompleted && <span className="text-[11px] text-emerald-300">Đã tải</span>}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {canOpenCurrentOfflineItem && (
-              <button
-                type="button"
-                onClick={onOpenDownloadedEpisode}
-                disabled={downloadBusy}
-                className="cp-btn cp-btn-primary text-xs"
-              >
-                {downloadBusy ? "Đang mở..." : "Mở file"}
-              </button>
-            )}
-            {canDownloadCurrentEpisode && (
-              <button
-                type="button"
-                onClick={onDownloadCurrentEpisode}
-                disabled={downloadBusy}
-                className="cp-btn cp-btn-ghost text-xs"
-              >
-                {downloadBusy ? "Đang tải..." : "Tải tập này"}
-              </button>
-            )}
-          </div>
-          {downloadMessage && <p className="text-[11px] text-slate-400">{downloadMessage}</p>}
-        </div>
-      )}
     </div>
   );
 }

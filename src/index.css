@@ -4747,32 +4747,43 @@ select optgroup {
     inset: 50% auto auto 50%;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.2rem;
     z-index: 12;
     pointer-events: none;
+    padding: 0.16rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.045)),
+      rgba(4, 7, 13, 0.38);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(18px) saturate(1.12);
+    -webkit-backdrop-filter: blur(18px) saturate(1.12);
   }
 
   .cp-player-mobile-center-button {
-    min-height: 2.34rem;
-    min-width: 2.34rem;
-    background: rgba(6, 8, 14, 0.58);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    min-height: 2.02rem;
+    min-width: 2.02rem;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     transition: transform 180ms ease, background-color 180ms ease, box-shadow 200ms ease;
   }
 
   .cp-player-mobile-center-button:hover {
-    transform: scale(1.04);
-    background: rgba(12, 16, 24, 0.72);
-    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.38);
+    transform: scale(1.03);
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: none;
   }
 
   .cp-player-mobile-center-button-primary {
-    min-height: 2.58rem;
-    min-width: 2.58rem;
-    background: rgba(9, 11, 16, 0.72);
-    border-color: rgba(255, 255, 255, 0.18);
+    min-height: 2.28rem;
+    min-width: 2.28rem;
+    background: rgba(255, 255, 255, 0.86);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #080b10;
   }
 
   .cp-player-mobile-skip__stack {
@@ -4806,13 +4817,13 @@ select optgroup {
   }
 
   .cp-player-mobile-center-button .cp-player-svg-icon--lg {
-    width: 0.9rem;
-    height: 0.9rem;
+    width: 0.78rem;
+    height: 0.78rem;
   }
 
   .cp-player-mobile-center-button .cp-player-svg-icon--xl {
-    width: 1.02rem;
-    height: 1.02rem;
+    width: 0.92rem;
+    height: 0.92rem;
   }
 
   .cp-player-mobile-time {
@@ -5322,6 +5333,98 @@ select optgroup {
     box-shadow: 0 12px 26px -22px rgba(0, 0, 0, 0.72);
   }
 
+  .cp-player-options-now {
+    display: grid;
+    gap: 0.72rem;
+  }
+
+  .cp-player-options-now__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.7rem;
+  }
+
+  .cp-player-options-progress {
+    display: inline-flex;
+    min-width: 2.4rem;
+    min-height: 1.55rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.055);
+    color: #cbd5e1;
+    font-size: 0.68rem;
+    font-weight: 800;
+  }
+
+  .cp-player-options-download-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.7rem;
+    border-radius: 0.86rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025)),
+      rgba(5, 8, 14, 0.42);
+    padding: 0.58rem;
+  }
+
+  .cp-player-options-download-card__copy {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.56rem;
+  }
+
+  .cp-player-options-download-card__icon {
+    display: inline-flex;
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgb(var(--cp-accent-rgb) / 0.22);
+    background: rgb(var(--cp-accent-rgb) / 0.12);
+    color: #fed7aa;
+  }
+
+  .cp-player-options-download-card__button {
+    white-space: nowrap;
+  }
+
+  .cp-now-playing-action {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(0, 0, 0, 0.45);
+    padding: 0.38rem 0.7rem;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 750;
+    line-height: 1;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  }
+
+  .cp-now-playing-action:hover {
+    background: rgba(0, 0, 0, 0.64);
+  }
+
+  .cp-now-playing-action:disabled {
+    cursor: not-allowed;
+    opacity: 0.48;
+  }
+
   .cp-mobile-player-sheet .cp-soft-list--player-sheet .space-y-3 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.52rem;
   }
@@ -5686,11 +5789,21 @@ select optgroup {
 .cp-app-shell--android .cp-player-gesture-hud,
 .cp-app-shell--android .cp-player-seek-flash,
 .cp-app-shell--android .cp-player-mobile-meta,
-.cp-app-shell--android .cp-player-mobile-center-button,
 .cp-app-shell--android .cp-player-mobile-actions,
 .cp-app-shell--android .cp-player-mobile-lockchip,
 .cp-app-shell--android .cp-mobile-sheet-backdrop,
 .cp-app-shell--android .cp-android-sheet-backdrop {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cp-app-shell--android .cp-player-mobile-center-controls {
+  backdrop-filter: blur(14px) saturate(1.08);
+  -webkit-backdrop-filter: blur(14px) saturate(1.08);
+}
+
+.cp-app-shell--android .cp-player-mobile-center-button {
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

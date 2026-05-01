@@ -254,7 +254,9 @@ export function PlayerPage() {
     : null;
   const nativeEpisodeTargets = useMemo(() => {
     if (!currentServer) return [];
-    return currentServer.items.map((episode) => buildNativeEpisodeTarget(episode, currentServer.name)).filter(Boolean);
+    return currentServer.items
+      .map((episode) => buildNativeEpisodeTarget(episode, currentServer.name))
+      .filter((episode): episode is RuntimeNativePlayerEpisodeTarget => Boolean(episode));
   }, [currentServer]);
 
   const buildNativeWatchItem = useCallback((currentTime: number, duration: number): ContinueWatchingItem | null => {
@@ -718,6 +720,20 @@ export function PlayerPage() {
           progressPercent={progressPercent}
           nextEpisodeLabel={androidNextEpisodeLabel}
           autoplayCountdown={autoplayCountdown}
+          downloadBusy={downloadBusy}
+          currentOfflineCompleted={currentOfflineItem?.status === "completed"}
+          canOpenCurrentOfflineItem={canOpenCurrentOfflineItem}
+          canDownloadCurrentEpisode={canDownloadCurrentEpisode}
+          onOpenDownloadedEpisode={() => {
+            handleOpenDownloadedEpisode().catch(() => {
+              setDownloadBusy(false);
+            });
+          }}
+          onDownloadCurrentEpisode={() => {
+            handleDownloadCurrentEpisode().catch(() => {
+              setDownloadBusy(false);
+            });
+          }}
         />
       )}
 

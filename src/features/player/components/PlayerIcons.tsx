@@ -45,6 +45,10 @@ export function IconMore({ className }: IconProps) {
   return <PlayerSvg className={className}><circle cx="12" cy="5" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="12" cy="19" r="1.2" /></PlayerSvg>;
 }
 
+export function IconDownload({ className }: IconProps) {
+  return <PlayerSvg className={className}><path d="M12 3v10" /><path d="m7.5 9 4.5 4.5L16.5 9" /><path d="M5 17.5V20h14v-2.5" /></PlayerSvg>;
+}
+
 export function IconUnlock({ className }: IconProps) {
   return <PlayerSvg className={className}><rect x="5" y="11" width="14" height="9" rx="2.2" /><path d="M16 11V8.8a4 4 0 0 0-7.8-1.3" /></PlayerSvg>;
 }

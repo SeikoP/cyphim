@@ -14,6 +14,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
             android:label="@string/native_player_activity_title"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.cyphim.NativePlayer" />
 
         <activity
