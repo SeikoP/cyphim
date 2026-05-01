@@ -84,35 +84,6 @@ function areNotificationPrefsEquivalent(
   return JSON.stringify(toComparablePrefs(left)) === JSON.stringify(toComparablePrefs(right));
 }
 
-function mergeNotificationPrefs(
-  local: NotificationPrefStoredState,
-  cloud: NotificationPrefStoredState
-): NotificationPrefStoredState {
-  const freshness = comparePrefsFreshness(local, cloud);
-
-  if (freshness > 0) {
-    return normalizeNotificationPrefs({
-      ...cloud,
-      ...local,
-      updated_at: normalizeUpdatedAt(local.updated_at),
-    });
-  }
-
-  if (freshness < 0) {
-    return normalizeNotificationPrefs({
-      ...local,
-      ...cloud,
-      updated_at: normalizeUpdatedAt(cloud.updated_at),
-    });
-  }
-
-  return normalizeNotificationPrefs({
-    ...local,
-    ...cloud,
-    updated_at: normalizeUpdatedAt(cloud.updated_at) || normalizeUpdatedAt(local.updated_at),
-  });
-}
-
 function getLocalStoredNotificationPrefs(): NotificationPrefStoredState {
   return normalizeNotificationPrefs(
     safeLocalStorageGet<Partial<NotificationPrefStoredState> | null>(getScopedStorageKey(PREFS_STORAGE_KEY), null)

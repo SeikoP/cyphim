@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { OPhimListType, OPhimSortField, OPhimSortType, TmdbMediaType } from "../services/api";
 
 export type AndroidDiscoverySourceKind =
@@ -213,17 +213,62 @@ export function useAndroidDiscoverySession(
   enabled: boolean,
   hydration: AndroidDiscoverySessionHydration
 ) {
+  const {
+    category,
+    country,
+    keyword,
+    listType,
+    lockedCategory,
+    lockedCountry,
+    rankingMediaType,
+    rankingRegion,
+    rankingYear,
+    searchType,
+    sortField,
+    sortType,
+    sourceKind,
+    year,
+  } = hydration;
   const [session, setSession] = useState<AndroidDiscoverySessionState>(() => {
     const base = loadStoredSession();
     return enabled ? hydrateAndroidDiscoverySession(base, hydration) : base;
   });
 
-  const hydrationSignature = useMemo(() => JSON.stringify(hydration), [hydration]);
-
   useEffect(() => {
     if (!enabled) return;
-    setSession((previous) => hydrateAndroidDiscoverySession(previous, hydration));
-  }, [enabled, hydrationSignature]);
+    setSession((previous) => hydrateAndroidDiscoverySession(previous, {
+      category,
+      country,
+      keyword,
+      listType,
+      lockedCategory,
+      lockedCountry,
+      rankingMediaType,
+      rankingRegion,
+      rankingYear,
+      searchType,
+      sortField,
+      sortType,
+      sourceKind,
+      year,
+    }));
+  }, [
+    category,
+    country,
+    enabled,
+    keyword,
+    listType,
+    lockedCategory,
+    lockedCountry,
+    rankingMediaType,
+    rankingRegion,
+    rankingYear,
+    searchType,
+    sortField,
+    sortType,
+    sourceKind,
+    year,
+  ]);
 
   useEffect(() => {
     if (!enabled) return;

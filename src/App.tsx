@@ -8,6 +8,7 @@ import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { importWithRetry } from "./lib/lazy-with-retry";
 import { getAppChromeRouteState } from "./lib/app-chrome";
 import { startAppRuntimeServices } from "./runtime/bootstrap/app-bootstrap";
+import { runtimeLogger } from "./runtime/core/logger";
 import { useRuntimeStatus } from "./runtime/status/runtime-status";
 
 const Header = lazy(() => importWithRetry("Header", () => import("./components/Header")).then((module) => ({ default: module.Header })));
@@ -39,7 +40,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error("[app-error-boundary]", error, info);
+    runtimeLogger.error("app.error-boundary", error, {
+      area: "app-shell",
+      componentStack: info.componentStack,
+    });
   }
 
   render() {

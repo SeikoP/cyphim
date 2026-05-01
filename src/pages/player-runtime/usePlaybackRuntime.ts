@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { mediaRuntime } from "../../runtime";
-import { buildPlaybackRecoveryKey, registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
+import { buildPlaybackRecoveryKey } from "../../runtime/recovery/playback-recovery";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
-import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection, tryEnterPlayerFullscreen, type FullscreenVideoLike } from "../player-playback";
+import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection } from "../../domain/media/playback-sources";
+import { formatDuration, formatSignedSeconds } from "../../domain/playback/time";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
+import { useFullscreenController } from "./fullscreen-controller";
+import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
-import { attachDirectMediaSource, attachHlsJsSource, attachMpegTsSource, attachNativeHlsSource } from "./source-adapters";
-import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, QualityOption, TapZone } from "./types";
-import { clampNumber, getScreenOrientationControls, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, resolveFullscreenOrientationModeFromEnvironment, type PlaybackRouteState } from "./utils";
+import { useSourceAttachmentController } from "./source-attachment-controller";
+import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, TapZone } from "./types";
+import { clampNumber, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { EpisodeItem } from "../../types/movie";
 
@@ -35,7 +37,6 @@ interface UsePlaybackRuntimeOptions {
   updateVolume: (value: number) => Promise<void> | void;
 }
 
-type FullscreenOrientationMode = "landscape" | "portrait";
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 
 const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: boolean, initialResumeAt = routeState.resumeAt): PlaybackRuntimeState => ({
@@ -77,13 +78,6 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   seekFlash: null,
 });
 
-function resolveOrientationModeFromScreen(): FullscreenOrientationMode {
-  const orientation = getScreenOrientationControls();
-  return resolveFullscreenOrientationModeFromEnvironment({
-    orientationType: orientation?.type ?? null,
-  });
-}
-
 export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
@@ -105,11 +99,6 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const playbackAttachmentRef = useRef<PlaybackSourceAttachment | null>(null);
   const attachSessionRef = useRef(0);
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
-  const wasFullscreenRef = useRef(false);
-  const preferredFullscreenOrientationRef = useRef<FullscreenOrientationMode | null>(null);
-  const postFullscreenExitOrientationRef = useRef<FullscreenOrientationMode | null>(null);
-  const pendingFullscreenReentryRef = useRef(false);
-  const fullscreenReentryAttemptRef = useRef(0);
   const switchedServerKeysRef = useRef<Set<string>>(new Set());
   const mobileGestureRef = useRef<{
     active: boolean;
@@ -179,12 +168,6 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (state.playerAspectMode === "fill") return "Kéo giãn";
     return "Vừa khung";
   }, [state.playerAspectMode]);
-  const getFullscreenAspectMode = useCallback((mode: FullscreenOrientationMode): PlayerAspectMode => {
-    return mode === "portrait"
-      ? platformProfile.fullscreenAspectModePortrait
-      : platformProfile.fullscreenAspectModeLandscape;
-  }, [platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait]);
-
   const clearControlsTimer = useCallback(() => {
     if (hideControlsTimerRef.current !== null) {
       window.clearTimeout(hideControlsTimerRef.current);
@@ -249,6 +232,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     startupPlayRequestRef.current = null;
     return true;
   }, [applyResumePosition, clearPendingResume, resumeController, setSessionState, syncVisualState]);
+
+  const getPendingResume = useCallback(() => resumeController.getPendingResume(), [resumeController]);
 
   const syncPlayerViewport = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -352,156 +337,25 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
   }, [clearPendingResume, revealControls, resumeController, setSessionState, state.playerKind]);
 
-  const unlockOrientation = useCallback(() => {
-    void mediaRuntime.setPlayerOrientation("auto").catch(() => {});
-    const orientationApi = getScreenOrientationControls();
-    if (!orientationApi?.unlock) return;
-    try {
-      orientationApi.unlock();
-    } catch {
-      // Runtime không hỗ trợ unlock orientation.
-    }
-  }, []);
-
-  const lockOrientation = useCallback((mode: FullscreenOrientationMode) => {
-    void mediaRuntime.setPlayerOrientation(mode).catch(() => {});
-    const orientationApi = getScreenOrientationControls();
-    if (!orientationApi?.lock) return;
-    const lock = orientationApi.lock.bind(orientationApi);
-
-    const candidates = mode === "landscape"
-      ? ["landscape", "landscape-primary"]
-      : ["portrait", "portrait-primary"];
-
-    void (async () => {
-      for (const candidate of candidates) {
-        try {
-          await lock(candidate);
-          return;
-        } catch {
-          // Try Android/WebView-compatible fallback next.
-        }
-      }
-    })();
-  }, []);
-
-  const applyFullscreenOrientationMode = useCallback((nextMode: FullscreenOrientationMode) => {
-    setSessionState((current) => {
-      const nextAspectMode = getFullscreenAspectMode(nextMode);
-      if (current.fullscreenOrientationMode === nextMode && current.playerAspectMode === nextAspectMode) {
-        return {};
-      }
-      return {
-        fullscreenOrientationMode: nextMode,
-        playerAspectMode: nextAspectMode,
-      };
-    });
-  }, [getFullscreenAspectMode, setSessionState]);
-
-  const exitPlayerFullscreen = useCallback(async (options?: { lockOrientationMode?: FullscreenOrientationMode | null }) => {
-    const nextOrientationMode = options?.lockOrientationMode ?? null;
-    postFullscreenExitOrientationRef.current = nextOrientationMode;
-
-    if (nextOrientationMode) {
-      lockOrientation(nextOrientationMode);
-    }
-
-    if (document.fullscreenElement) {
-      await document.exitFullscreen().catch(() => {});
-    }
-    setSessionState({
-      isFullscreen: false,
-      isPlayerLocked: false,
-      isAutoRotateEnabled: false,
-      fullscreenOrientationMode: nextOrientationMode ?? "landscape",
-      sidebarOpen: false,
-    });
-    if (!document.fullscreenElement && !nextOrientationMode) {
-      unlockOrientation();
-    }
-    syncPlayerViewport();
-  }, [lockOrientation, setSessionState, syncPlayerViewport, unlockOrientation]);
-
-  const requestFullscreen = useCallback(async () => {
-    const element = playerContainerRef.current;
-    if (!element) return;
-
-    if (state.isFullscreen) {
-      await exitPlayerFullscreen();
-      return;
-    }
-
-    if (document.fullscreenElement && document.fullscreenElement !== element) {
-      await document.exitFullscreen().catch(() => {});
-    }
-
-    const entered = await tryEnterPlayerFullscreen({
-      element,
-      video: videoRef.current as FullscreenVideoLike | null,
-      allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
-    });
-
-    if (!entered && !isAndroidCompact) return;
-    const nextOrientationMode = resolveOrientationModeFromScreen();
-
-    setSessionState({
-      isPlayerLocked: false,
-      isAutoRotateEnabled: false,
-      fullscreenOrientationMode: nextOrientationMode,
-      sidebarOpen: false,
-      playerAspectMode: getFullscreenAspectMode(nextOrientationMode),
-      isFullscreen: true,
-    });
-    lockOrientation(nextOrientationMode);
-    syncPlayerViewport();
-  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport]);
-
-  const enterLandscapeFullscreen = useCallback(async () => {
-    const targetMode: FullscreenOrientationMode = "landscape";
-    preferredFullscreenOrientationRef.current = targetMode;
-
-    if (!state.isFullscreen) {
-      const element = playerContainerRef.current;
-      if (!element) return;
-
-      if (document.fullscreenElement && document.fullscreenElement !== element) {
-        await document.exitFullscreen().catch(() => {});
-      }
-
-      const entered = await tryEnterPlayerFullscreen({
-        element,
-        video: videoRef.current as FullscreenVideoLike | null,
-        allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(state.playerKind),
-      });
-
-      if (!entered && !isAndroidCompact) return;
-
-      setSessionState({
-        isPlayerLocked: false,
-        isAutoRotateEnabled: false,
-        fullscreenOrientationMode: targetMode,
-        sidebarOpen: false,
-        playerAspectMode: getFullscreenAspectMode(targetMode),
-        isFullscreen: true,
-      });
-    } else {
-      setSessionState({
-        fullscreenOrientationMode: targetMode,
-        playerAspectMode: getFullscreenAspectMode(targetMode),
-        isCompactControlMenuOpen: false,
-      });
-    }
-
-    applyFullscreenOrientationMode(targetMode);
-    lockOrientation(targetMode);
-    syncPlayerViewport();
-    revealControls();
-  }, [applyFullscreenOrientationMode, exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, revealControls, setSessionState, state.fullscreenOrientationMode, state.isFullscreen, state.playerKind, syncPlayerViewport]);
-
-  const onToggleFullscreen = useCallback(() => {
-    void requestFullscreen();
-    revealControls();
-  }, [requestFullscreen, revealControls]);
+  const {
+    enterLandscapeFullscreen,
+    exitPlayerFullscreen,
+    onToggleFullscreen,
+    scheduleFullscreenReentry,
+    toggleFullscreenOrientation,
+  } = useFullscreenController({
+    playerContainerRef,
+    videoRef,
+    state,
+    stateRef,
+    isAndroidCompact,
+    platformProfile,
+    setSessionState,
+    syncPlayerViewport,
+    revealControls,
+    routeEpisodeName: routeState.episodeName,
+    routeEpisodeSlug: routeState.episodeSlug,
+  });
 
   const createWatchProgressPayload = useCallback((currentTime: number, duration: number, resumeTime: number): ContinueWatchingItem | null => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return null;
@@ -798,7 +652,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
             },
       true
     );
-  }, [clearPendingResume, hideControls, persistPlaybackProgress, resumeController, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
+  }, [clearPendingResume, hideControls, persistPlaybackProgress, resumeController, revealControls, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
 
   const cancelMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;
@@ -825,28 +679,6 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       controlsVisible: false,
     });
   }, [clearControlsTimer, revealControls, setSessionState, state.isPlayerLocked]);
-
-  const toggleFullscreenOrientation = useCallback(() => {
-    const nextAutoRotateEnabled = !state.isAutoRotateEnabled;
-    const nextMode = resolveOrientationModeFromScreen();
-    setSessionState({
-      isAutoRotateEnabled: nextAutoRotateEnabled,
-      isCompactControlMenuOpen: false,
-      ...(state.isFullscreen ? {
-        fullscreenOrientationMode: nextMode,
-        playerAspectMode: getFullscreenAspectMode(nextMode),
-      } : {}),
-    });
-    if (state.isFullscreen) {
-      if (nextAutoRotateEnabled) {
-        unlockOrientation();
-      } else {
-        lockOrientation(nextMode);
-      }
-      syncPlayerViewport();
-      revealControls();
-    }
-  }, [getFullscreenAspectMode, lockOrientation, revealControls, setSessionState, state.isAutoRotateEnabled, state.isFullscreen, syncPlayerViewport, unlockOrientation]);
 
   const toggleAspectMode = useCallback(() => {
     const nextMode: PlayerAspectMode = state.playerAspectMode === "contain" ? "cover" : state.playerAspectMode === "cover" ? "fill" : "contain";
@@ -911,18 +743,6 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }, true);
   }, [setSessionState, showGestureHud]);
 
-  const handlePlaybackFailure = useCallback((reason: string) => {
-    const recovery = registerPlaybackFailure(recoveryKey, reason);
-    if (recovery.shouldRecover) {
-      setSessionState({
-        playerError: `${reason} Đã tự động xóa cache phát video sau ${recovery.count} lỗi lặp lại. Hãy mở lại tập để lấy nguồn mới từ API.`,
-        phase: "failed",
-      });
-      return;
-    }
-    setSessionState({ playerError: `Lỗi phát video: ${reason}`, phase: "failed" });
-  }, [recoveryKey, setSessionState]);
-
   useEffect(() => {
     const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed);
     const shouldPreserveFullscreen = document.fullscreenElement === playerContainerRef.current || stateRef.current.isFullscreen;
@@ -933,7 +753,9 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (shouldPreserveFullscreen) {
       nextState.isFullscreen = true;
       nextState.fullscreenOrientationMode = preservedOrientation;
-      nextState.playerAspectMode = getFullscreenAspectMode(preservedOrientation);
+      nextState.playerAspectMode = preservedOrientation === "portrait"
+        ? platformProfile.fullscreenAspectModePortrait
+        : platformProfile.fullscreenAspectModeLandscape;
       nextState.isAutoRotateEnabled = stateRef.current.isAutoRotateEnabled;
       nextState.sidebarOpen = false;
     }
@@ -941,7 +763,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     resumeController.reset(resumeSeed);
     switchedServerKeysRef.current.clear();
     startupPlayRequestRef.current = null;
-  }, [getFullscreenAspectMode, isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
+  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
 
   useEffect(() => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return;
@@ -1053,8 +875,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     const shouldKeepFullscreen = stateRef.current.isFullscreen || document.fullscreenElement === playerContainerRef.current;
     if (shouldKeepFullscreen) {
-      pendingFullscreenReentryRef.current = true;
-      fullscreenReentryAttemptRef.current = 0;
+      scheduleFullscreenReentry();
     }
 
     clearPendingResume();
@@ -1075,235 +896,20 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       startupIssue: null,
       playerError: null,
     });
-  }, [clearPendingResume, searchParams, setSearchParams, setSessionState]);
+  }, [clearPendingResume, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
 
-  const findAlternativeHlsEpisode = useCallback((): { episode: EpisodeItem; serverName: string } | null => {
-    if (!state.availableServers.length) return null;
-
-    for (const server of state.availableServers) {
-      if (server.name === state.resolvedServerName) continue;
-      const matchedEpisode = server.items.find((episode) => {
-        if (!episode.link_m3u8) return false;
-        if (routeState.episodeSlug && episode.slug) return episode.slug === routeState.episodeSlug;
-        return episode.name === routeState.episodeName;
-      });
-      if (matchedEpisode) {
-        return { episode: matchedEpisode, serverName: server.name };
-      }
-    }
-
-    return null;
-  }, [routeState.episodeName, routeState.episodeSlug, state.availableServers, state.resolvedServerName]);
-
-  const switchToAlternativeHls = useCallback((reason: string): boolean => {
-    const currentKey = `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${state.resolvedServerName || "unknown"}`;
-    if (switchedServerKeysRef.current.has(currentKey)) return false;
-
-    const alternative = findAlternativeHlsEpisode();
-    if (!alternative) {
-      setSessionState({ playerError: reason, phase: "failed" });
-      return false;
-    }
-
-    switchedServerKeysRef.current.add(currentKey);
-    setSessionState({ playerError: `${reason} Đang chuyển sang server M3U8 khác.`, phase: "recovering" });
-    jumpToEpisode(alternative.episode, alternative.serverName);
-    return true;
-  }, [findAlternativeHlsEpisode, jumpToEpisode, routeState.episodeName, routeState.episodeSlug, routeState.movieSlug, setSessionState, state.resolvedServerName]);
-
-  const switchToEmbedFallback = useCallback((reason: string): boolean => {
-    if (!state.resolvedEmbedUrl) return false;
-    setSessionState({
-      playerError: `${reason} Chuyển sang nguồn embed.`,
-      resolvedM3u8Url: "",
-      resolvedMpegtsUrl: "",
-      resolvedMediaUrl: "",
-      playerKind: "embed",
-      playbackSurface: "web",
-      phase: "ready",
-    });
-    return true;
-  }, [setSessionState, state.resolvedEmbedUrl]);
-
-  useEffect(() => {
-    if (!pendingFullscreenReentryRef.current) return;
-
-    const activeFullscreenElement = document.fullscreenElement;
-    if (activeFullscreenElement === playerContainerRef.current) {
-      pendingFullscreenReentryRef.current = false;
-      fullscreenReentryAttemptRef.current = 0;
-      const nextMode = resolveOrientationModeFromScreen();
-      setSessionState({
-        isFullscreen: true,
-        fullscreenOrientationMode: nextMode,
-        playerAspectMode: getFullscreenAspectMode(nextMode),
-        sidebarOpen: false,
-      });
-      lockOrientation(nextMode);
-      syncPlayerViewport();
-      return;
-    }
-
-    if (fullscreenReentryAttemptRef.current > 0) {
-      pendingFullscreenReentryRef.current = false;
-      fullscreenReentryAttemptRef.current = 0;
-      return;
-    }
-
-    fullscreenReentryAttemptRef.current = 1;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      const element = playerContainerRef.current;
-      if (!element) {
-        pendingFullscreenReentryRef.current = false;
-        fullscreenReentryAttemptRef.current = 0;
-        return;
-      }
-      void tryEnterPlayerFullscreen({
-        element,
-        video: videoRef.current as FullscreenVideoLike | null,
-        allowVideoFallback: platformProfile.allowVideoFullscreenFallback && isVideoPlayerKind(stateRef.current.playerKind),
-      }).then((entered) => {
-        if (cancelled) return;
-        pendingFullscreenReentryRef.current = false;
-        fullscreenReentryAttemptRef.current = 0;
-        if (!entered && !isAndroidCompact) return;
-        const nextMode = resolveOrientationModeFromScreen();
-        setSessionState({
-          isFullscreen: true,
-          fullscreenOrientationMode: nextMode,
-          playerAspectMode: getFullscreenAspectMode(nextMode),
-          sidebarOpen: false,
-        });
-        lockOrientation(nextMode);
-        syncPlayerViewport();
-      });
-    }, 120);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    getFullscreenAspectMode,
-    isAndroidCompact,
-    lockOrientation,
-    platformProfile.allowVideoFullscreenFallback,
-    routeState.episodeName,
-    routeState.episodeSlug,
+  const {
+    handlePlaybackFailure,
+    switchToAlternativeHls,
+    switchToEmbedFallback,
+  } = usePlaybackRecoveryController({
+    recoveryKey,
+    routeState,
+    state,
+    switchedServerKeysRef,
     setSessionState,
-    syncPlayerViewport,
-  ]);
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      const fullscreenElement = document.fullscreenElement;
-      const active = fullscreenElement === playerContainerRef.current;
-      const postExitOrientation = postFullscreenExitOrientationRef.current;
-      const nextOrientationMode = active
-        ? preferredFullscreenOrientationRef.current ?? resolveOrientationModeFromScreen()
-        : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
-      setSessionState({
-        isFullscreen: active,
-        fullscreenOrientationMode: nextOrientationMode,
-        playerAspectMode: active ? getFullscreenAspectMode(nextOrientationMode) : stateRef.current.playerAspectMode,
-        isAutoRotateEnabled: active ? stateRef.current.isAutoRotateEnabled : false,
-        sidebarOpen: active ? false : stateRef.current.sidebarOpen,
-      });
-      if (!active) {
-        preferredFullscreenOrientationRef.current = null;
-        if (postExitOrientation) {
-          lockOrientation(postExitOrientation);
-          postFullscreenExitOrientationRef.current = null;
-        } else {
-          unlockOrientation();
-        }
-      }
-      revealControls();
-      syncPlayerViewport();
-    };
-
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [getFullscreenAspectMode, lockOrientation, revealControls, setSessionState, syncPlayerViewport, unlockOrientation]);
-
-  useEffect(() => {
-    if (!state.isFullscreen) return;
-    const previousOverflow = document.body.style.overflow;
-    const previousTouchAction = document.body.style.touchAction;
-    document.body.style.overflow = "hidden";
-    document.body.style.touchAction = "none";
-    syncPlayerViewport();
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.touchAction = previousTouchAction;
-    };
-  }, [state.isFullscreen, syncPlayerViewport]);
-
-  useEffect(() => {
-    if (!isAndroidCompact) {
-      return;
-    }
-
-    let disposed = false;
-
-    const syncImmersiveMode = async (enabled: boolean) => {
-      try {
-        await mediaRuntime.setPlayerImmersiveMode(enabled);
-      } catch {
-        if (!disposed) {
-          // Web fullscreen vẫn chạy được, chỉ thiếu immersive shell.
-        }
-      }
-    };
-
-    void syncImmersiveMode(state.isFullscreen);
-
-    return () => {
-      disposed = true;
-      void syncImmersiveMode(false);
-    };
-  }, [isAndroidCompact, state.isFullscreen]);
-
-  useEffect(() => {
-    if (!isAndroidCompact) return;
-
-    const handleViewportChange = () => {
-      if (stateRef.current.isFullscreen) {
-        const nextMode = resolveOrientationModeFromScreen();
-        preferredFullscreenOrientationRef.current = stateRef.current.isAutoRotateEnabled ? nextMode : preferredFullscreenOrientationRef.current;
-        applyFullscreenOrientationMode(preferredFullscreenOrientationRef.current ?? nextMode);
-      }
-      syncPlayerViewport();
-    };
-
-    const orientationApi = getScreenOrientationControls();
-    window.addEventListener("resize", handleViewportChange);
-    window.addEventListener("orientationchange", handleViewportChange);
-    orientationApi?.addEventListener?.("change", handleViewportChange);
-    handleViewportChange();
-
-    return () => {
-      window.removeEventListener("resize", handleViewportChange);
-      window.removeEventListener("orientationchange", handleViewportChange);
-      orientationApi?.removeEventListener?.("change", handleViewportChange);
-    };
-  }, [applyFullscreenOrientationMode, isAndroidCompact, syncPlayerViewport]);
-
-  useEffect(() => {
-    if (!isAndroidCompact) return;
-
-    if (state.isFullscreen && !wasFullscreenRef.current) {
-      const nextMode = resolveOrientationModeFromScreen();
-      setSessionState({
-        playerAspectMode: getFullscreenAspectMode(nextMode),
-        fullscreenOrientationMode: nextMode,
-      });
-    }
-
-    wasFullscreenRef.current = state.isFullscreen;
-  }, [getFullscreenAspectMode, isAndroidCompact, setSessionState, state.isFullscreen]);
+    jumpToEpisode,
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1341,198 +947,28 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [exitPlayerFullscreen, onToggleFullscreen, seekBy, togglePlayPause]);
+  }, [exitPlayerFullscreen, onToggleFullscreen, seekBy, setSessionState, togglePlayPause]);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    let cancelled = false;
-    const attachSessionId = attachSessionRef.current + 1;
-    attachSessionRef.current = attachSessionId;
-    const isStaleAttachSession = () => cancelled || attachSessionId !== attachSessionRef.current;
-
-    playbackAttachmentRef.current?.detach();
-    playbackAttachmentRef.current = null;
-    startupPlayRequestRef.current = null;
-    setSessionState({
-      qualityOptions: [],
-      selectedQualityLevel: -1,
-      playerError: null,
-      startupIssue: null,
-      phase: "idle",
-      playbackSurface: "none",
-    });
-
-    const attachSource = async () => {
-      if (!video) return;
-
-      if (state.resolvedM3u8Url) {
-        setSessionState({
-          playerKind: "hls",
-          playbackSurface: "web",
-          phase: "attaching",
-        });
-        const hooks = {
-          onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
-          onQualityOptionsChange: (qualityOptions: QualityOption[]) => setSessionState({ qualityOptions, selectedQualityLevel: -1 }),
-          onMetadataReady: () => {
-            if (isStaleAttachSession()) return;
-            applyResumePosition(video);
-            syncVisualState();
-            setSessionState({ phase: "awaiting-resume" });
-          },
-          onCanStart: () => {
-            if (isStaleAttachSession()) return;
-            startupPlayRequestRef.current = () => video.play();
-            void tryStartPlaybackAfterResume(video, () => video.play());
-          },
-          onFatalError: (reason: string) => {
-            if (isStaleAttachSession()) return;
-            handlePlaybackFailure(reason);
-          },
-          onRecovering: (reason: string) => {
-            if (isStaleAttachSession()) return;
-            setSessionState({ playerError: reason, phase: "recovering" });
-          },
-        };
-
-        const hlsAttachment = await attachHlsJsSource({
-          video,
-          url: state.resolvedM3u8Url,
-          resumeAt: resumeController.getPendingResume(),
-          recoveryKey,
-          startupTimeoutMs: platformProfile.startupTimeoutMs,
-          hooks,
-          onFallbackAlternative: switchToAlternativeHls,
-          onFallbackEmbed: switchToEmbedFallback,
-        });
-
-        if (isStaleAttachSession()) {
-          hlsAttachment?.detach();
-          return;
-        }
-
-        if (hlsAttachment) {
-          playbackAttachmentRef.current = hlsAttachment;
-          return;
-        }
-
-        if (video.canPlayType("application/vnd.apple.mpegurl")) {
-          playbackAttachmentRef.current = attachNativeHlsSource({
-            video,
-            url: state.resolvedM3u8Url,
-            recoveryKey,
-            startupTimeoutMs: platformProfile.startupTimeoutMs,
-            hooks,
-          });
-          return;
-        }
-
-        setSessionState({ playerError: "Thiết bị không hỗ trợ phát HLS.", phase: "failed" });
-        return;
-      }
-
-      if (state.resolvedMediaUrl) {
-        setSessionState({
-          playerKind: "media",
-          playbackSurface: "web",
-          phase: "attaching",
-        });
-        const hooks = {
-          onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
-          onMetadataReady: () => {
-            if (isStaleAttachSession()) return;
-            applyResumePosition(video);
-            syncVisualState();
-            setSessionState({ phase: "awaiting-resume" });
-          },
-          onCanStart: () => {
-            if (isStaleAttachSession()) return;
-            startupPlayRequestRef.current = () => video.play();
-            void tryStartPlaybackAfterResume(video, () => video.play());
-          },
-          onFatalError: (reason: string) => {
-            if (isStaleAttachSession()) return;
-            handlePlaybackFailure(reason);
-          },
-        };
-        playbackAttachmentRef.current = attachDirectMediaSource({
-          video,
-          url: state.resolvedMediaUrl,
-          recoveryKey,
-          startupTimeoutMs: platformProfile.startupTimeoutMs,
-          hooks,
-        });
-        return;
-      }
-
-      if (state.resolvedMpegtsUrl) {
-        setSessionState({
-          playerKind: "mpegts",
-          playbackSurface: "web",
-          phase: "attaching",
-        });
-        const hooks = {
-          onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
-          onMetadataReady: () => {
-            if (isStaleAttachSession()) return;
-            applyResumePosition(video);
-            syncVisualState();
-            setSessionState({ phase: "awaiting-resume" });
-          },
-          onCanStart: () => {
-            if (isStaleAttachSession()) return;
-            startupPlayRequestRef.current = () => video.play();
-            void tryStartPlaybackAfterResume(video, () => video.play());
-          },
-          onFatalError: (reason: string) => {
-            if (isStaleAttachSession()) return;
-            handlePlaybackFailure(reason);
-          },
-        };
-        playbackAttachmentRef.current = await attachMpegTsSource({
-          video,
-          url: state.resolvedMpegtsUrl,
-          recoveryKey,
-          startupTimeoutMs: platformProfile.startupTimeoutMs,
-          hooks,
-        });
-        return;
-      }
-
-      if (state.resolvedEmbedUrl) {
-        setSessionState({
-          playerKind: "embed",
-          playbackSurface: "web",
-          phase: "ready",
-        });
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-        return;
-      }
-
-      setSessionState({
-        playerKind: "none",
-        playbackSurface: "none",
-        phase: "idle",
-      });
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-    };
-
-    void attachSource();
-
-    return () => {
-      cancelled = true;
-      if (attachSessionRef.current === attachSessionId) {
-        attachSessionRef.current += 1;
-      }
-      startupPlayRequestRef.current = null;
-      playbackAttachmentRef.current?.detach();
-      playbackAttachmentRef.current = null;
-    };
-  }, [applyResumePosition, handlePlaybackFailure, platformProfile.startupTimeoutMs, recoveryKey, resumeController, setSessionState, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl, switchToAlternativeHls, switchToEmbedFallback, syncVisualState, tryStartPlaybackAfterResume]);
+  useSourceAttachmentController({
+    videoRef,
+    playbackAttachmentRef,
+    attachSessionRef,
+    startupPlayRequestRef,
+    resolvedEmbedUrl: state.resolvedEmbedUrl,
+    resolvedM3u8Url: state.resolvedM3u8Url,
+    resolvedMediaUrl: state.resolvedMediaUrl,
+    resolvedMpegtsUrl: state.resolvedMpegtsUrl,
+    recoveryKey,
+    startupTimeoutMs: platformProfile.startupTimeoutMs,
+    setSessionState,
+    getPendingResume,
+    applyResumePosition,
+    syncVisualState,
+    tryStartPlaybackAfterResume,
+    handlePlaybackFailure,
+    switchToAlternativeHls,
+    switchToEmbedFallback,
+  });
 
   useEffect(() => {
     if (!isVideoPlayerKind(state.playerKind)) return;
@@ -1822,7 +1258,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     currentSourceLabel,
     progressPercent,
     progressTrackStyle,
-    playbackDurationLabel: formatDurationSafe(state.playbackDuration),
+    playbackDurationLabel: formatDuration(state.playbackDuration),
     autoplayProgressPercent: getAutoplayProgressPercent(state.autoplayCountdown, autoplayCountdownSeconds),
     compactOptionsLabel,
     aspectModeLabel,
@@ -1875,23 +1311,4 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       },
     },
   };
-}
-
-function formatDurationSafe(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const secs = safe % 60;
-  if (hours > 0) return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  return `${minutes}:${String(secs).padStart(2, "0")}`;
-}
-
-function formatSignedSeconds(seconds: number): string {
-  const rounded = Math.round(seconds);
-  if (rounded === 0) return "0s";
-  return `${rounded > 0 ? "+" : ""}${rounded}s`;
-}
-
-function formatDuration(seconds: number): string {
-  return formatDurationSafe(seconds);
 }
