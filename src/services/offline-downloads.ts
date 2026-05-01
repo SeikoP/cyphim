@@ -134,9 +134,19 @@ export function beginOfflineDownload(input: {
 
 export function updateOfflineDownload(id: string, patch: Partial<OfflineDownloadItem>) {
     writeOfflineDownloads(
-        getOfflineDownloads().map((item) =>
-            item.id === id ? { ...item, ...patch, updatedAt: Date.now() } : item
-        )
+        getOfflineDownloads().map((item) => {
+            if (item.id !== id) return item;
+            const nextProgressPercent =
+                typeof patch.progressPercent === "number" && typeof item.progressPercent === "number"
+                    ? Math.max(item.progressPercent, patch.progressPercent)
+                    : patch.progressPercent;
+            return {
+                ...item,
+                ...patch,
+                ...(typeof nextProgressPercent === "number" ? { progressPercent: nextProgressPercent } : {}),
+                updatedAt: Date.now(),
+            };
+        })
     );
 }
 

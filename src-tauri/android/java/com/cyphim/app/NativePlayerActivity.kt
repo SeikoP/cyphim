@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -28,6 +29,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.google.android.material.button.MaterialButton
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -506,7 +508,12 @@ class NativePlayerActivity : AppCompatActivity() {
     playerView.keepScreenOn = true
     playerView.resizeMode = aspectRatioMode.resizeMode
 
-    val mediaItemBuilder = MediaItem.Builder().setUri(launchPayload.sourceUrl)
+    val sourceUri = if (launchPayload.sourceUrl.startsWith("/")) {
+      Uri.fromFile(File(launchPayload.sourceUrl))
+    } else {
+      Uri.parse(launchPayload.sourceUrl)
+    }
+    val mediaItemBuilder = MediaItem.Builder().setUri(sourceUri)
     if (launchPayload.sourceKind == "hls") {
       mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
     }

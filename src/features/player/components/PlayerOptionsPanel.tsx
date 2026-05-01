@@ -1,7 +1,10 @@
+import { useEffect, useMemo, useState } from "react";
 import { formatEpisodeLabel } from "../../../services/text";
 import type { PlayerServer } from "../../../domain/media/playback-sources";
 import type { EpisodeItem } from "../../../types/movie";
 import type { PlayerKind, QualityOption } from "../../../pages/player-runtime/types";
+
+const EPISODE_PAGE_SIZE = 100;
 
 interface PlayerOptionsPanelProps {
   compact?: boolean;
@@ -30,6 +33,10 @@ interface PlayerOptionsPanelProps {
   onDownloadCurrentEpisode: () => void;
 }
 
+function getEpisodePageIndex(episodeIndex: number): number {
+  return episodeIndex > 0 ? Math.floor(episodeIndex / EPISODE_PAGE_SIZE) : 0;
+}
+
 export function PlayerOptionsPanel({
   compact = false,
   isAndroidCompact,
@@ -56,6 +63,24 @@ export function PlayerOptionsPanel({
   onOpenDownloadedEpisode,
   onDownloadCurrentEpisode,
 }: PlayerOptionsPanelProps) {
+  const currentEpisodeIndex = useMemo(() => {
+    if (!currentServer) return -1;
+    return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
+  }, [currentServer, episodeName, episodeSlug]);
+  const [episodePageIndex, setEpisodePageIndex] = useState(() => getEpisodePageIndex(currentEpisodeIndex));
+  const episodePageCount = currentServer ? Math.ceil(currentServer.items.length / EPISODE_PAGE_SIZE) : 0;
+  const shouldPageEpisodes = episodePageCount > 1;
+  const visibleEpisodeStart = shouldPageEpisodes ? episodePageIndex * EPISODE_PAGE_SIZE : 0;
+  const visibleEpisodeItems = useMemo(() => {
+    if (!currentServer) return [];
+    if (!shouldPageEpisodes) return currentServer.items;
+    return currentServer.items.slice(visibleEpisodeStart, visibleEpisodeStart + EPISODE_PAGE_SIZE);
+  }, [currentServer, shouldPageEpisodes, visibleEpisodeStart]);
+
+  useEffect(() => {
+    setEpisodePageIndex(getEpisodePageIndex(currentEpisodeIndex));
+  }, [currentEpisodeIndex, currentServer?.name]);
+
   const handleServerChange = (serverName: string) => {
     onChangeServer(serverName);
     if (isAndroidCompact) onCloseSheet();
@@ -121,28 +146,54 @@ export function PlayerOptionsPanel({
             })}
           </div>
           {currentServer && (
-            <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
-              {currentServer.items.map((ep, index) => {
-                const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
-                const canPlay = ep.link_embed || ep.link_m3u8;
-                const label = formatEpisodeLabel(ep.name || `Tập ${index + 1}`);
-                return canPlay ? (
-                  <button
-                    key={`${currentServer.name}-${ep.name}-${index}`}
-                    type="button"
-                    onClick={() => handleJumpToEpisode(ep, currentServer.name)}
-                    aria-label={`Phát ${label}`}
-                    className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            <>
+              {shouldPageEpisodes && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                  <label htmlFor="cp-episode-range" className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Cụm tập
+                  </label>
+                  <select
+                    id="cp-episode-range"
+                    value={episodePageIndex}
+                    onChange={(event) => setEpisodePageIndex(Number(event.target.value))}
+                    className="min-h-[2rem] rounded-lg border border-white/10 bg-slate-950/80 px-2 text-xs font-semibold text-slate-100"
                   >
-                    {label}
-                  </button>
-                ) : (
-                  <span key={`${currentServer.name}-${ep.name}-${index}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
-                    {label}
-                  </span>
-                );
-              })}
-            </div>
+                    {Array.from({ length: episodePageCount }, (_, pageIndex) => {
+                      const start = pageIndex * EPISODE_PAGE_SIZE + 1;
+                      const end = Math.min(currentServer.items.length, start + EPISODE_PAGE_SIZE - 1);
+                      return (
+                        <option key={`${currentServer.name}-episode-page-${pageIndex}`} value={pageIndex}>
+                          Tập {start}-{end}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+              <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
+                {visibleEpisodeItems.map((ep, index) => {
+                  const absoluteIndex = visibleEpisodeStart + index;
+                  const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+                  const canPlay = ep.link_embed || ep.link_m3u8;
+                  const label = formatEpisodeLabel(ep.name || `Tập ${absoluteIndex + 1}`);
+                  return canPlay ? (
+                    <button
+                      key={`${currentServer.name}-${ep.name}-${absoluteIndex}`}
+                      type="button"
+                      onClick={() => handleJumpToEpisode(ep, currentServer.name)}
+                      aria-label={`Phát ${label}`}
+                      className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                    >
+                      {label}
+                    </button>
+                  ) : (
+                    <span key={`${currentServer.name}-${ep.name}-${absoluteIndex}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-200">
+                      {label}
+                    </span>
+                  );
+                })}
+              </div>
+            </>
           )}
           {playerKind === "hls" && qualityOptions.length > 1 && (
             <div className="flex flex-wrap gap-1.5">

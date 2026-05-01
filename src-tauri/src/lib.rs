@@ -1,6 +1,6 @@
 use async_recursion::async_recursion;
 use reqwest::header::{CONTENT_TYPE, RANGE};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -19,6 +19,9 @@ use jni::{
 };
 
 const OFFLINE_ERROR_PREFIX: &str = "offline_error::";
+const DOWNLOAD_PROGRESS_CAP_PERCENT: u8 = 90;
+const REMUX_PROGRESS_START_PERCENT: u8 = 91;
+const REMUX_PROGRESS_END_PERCENT: u8 = 99;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -209,6 +212,40 @@ fn resolve_preferred_offline_manifest_path(path: &Path) -> PathBuf {
     } else {
         path.to_path_buf()
     }
+}
+
+fn parse_hls_manifest_duration(path: &Path) -> Option<f64> {
+    let content = fs::read_to_string(path).ok()?;
+    let mut total = 0.0;
+    let mut child_playlists = Vec::new();
+
+    for line in content.lines().map(str::trim) {
+        if let Some(raw_duration) = line.strip_prefix("#EXTINF:") {
+            let duration = raw_duration
+                .split(',')
+                .next()
+                .and_then(|value| value.parse::<f64>().ok())
+                .unwrap_or(0.0);
+            total += duration.max(0.0);
+            continue;
+        }
+
+        if line.is_empty() || line.starts_with('#') || !line.to_ascii_lowercase().ends_with(".m3u8") {
+            continue;
+        }
+
+        if let Some(parent) = path.parent() {
+            child_playlists.push(parent.join(line));
+        }
+    }
+
+    if total > 0.0 {
+        return Some(total);
+    }
+
+    child_playlists
+        .into_iter()
+        .find_map(|child| parse_hls_manifest_duration(&child))
 }
 
 fn offline_root_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -910,13 +947,23 @@ async fn remux_transport_stream_file(
     ];
     let mut last_error = String::new();
 
-    for (index, (ext, mime_hint, progress_label, failure_message)) in candidates.iter().enumerate()
-    {
+    for (ext, mime_hint, progress_label, failure_message) in candidates.iter() {
         let final_path = parent.join(format!("{stem}.{ext}"));
         let remux_path = parent.join(format!("{stem}.remux.{ext}"));
+        emit_progress_event(
+            app,
+            download_id,
+            OfflineProgressStage::Remuxing,
+            REMUX_PROGRESS_START_PERCENT,
+            *progress_label,
+        );
         let mut command = Command::new(&ffmpeg_binary);
         command
             .arg("-y")
+            .arg("-nostdin")
+            .arg("-hide_banner")
+            .arg("-loglevel")
+            .arg("error")
             .arg("-i")
             .arg(input_path.as_os_str())
             .arg("-c")
@@ -924,22 +971,17 @@ async fn remux_transport_stream_file(
         if *ext == "mp4" {
             command.arg("-movflags").arg("+faststart");
         }
-        let status = command
-            .arg(remux_path.as_os_str())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .status()
-            .map_err(|e| format!("Không khởi chạy được ffmpeg để remux file offline: {e}"))?;
-
-        emit_progress_event(
+        command.arg(remux_path.as_os_str());
+        let success = run_ffmpeg_remux_command(
+            &mut command,
             app,
             download_id,
-            OfflineProgressStage::Remuxing,
-            if index == 0 { 96 } else { 97 },
-            *progress_label,
-        );
+            None,
+            progress_label,
+            |e| format!("Không khởi chạy được ffmpeg để remux file offline: {e}"),
+        )?;
 
-        if !status.success() {
+        if !success {
             let _ = fs::remove_file(&remux_path);
             last_error = (*failure_message).to_string();
             continue;
@@ -969,6 +1011,73 @@ async fn remux_transport_stream_file(
     } else {
         last_error
     })
+}
+
+fn parse_ffmpeg_out_time_seconds(line: &str) -> Option<f64> {
+    let value = line.strip_prefix("out_time_ms=")?.trim();
+    value
+        .parse::<f64>()
+        .ok()
+        .map(|microseconds| microseconds / 1_000_000.0)
+}
+
+fn emit_remux_progress_event(
+    app: &tauri::AppHandle,
+    download_id: &str,
+    total_duration_seconds: Option<f64>,
+    out_time_seconds: f64,
+    message: &str,
+) {
+    let Some(total_duration) = total_duration_seconds.filter(|value| *value > 0.0) else {
+        return;
+    };
+    let fraction = (out_time_seconds / total_duration).clamp(0.0, 1.0);
+    let span = REMUX_PROGRESS_END_PERCENT - REMUX_PROGRESS_START_PERCENT;
+    let percent = REMUX_PROGRESS_START_PERCENT + (fraction * f64::from(span)).floor() as u8;
+    emit_progress_event(
+        app,
+        download_id,
+        OfflineProgressStage::Remuxing,
+        percent.min(REMUX_PROGRESS_END_PERCENT),
+        message,
+    );
+}
+
+fn run_ffmpeg_remux_command(
+    command: &mut Command,
+    app: &tauri::AppHandle,
+    download_id: &str,
+    total_duration_seconds: Option<f64>,
+    progress_label: &str,
+    launch_error: impl FnOnce(std::io::Error) -> String,
+) -> Result<bool, String> {
+    command
+        .arg("-progress")
+        .arg("pipe:1")
+        .arg("-nostats")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    let mut child = command.spawn().map_err(launch_error)?;
+    if let Some(stdout) = child.stdout.take() {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines().map_while(Result::ok) {
+            if let Some(out_time_seconds) = parse_ffmpeg_out_time_seconds(&line) {
+                emit_remux_progress_event(
+                    app,
+                    download_id,
+                    total_duration_seconds,
+                    out_time_seconds,
+                    progress_label,
+                );
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("ffmpeg bị lỗi khi chờ tiến trình remux: {e}"))?;
+    Ok(status.success())
 }
 
 async fn remux_hls_manifest_to_media_file(
@@ -1013,15 +1122,25 @@ async fn remux_hls_manifest_to_media_file(
         ),
     ];
     let mut last_error = String::new();
+    let total_duration_seconds = parse_hls_manifest_duration(manifest_path);
 
-    for (index, (ext, muxer, mime_hint, progress_label, failure_message)) in
-        candidates.iter().enumerate()
-    {
+    for (ext, muxer, mime_hint, progress_label, failure_message) in candidates.iter() {
         let final_path = parent.join(format!("{stem}.{ext}"));
         let remux_path = parent.join(format!("{stem}.remux.{ext}"));
+        emit_progress_event(
+            app,
+            download_id,
+            OfflineProgressStage::Remuxing,
+            REMUX_PROGRESS_START_PERCENT,
+            *progress_label,
+        );
         let mut command = Command::new(&ffmpeg_binary);
         command
             .arg("-y")
+            .arg("-nostdin")
+            .arg("-hide_banner")
+            .arg("-loglevel")
+            .arg("error")
             .arg("-protocol_whitelist")
             .arg("file,crypto,data")
             .arg("-i")
@@ -1033,28 +1152,23 @@ async fn remux_hls_manifest_to_media_file(
         if *ext == "mp4" {
             command.arg("-movflags").arg("+faststart");
         }
-        let status = command
-            .arg(remux_path.as_os_str())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .status()
-            .map_err(|e| {
+        command.arg(remux_path.as_os_str());
+        let success = run_ffmpeg_remux_command(
+            &mut command,
+            app,
+            download_id,
+            total_duration_seconds,
+            progress_label,
+            |e| {
                 offline_error(
                     "remux_failed",
                     OfflineProgressStage::Remuxing,
                     format!("Không khởi chạy được ffmpeg để remux HLS: {e}"),
                 )
-            })?;
+            },
+        )?;
 
-        emit_progress_event(
-            app,
-            download_id,
-            OfflineProgressStage::Remuxing,
-            if index == 0 { 96 } else { 97 },
-            *progress_label,
-        );
-
-        if !status.success() {
+        if !success {
             let _ = fs::remove_file(&remux_path);
             last_error = (*failure_message).to_string();
             continue;
@@ -1175,10 +1289,13 @@ fn emit_aggregate_progress(
     if let Ok(mut guard) = progress_state.lock() {
         let discovered = guard.discovered.max(1) as f64;
         let fraction = fraction_current.clamp(0.0, 1.0);
-        let computed = (((guard.completed as f64) + fraction) / discovered * 100.0).floor() as u8;
-        // Không phát 100% ở giai đoạn aggregate vì số task có thể còn tiếp tục được discover.
+        let computed = (((guard.completed as f64) + fraction)
+            / discovered
+            * f64::from(DOWNLOAD_PROGRESS_CAP_PERCENT))
+            .floor() as u8;
+        // Chừa 91-99% cho giai đoạn remux/finalize để UI không đứng ở 99% trong lúc ffmpeg xử lý.
         // 100% chỉ emit một lần khi toàn bộ pipeline đã hoàn tất ở download_video_offline.
-        let capped = computed.min(99);
+        let capped = computed.min(DOWNLOAD_PROGRESS_CAP_PERCENT);
         let percent = capped.max(guard.last_percent);
         guard.last_percent = percent;
         emit_progress_event(
@@ -1396,7 +1513,9 @@ async fn download_binary_to_file(
                     emit_aggregate_progress(app_handle, id, state, fraction);
                 }
             } else if total_size > 0 {
-                let percent = ((downloaded as f64 / total_size as f64) * 100.0) as u8;
+                let percent = (((downloaded as f64 / total_size as f64)
+                    * f64::from(DOWNLOAD_PROGRESS_CAP_PERCENT)) as u8)
+                    .min(DOWNLOAD_PROGRESS_CAP_PERCENT);
                 emit_progress_event(
                     app_handle,
                     id,
@@ -2083,10 +2202,107 @@ fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativePlayerLaunchArgs {
+    source_kind: String,
+    source_url: String,
+    title: String,
+    resume_at: f64,
+    movie_slug: String,
+    movie_name: String,
+    poster_url: Option<String>,
+    episode_name: String,
+    episode_slug: Option<String>,
+    server_name: String,
+    next_episode: Option<serde_json::Value>,
+    prev_episode: Option<serde_json::Value>,
+    progress_channel: serde_json::Value,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeExternalOpenArgs {
+    path: String,
+    mime_type: Option<String>,
+}
+
+#[cfg(target_os = "android")]
+struct NativePlayerPlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
+
+mod native_player_commands {
+    use super::{NativeExternalOpenArgs, NativePlayerLaunchArgs};
+    use tauri::{AppHandle, Runtime};
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn launch<R: Runtime>(
+        app: AppHandle<R>,
+        args: NativePlayerLaunchArgs,
+    ) -> Result<serde_json::Value, String> {
+        let plugin = app.state::<super::NativePlayerPlugin<R>>();
+        plugin
+            .0
+            .run_mobile_plugin_async("launch", args)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn launch<R: Runtime>(
+        _app: AppHandle<R>,
+        _args: NativePlayerLaunchArgs,
+    ) -> Result<serde_json::Value, String> {
+        Err("Android native player chỉ khả dụng trên Android.".to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn open_external<R: Runtime>(
+        app: AppHandle<R>,
+        args: NativeExternalOpenArgs,
+    ) -> Result<(), String> {
+        let plugin = app.state::<super::NativePlayerPlugin<R>>();
+        plugin
+            .0
+            .run_mobile_plugin_async("openExternal", args)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn open_external<R: Runtime>(
+        _app: AppHandle<R>,
+        _args: NativeExternalOpenArgs,
+    ) -> Result<(), String> {
+        Err("Android external opener chỉ khả dụng trên Android.".to_string())
+    }
+}
+
+fn native_player_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("native-player")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            {
+                let handle = _api.register_android_plugin("com.cyphim.app", "NativePlayerPlugin")?;
+                _app.manage(NativePlayerPlugin(handle));
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            native_player_commands::launch,
+            native_player_commands::open_external,
+        ])
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(immersive_mode_plugin())
+        .plugin(native_player_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())

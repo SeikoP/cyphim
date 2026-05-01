@@ -249,7 +249,11 @@ export function PlayerPage() {
 
     setDownloadBusy(true);
     try {
-      await mediaRuntime.openOfflineItemExternallyById(currentOfflineItem.id);
+      if (isAndroidDevice) {
+        await mediaRuntime.openOfflineItemInNativePlayerById(currentOfflineItem.id);
+      } else {
+        await mediaRuntime.openOfflineItemExternallyById(currentOfflineItem.id);
+      }
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "Không thể mở file đã tải.");
     } finally {
@@ -473,6 +477,7 @@ export function PlayerPage() {
           posterUrl={androidPosterUrl}
           movieTitle={androidMovieTitle}
           episodeName={episodeName}
+          detailHref={detailHref}
           infoChips={androidInfoChips}
           progressPercent={progressPercent}
           nextEpisodeLabel={androidNextEpisodeLabel}

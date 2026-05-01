@@ -177,6 +177,33 @@ function ensureDebugVariantIsolation() {
   console.log("Đã cấu hình debug Android dùng applicationId riêng để cài song song với release.");
 }
 
+function ensureNativeLibExtraction() {
+  if (!fs.existsSync(androidAppGradle)) {
+    return;
+  }
+
+  const source = fs.readFileSync(androidAppGradle, "utf8");
+  if (source.includes("useLegacyPackaging = true")) {
+    return;
+  }
+
+  const match = source.match(/\n    kotlinOptions\s*\{/);
+  if (!match) {
+    throw new Error("Không tìm thấy vị trí để chèn cấu hình JNI packaging trong app/build.gradle.kts.");
+  }
+
+  const nativeLibPackagingBlock = `
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+`;
+
+  fs.writeFileSync(androidAppGradle, source.replace(match[0], `${nativeLibPackagingBlock}${match[0]}`));
+  console.log("Đã cấu hình Android extract native libs để chạy ffmpeg đóng gói sẵn.");
+}
+
 function main() {
   if (force && fs.existsSync(androidRoot)) {
     fs.rmSync(androidRoot, { recursive: true, force: true });
@@ -196,6 +223,7 @@ function main() {
   syncAndroidOverlay();
   ensureMedia3Dependencies();
   ensureDebugVariantIsolation();
+  ensureNativeLibExtraction();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
 
