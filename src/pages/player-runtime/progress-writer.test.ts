@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createResumeController } from "./resume-controller";
 
-const { upsertContinueWatchingMock, cloudUpsertWatchHistoryMock } = vi.hoisted(() => ({
+const { upsertContinueWatchingMock, recordWatchProgressMock, createWatchProgressSessionIdMock } = vi.hoisted(() => ({
   upsertContinueWatchingMock: vi.fn(),
-  cloudUpsertWatchHistoryMock: vi.fn(),
+  recordWatchProgressMock: vi.fn(),
+  createWatchProgressSessionIdMock: vi.fn(() => "session-test"),
 }));
 
 vi.mock("../../services/library", () => ({
@@ -11,7 +12,8 @@ vi.mock("../../services/library", () => ({
 }));
 
 vi.mock("../../services/cloud", () => ({
-  cloudUpsertWatchHistory: cloudUpsertWatchHistoryMock,
+  createWatchProgressSessionId: createWatchProgressSessionIdMock,
+  recordWatchProgress: recordWatchProgressMock,
 }));
 
 import { createPlaybackProgressWriter } from "./progress-writer";
@@ -19,8 +21,10 @@ import { createPlaybackProgressWriter } from "./progress-writer";
 describe("playback progress writer", () => {
   beforeEach(() => {
     upsertContinueWatchingMock.mockReset();
-    cloudUpsertWatchHistoryMock.mockReset();
-    cloudUpsertWatchHistoryMock.mockResolvedValue(undefined);
+    recordWatchProgressMock.mockReset();
+    recordWatchProgressMock.mockResolvedValue(undefined);
+    createWatchProgressSessionIdMock.mockClear();
+    createWatchProgressSessionIdMock.mockReturnValue("session-test");
   });
 
   it("captures progress locally and only pushes cloud after a meaningful resume delta", () => {
@@ -48,27 +52,27 @@ describe("playback progress writer", () => {
 
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
 
     video.currentTime = 10.6;
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
 
     video.currentTime = 14.4;
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(1);
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
 
     video.currentTime = 15.6;
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(2);
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
 
     video.currentTime = 31;
     writer.capture(video, false);
     expect(upsertContinueWatchingMock).toHaveBeenCalledTimes(3);
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(2);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(2);
   });
 
   it("forces keep and cloud sync on explicit flush", () => {
@@ -102,11 +106,12 @@ describe("playback progress writer", () => {
       }),
       { forceKeep: true }
     );
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledWith(
+    expect(recordWatchProgressMock).toHaveBeenCalledWith(
       expect.objectContaining({
         currentTime: 24,
         resumeTime: 24,
-      })
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "session-test" }
     );
   });
 
@@ -152,7 +157,7 @@ describe("playback progress writer", () => {
       }),
       { forceKeep: undefined }
     );
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
   });
 
   it("stores the ending duration as the final progress snapshot", () => {
@@ -191,6 +196,6 @@ describe("playback progress writer", () => {
       }),
       { forceKeep: undefined }
     );
-    expect(cloudUpsertWatchHistoryMock).toHaveBeenCalledTimes(1);
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
   });
 });

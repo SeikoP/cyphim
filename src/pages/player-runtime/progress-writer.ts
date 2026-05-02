@@ -1,4 +1,4 @@
-import { cloudUpsertWatchHistory } from "../../services/cloud";
+import { createWatchProgressSessionId, recordWatchProgress } from "../../services/cloud";
 import { upsertContinueWatching, type ContinueWatchingItem } from "../../services/library";
 import type { PlaybackProgressSnapshot, ResumeController } from "./resume-controller";
 
@@ -12,6 +12,7 @@ const CLOUD_PROGRESS_SYNC_INTERVAL_SECONDS = 20;
 
 export function createPlaybackProgressWriter(options: CreatePlaybackProgressWriterOptions) {
   const { controller, createPayload } = options;
+  const sessionId = createWatchProgressSessionId();
 
   const persistSnapshot = (snapshot: PlaybackProgressSnapshot, persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     const currentTime = Math.max(0, snapshot.currentTime);
@@ -31,7 +32,11 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
 
     if (shouldPushCloud) {
       controller.setLastCloudSyncTime(resumeTime);
-      void cloudUpsertWatchHistory(payload).catch(() => {});
+      void recordWatchProgress(payload, {
+        forceCloud: true,
+        forceKeep: persistOptions?.forceKeep,
+        sessionId,
+      }).catch(() => {});
     }
   };
 

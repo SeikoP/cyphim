@@ -222,70 +222,79 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/cp_player_transport_glass"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:padding="2dp">
+            android:padding="0dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekBack"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginRight="10dp"
                 android:contentDescription="Tua lùi 10 giây"
+                android:gravity="center"
                 android:insetLeft="0dp"
                 android:insetTop="0dp"
                 android:insetRight="0dp"
                 android:insetBottom="0dp"
-                android:minHeight="32dp"
-                android:minWidth="32dp"
+                android:minHeight="44dp"
+                android:minWidth="44dp"
+                android:padding="0dp"
                 android:text=""
-                app:backgroundTint="#1AFFFFFF"
-                app:cornerRadius="16dp"
+                app:backgroundTint="#40131822"
+                app:cornerRadius="22dp"
                 app:icon="@drawable/cp_player_ic_seek_back"
                 app:iconPadding="0dp"
+                app:iconSize="24dp"
                 app:iconTint="@android:color/white"
-                app:strokeColor="@android:color/transparent" />
+                app:strokeColor="#24FFFFFF" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerPlayPause"
                 style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginHorizontal="2dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:contentDescription="Tạm dừng"
+                android:gravity="center"
                 android:insetLeft="0dp"
                 android:insetTop="0dp"
                 android:insetRight="0dp"
                 android:insetBottom="0dp"
-                android:minHeight="38dp"
-                android:minWidth="38dp"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:padding="0dp"
                 android:text=""
                 app:backgroundTint="#D9FFFFFF"
-                app:cornerRadius="19dp"
+                app:cornerRadius="24dp"
                 app:icon="@drawable/cp_player_ic_pause"
                 app:iconPadding="0dp"
+                app:iconSize="24dp"
                 app:iconTint="@color/cp_player_black" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerSeekForward"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="10dp"
                 android:contentDescription="Tua tới 10 giây"
+                android:gravity="center"
                 android:insetLeft="0dp"
                 android:insetTop="0dp"
                 android:insetRight="0dp"
                 android:insetBottom="0dp"
-                android:minHeight="32dp"
-                android:minWidth="32dp"
+                android:minHeight="44dp"
+                android:minWidth="44dp"
+                android:padding="0dp"
                 android:text=""
-                app:backgroundTint="#1AFFFFFF"
-                app:cornerRadius="16dp"
+                app:backgroundTint="#40131822"
+                app:cornerRadius="22dp"
                 app:icon="@drawable/cp_player_ic_seek_forward"
                 app:iconPadding="0dp"
+                app:iconSize="24dp"
                 app:iconTint="@android:color/white"
-                app:strokeColor="@android:color/transparent" />
+                app:strokeColor="#24FFFFFF" />
         </LinearLayout>
     </LinearLayout>
 
@@ -296,10 +305,10 @@
         android:layout_gravity="bottom"
         android:background="@drawable/cp_player_scrim_bottom"
         android:orientation="vertical"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="10dp">
+        android:paddingLeft="10dp"
+        android:paddingTop="4dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -307,46 +316,46 @@
             android:background="@drawable/cp_player_group"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="10dp"
-            android:paddingTop="5dp"
-            android:paddingRight="10dp"
-            android:paddingBottom="5dp">
+            android:paddingLeft="8dp"
+            android:paddingTop="3dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="3dp">
 
             <TextView
                 android:id="@+id/nativePlayerTimeCurrent"
-                android:layout_width="44dp"
+                android:layout_width="42dp"
                 android:layout_height="wrap_content"
                 android:gravity="left|center_vertical"
                 android:text="0:00"
                 android:textColor="@android:color/white"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <SeekBar
                 android:id="@+id/nativePlayerSeekBar"
                 android:layout_width="0dp"
-                android:layout_height="24dp"
+                android:layout_height="20dp"
                 android:layout_marginLeft="6dp"
                 android:layout_marginRight="6dp"
                 android:layout_weight="1"
                 android:max="0"
-                android:minHeight="24dp"
+                android:minHeight="20dp"
                 android:paddingLeft="0dp"
-                android:paddingTop="2dp"
+                android:paddingTop="1dp"
                 android:paddingRight="0dp"
-                android:paddingBottom="2dp"
+                android:paddingBottom="1dp"
                 android:progressTint="@color/cp_player_accent"
                 android:splitTrack="false"
                 android:thumbTint="@color/cp_player_accent" />
 
             <TextView
                 android:id="@+id/nativePlayerTimeDuration"
-                android:layout_width="44dp"
+                android:layout_width="42dp"
                 android:layout_height="wrap_content"
                 android:gravity="right|center_vertical"
                 android:text="0:00"
                 android:textColor="@color/cp_player_text_muted"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
     </LinearLayout>
@@ -360,15 +369,19 @@
 
     <LinearLayout
         android:id="@+id/nativePlayerOptionsSheet"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
+        android:layout_width="360dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="right|center_vertical"
+        android:layout_marginLeft="10dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginRight="10dp"
+        android:layout_marginBottom="10dp"
         android:background="@drawable/cp_player_panel"
         android:orientation="vertical"
-        android:paddingLeft="14dp"
-        android:paddingTop="12dp"
-        android:paddingRight="14dp"
-        android:paddingBottom="14dp"
+        android:paddingLeft="16dp"
+        android:paddingTop="16dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="16dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -378,19 +391,19 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:text="Tùy chọn phát"
                 android:textColor="@android:color/white"
-                android:textSize="14sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/nativePlayerOptionsMeta"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="10dp"
-                android:layout_weight="1"
                 android:ellipsize="end"
                 android:gravity="right"
                 android:maxLines="1"
@@ -401,7 +414,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -409,40 +422,43 @@
                 android:id="@+id/nativePlayerPrev"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="44dp"
                 android:layout_weight="1"
-                android:minHeight="42dp"
+                android:gravity="center"
+                android:minHeight="44dp"
                 android:minWidth="0dp"
                 android:text="Trước"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"
-                app:backgroundTint="@android:color/transparent"
-                app:cornerRadius="16dp"
+                app:backgroundTint="#1AFFFFFF"
+                app:cornerRadius="14dp"
                 app:strokeColor="@color/cp_player_group_border" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/nativePlayerNext"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="44dp"
                 android:layout_marginLeft="8dp"
                 android:layout_weight="1"
-                android:minHeight="42dp"
+                android:gravity="center"
+                android:minHeight="44dp"
                 android:minWidth="0dp"
                 android:text="Tiếp"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"
                 app:backgroundTint="@color/cp_player_accent"
-                app:cornerRadius="16dp"
+                app:cornerRadius="14dp"
                 app:strokeColor="@android:color/transparent" />
         </LinearLayout>
 
         <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="220dp"
-            android:layout_marginTop="12dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="14dp"
+            android:layout_weight="1"
             android:fillViewport="false"
             android:overScrollMode="ifContentScrolls">
 

@@ -428,8 +428,8 @@ export function WatchlistPage() {
   const onMarkWatched = (movieSlug: string) => {
     const relatedItem = continueItems.find((item) => item.movieSlug === movieSlug);
     if (!relatedItem) return;
-    removeContinueWatching(relatedItem.movieSlug, relatedItem.episodeName);
-    void cloudRemoveWatchHistory(relatedItem.movieSlug, relatedItem.episodeName).catch(() => {});
+    removeContinueWatching(relatedItem.movieSlug, relatedItem.episodeName, relatedItem.episodeSlug);
+    void cloudRemoveWatchHistory(relatedItem.movieSlug, relatedItem.episodeName, relatedItem.episodeSlug).catch(() => {});
     setContinueItems(getContinueWatching());
   };
 

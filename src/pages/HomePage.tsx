@@ -20,7 +20,7 @@ import {
   type TmdbMovie,
 } from "../services/api";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
-import { getContinueWatching, getFavorites, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
@@ -113,7 +113,7 @@ export function HomePage() {
 
   const loadLibrary = useCallback(() => {
     setFavorites(getFavorites().slice(0, homePreviewLimit));
-    setContinueItems(getContinueWatching().slice(0, homePreviewLimit));
+    setContinueItems(getLatestContinueWatchingByMovie().slice(0, homePreviewLimit));
   }, [homePreviewLimit]);
 
   const handleFavoriteToggle = useCallback((movie: Movie) => {
