@@ -36,6 +36,8 @@ For Android changes, prefer editing the durable source:
 - Put custom Android source/resources in `src-tauri/android/` when they should be copied into the generated app.
 - Update `scripts/ensure-android-generated.mjs` when generation needs to patch Gradle or generated project files.
 - Run `npm run android:prepare` after Android generation changes and verify the generated output.
+- Vite hot reload only applies to the React WebView bundle. Native Android changes in Kotlin, XML layouts, drawables, manifests, Gradle files, or Tauri plugins require syncing overlays and reinstalling the debug app before they are visible on a USB device or emulator.
+- For native Android UI verification on a connected device, run `npm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `npm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
 - When a phone is connected over USB, prefer adb for Android verification that does not require a rebuild, such as checking installed packages, activity stacks, logcat, screenshots, and force-stopping/relaunching the current installed app.
 - Keep `src-tauri/tauri.conf.json` as the source for the app identifier, product name, dev URL, and bundle settings.
 
@@ -52,6 +54,103 @@ Follow nearby TypeScript, React, Rust, Kotlin, and script style.
 
 Keep formatting automated through the project’s configured tools. Add comments only when they clarify non-obvious logic.
 
+## Architecture Rules v2
+These rules apply to application source unless an exception is stated.
+
+### Current Repo Layer Mapping
+The canonical architecture layers are mandatory for new modules. For existing code, use this mapping until files are moved intentionally:
+
+- `src/pages/`, `src/components/`, and UI-only CSS are treated as `/ui`.
+- `src/contexts/`, UI state hooks, and view-model-like adapters are treated as `/state`.
+- `src/services/`, `src/runtime/` integrations, and network/storage adapters are treated as `/services`.
+- `src/types/` and domain type-only files are treated as `/models`.
+- Pure helpers under `src/lib/`, pure `src/runtime/*` helpers, and feature-local pure helpers are treated as `/utils`.
+- App-wide constants should live in explicit constants files, not mixed into UI or service modules.
+
+Do not perform broad directory moves just to satisfy the canonical layout during a hotfix. Apply the layer rules to new or touched code and leave a TODO for larger moves.
+
+### File and Function Size
+- Hard file limit: 500 lines. Block changes that push a non-exempt file past this limit.
+- Soft file limit: 300 lines. Warn and propose a split when a non-exempt file passes this limit.
+- File-size exceptions: generated files, migration files, and test fixtures.
+- Function limit: 40 lines per function.
+- Function-size exception: sequential logic may exceed the limit when splitting would harm readability.
+- When editing a file already above the soft limit, keep the patch minimal and avoid adding another responsibility.
+- When editing a file already above 400 lines, prefer extracting the touched responsibility unless the work is an urgent hotfix.
+
+### Mandatory Layer Structure
+Use this layer structure and preserve the import direction:
+
+- `/ui`: views, composables, XML layouts only.
+- `/state`: view models and UI state classes.
+- `/services`: repositories, use cases, and API clients.
+- `/models`: data classes, interfaces, enums, and type aliases.
+- `/utils`: pure functions, extensions, and helpers.
+- `/constants`: app-wide constants and config keys.
+
+Allowed import direction:
+
+- `ui -> state -> models`
+- `state -> services -> models`
+- `services -> utils -> models`
+- `utils -> models`
+
+`utils` and `models` must not import `ui`, `state`, or `services`.
+
+### Responsibility and UI Boundaries
+- One file should have one primary responsibility.
+- File names must describe the responsibility clearly. Do not use generic names such as `Utils.kt` or `Helper.kt`.
+- UI files should only render and forward events.
+- UI files must not call APIs, transform data, or contain business conditions.
+- React pages may compose services through state hooks or action handlers, but transformation, sync policy, persistence, and conflict resolution must live outside UI.
+- XML layouts may define visual structure only. Native behavior belongs in Activity/ViewModel/service code.
+- Cross-platform differences should be isolated behind platform policy helpers, not spread through repeated `isAndroid` branches.
+
+### Export and Component Density
+- Maximum 7 exports per file.
+- Barrel index files may export up to 15 items.
+- Maximum 2 primary components per file.
+- Companion small components under 20 lines may stay in the same file.
+
+### Refactor Triggers
+Refactor when a file violates any of these conditions:
+
+- More than 400 lines.
+- More than 3 unrelated responsibilities.
+- More than 2 layers mixed in one file.
+- An import cycle appears.
+
+Hotfixes do not require refactoring first. Add a TODO instead when refactoring would delay the hotfix.
+
+### Module Creation
+Create a new module when:
+
+- A feature has 3 or more related files.
+- A feature can be reused independently.
+- A feature has its own lifecycle.
+
+Do not create a new module for a single utility.
+
+### Cloud Sync and Playback Rules
+- For signed-in cloud-enabled users, watch history is cloud-authoritative across desktop and Android unless a task explicitly changes that policy.
+- Any watch-progress change must preserve `movieSlug + episodeKey` identity so selecting a new episode cannot be overwritten by a previous episode session.
+- Sync conflict rules must be covered by tests for both stale-local and stale-cloud cases.
+- Do not introduce local-first fallback for watch history without documenting the exact offline behavior and adding a regression test.
+- Player progress writers should emit normalized progress events; they should not decide cloud merge policy.
+- Desktop and Android playback changes must be checked for parity when they touch shared resume, seek, episode selection, or watch-history code.
+
+### Change Safety Rules
+- Keep hotfixes narrow: fix the failing behavior first, then leave TODOs for architecture cleanup when needed.
+- Do not combine visual redesign, sync policy changes, and native player behavior changes in one patch unless the user explicitly asks for all of them.
+- Before changing shared services, search for all call sites and update or add focused tests for the highest-risk caller.
+- When a bug is reported with a concrete flow, add a regression test that describes that flow in behavior terms.
+- Do not edit generated Android output as the only fix; update the overlay or generation script and run `npm run android:prepare` when relevant.
+
+### Testing Rule Exceptions
+- Test files are exempt from layer rules.
+- Test files are exempt from export limits.
+- Test files still follow the 500-line hard limit.
+
 ## Testing Guidelines
 Add or update tests for behavior changes, bug fixes, and easy-to-regress edge cases. Prefer testing observable behavior over implementation details.
 
@@ -62,7 +161,8 @@ Before handing off changes:
 - Run `npm test` when behavior or shared utilities change.
 - Run `npm run lint` when touching code style or React/TypeScript source broadly.
 - For Android generation changes, run `npm run android:prepare`.
-- Do not run Android builds just to check changes. Prefer static checks, `npm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available. Only run `npm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build.
+- Do not run Android builds just to check WebView-only changes. Prefer static checks, `npm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available.
+- For native Android UI/resources/Kotlin changes that must be visually verified on USB or emulator, rebuild/reinstall the debug app with `npm run android:dev` or a targeted Gradle `install*Debug` task before screenshot comparison. Only run `npm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build artifact.
 
 If a command cannot be run, state exactly what was not verified and why.
 

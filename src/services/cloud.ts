@@ -11,8 +11,10 @@ import {
   getFavorites,
   mergeContinueWatching,
   mergeFavorites,
+  resolveContinueEpisodeKey,
   setContinueWatching,
   setFavorites,
+  upsertContinueWatching,
   type ContinueWatchingItem,
 } from "./library";
 import {
@@ -33,6 +35,9 @@ let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = nu
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 const WATCH_HISTORY_PENDING_OPS_KEY = "cyphim_watch_history_pending_ops_v1";
+const WATCH_HISTORY_OUTBOX_KEY = "cyphim_watch_history_outbox_v2";
+const WATCH_HISTORY_LEGACY_PENDING_OPS_KEY = WATCH_HISTORY_PENDING_OPS_KEY;
+const DEVICE_ID_STORAGE_KEY = "cyphim_device_id_v1";
 const FAVORITES_PENDING_OPS_KEY = "cyphim_favorites_pending_ops_v1";
 const WATCH_HISTORY_GUEST_IMPORT_DOMAIN = "watch-history";
 const FAVORITES_GUEST_IMPORT_DOMAIN = "favorites";
@@ -48,6 +53,10 @@ function resolveLibrarySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
   return getRuntimeStatus()?.config.device === "android" ? "cloud-authoritative" : "local-first";
 }
 
+function resolveWatchHistorySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
+  return mode ?? "cloud-authoritative";
+}
+
 type WatchHistoryPendingOp =
   | {
       type: "upsert-entry";
@@ -59,6 +68,8 @@ type WatchHistoryPendingOp =
       key: string;
       movieSlug: string;
       episodeName: string;
+      episodeSlug?: string;
+      episodeKey?: string;
     };
 
 type FavoritePendingOp =
@@ -71,41 +82,142 @@ type FavoritePendingOp =
       movieSlug: string;
     };
 
-function createWatchHistoryKey(movieSlug: string, episodeName: string): string {
-  return `${movieSlug}__${episodeName}`;
+interface ActiveWatchProgressSession {
+  movieSlug: string;
+  episodeKey: string;
+  sessionId: string;
+  updatedAt: number;
 }
 
+let activeWatchProgressSession: ActiveWatchProgressSession | null = null;
+let watchHistoryOutboxFlushTimer: ReturnType<typeof setTimeout> | null = null;
+const progressVersionsBySession = new Map<string, number>();
+
 function readWatchHistoryPendingOps(): WatchHistoryPendingOp[] {
-  const pending = safeLocalStorageGet<WatchHistoryPendingOp[]>(WATCH_HISTORY_PENDING_OPS_KEY, []);
-  return Array.isArray(pending) ? pending : [];
+  const pending = safeLocalStorageGet<WatchHistoryPendingOp[]>(WATCH_HISTORY_OUTBOX_KEY, []);
+  if (Array.isArray(pending) && pending.length > 0) return pending;
+
+  const legacyPending = safeLocalStorageGet<WatchHistoryPendingOp[]>(WATCH_HISTORY_LEGACY_PENDING_OPS_KEY, []);
+  return Array.isArray(legacyPending) ? legacyPending : [];
 }
 
 function writeWatchHistoryPendingOps(ops: WatchHistoryPendingOp[]): void {
-  safeLocalStorageSet(WATCH_HISTORY_PENDING_OPS_KEY, ops);
+  safeLocalStorageSet(WATCH_HISTORY_OUTBOX_KEY, ops);
+  safeLocalStorageSet(WATCH_HISTORY_LEGACY_PENDING_OPS_KEY, ops);
+}
+
+function createStableId(prefix: string): string {
+  const cryptoApi = typeof crypto !== "undefined" ? crypto : null;
+  if (cryptoApi?.randomUUID) return `${prefix}_${cryptoApi.randomUUID()}`;
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getWatchHistoryDeviceId(): string {
+  const existing = safeLocalStorageGet<string>(DEVICE_ID_STORAGE_KEY, "");
+  if (existing && existing.trim()) return existing;
+  const nextId = createStableId("device");
+  safeLocalStorageSet(DEVICE_ID_STORAGE_KEY, nextId);
+  return nextId;
+}
+
+export function createWatchProgressSessionId(): string {
+  return createStableId("session");
+}
+
+function getWatchHistoryOpKey(item: Pick<ContinueWatchingItem, "movieSlug" | "episodeName" | "episodeSlug" | "episodeKey">): string {
+  return `${item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
+}
+
+function getNextProgressVersion(sessionId: string): number {
+  const next = (progressVersionsBySession.get(sessionId) ?? 0) + 1;
+  progressVersionsBySession.set(sessionId, next);
+  return next;
+}
+
+function isCompletedProgress(item: Pick<ContinueWatchingItem, "currentTime" | "duration">): boolean {
+  return item.duration > 0 && item.duration - item.currentTime <= 15;
+}
+
+function normalizeWatchHistoryItem(item: ContinueWatchingItem, options: { sessionId?: string } = {}): ContinueWatchingItem {
+  const sessionId = item.sessionId || options.sessionId || createWatchProgressSessionId();
+  const now = Date.now();
+  const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+  const completedAt = item.completedAt || (isCompletedProgress(item) ? now : undefined);
+
+  return {
+    ...item,
+    episodeKey,
+    deviceId: item.deviceId || getWatchHistoryDeviceId(),
+    sessionId,
+    progressVersion: item.progressVersion || getNextProgressVersion(sessionId),
+    lastCheckpointAt: item.lastCheckpointAt || item.updatedAt || now,
+    completedAt,
+    updatedAt: item.updatedAt || now,
+  };
+}
+
+function markActiveWatchProgressSession(item: ContinueWatchingItem): void {
+  if (!item.sessionId) return;
+  activeWatchProgressSession = {
+    movieSlug: item.movieSlug,
+    episodeKey: item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
+    sessionId: item.sessionId,
+    updatedAt: Date.now(),
+  };
+}
+
+export function clearActiveWatchProgressSession(sessionId?: string): void {
+  if (!activeWatchProgressSession) return;
+  if (sessionId && activeWatchProgressSession.sessionId !== sessionId) return;
+  activeWatchProgressSession = null;
+}
+
+function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): ContinueWatchingItem[] {
+  if (!activeWatchProgressSession) return cloudItems;
+  if (Date.now() - activeWatchProgressSession.updatedAt > 2 * 60 * 60 * 1000) {
+    activeWatchProgressSession = null;
+    return cloudItems;
+  }
+
+  const activeLocalItem = getContinueWatching().find((item) => (
+    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey
+  ));
+  if (!activeLocalItem) return cloudItems;
+
+  const filteredCloudItems = cloudItems.filter((item) => !(
+    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey &&
+    item.sessionId !== activeWatchProgressSession?.sessionId
+  ));
+
+  return mergeContinueWatching([activeLocalItem], filteredCloudItems);
 }
 
 function enqueueWatchHistoryUpsert(item: ContinueWatchingItem): void {
-  const snapshot = buildWatchHistorySnapshot(item);
-  const key = createWatchHistoryKey(snapshot.movieSlug, snapshot.episodeName);
+  const key = getWatchHistoryOpKey(item);
   const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
-  filtered.push({
-    type: "upsert-entry",
-    key,
-    item: snapshot,
-  });
+  filtered.push({ type: "upsert-entry", key, item });
   writeWatchHistoryPendingOps(filtered);
 }
 
-function enqueueWatchHistoryDelete(movieSlug: string, episodeName: string): void {
-  const key = createWatchHistoryKey(movieSlug, episodeName);
+function enqueueWatchHistoryDelete(movieSlug: string, episodeName: string, episodeSlug?: string): void {
+  const episodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
+  const key = `${movieSlug}__${episodeKey}`;
   const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
-  filtered.push({
-    type: "delete-entry",
-    key,
-    movieSlug,
-    episodeName,
-  });
+  filtered.push({ type: "delete-entry", key, movieSlug, episodeName, episodeSlug, episodeKey });
   writeWatchHistoryPendingOps(filtered);
+}
+
+function scheduleWatchHistoryOutboxFlush(delayMs = 800): void {
+  if (watchHistoryOutboxFlushTimer) {
+    clearTimeout(watchHistoryOutboxFlushTimer);
+  }
+
+  watchHistoryOutboxFlushTimer = setTimeout(() => {
+    watchHistoryOutboxFlushTimer = null;
+    syncWatchHistoryWithCloud().catch(() => {});
+  }, delayMs);
 }
 
 function readFavoritePendingOps(): FavoritePendingOp[] {
@@ -161,6 +273,7 @@ export interface CloudWatchRecord {
   episode_current?: string;
   episode_name: string;
   episode_slug?: string;
+  episode_key?: string;
   embed_url?: string;
   m3u8_url?: string;
   media_url?: string;
@@ -175,6 +288,11 @@ export interface CloudWatchRecord {
   subtitle_lang_used?: string;
   quality_watched?: string;
   device_name?: string;
+  device_id?: string;
+  session_id?: string;
+  progress_version?: number;
+  last_checkpoint_at?: string;
+  completed_at?: string | null;
   updated_at?: string;
 }
 
@@ -216,6 +334,7 @@ function pickPreferredNumber(...values: Array<number | null | undefined>): numbe
 
 function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatchingItem {
   const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
+  const episodeKey = item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
   return {
     ...existing,
     ...item,
@@ -226,6 +345,7 @@ function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatching
     year: pickPreferredNumber(item.year, existing?.year),
     currentEpisode: pickPreferredText(item.currentEpisode, existing?.currentEpisode),
     episodeCurrent: pickPreferredText(item.episodeCurrent, existing?.episodeCurrent),
+    episodeKey,
     episodeSlug: pickPreferredText(item.episodeSlug, existing?.episodeSlug),
     embedUrl: pickPreferredText(item.embedUrl, existing?.embedUrl),
     m3u8Url: pickPreferredText(item.m3u8Url, existing?.m3u8Url),
@@ -234,6 +354,11 @@ function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatching
     subtitleLangUsed: pickPreferredText(item.subtitleLangUsed, existing?.subtitleLangUsed),
     qualityWatched: pickPreferredText(item.qualityWatched, existing?.qualityWatched),
     deviceName: pickPreferredText(item.deviceName, existing?.deviceName, getRuntimeDeviceName()),
+    deviceId: pickPreferredText(item.deviceId, existing?.deviceId, getWatchHistoryDeviceId()),
+    sessionId: pickPreferredText(item.sessionId, existing?.sessionId),
+    progressVersion: Math.max(item.progressVersion ?? 0, existing?.progressVersion ?? 0) || undefined,
+    lastCheckpointAt: Math.max(item.lastCheckpointAt ?? 0, existing?.lastCheckpointAt ?? 0, item.updatedAt || 0) || undefined,
+    completedAt: item.completedAt || existing?.completedAt,
     updatedAt: item.updatedAt || existing?.updatedAt || Date.now(),
   };
 }
@@ -271,6 +396,7 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
     episodeCurrent: record.episode_current || "",
     episodeName: record.episode_name,
     episodeSlug: record.episode_slug || "",
+    episodeKey: record.episode_key || resolveContinueEpisodeKey(record.episode_name, record.episode_slug),
     embedUrl: record.embed_url || "",
     m3u8Url: record.m3u8_url || "",
     mediaUrl: record.media_url || "",
@@ -282,7 +408,16 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
     subtitleLangUsed: record.subtitle_lang_used || "",
     qualityWatched: record.quality_watched || "",
     deviceName: record.device_name || "",
-    updatedAt: record.updated_at ? new Date(record.updated_at).getTime() : 0,
+    deviceId: record.device_id || "",
+    sessionId: record.session_id || "",
+    progressVersion: record.progress_version || 0,
+    lastCheckpointAt: record.last_checkpoint_at ? new Date(record.last_checkpoint_at).getTime() : undefined,
+    completedAt: record.completed_at ? new Date(record.completed_at).getTime() : undefined,
+    updatedAt: record.last_checkpoint_at
+      ? new Date(record.last_checkpoint_at).getTime()
+      : record.updated_at
+        ? new Date(record.updated_at).getTime()
+        : 0,
   };
 }
 
@@ -301,6 +436,39 @@ function mapCloudFavoriteRecord(record: CloudFavoriteRecord): Movie {
     episode_current: record.episode_current || "",
     year: record.year,
   };
+}
+
+function selectAuthoritativeLocalWatchUpserts(
+  localItems: ContinueWatchingItem[],
+  cloudItems: ContinueWatchingItem[]
+): ContinueWatchingItem[] {
+  if (localItems.length === 0) return [];
+
+  const latestCloudUpdatedAtByEpisode = new Map<string, number>();
+  for (const item of cloudItems) {
+    const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+    const key = `${item.movieSlug}__${episodeKey}`;
+    latestCloudUpdatedAtByEpisode.set(
+      key,
+      Math.max(latestCloudUpdatedAtByEpisode.get(key) ?? 0, item.updatedAt || 0)
+    );
+  }
+
+  return localItems.filter((item) => {
+    const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+    const latestCloudUpdatedAt = latestCloudUpdatedAtByEpisode.get(`${item.movieSlug}__${episodeKey}`);
+    return latestCloudUpdatedAt === undefined || (item.updatedAt || 0) > latestCloudUpdatedAt;
+  });
+}
+
+function mergeCloudAuthoritativeWatchHistory(
+  cloudItems: ContinueWatchingItem[],
+  localUpserts: ContinueWatchingItem[]
+): ContinueWatchingItem[] {
+  const protectedLocalItems = selectAuthoritativeLocalWatchUpserts(localUpserts, cloudItems);
+  return protectedLocalItems.length > 0
+    ? mergeContinueWatching(protectedLocalItems, cloudItems)
+    : cloudItems;
 }
 
 async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
@@ -369,7 +537,22 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString(),
     };
 
+    const precisePayload = {
+      ...basePayload,
+      episode_key: snapshot.episodeKey || resolveContinueEpisodeKey(snapshot.episodeName, snapshot.episodeSlug),
+      device_id: snapshot.deviceId || getWatchHistoryDeviceId(),
+      session_id: snapshot.sessionId || "",
+      progress_version: snapshot.progressVersion || 0,
+      last_checkpoint_at: new Date(snapshot.lastCheckpointAt || snapshot.updatedAt || Date.now()).toISOString(),
+      completed_at: snapshot.completedAt ? new Date(snapshot.completedAt).toISOString() : null,
+    };
+
     const withSourcePayload = {
+      ...precisePayload,
+      progress_source: item.progressSource || "estimated",
+    };
+
+    const legacyWithSourcePayload = {
       ...basePayload,
       progress_source: item.progressSource || "estimated",
     };
@@ -381,12 +564,12 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       device_name: snapshot.deviceName || getRuntimeDeviceName(),
     };
 
-    let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_name" });
+    let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_key" });
 
     // Tương thích ngược: nếu DB chưa có các cột metadata mới thì fallback về payload cũ.
     if (
       error &&
-      [
+      ([
         "subtitle_lang_used",
         "quality_watched",
         "device_name",
@@ -400,11 +583,18 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
         "episode_current",
         "media_url",
         "mpegts_url",
+        "episode_key",
+        "device_id",
+        "session_id",
+        "progress_version",
+        "last_checkpoint_at",
+        "completed_at",
       ].some((column) =>
         String(error?.message || "").includes(column)
-      )
+      ) ||
+        /on conflict|constraint/i.test(String(error?.message || "")))
     ) {
-      const retryWithSource = await supabase.from("watch_history").upsert(withSourcePayload, { onConflict: "user_id,movie_slug,episode_name" });
+      const retryWithSource = await supabase.from("watch_history").upsert(legacyWithSourcePayload, { onConflict: "user_id,movie_slug,episode_name" });
       error = retryWithSource.error;
     }
 
@@ -418,25 +608,58 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
   });
 }
 
-async function deleteWatchHistoryEntry(userId: string, movieSlug: string, episodeName: string): Promise<void> {
-  const { error } = await supabase
+async function deleteWatchHistoryEntry(userId: string, movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
+  const episodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
+  let query = supabase
     .from("watch_history")
     .delete()
     .eq("user_id", userId)
-    .eq("movie_slug", movieSlug)
-    .eq("episode_name", episodeName);
+    .eq("movie_slug", movieSlug);
+
+  query = episodeSlug ? query.eq("episode_key", episodeKey) : query.eq("episode_name", episodeName);
+
+  let { error } = await query;
+  if (error && episodeSlug && String(error.message || "").includes("episode_key")) {
+    const retry = await supabase
+      .from("watch_history")
+      .delete()
+      .eq("user_id", userId)
+      .eq("movie_slug", movieSlug)
+      .eq("episode_name", episodeName);
+    error = retry.error;
+  }
 
   if (error) {
     throw error;
   }
 }
 
+export interface RecordWatchProgressOptions {
+  forceCloud?: boolean;
+  forceKeep?: boolean;
+  sessionId?: string;
+}
+
+export async function recordWatchProgress(
+  item: ContinueWatchingItem,
+  options: RecordWatchProgressOptions = {}
+): Promise<void> {
+  const normalizedItem = normalizeWatchHistoryItem(item, options);
+  markActiveWatchProgressSession(normalizedItem);
+  upsertContinueWatching(normalizedItem, { forceKeep: options.forceKeep });
+  enqueueWatchHistoryUpsert(normalizedItem);
+
+  if (options.forceCloud) {
+    await syncWatchHistoryWithCloud();
+    return;
+  }
+
+  scheduleWatchHistoryOutboxFlush();
+}
+
 /** Upsert a watch-history record for the currently signed-in user */
 export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-
-  enqueueWatchHistoryUpsert(item);
+  await recordWatchProgress(item, { forceCloud: true, sessionId: item.sessionId });
 }
 
 /** Fetch watch history from cloud and convert to local format */
@@ -458,14 +681,24 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
 
 export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {}): Promise<void> {
   try {
-    const mode = resolveLibrarySyncMode(options.mode);
+    const mode = resolveWatchHistorySyncMode(options.mode);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
     let pendingOps = readWatchHistoryPendingOps();
+    if (mode === "cloud-authoritative" && pendingOps.some((op) => op.type === "upsert-entry")) {
+      const cloudItems = await cloudGetWatchHistory();
+      pendingOps = pendingOps.filter((op) => {
+        if (op.type === "delete-entry") return true;
+        return selectAuthoritativeLocalWatchUpserts([op.item], cloudItems).length > 0;
+      });
+      writeWatchHistoryPendingOps(pendingOps);
+    }
+
     const enrichingKeys = pendingOps
       .filter((op): op is Extract<WatchHistoryPendingOp, { type: "upsert-entry" }> => op.type === "upsert-entry")
       .map((op) => op.key);
+    const flushedUpsertItems: ContinueWatchingItem[] = [];
 
     beginWatchHistorySync(enrichingKeys);
 
@@ -475,8 +708,9 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
         try {
           if (op.type === "upsert-entry") {
             await pushWatchHistoryEntry(user.id, op.item);
+            flushedUpsertItems.push(op.item);
           } else {
-            await deleteWatchHistoryEntry(user.id, op.movieSlug, op.episodeName);
+            await deleteWatchHistoryEntry(user.id, op.movieSlug, op.episodeName, op.episodeSlug);
           }
         } catch {
           remainingOps.push(op);
@@ -490,18 +724,28 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
     if (pendingOps.length > 0) {
       const hasPendingDelete = pendingOps.some((op) => op.type === "delete-entry");
       if (!hasPendingDelete) {
-        const cloudItems = await cloudGetWatchHistory();
+        const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory());
+        const protectedUpsertItems = [
+          ...flushedUpsertItems,
+          ...pendingOps
+            .filter((op): op is Extract<WatchHistoryPendingOp, { type: "upsert-entry" }> => op.type === "upsert-entry")
+            .map((op) => op.item),
+        ];
         setContinueWatching(
-          mode === "cloud-authoritative" ? cloudItems : mergeContinueWatching(getContinueWatching(), cloudItems)
+          mode === "cloud-authoritative"
+            ? mergeCloudAuthoritativeWatchHistory(cloudItems, protectedUpsertItems)
+            : mergeContinueWatching(getContinueWatching(), cloudItems)
         );
       }
       clearWatchHistoryEnrichment();
       throw new Error("Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
     }
 
-    const cloudItems = await cloudGetWatchHistory();
+    const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory());
     setContinueWatching(
-      mode === "cloud-authoritative" ? cloudItems : mergeContinueWatching(getContinueWatching(), cloudItems)
+      mode === "cloud-authoritative"
+        ? mergeCloudAuthoritativeWatchHistory(cloudItems, flushedUpsertItems)
+        : mergeContinueWatching(getContinueWatching(), cloudItems)
     );
     completeWatchHistorySync();
   } catch (error) {
@@ -527,7 +771,7 @@ export async function cloudGetLatestWatchHistoryEntry(
     .limit(5);
 
   if (episodeSlug) {
-    query = query.eq("episode_slug", episodeSlug);
+    query = query.eq("episode_key", resolveContinueEpisodeKey(episodeName, episodeSlug));
   } else {
     query = query.eq("episode_name", episodeName);
   }
@@ -592,13 +836,20 @@ export function stopWatchHistoryRealtimeSync(): void {
 }
 
 /** Remove a specific watch-history entry */
-export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string): Promise<void> {
+export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     return;
   }
 
-  enqueueWatchHistoryDelete(movieSlug, episodeName);
+  enqueueWatchHistoryDelete(movieSlug, episodeName, episodeSlug);
+  await syncWatchHistoryWithCloud();
+  setContinueWatching(
+    getContinueWatching().filter((item) => !(
+      item.movieSlug === movieSlug &&
+      (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === resolveContinueEpisodeKey(episodeName, episodeSlug)
+    ))
+  );
 }
 
 async function pushFavorite(userId: string, movie: Movie): Promise<void> {
@@ -734,7 +985,7 @@ export async function migrateGuestLibraryToAccount(userId: string): Promise<void
     if (Array.isArray(guestItems) && guestItems.length > 0) {
       const mergedHistory = mergeContinueWatching(getContinueWatching(), guestItems);
       setContinueWatching(mergedHistory);
-      mergedHistory.forEach((item) => enqueueWatchHistoryUpsert(item));
+      await Promise.allSettled(mergedHistory.map((item) => pushWatchHistoryEntry(userId, item)));
     }
     markGuestImportCompleted(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId);
   }
@@ -756,10 +1007,11 @@ export async function migrateGuestLibraryToAccount(userId: string): Promise<void
 export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): Promise<void> {
   const { includeUserSettings = true } = options;
   const mode = resolveLibrarySyncMode(options.mode);
+  const watchHistoryMode = resolveWatchHistorySyncMode(options.mode);
   const { data: { user } } = await supabase.auth.getUser();
 
   const results = await Promise.allSettled([
-    syncWatchHistoryWithCloud({ mode }),
+    syncWatchHistoryWithCloud({ mode: watchHistoryMode }),
     syncFavoritesWithCloud({ mode }),
     user && includeUserSettings ? syncUserSettings(user.id, { mode }) : Promise.resolve(),
     syncNotificationPrefsWithCloud(),

@@ -201,21 +201,21 @@ export function HistoryPage() {
           tone: "success",
         };
 
-  const onRemoveHistory = (movieSlug: string, episodeName: string) => {
-    removeContinueWatching(movieSlug, episodeName);
+  const onRemoveHistory = (item: ContinueWatchingItem) => {
+    removeContinueWatching(item.movieSlug, item.episodeName, item.episodeSlug);
     load();
-    cloudRemoveWatchHistory(movieSlug, episodeName).catch(() => {
+    cloudRemoveWatchHistory(item.movieSlug, item.episodeName, item.episodeSlug).catch(() => {
       // Không chặn UX nếu cloud lỗi.
     });
   };
 
   const onRemoveMovieHistory = (group: HistoryMovieGroup) => {
     group.items.forEach((item) => {
-      removeContinueWatching(item.movieSlug, item.episodeName);
+      removeContinueWatching(item.movieSlug, item.episodeName, item.episodeSlug);
     });
     load();
     Promise.allSettled(
-      group.items.map((item) => cloudRemoveWatchHistory(item.movieSlug, item.episodeName))
+      group.items.map((item) => cloudRemoveWatchHistory(item.movieSlug, item.episodeName, item.episodeSlug))
     ).catch(() => {
       // Không chặn UX nếu cloud lỗi.
     });
@@ -490,7 +490,7 @@ export function HistoryPage() {
                                 </Link>
                                 <button
                                   type="button"
-                                  onClick={() => onRemoveHistory(item.movieSlug, item.episodeName)}
+                                  onClick={() => onRemoveHistory(item)}
                                   className="text-[11px] text-slate-400 transition hover:text-white"
                                 >
                                   Xóa

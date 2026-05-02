@@ -44,7 +44,7 @@ vi.mock("../services/cloud", () => ({
 }));
 
 vi.mock("../services/library", () => ({
-  getContinueWatching: () => [
+  getLatestContinueWatchingByMovie: () => [
     {
       movieSlug: "movie-1",
       movieName: "Movie One",

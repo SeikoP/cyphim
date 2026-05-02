@@ -13,6 +13,7 @@ src-tauri/target/
 .venv/
 .offline-resolver/
 .secrets/
+.codex-tools/
 
 # Generated Android/Tauri project files
 src-tauri/gen/android/

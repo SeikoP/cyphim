@@ -5809,6 +5809,25 @@ select optgroup {
   -webkit-backdrop-filter: none;
 }
 
+.cp-app-shell--android .cp-player-mobile-play__icon,
+.cp-app-shell--android .cp-player-mobile-topbutton__icon,
+.cp-app-shell--android .cp-player-mobile-lockchip__icon {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.cp-app-shell--android .cp-player-mobile-play__icon > svg,
+.cp-app-shell--android .cp-player-mobile-topbutton__icon > svg,
+.cp-app-shell--android .cp-player-mobile-lockchip__icon > svg {
+  display: block;
+  margin: auto;
+}
+
+.cp-app-shell--android .cp-player-mobile-center-button-primary .cp-player-svg-icon--fill {
+  transform: translateX(0.035rem);
+}
+
 .cp-app-shell--android .cp-player-mobile-overlay .cp-player-mobile-meta,
 .cp-app-shell--android .cp-player-mobile-overlay .cp-player-mobile-center-controls,
 .cp-app-shell--android .cp-player-mobile-overlay .cp-player-controls-mobile {

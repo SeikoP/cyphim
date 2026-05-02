@@ -14,7 +14,7 @@ import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
-import { cloudUpsertWatchHistory } from "../services/cloud";
+import { clearActiveWatchProgressSession, createWatchProgressSessionId, recordWatchProgress } from "../services/cloud";
 import { mediaRuntime } from "../runtime";
 import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
@@ -28,6 +28,7 @@ import { createPlaybackRouteState } from "./player-runtime/utils";
 import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
+type NativeWatchSession = Omit<ContinueWatchingItem, "currentTime" | "resumeTime" | "duration" | "updatedAt">;
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
   return kind === "hls" || kind === "media" || kind === "mpegts";
@@ -67,6 +68,7 @@ export function PlayerPage() {
   const [nativeDismissedKey, setNativeDismissedKey] = useState("");
   const nativeLaunchKeyRef = useRef("");
   const nativeLaunchInFlightRef = useRef("");
+  const nativeActiveWatchSessionRef = useRef<NativeWatchSession | null>(null);
   const nativeLastLocalSaveRef = useRef({ at: 0, position: 0 });
   const nativeLastCloudSaveRef = useRef({ at: 0, position: 0 });
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
@@ -78,6 +80,7 @@ export function PlayerPage() {
       resolvedMpegtsUrl,
       resolvedMediaUrl,
       isResolvingSource,
+      episodeMetadataStatus,
       availableServers,
       resolvedServerName,
       autoplayCountdown,
@@ -242,10 +245,8 @@ export function PlayerPage() {
   const shouldShowAndroidNativeLauncher = Boolean(
       isAndroidCompact &&
       androidNativeDirectSource &&
-      androidNativeLaunchKey &&
-      nativeFailedKey !== androidNativeLaunchKey
+      androidNativeLaunchKey
   );
-  const shouldUseAndroidNativePlayer = shouldShowAndroidNativeLauncher && nativeDismissedKey !== androidNativeLaunchKey;
   const nativePrevEpisode = currentServer && currentEpisodeIndex > 0
     ? buildNativeEpisodeTarget(currentServer.items[currentEpisodeIndex - 1], currentServer.name)
     : null;
@@ -258,11 +259,16 @@ export function PlayerPage() {
       .map((episode) => buildNativeEpisodeTarget(episode, currentServer.name))
       .filter((episode): episode is RuntimeNativePlayerEpisodeTarget => Boolean(episode));
   }, [currentServer]);
+  const nativeEpisodeMetadataPending = shouldShowAndroidNativeLauncher &&
+    episodeMetadataStatus === "loading" &&
+    nativeEpisodeTargets.length === 0;
+  const shouldUseAndroidNativePlayer = shouldShowAndroidNativeLauncher &&
+    nativeEpisodeTargets.length > 0 &&
+    nativeDismissedKey !== androidNativeLaunchKey &&
+    nativeFailedKey !== androidNativeLaunchKey;
 
-  const buildNativeWatchItem = useCallback((currentTime: number, duration: number): ContinueWatchingItem | null => {
+  const buildNativeWatchSession = useCallback((): NativeWatchSession | null => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return null;
-    const safeCurrentTime = Math.max(0, currentTime);
-    const safeDuration = Math.max(0, duration);
 
     return {
       movieSlug: routeState.movieSlug,
@@ -279,13 +285,10 @@ export function PlayerPage() {
       m3u8Url: resolvedM3u8Url || "",
       mediaUrl: resolvedMediaUrl || "",
       mpegtsUrl: resolvedMpegtsUrl || "",
-      currentTime: safeCurrentTime,
-      resumeTime: safeCurrentTime,
-      duration: safeDuration,
       progressSource: "direct",
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
-      updatedAt: Date.now(),
+      sessionId: createWatchProgressSessionId(),
     };
   }, [
     currentQualityLabel,
@@ -297,12 +300,38 @@ export function PlayerPage() {
     settings.subtitle_lang,
   ]);
 
+  const buildNativeWatchItem = useCallback((session: NativeWatchSession, currentTime: number, duration: number): ContinueWatchingItem => {
+    const safeCurrentTime = Math.max(0, currentTime);
+    const safeDuration = Math.max(0, duration);
+
+    return {
+      ...session,
+      currentTime: safeCurrentTime,
+      resumeTime: safeCurrentTime,
+      duration: safeDuration,
+      updatedAt: Date.now(),
+    };
+  }, []);
+
+  const resetNativeProgressTracking = useCallback((session?: NativeWatchSession | null) => {
+    if (session?.sessionId) {
+      clearActiveWatchProgressSession(session.sessionId);
+    }
+    nativeLastLocalSaveRef.current = { at: 0, position: 0 };
+    nativeLastCloudSaveRef.current = { at: 0, position: 0 };
+  }, []);
+
   const persistNativePlaybackProgress = useCallback((
-    checkpoint: Pick<RuntimeNativePlayerCheckpoint, "position" | "duration" | "ended">,
-    options?: { force?: boolean }
+    checkpoint: Pick<RuntimeNativePlayerCheckpoint, "position" | "duration" | "ended"> & Partial<Pick<RuntimeNativePlayerCheckpoint, "reason">>,
+    options?: { force?: boolean },
+    session = nativeActiveWatchSessionRef.current
   ) => {
-    const item = buildNativeWatchItem(checkpoint.position, checkpoint.duration);
-    if (!item) return;
+    if (!session) return;
+    if (checkpoint.reason === "close" || checkpoint.reason === "ended" || checkpoint.reason === "error") {
+      return;
+    }
+
+    const item = buildNativeWatchItem(session, checkpoint.position, checkpoint.duration);
 
     const now = Date.now();
     const localDelta = Math.abs(item.currentTime - nativeLastLocalSaveRef.current.position);
@@ -316,7 +345,11 @@ export function PlayerPage() {
     const shouldSaveCloud = options?.force || cloudDelta >= 20 || now - nativeLastCloudSaveRef.current.at >= 20000;
     if (shouldSaveCloud) {
       nativeLastCloudSaveRef.current = { at: now, position: item.currentTime };
-      void cloudUpsertWatchHistory(item).catch(() => {});
+      void recordWatchProgress(item, {
+        forceCloud: true,
+        forceKeep: options?.force && !checkpoint.ended,
+        sessionId: item.sessionId,
+      }).catch(() => {});
     }
   }, [buildNativeWatchItem]);
 
@@ -332,11 +365,11 @@ export function PlayerPage() {
     setNativePlayerMessage("");
     nativeLaunchKeyRef.current = "";
     nativeLaunchInFlightRef.current = "";
+    resetNativeProgressTracking(nativeActiveWatchSessionRef.current);
+    nativeActiveWatchSessionRef.current = null;
     setNativeFailedKey("");
     setNativeDismissedKey("");
-    nativeLastLocalSaveRef.current = { at: 0, position: 0 };
-    nativeLastCloudSaveRef.current = { at: 0, position: 0 };
-  }, [movieSlug, episodeName, episodeSlug]);
+  }, [movieSlug, episodeName, episodeSlug, resetNativeProgressTracking]);
 
   const openAndroidNativePlayer = useCallback((options?: { force?: boolean }) => {
     if (!androidNativeDirectSource || !androidNativeLaunchKey) return;
@@ -350,6 +383,8 @@ export function PlayerPage() {
 
     nativeLaunchKeyRef.current = androidNativeLaunchKey;
     nativeLaunchInFlightRef.current = androidNativeLaunchKey;
+    const nativeWatchSession = buildNativeWatchSession();
+    nativeActiveWatchSessionRef.current = nativeWatchSession;
     setNativePlayerBusy(true);
     setNativePlayerMessage("Đang mở trình phát Android...");
 
@@ -370,18 +405,13 @@ export function PlayerPage() {
       nextEpisode: nativeNextEpisode,
       prevEpisode: nativePrevEpisode,
     }, {
-      onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint),
+      onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint, undefined, nativeWatchSession),
     }).then((result) => {
-      persistNativePlaybackProgress({
-        position: result.position,
-        duration: result.duration,
-        ended: result.ended || result.status === "ended",
-      }, { force: true });
-
       if (result.requestedAction === "next" && nativeNextEpisode && currentServer) {
         const target = currentServer.items[currentEpisodeIndex + 1];
         if (target) {
           nativeLaunchKeyRef.current = "";
+          resetNativeProgressTracking(nativeWatchSession);
           jumpToEpisode(target, currentServer.name);
           return;
         }
@@ -391,6 +421,7 @@ export function PlayerPage() {
         const target = currentServer.items[currentEpisodeIndex - 1];
         if (target) {
           nativeLaunchKeyRef.current = "";
+          resetNativeProgressTracking(nativeWatchSession);
           jumpToEpisode(target, currentServer.name);
           return;
         }
@@ -401,10 +432,17 @@ export function PlayerPage() {
         const target = Number.isFinite(targetIndex) ? currentServer.items[targetIndex] : null;
         if (target) {
           nativeLaunchKeyRef.current = "";
+          resetNativeProgressTracking(nativeWatchSession);
           jumpToEpisode(target, currentServer.name);
           return;
         }
       }
+
+      persistNativePlaybackProgress({
+        position: result.position,
+        duration: result.duration,
+        ended: result.ended || result.status === "ended",
+      }, { force: true }, nativeWatchSession);
 
       setNativeDismissedKey(androidNativeLaunchKey);
       setNativePlayerMessage(result.ended ? "Đã xem xong trong trình phát Android." : "Đã đóng trình phát Android.");
@@ -412,16 +450,20 @@ export function PlayerPage() {
       setNativeFailedKey(androidNativeLaunchKey);
       setNativeDismissedKey("");
       nativeLaunchKeyRef.current = "";
-      setNativePlayerMessage(error instanceof Error ? `${error.message} Đang chuyển sang trình phát WebView.` : "Trình phát Android lỗi. Đang chuyển sang WebView.");
+      setNativePlayerMessage(error instanceof Error ? error.message : "Trình phát Android chưa mở được nguồn này.");
     }).finally(() => {
       if (nativeLaunchInFlightRef.current === androidNativeLaunchKey) {
         nativeLaunchInFlightRef.current = "";
+      }
+      if (nativeActiveWatchSessionRef.current === nativeWatchSession) {
+        nativeActiveWatchSessionRef.current = null;
       }
       setNativePlayerBusy(false);
     });
   }, [
     androidNativeDirectSource,
     androidNativeLaunchKey,
+    buildNativeWatchSession,
     currentEpisodeIndex,
     currentServer,
     formattedEpisodeName,
@@ -432,6 +474,7 @@ export function PlayerPage() {
     nativeEpisodeTargets,
     persistNativePlaybackProgress,
     playbackTime,
+    resetNativeProgressTracking,
     resolvedServerName,
     routeState,
   ]);
@@ -775,15 +818,19 @@ export function PlayerPage() {
                   <div className="cp-player-native-launch">
                     <div>
                       <p className="cp-player-native-launch__title">{nativePlayerBusy ? "Đang mở trình phát Android" : "Trình phát Android"}</p>
-                      <p className="cp-player-native-launch__body">{nativePlayerMessage || "Nguồn trực tiếp sẽ phát bằng Media3 để giảm lag trên Android."}</p>
+                      <p className="cp-player-native-launch__body">
+                        {nativeEpisodeMetadataPending
+                          ? "Đang tải danh sách tập để mở trình phát Android đầy đủ."
+                          : nativePlayerMessage || "Nguồn trực tiếp sẽ phát bằng Media3 để giảm lag trên Android."}
+                      </p>
                     </div>
                     <button
                       type="button"
                       className="cp-btn cp-btn-primary"
                       onClick={() => openAndroidNativePlayer({ force: true })}
-                      disabled={nativePlayerBusy}
+                      disabled={nativePlayerBusy || nativeEpisodeMetadataPending}
                     >
-                      {nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
+                      {nativeEpisodeMetadataPending ? "Đang tải tập..." : nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
                     </button>
                   </div>
                 ) : (

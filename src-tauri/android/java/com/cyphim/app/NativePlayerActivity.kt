@@ -37,6 +37,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+// TODO(architecture): Split player UI binding, gestures, and playback state out of this Activity.
 class NativePlayerActivity : AppCompatActivity() {
   private lateinit var launchPayload: NativePlayerLaunchPayload
   private lateinit var playerView: PlayerView
@@ -267,6 +268,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
   private fun configureButtons() {
     configureTopbarIconButtons()
+    configureTransportIconButtons()
     configureEpisodeList()
 
     closeButton.setOnClickListener {
@@ -371,11 +373,28 @@ class NativePlayerActivity : AppCompatActivity() {
       button.iconTint = white
       button.iconPadding = 0
       button.iconSize = dp(18)
-      button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+      button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_TOP
+      button.gravity = Gravity.CENTER
       button.minWidth = dp(34)
       button.minimumWidth = dp(34)
       button.minHeight = dp(34)
       button.minimumHeight = dp(34)
+      button.insetTop = 0
+      button.insetBottom = 0
+    }
+  }
+
+  private fun configureTransportIconButtons() {
+    listOf(
+      seekBackButton to dp(24),
+      playPauseButton to dp(24),
+      seekForwardButton to dp(24),
+    ).forEach { (button, iconSize) ->
+      button.text = ""
+      button.iconPadding = 0
+      button.iconSize = iconSize
+      button.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_TOP
+      button.gravity = Gravity.CENTER
       button.insetTop = 0
       button.insetBottom = 0
     }
@@ -403,8 +422,12 @@ class NativePlayerActivity : AppCompatActivity() {
         minimumHeight = dp(40)
         insetTop = 0
         insetBottom = 0
+        iconPadding = 0
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(dp(14), 0, dp(14), 0)
         setAllCaps(false)
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         textSize = 13f
         text = if (index == currentIndex) {
           "Đang phát · ${episode.episodeName}"

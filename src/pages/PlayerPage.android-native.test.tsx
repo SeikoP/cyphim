@@ -1,0 +1,361 @@
+// @vitest-environment jsdom
+
+import { MemoryRouter } from "react-router-dom";
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const runtimeMock = vi.hoisted(() => ({
+  launchNativePlayer: vi.fn(),
+  recordWatchProgress: vi.fn(),
+  createWatchProgressSessionId: vi.fn(() => "native-session-test"),
+  clearActiveWatchProgressSession: vi.fn(),
+  upsertContinueWatching: vi.fn(),
+  playback: null as null | ReturnType<typeof createPlaybackRuntimeMock>,
+}));
+
+function createPlaybackRuntimeMock() {
+  return {
+    state: {
+      playerError: null,
+      resolvedEmbedUrl: "https://embed.example/tap-4",
+      resolvedM3u8Url: "https://stream.example/tap-4.m3u8",
+      resolvedMpegtsUrl: "",
+      resolvedMediaUrl: "",
+      isResolvingSource: false,
+      episodeMetadataStatus: "ready",
+      availableServers: [
+        {
+          name: "VIP",
+          items: [
+            { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+            { name: "Tập 4", slug: "tap-4", link_embed: "https://embed.example/4", link_m3u8: "https://stream.example/4.m3u8" },
+          ],
+        },
+      ],
+      resolvedServerName: "VIP",
+      autoplayCountdown: 0,
+      nextEpisode: null,
+      playerKind: "hls",
+      playbackSurface: "native",
+      qualityOptions: [],
+      selectedQualityLevel: -1,
+      sidebarOpen: false,
+      isTheaterMode: true,
+      isLightsOff: false,
+      isFullscreen: false,
+      fullscreenOrientationMode: "portrait",
+      playerAspectMode: "contain",
+      controlsVisible: true,
+      isPlayerLocked: false,
+      isPlaying: false,
+      playbackTime: 0,
+      playbackDuration: 0,
+      brightnessLevel: 1,
+      gestureHud: null,
+      seekFlash: null,
+    },
+    playerContainerRef: { current: null },
+    videoRef: { current: null },
+    currentServer: {
+      name: "VIP",
+      items: [
+        { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+        { name: "Tập 4", slug: "tap-4", link_embed: "https://embed.example/4", link_m3u8: "https://stream.example/4.m3u8" },
+      ],
+    },
+    currentQualityLabel: "auto",
+    currentSourceLabel: "M3U8",
+    progressPercent: 0,
+    progressTrackStyle: { background: "transparent" },
+    playbackDurationLabel: "0:00",
+    autoplayProgressPercent: 0,
+    compactOptionsLabel: "Tùy chọn phát",
+    aspectModeLabel: "Vừa khung",
+    hasCompactOptionsSheet: true,
+    isAndroidCompact: true,
+    actions: {
+      togglePlayPause: vi.fn(),
+      seekBy: vi.fn(),
+      onToggleFullscreen: vi.fn(),
+      revealControls: vi.fn(),
+      hideControls: vi.fn(),
+      syncPlayerViewport: vi.fn(),
+      openSidebarSheet: vi.fn(),
+      closeSidebarSheet: vi.fn(),
+      handlePlayerPointerEnter: vi.fn(),
+      handlePlayerPointerLeave: vi.fn(),
+      handleGesturePointerDown: vi.fn(),
+      handleGesturePointerMove: vi.fn(),
+      finishMobileGesture: vi.fn(),
+      cancelMobileGesture: vi.fn(),
+      togglePlayerLock: vi.fn(),
+      toggleFullscreenOrientation: vi.fn(),
+      toggleAspectMode: vi.fn(),
+      handleQualityChange: vi.fn(),
+      onSeekChange: vi.fn(),
+      beginSliderSeek: vi.fn(),
+      finishSliderSeek: vi.fn(),
+      clearAutoplay: vi.fn(),
+      onChangeServer: vi.fn(),
+      jumpToEpisode: vi.fn(),
+      setIsTheaterMode: vi.fn(),
+      setIsLightsOff: vi.fn(),
+      setSidebarOpen: vi.fn(),
+    },
+  };
+}
+
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: () => true,
+}));
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      volume: 80,
+      autoplay: true,
+      resume_behavior: "auto",
+      autoplay_countdown_seconds: 8,
+      quality: "auto",
+      subtitle_lang: "vi",
+    },
+    updateVolume: vi.fn(),
+  }),
+}));
+
+vi.mock("../runtime", () => ({
+  mediaRuntime: {
+    launchNativePlayer: runtimeMock.launchNativePlayer,
+    startOfflineDownload: vi.fn(),
+    openOfflineItemExternallyById: vi.fn(),
+    openOfflineItemInNativePlayerById: vi.fn(),
+  },
+}));
+
+vi.mock("../services/cloud", () => ({
+  createWatchProgressSessionId: runtimeMock.createWatchProgressSessionId,
+  clearActiveWatchProgressSession: runtimeMock.clearActiveWatchProgressSession,
+  recordWatchProgress: runtimeMock.recordWatchProgress,
+}));
+
+vi.mock("../services/library", () => ({
+  upsertContinueWatching: runtimeMock.upsertContinueWatching,
+}));
+
+vi.mock("../services/offline-downloads", () => ({
+  canOpenOfflineItemExternally: () => false,
+  getOfflineDownloads: () => [],
+  needsOfflineRemuxRedownload: () => false,
+  onOfflineDownloadsUpdated: () => () => {},
+}));
+
+vi.mock("../services/offline-source", () => ({
+  inferOfflineSourceType: () => "hls",
+}));
+
+vi.mock("../services/text", () => ({
+  formatEpisodeLabel: (value: string) => value,
+}));
+
+vi.mock("../services/api", () => ({
+  decodeUnicode: (value: string) => value,
+}));
+
+vi.mock("../runtime/status/runtime-status", () => ({
+  useRuntimeStatus: () => ({
+    config: {
+      device: "android",
+      uiProfile: "android-compact",
+    },
+    capabilities: {
+      offlineDownload: false,
+    },
+  }),
+}));
+
+vi.mock("./player-runtime/usePlaybackRuntime", () => ({
+  usePlaybackRuntime: () => runtimeMock.playback,
+}));
+
+import { PlayerPage } from "./PlayerPage";
+
+describe("PlayerPage Android native playback", () => {
+  beforeEach(() => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.launchNativePlayer.mockReset();
+    runtimeMock.recordWatchProgress.mockReset();
+    runtimeMock.recordWatchProgress.mockResolvedValue(undefined);
+    runtimeMock.createWatchProgressSessionId.mockClear();
+    runtimeMock.createWatchProgressSessionId.mockReturnValue("native-session-test");
+    runtimeMock.clearActiveWatchProgressSession.mockReset();
+    runtimeMock.upsertContinueWatching.mockReset();
+  });
+
+  it("does not mount the WebView video surface for Android direct playback", async () => {
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 12,
+      duration: 100,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Đang mở trình phát Android")).toBeTruthy();
+    expect(document.querySelector("video")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+    await waitFor(() => expect(runtimeMock.launchNativePlayer).toHaveBeenCalledTimes(1));
+    expect(runtimeMock.launchNativePlayer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        episodes: [
+          expect.objectContaining({ episodeName: "Tập 1", episodeSlug: "tap-1" }),
+          expect.objectContaining({ episodeName: "Tập 4", episodeSlug: "tap-4" }),
+        ],
+        currentEpisodeIndex: 1,
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("waits for episode metadata before auto-launching native playback from resume routes", () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.episodeMetadataStatus = "loading";
+    runtimeMock.playback.state.availableServers = [];
+    runtimeMock.playback.currentServer = undefined as unknown as ReturnType<typeof createPlaybackRuntimeMock>["currentServer"];
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 12,
+      duration: 100,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4&resumeAt=42"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Đang tải danh sách tập để mở trình phát Android đầy đủ.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Đang tải tập..." }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector("video")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
+  });
+
+  it("persists native checkpoints with the launched episode metadata", async () => {
+    runtimeMock.launchNativePlayer.mockImplementation(async (_request, options) => {
+      options?.onProgress?.({
+        position: 42,
+        duration: 1200,
+        ended: false,
+        isPlaying: true,
+        reason: "progress",
+      });
+      return {
+        status: "close",
+        position: 45,
+        duration: 1200,
+        ended: false,
+        requestedAction: null,
+        error: null,
+      };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.upsertContinueWatching).toHaveBeenCalledWith(
+        expect.objectContaining({
+          movieSlug: "phim-a",
+          episodeName: "Tập 4",
+          episodeSlug: "tap-4",
+          currentTime: 42,
+          m3u8Url: "https://stream.example/tap-4.m3u8",
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("does not force-save the previous native episode when selecting another episode", async () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.resolvedEmbedUrl = "https://embed.example/tap-1";
+    runtimeMock.playback.state.resolvedM3u8Url = "https://stream.example/tap-1.m3u8";
+    runtimeMock.playback.state.availableServers = [
+      {
+        name: "VIP",
+        items: [
+          { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+          { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
+        ],
+      },
+    ];
+    runtimeMock.playback.currentServer = {
+      name: "VIP",
+      items: [
+        { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+        { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
+      ],
+    };
+    runtimeMock.launchNativePlayer.mockImplementation(async (_request, options) => {
+      options?.onProgress?.({
+        position: 88,
+        duration: 1200,
+        ended: false,
+        isPlaying: false,
+        reason: "close",
+      });
+      return {
+        status: "close",
+        position: 88,
+        duration: 1200,
+        ended: false,
+        requestedAction: "episode:1",
+        error: null,
+      };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/tap-1.m3u8&embedUrl=https://embed.example/tap-1"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.playback?.actions.jumpToEpisode).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Tập 3", slug: "tap-3" }),
+        "VIP",
+      );
+    });
+    expect(runtimeMock.clearActiveWatchProgressSession).toHaveBeenCalledWith("native-session-test");
+    expect(runtimeMock.upsertContinueWatching).not.toHaveBeenCalled();
+    expect(runtimeMock.recordWatchProgress).not.toHaveBeenCalled();
+  });
+
+  it("keeps the native retry UI after a native launch failure instead of falling back to WebView", async () => {
+    runtimeMock.launchNativePlayer.mockRejectedValue(new Error("Native failed"));
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Native failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mở trình phát" })).toBeTruthy();
+    expect(document.querySelector("video")).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+});

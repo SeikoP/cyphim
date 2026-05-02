@@ -49,6 +49,7 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   resolvedMpegtsUrl: routeState.mpegtsUrl,
   resolvedMediaUrl: routeState.mediaUrl,
   isResolvingSource: false,
+  episodeMetadataStatus: routeState.movieSlug && routeState.movieSlug !== "unknown" ? "loading" : "idle",
   availableServers: [],
   resolvedServerName: routeState.serverName,
   autoplayCountdown: 0,
@@ -829,11 +830,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     let cancelled = false;
 
     async function hydrateEpisodeMetadata() {
-      if (!routeState.movieSlug || routeState.movieSlug === "unknown") return;
+      if (!routeState.movieSlug || routeState.movieSlug === "unknown") {
+        setSessionState({ episodeMetadataStatus: "idle" });
+        return;
+      }
 
       const current = stateRef.current;
       const hasPreferredDirectSource = Boolean(current.resolvedM3u8Url || current.resolvedMpegtsUrl || current.resolvedMediaUrl);
       const shouldResolveSource = !hasPreferredDirectSource;
+      setSessionState({ episodeMetadataStatus: "loading" });
       if (shouldResolveSource) {
         setSessionState({ isResolvingSource: true, phase: "resolving-source" });
       }
@@ -854,6 +859,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         setSessionState({
           availableServers: normalizedServers,
           resolvedServerName: selectedServer?.name || current.resolvedServerName,
+          episodeMetadataStatus: "ready",
         });
 
         if (!shouldResolveSource || !selectedEpisode) return;
@@ -875,6 +881,9 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         }
       } catch {
         // Giữ nguyên route state nếu resolve lỗi.
+        if (!cancelled) {
+          setSessionState({ episodeMetadataStatus: "error" });
+        }
       } finally {
         if (!cancelled && shouldResolveSource) {
           setSessionState({ isResolvingSource: false, phase: "idle" });

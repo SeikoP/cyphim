@@ -1,9 +1,61 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { findContinueWatchingItem, getContinueWatching, mergeContinueWatching, upsertContinueWatching } from "./library";
+import { safeLocalStorageGet } from "../runtime/storage/local-store";
+import { getScopedStorageKey, setActiveStorageUserId } from "../runtime/storage/user-scope";
+import { setRuntimeStatus, type AppRuntimeStatus } from "../runtime/status/runtime-status";
+import {
+  CONTINUE_STORAGE_KEY,
+  findContinueWatchingItem,
+  getContinueWatching,
+  getLatestContinueWatchingByMovie,
+  mergeContinueWatching,
+  setContinueWatching,
+  upsertContinueWatching,
+} from "./library";
+
+function setRuntimeCloudEnabled(cloudEnabled: boolean): void {
+  setRuntimeStatus({
+    config: {
+      mode: "web",
+      device: "web",
+      uiProfile: "default",
+      requiredEnvKeys: [],
+      missingEnvKeys: [],
+      cloudEnabled,
+      tmdbEnabled: false,
+      ophimBaseUrl: "https://ophim1.com",
+      offlineResolverUrl: null,
+      offlineDownloadProvider: "unavailable",
+      deferredServices: false,
+      reducedMotionAndroid: false,
+      androidExternalDownloadSupported: false,
+      androidRequiresExternalPlayback: false,
+      androidDirectDownloadOnly: false,
+    },
+    capabilities: {
+      tauri: false,
+      notifications: false,
+      offlineDownload: false,
+      offlineLocalPipeline: false,
+      offlineAndroidNative: false,
+      offlineServerPipeline: false,
+      directHls: true,
+      nativeHls: false,
+      localStorage: true,
+      compactUi: false,
+      deferredServices: false,
+      reducedMotion: false,
+    },
+    issues: [],
+    warningMessage: null,
+    initializedAt: Date.now(),
+  } satisfies AppRuntimeStatus);
+}
 
 describe("library continue watching", () => {
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeCloudEnabled(false);
+    setActiveStorageUserId(null);
   });
 
   it("luu va sap xep lich su theo thoi gian cap nhat moi nhat", () => {
@@ -37,6 +89,47 @@ describe("library continue watching", () => {
     expect(items).toHaveLength(2);
     expect(items[0].movieSlug).toBe("phim-b");
     expect(items[1].movieSlug).toBe("phim-a");
+  });
+
+  it("tra ve tap moi nhat cho moi phim trong danh sach xem tiep", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      currentTime: 120,
+      duration: 1000,
+      updatedAt: 1000,
+    });
+
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 4",
+      episodeSlug: "tap-4",
+      currentTime: 80,
+      duration: 1000,
+      updatedAt: 4000,
+    });
+
+    upsertContinueWatching({
+      movieSlug: "phim-b",
+      movieName: "Phim B",
+      posterUrl: "",
+      episodeName: "Tập 2",
+      episodeSlug: "tap-2",
+      currentTime: 90,
+      duration: 1000,
+      updatedAt: 3000,
+    });
+
+    const items = getLatestContinueWatchingByMovie();
+
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ movieSlug: "phim-a", episodeName: "Tập 4" });
+    expect(items[1]).toMatchObject({ movieSlug: "phim-b", episodeName: "Tập 2" });
   });
 
   it("uu tien record moi nhat khi merge cloud va local", () => {
@@ -228,5 +321,56 @@ describe("library continue watching", () => {
     expect(merged[0].subtitleLangUsed).toBe("vi");
     expect(merged[0].qualityWatched).toBe("1080p");
     expect(merged[0].deviceName).toBe("Desktop");
+  });
+
+  it("ghi cache xem tiep trong bo nho khi dang nhap va cloud duoc bat", () => {
+    setRuntimeCloudEnabled(true);
+    setActiveStorageUserId("user-1");
+
+    upsertContinueWatching({
+      movieSlug: "phim-cloud",
+      movieName: "Phim Cloud",
+      posterUrl: "",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 120,
+      duration: 1000,
+      updatedAt: 3000,
+    });
+
+    expect(getContinueWatching()).toEqual([
+      expect.objectContaining({
+        movieSlug: "phim-cloud",
+        episodeName: "Tập 3",
+        episodeKey: "tap-3",
+      }),
+    ]);
+    expect(safeLocalStorageGet(getScopedStorageKey(CONTINUE_STORAGE_KEY), null)).toBeNull();
+  });
+
+  it("chi giu ban sao lich su cloud trong bo nho theo tung user", () => {
+    setRuntimeCloudEnabled(true);
+    setActiveStorageUserId("user-1");
+
+    setContinueWatching([
+      {
+        movieSlug: "phim-cloud",
+        movieName: "Phim Cloud",
+        posterUrl: "",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 120,
+        duration: 1000,
+        updatedAt: 3000,
+      },
+    ]);
+
+    expect(getContinueWatching()).toHaveLength(1);
+    expect(safeLocalStorageGet(getScopedStorageKey(CONTINUE_STORAGE_KEY), null)).toBeNull();
+
+    setActiveStorageUserId("user-2");
+
+    expect(getContinueWatching()).toEqual([]);
+    expect(safeLocalStorageGet(getScopedStorageKey(CONTINUE_STORAGE_KEY), null)).toBeNull();
   });
 });

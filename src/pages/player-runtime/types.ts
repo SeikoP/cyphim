@@ -8,6 +8,7 @@ export type PlayerAspectMode = "contain" | "cover" | "fill";
 export type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 export type TapZone = "left" | "center" | "right";
 export type PlaybackSurfaceMode = "none" | "web" | "native";
+export type EpisodeMetadataStatus = "idle" | "loading" | "ready" | "error";
 
 export interface QualityOption {
   height: number;
@@ -64,6 +65,7 @@ export interface PlaybackRuntimeState {
   resolvedMpegtsUrl: string;
   resolvedMediaUrl: string;
   isResolvingSource: boolean;
+  episodeMetadataStatus: EpisodeMetadataStatus;
   availableServers: PlayerServer[];
   resolvedServerName: string;
   autoplayCountdown: number;
