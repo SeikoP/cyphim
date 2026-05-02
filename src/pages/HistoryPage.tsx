@@ -6,7 +6,7 @@ import { useOperationRecoveryStatus } from "../runtime/recovery/operation-recove
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
-import { cloudRemoveWatchHistory } from "../services/cloud";
+import { cloudRemoveWatchHistory, syncCloudLibrary } from "../services/cloud";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
@@ -201,6 +201,18 @@ export function HistoryPage() {
           tone: "success",
         };
 
+  const load = useCallback(() => {
+    const nextItems = getContinueWatching();
+    setItems(nextItems);
+    setExpandedMovieSlug((current) =>
+      current && nextItems.some((item) => item.movieSlug === current) ? current : ""
+    );
+  }, []);
+
+  const syncAndLoad = useCallback(() => {
+    syncCloudLibrary({ includeUserSettings: false }).then(load).catch(load);
+  }, [load]);
+
   const onRemoveHistory = (item: ContinueWatchingItem) => {
     removeContinueWatching(item.movieSlug, item.episodeName, item.episodeSlug);
     load();
@@ -221,18 +233,30 @@ export function HistoryPage() {
     });
   };
 
-  const load = () => {
-    const nextItems = getContinueWatching();
-    setItems(nextItems);
-    setExpandedMovieSlug((current) =>
-      current && nextItems.some((item) => item.movieSlug === current) ? current : ""
-    );
-  };
-
   useEffect(() => {
     load();
+    syncCloudLibrary({ includeUserSettings: false }).then(load).catch(() => {
+      // Không chặn lịch sử xem nếu cloud sync nền lỗi tạm thời.
+    });
     return onLibraryUpdated(load);
-  }, []);
+  }, [load]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        syncAndLoad();
+      }
+    };
+
+    window.addEventListener("focus", syncAndLoad);
+    window.addEventListener("pageshow", syncAndLoad);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", syncAndLoad);
+      window.removeEventListener("pageshow", syncAndLoad);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [syncAndLoad]);
 
   const requestMovieDetail = useCallback((movieSlug: string, force = false) => {
     if (!movieSlug) return;

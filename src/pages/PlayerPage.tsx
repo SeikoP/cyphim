@@ -14,11 +14,18 @@ import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
-import { clearActiveWatchProgressSession, createWatchProgressSessionId, recordWatchProgress } from "../services/cloud";
+import { clearActiveWatchProgressSession } from "../services/cloud";
 import { mediaRuntime } from "../runtime";
 import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
-import { upsertContinueWatching, type ContinueWatchingItem } from "../services/library";
+import type { ContinueWatchingItem } from "../services/library";
+import {
+  createWatchProgressCheckpointState,
+  createWatchProgressWriterSessionId,
+  persistWatchProgressCheckpoint,
+  resetWatchProgressCheckpointState,
+  type WatchProgressPersistResult,
+} from "../services/watch-progress";
 import { formatEpisodeLabel } from "../services/text";
 import { decodeUnicode } from "../services/api";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -69,8 +76,7 @@ export function PlayerPage() {
   const nativeLaunchKeyRef = useRef("");
   const nativeLaunchInFlightRef = useRef("");
   const nativeActiveWatchSessionRef = useRef<NativeWatchSession | null>(null);
-  const nativeLastLocalSaveRef = useRef({ at: 0, position: 0 });
-  const nativeLastCloudSaveRef = useRef({ at: 0, position: 0 });
+  const nativeProgressStateRef = useRef(createWatchProgressCheckpointState());
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
@@ -288,7 +294,7 @@ export function PlayerPage() {
       progressSource: "direct",
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
-      sessionId: createWatchProgressSessionId(),
+      sessionId: createWatchProgressWriterSessionId(),
     };
   }, [
     currentQualityLabel,
@@ -317,40 +323,27 @@ export function PlayerPage() {
     if (session?.sessionId) {
       clearActiveWatchProgressSession(session.sessionId);
     }
-    nativeLastLocalSaveRef.current = { at: 0, position: 0 };
-    nativeLastCloudSaveRef.current = { at: 0, position: 0 };
+    resetWatchProgressCheckpointState(nativeProgressStateRef.current);
   }, []);
 
-  const persistNativePlaybackProgress = useCallback((
+  const persistNativePlaybackProgress = useCallback(async (
     checkpoint: Pick<RuntimeNativePlayerCheckpoint, "position" | "duration" | "ended"> & Partial<Pick<RuntimeNativePlayerCheckpoint, "reason">>,
     options?: { force?: boolean },
     session = nativeActiveWatchSessionRef.current
-  ) => {
-    if (!session) return;
+  ): Promise<WatchProgressPersistResult | null> => {
+    if (!session) return null;
     if (checkpoint.reason === "close" || checkpoint.reason === "ended" || checkpoint.reason === "error") {
-      return;
+      return null;
     }
 
     const item = buildNativeWatchItem(session, checkpoint.position, checkpoint.duration);
 
-    const now = Date.now();
-    const localDelta = Math.abs(item.currentTime - nativeLastLocalSaveRef.current.position);
-    const shouldSaveLocal = options?.force || localDelta >= 5 || now - nativeLastLocalSaveRef.current.at >= 5000;
-    if (!shouldSaveLocal) return;
-
-    nativeLastLocalSaveRef.current = { at: now, position: item.currentTime };
-    upsertContinueWatching(item, { forceKeep: options?.force && !checkpoint.ended });
-
-    const cloudDelta = Math.abs(item.currentTime - nativeLastCloudSaveRef.current.position);
-    const shouldSaveCloud = options?.force || cloudDelta >= 20 || now - nativeLastCloudSaveRef.current.at >= 20000;
-    if (shouldSaveCloud) {
-      nativeLastCloudSaveRef.current = { at: now, position: item.currentTime };
-      void recordWatchProgress(item, {
-        forceCloud: true,
-        forceKeep: options?.force && !checkpoint.ended,
-        sessionId: item.sessionId,
-      }).catch(() => {});
-    }
+    return persistWatchProgressCheckpoint(item, nativeProgressStateRef.current, {
+      force: options?.force,
+      forceCloud: options?.force,
+      forceKeep: options?.force && !checkpoint.ended,
+      sessionId: item.sessionId,
+    });
   }, [buildNativeWatchItem]);
 
   useEffect(() => {
@@ -398,7 +391,7 @@ export function PlayerPage() {
       sourceKind: androidNativeDirectSource.kind,
       sourceUrl: androidNativeDirectSource.url,
       title: `${decodeUnicode(routeState.movieName || movieSlug)} - ${formattedEpisodeName}`,
-      resumeAt: Math.max(routeState.resumeAt || 0, playbackTime || 0, nativeLastLocalSaveRef.current.position || 0),
+      resumeAt: Math.max(routeState.resumeAt || 0, playbackTime || 0, nativeProgressStateRef.current.lastLocalPosition || 0),
       serverName: resolvedServerName || routeState.serverName || "",
       episodes: nativeEpisodeTargets,
       currentEpisodeIndex,
@@ -406,7 +399,7 @@ export function PlayerPage() {
       prevEpisode: nativePrevEpisode,
     }, {
       onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint, undefined, nativeWatchSession),
-    }).then((result) => {
+    }).then(async (result) => {
       if (result.requestedAction === "next" && nativeNextEpisode && currentServer) {
         const target = currentServer.items[currentEpisodeIndex + 1];
         if (target) {
@@ -438,14 +431,18 @@ export function PlayerPage() {
         }
       }
 
-      persistNativePlaybackProgress({
+      const finalProgressResult = await persistNativePlaybackProgress({
         position: result.position,
         duration: result.duration,
         ended: result.ended || result.status === "ended",
       }, { force: true }, nativeWatchSession);
 
       setNativeDismissedKey(androidNativeLaunchKey);
-      setNativePlayerMessage(result.ended ? "Đã xem xong trong trình phát Android." : "Đã đóng trình phát Android.");
+      if (finalProgressResult?.attemptedCloud && !finalProgressResult.cloudSynced) {
+        setNativePlayerMessage("Đã lưu tiến độ trên máy. Cloud sẽ đồng bộ lại khi kết nối ổn định.");
+      } else {
+        setNativePlayerMessage(result.ended ? "Đã xem xong trong trình phát Android." : "Đã đóng trình phát Android.");
+      }
     }).catch((error) => {
       setNativeFailedKey(androidNativeLaunchKey);
       setNativeDismissedKey("");

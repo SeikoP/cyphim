@@ -28,3 +28,22 @@ create index if not exists idx_watch_history_user_last_checkpoint
 
 create index if not exists idx_watch_history_session
     on public.watch_history (session_id);
+
+alter table public.watch_history replica identity full;
+
+do $$
+begin
+    if exists (
+        select 1
+        from pg_publication
+        where pubname = 'supabase_realtime'
+    ) and not exists (
+        select 1
+        from pg_publication_tables
+        where pubname = 'supabase_realtime'
+          and schemaname = 'public'
+          and tablename = 'watch_history'
+    ) then
+        execute 'alter publication supabase_realtime add table public.watch_history';
+    end if;
+end $$;

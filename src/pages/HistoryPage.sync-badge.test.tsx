@@ -54,6 +54,7 @@ vi.mock("../services/api", () => ({
 
 vi.mock("../services/cloud", () => ({
   cloudRemoveWatchHistory: vi.fn(),
+  syncCloudLibrary: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock("../services/text", () => ({

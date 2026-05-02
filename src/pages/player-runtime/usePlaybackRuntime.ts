@@ -411,7 +411,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const persistPlaybackProgress = useCallback((persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     if (!isVideoPlayerKind(state.playerKind)) return;
-    progressWriter.persist(videoRef.current, persistOptions);
+    void progressWriter.persist(videoRef.current, persistOptions);
   }, [progressWriter, state.playerKind]);
 
   const showGestureHud = useCallback((nextHud: Exclude<MobileGestureHud, null>, autoHide = false) => {
@@ -1121,12 +1121,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const onTimeUpdate = () => {
       applyResumePosition(video);
       if (!stateRef.current.isSeekingSlider) syncVisualState();
-      progressWriter.capture(video, false);
+      void progressWriter.capture(video, false);
     };
     const onPause = () => {
       clearControlsTimer();
       syncVisualState({ force: true });
-      progressWriter.capture(video, true);
+      void progressWriter.capture(video, true);
       setSessionState({ controlsVisible: true, phase: "paused" });
     };
     const onPlay = () => {
@@ -1137,7 +1137,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
     const onSeeked = () => {
       syncVisualState({ force: true });
-      progressWriter.capture(video, true);
+      void progressWriter.capture(video, true);
     };
     const onLoadedMetadata = () => {
       applyResumePosition(video);
@@ -1148,14 +1148,16 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       syncVisualState({ force: true });
     };
     const onEnded = () => {
-      progressWriter.handleEnded(video);
+      void progressWriter.handleEnded(video);
       syncVisualState({ force: true });
       setSessionState({ controlsVisible: true, phase: "ended" });
     };
-    const onPageHide = () => progressWriter.capture(video, true);
+    const onPageHide = () => {
+      void progressWriter.finishSession(video);
+    };
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        progressWriter.capture(video, true);
+        void progressWriter.finishSession(video);
       }
     };
     const clearSoftRecoverTimer = () => {
@@ -1209,7 +1211,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      progressWriter.capture(video, true);
+      void progressWriter.finishSession(video);
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("play", onPlay);
