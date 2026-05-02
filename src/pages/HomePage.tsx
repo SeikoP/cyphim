@@ -19,7 +19,7 @@ import {
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
-import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
+import { cloudRemoveFavorite, cloudUpsertFavorite, syncCloudLibrary } from "../services/cloud";
 import { getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
@@ -161,16 +161,19 @@ export function HomePage() {
 
   useEffect(() => {
     loadLibrary();
+    syncCloudLibrary({ includeUserSettings: false }).then(loadLibrary).catch(() => {
+      // Không chặn trang chủ nếu cloud sync nền lỗi tạm thời.
+    });
     return onLibraryUpdated(loadLibrary);
   }, [loadLibrary]);
 
   useEffect(() => {
     const syncOnReturn = () => {
-      loadLibrary();
+      syncCloudLibrary({ includeUserSettings: false }).then(loadLibrary).catch(loadLibrary);
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        loadLibrary();
+        syncOnReturn();
       }
     };
 

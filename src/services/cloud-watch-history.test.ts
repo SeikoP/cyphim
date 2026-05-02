@@ -109,7 +109,13 @@ vi.mock("./library", () => ({
   mergeFavorites: vi.fn(() => []),
 }));
 
-import { cloudRemoveWatchHistory, cloudUpsertWatchHistory, syncWatchHistoryWithCloud } from "./cloud";
+import {
+  clearActiveWatchProgressSession,
+  cloudRemoveWatchHistory,
+  cloudUpsertWatchHistory,
+  recordWatchProgress,
+  syncWatchHistoryWithCloud,
+} from "./cloud";
 
 describe("cloud watch history sync", () => {
   beforeEach(() => {
@@ -124,6 +130,7 @@ describe("cloud watch history sync", () => {
     state.deleteShouldFail = false;
     state.upsertShouldFail = false;
     state.localItems = [];
+    clearActiveWatchProgressSession();
   });
 
   it("flushes a queued upsert before hydrating the cloud snapshot", async () => {
@@ -331,6 +338,56 @@ describe("cloud watch history sync", () => {
     ]);
   });
 
+  it("does not let a lower local checkpoint overwrite a higher cloud checkpoint for the same episode", async () => {
+    const staleLocalItem: ContinueWatchingItem = {
+      movieSlug: "movie-same",
+      movieName: "Movie Same",
+      posterUrl: "poster-local.jpg",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1800,
+      updatedAt: Date.parse("2026-04-28T10:05:00.000Z"),
+    };
+    state.cloudItems = [
+      {
+        movie_slug: "movie-same",
+        movie_name: "Movie Same",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        episode_key: "tap-3",
+        current_time_seconds: 780,
+        resume_time_seconds: 780,
+        duration_seconds: 1800,
+        last_checkpoint_at: "2026-04-28T10:00:00.000Z",
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    safeLocalStorageSet(WATCH_HISTORY_PENDING_OPS_KEY, [
+      {
+        type: "upsert-entry",
+        key: "movie-same__tap-3",
+        item: staleLocalItem,
+      },
+    ]);
+
+    await syncWatchHistoryWithCloud();
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(mergeContinueWatchingSpy).not.toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-same",
+        episodeName: "Tập 3",
+        resumeTime: 780,
+      }),
+    ]);
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
   it("keeps flushed local upserts when an authoritative cloud snapshot is stale", async () => {
     const localItem: ContinueWatchingItem = {
       movieSlug: "movie-local",
@@ -466,6 +523,138 @@ describe("cloud watch history sync", () => {
       expect.objectContaining({ movieSlug: "movie-local", episodeName: "Tập 1" }),
     ]);
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("lets a higher cloud checkpoint from another session replace an active local checkpoint", async () => {
+    const activeLocalItem: ContinueWatchingItem = {
+      movieSlug: "movie-local",
+      movieName: "Movie Local",
+      posterUrl: "poster-local.jpg",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1800,
+      sessionId: "desktop-session",
+      updatedAt: Date.parse("2026-04-28T09:59:00.000Z"),
+    };
+    state.localItems = [activeLocalItem];
+    await cloudUpsertWatchHistory(activeLocalItem);
+
+    setContinueWatchingSpy.mockClear();
+    mergeContinueWatchingSpy.mockClear();
+    state.cloudItems = [
+      {
+        movie_slug: "movie-local",
+        movie_name: "Movie Local",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        episode_key: "tap-3",
+        current_time_seconds: 780,
+        resume_time_seconds: 780,
+        duration_seconds: 1800,
+        session_id: "android-session",
+        last_checkpoint_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(mergeContinueWatchingSpy).not.toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-local",
+        episodeName: "Tập 3",
+        currentTime: 780,
+        resumeTime: 780,
+      }),
+    ]);
+  });
+
+  it("keeps an active local checkpoint when another session has a lower cloud checkpoint", async () => {
+    const activeLocalItem: ContinueWatchingItem = {
+      movieSlug: "movie-local",
+      movieName: "Movie Local",
+      posterUrl: "poster-local.jpg",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 780,
+      resumeTime: 780,
+      duration: 1800,
+      sessionId: "desktop-session",
+      updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+    };
+    state.localItems = [activeLocalItem];
+    await cloudUpsertWatchHistory(activeLocalItem);
+
+    setContinueWatchingSpy.mockClear();
+    mergeContinueWatchingSpy.mockClear();
+    state.cloudItems = [
+      {
+        movie_slug: "movie-local",
+        movie_name: "Movie Local",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        episode_key: "tap-3",
+        current_time_seconds: 120,
+        resume_time_seconds: 120,
+        duration_seconds: 1800,
+        session_id: "android-session",
+        last_checkpoint_at: "2026-04-28T10:01:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(mergeContinueWatchingSpy).toHaveBeenCalledWith(
+      [expect.objectContaining({ currentTime: 780, resumeTime: 780 })],
+      [],
+    );
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ currentTime: 780, resumeTime: 780 }),
+    ]);
+  });
+
+  it("does not replace a higher pending checkpoint with a lower pending checkpoint for the same episode", async () => {
+    vi.useFakeTimers();
+    try {
+      await recordWatchProgress({
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 780,
+        resumeTime: 780,
+        duration: 1800,
+        sessionId: "android-session",
+        updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+      });
+      await recordWatchProgress({
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 1800,
+        sessionId: "android-session",
+        updatedAt: Date.parse("2026-04-28T10:01:00.000Z"),
+      });
+
+      expect(safeLocalStorageGet<Array<{ item: ContinueWatchingItem }>>(WATCH_HISTORY_PENDING_OPS_KEY, [])[0].item).toEqual(
+        expect.objectContaining({
+          currentTime: 780,
+          resumeTime: 780,
+        }),
+      );
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a failed delete queued and does not rehydrate stale cloud data", async () => {

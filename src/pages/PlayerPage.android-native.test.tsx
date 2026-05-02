@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
@@ -288,6 +288,75 @@ describe("PlayerPage Android native playback", () => {
       );
     });
   });
+
+  it("waits for the final native close checkpoint to reach cloud before clearing the native state", async () => {
+    let resolveCloudWrite: () => void = () => {};
+    runtimeMock.recordWatchProgress.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      resolveCloudWrite = resolve;
+    }));
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 780,
+      duration: 1800,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          movieSlug: "phim-a",
+          episodeName: "Tập 4",
+          episodeSlug: "tap-4",
+          currentTime: 780,
+          resumeTime: 780,
+        }),
+        { forceCloud: true, forceKeep: true, sessionId: "native-session-test" },
+      );
+    });
+    expect(screen.queryByText("Đã đóng trình phát Android.")).toBeNull();
+
+    await act(async () => {
+      resolveCloudWrite();
+    });
+
+    expect(await screen.findByText("Đã đóng trình phát Android.")).toBeTruthy();
+  });
+
+  it("shows pending sync state when the final native close checkpoint cannot reach cloud", async () => {
+    runtimeMock.recordWatchProgress.mockRejectedValueOnce(new Error("offline"));
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 780,
+      duration: 1800,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Đã lưu tiến độ trên máy. Cloud sẽ đồng bộ lại khi kết nối ổn định.")).toBeTruthy();
+    expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 780,
+        resumeTime: 780,
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "native-session-test" },
+    );
+  });
+
 
   it("does not force-save the previous native episode when selecting another episode", async () => {
     runtimeMock.playback = createPlaybackRuntimeMock();

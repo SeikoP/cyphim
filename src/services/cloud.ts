@@ -31,6 +31,7 @@ import {
 } from "./watch-history-sync-status";
 import { syncWatchlistsWithCloud } from "./watchlists";
 
+// TODO(architecture): Split watch history, favorites, settings, and watchlist sync into separate service modules.
 let watchHistoryRealtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 let watchHistoryRealtimeUserId = "";
 let watchHistoryRealtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -55,6 +56,11 @@ function resolveLibrarySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
 
 function resolveWatchHistorySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
   return mode ?? "cloud-authoritative";
+}
+
+function isCloudSchemaError(error: unknown, columns: string[]): boolean {
+  const message = String((error as { message?: unknown } | null)?.message || "");
+  return columns.some((column) => message.includes(column));
 }
 
 type WatchHistoryPendingOp =
@@ -185,6 +191,19 @@ function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): Continu
   ));
   if (!activeLocalItem) return cloudItems;
 
+  const activeCloudItems = cloudItems.filter((item) => (
+    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey
+  ));
+  const betterCloudItem = activeCloudItems.find((item) => (
+    item.sessionId !== activeWatchProgressSession?.sessionId &&
+    shouldPreferWatchCheckpoint(item, activeLocalItem)
+  ));
+  if (betterCloudItem) {
+    activeWatchProgressSession = null;
+    return cloudItems;
+  }
+
   const filteredCloudItems = cloudItems.filter((item) => !(
     item.movieSlug === activeWatchProgressSession?.movieSlug &&
     (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey &&
@@ -196,8 +215,15 @@ function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): Continu
 
 function enqueueWatchHistoryUpsert(item: ContinueWatchingItem): void {
   const key = getWatchHistoryOpKey(item);
-  const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
-  filtered.push({ type: "upsert-entry", key, item });
+  let authoritativeItem = item;
+  const filtered = readWatchHistoryPendingOps().filter((op) => {
+    if (op.key !== key) return true;
+    if (op.type === "upsert-entry" && shouldPreferWatchCheckpoint(op.item, authoritativeItem)) {
+      authoritativeItem = op.item;
+    }
+    return false;
+  });
+  filtered.push({ type: "upsert-entry", key, item: authoritativeItem });
   writeWatchHistoryPendingOps(filtered);
 }
 
@@ -444,21 +470,44 @@ function selectAuthoritativeLocalWatchUpserts(
 ): ContinueWatchingItem[] {
   if (localItems.length === 0) return [];
 
-  const latestCloudUpdatedAtByEpisode = new Map<string, number>();
+  const latestCloudItemByEpisode = new Map<string, ContinueWatchingItem>();
   for (const item of cloudItems) {
     const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
     const key = `${item.movieSlug}__${episodeKey}`;
-    latestCloudUpdatedAtByEpisode.set(
-      key,
-      Math.max(latestCloudUpdatedAtByEpisode.get(key) ?? 0, item.updatedAt || 0)
-    );
+    const existing = latestCloudItemByEpisode.get(key);
+    if (!existing || shouldPreferWatchCheckpoint(item, existing)) {
+      latestCloudItemByEpisode.set(key, item);
+    }
   }
 
   return localItems.filter((item) => {
     const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
-    const latestCloudUpdatedAt = latestCloudUpdatedAtByEpisode.get(`${item.movieSlug}__${episodeKey}`);
-    return latestCloudUpdatedAt === undefined || (item.updatedAt || 0) > latestCloudUpdatedAt;
+    const latestCloudItem = latestCloudItemByEpisode.get(`${item.movieSlug}__${episodeKey}`);
+    return shouldKeepAuthoritativeLocalWatchUpsert(item, latestCloudItem);
   });
+}
+
+function getWatchCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime">): number {
+  return Math.max(item.resumeTime ?? 0, item.currentTime);
+}
+
+function shouldPreferWatchCheckpoint(left: ContinueWatchingItem, right: ContinueWatchingItem): boolean {
+  const leftResume = getWatchCheckpoint(left);
+  const rightResume = getWatchCheckpoint(right);
+  if (Math.abs(leftResume - rightResume) > 5) return leftResume > rightResume;
+  return (left.updatedAt || 0) > (right.updatedAt || 0);
+}
+
+function shouldKeepAuthoritativeLocalWatchUpsert(
+  localItem: ContinueWatchingItem,
+  cloudItem?: ContinueWatchingItem
+): boolean {
+  if (!cloudItem) return true;
+  const localResume = getWatchCheckpoint(localItem);
+  const cloudResume = getWatchCheckpoint(cloudItem);
+  if (localResume > cloudResume + 5) return true;
+  if (localResume + 5 < cloudResume) return false;
+  return (localItem.updatedAt || 0) > (cloudItem.updatedAt || 0);
 }
 
 function mergeCloudAuthoritativeWatchHistory(
@@ -671,8 +720,20 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
     .from("watch_history")
     .select("*")
     .eq("user_id", user.id)
-    .order("updated_at", { ascending: false })
+    .order("last_checkpoint_at", { ascending: false })
     .limit(50);
+
+  if (error && isCloudSchemaError(error, ["last_checkpoint_at"])) {
+    const fallback = await supabase
+      .from("watch_history")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(50);
+    return fallback.error || !fallback.data
+      ? []
+      : fallback.data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
+  }
 
   if (error || !data) return [];
 
@@ -766,9 +827,7 @@ export async function cloudGetLatestWatchHistoryEntry(
     .from("watch_history")
     .select("*")
     .eq("user_id", user.id)
-    .eq("movie_slug", movieSlug)
-    .order("updated_at", { ascending: false })
-    .limit(5);
+    .eq("movie_slug", movieSlug);
 
   if (episodeSlug) {
     query = query.eq("episode_key", resolveContinueEpisodeKey(episodeName, episodeSlug));
@@ -776,7 +835,19 @@ export async function cloudGetLatestWatchHistoryEntry(
     query = query.eq("episode_name", episodeName);
   }
 
-  const { data, error } = await query;
+  let { data, error } = await query.order("last_checkpoint_at", { ascending: false }).limit(5);
+  if (error && isCloudSchemaError(error, ["last_checkpoint_at", "episode_key"])) {
+    const fallbackQuery = supabase
+      .from("watch_history")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("movie_slug", movieSlug)
+      .eq(episodeSlug ? "episode_slug" : "episode_name", episodeSlug || episodeName);
+    const fallback = await fallbackQuery.order("updated_at", { ascending: false }).limit(5);
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error || !data?.length) return null;
 
   return mapCloudWatchRecord(data[0] as CloudWatchRecord);

@@ -1,5 +1,12 @@
-import { createWatchProgressSessionId, recordWatchProgress } from "../../services/cloud";
-import { upsertContinueWatching, type ContinueWatchingItem } from "../../services/library";
+import type { ContinueWatchingItem } from "../../services/library";
+import {
+  clearWatchProgressWriterSession,
+  createWatchProgressCheckpointState,
+  createWatchProgressWriterSessionId,
+  persistWatchProgressCheckpoint,
+  WATCH_PROGRESS_LOCAL_SAVE_INTERVAL_SECONDS,
+  type WatchProgressPersistResult,
+} from "../../services/watch-progress";
 import type { PlaybackProgressSnapshot, ResumeController } from "./resume-controller";
 
 interface CreatePlaybackProgressWriterOptions {
@@ -7,52 +14,47 @@ interface CreatePlaybackProgressWriterOptions {
   createPayload: (currentTime: number, duration: number, resumeTime: number) => ContinueWatchingItem | null;
 }
 
-const LOCAL_PROGRESS_SAVE_INTERVAL_SECONDS = 5;
-const CLOUD_PROGRESS_SYNC_INTERVAL_SECONDS = 20;
-
 export function createPlaybackProgressWriter(options: CreatePlaybackProgressWriterOptions) {
   const { controller, createPayload } = options;
-  const sessionId = createWatchProgressSessionId();
+  const sessionId = createWatchProgressWriterSessionId();
+  const checkpointState = createWatchProgressCheckpointState();
 
-  const persistSnapshot = (snapshot: PlaybackProgressSnapshot, persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
+  const persistSnapshot = (
+    snapshot: PlaybackProgressSnapshot,
+    persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }
+  ): Promise<WatchProgressPersistResult> | null => {
     const currentTime = Math.max(0, snapshot.currentTime);
     const duration = Math.max(0, snapshot.duration);
     const resumeTime = Math.max(snapshot.resumeTime, controller.getLastPersistedResume(), currentTime);
     const payload = createPayload(currentTime, duration, resumeTime);
-    if (!payload) return;
+    if (!payload) return null;
 
     controller.setLatestProgress({ currentTime, duration, resumeTime });
     controller.setLastPersistedResume(resumeTime);
-    upsertContinueWatching(payload, { forceKeep: persistOptions?.forceKeep });
-
-    const shouldPushCloud =
-      persistOptions?.forceCloud ||
-      controller.getLastCloudSyncTime() <= 0 ||
-      Math.abs(resumeTime - controller.getLastCloudSyncTime()) >= CLOUD_PROGRESS_SYNC_INTERVAL_SECONDS;
-
-    if (shouldPushCloud) {
-      controller.setLastCloudSyncTime(resumeTime);
-      void recordWatchProgress(payload, {
-        forceCloud: true,
-        forceKeep: persistOptions?.forceKeep,
-        sessionId,
-      }).catch(() => {});
-    }
+    return persistWatchProgressCheckpoint(payload, checkpointState, {
+      force: persistOptions?.forceKeep || persistOptions?.forceCloud,
+      forceCloud: persistOptions?.forceCloud,
+      forceKeep: persistOptions?.forceKeep,
+      sessionId,
+    });
   };
 
-  const persist = (video: HTMLVideoElement | null, persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
-    if (!video) return;
+  const persist = (
+    video: HTMLVideoElement | null,
+    persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }
+  ): Promise<WatchProgressPersistResult> | null => {
+    if (!video) return null;
 
     const latestProgress = controller.getLatestProgress();
-    persistSnapshot({
+    return persistSnapshot({
       currentTime: Math.max(latestProgress.currentTime, Number.isFinite(video.currentTime) ? video.currentTime : 0),
       duration: Math.max(latestProgress.duration, Number.isFinite(video.duration) ? video.duration : 0),
       resumeTime: Math.max(latestProgress.resumeTime, controller.getLastPersistedResume(), Number.isFinite(video.currentTime) ? video.currentTime : 0),
     }, persistOptions);
   };
 
-  const capture = (video: HTMLVideoElement | null, force = false) => {
-    if (!video) return;
+  const capture = (video: HTMLVideoElement | null, force = false): Promise<WatchProgressPersistResult> | null => {
+    if (!video) return null;
     const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     const nextResumeTime = force
@@ -62,18 +64,30 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
         : controller.getLastPersistedResume();
 
     controller.setLatestProgress({ currentTime, duration, resumeTime: nextResumeTime });
-    if (!force && Math.abs(currentTime - controller.getLastSavedTime()) < LOCAL_PROGRESS_SAVE_INTERVAL_SECONDS) return;
+    if (!force && Math.abs(currentTime - controller.getLastSavedTime()) < WATCH_PROGRESS_LOCAL_SAVE_INTERVAL_SECONDS) return null;
     controller.setLastSavedTime(currentTime);
-    persist(video, { forceKeep: force, forceCloud: force });
+    return persist(video, { forceKeep: force, forceCloud: force });
   };
 
-  const handleEnded = (video: HTMLVideoElement | null) => {
-    if (!video) return;
+  const handleEnded = (video: HTMLVideoElement | null): Promise<WatchProgressPersistResult> | null => {
+    if (!video) return null;
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     controller.setLatestProgress({ currentTime: duration, duration, resumeTime: duration });
     controller.setLastSavedTime(duration);
     controller.setLastPersistedResume(duration);
-    persist(video, { forceCloud: true });
+    const result = persist(video, { forceCloud: true });
+    void result?.finally(() => clearWatchProgressWriterSession(sessionId));
+    return result;
+  };
+
+  const finishSession = (video: HTMLVideoElement | null): Promise<WatchProgressPersistResult> | null => {
+    const result = capture(video, true);
+    if (!result) {
+      clearWatchProgressWriterSession(sessionId);
+      return null;
+    }
+    void result.finally(() => clearWatchProgressWriterSession(sessionId));
+    return result;
   };
 
   return {
@@ -81,5 +95,6 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
     persist,
     persistSnapshot,
     handleEnded,
+    finishSession,
   };
 }
