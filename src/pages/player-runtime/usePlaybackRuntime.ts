@@ -84,7 +84,10 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, preferNativeDirectPlayback = false, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
   const platformProfile = useMemo(() => getPlaybackPlatformProfile(isAndroidCompact), [isAndroidCompact]);
-  const resumeSeed = useMemo(() => resolveResumeSeed(routeState.resumeAt, settings.resume_behavior), [routeState.resumeAt, settings.resume_behavior]);
+  const resumeSeed = useMemo(
+    () => routeState.forceResume ? Math.max(routeState.resumeAt, 0) : resolveResumeSeed(routeState.resumeAt, settings.resume_behavior),
+    [routeState.forceResume, routeState.resumeAt, settings.resume_behavior]
+  );
   const autoplayCountdownSeconds = useMemo(
     () => resolveAutoplayCountdownSeconds(settings.autoplay_countdown_seconds),
     [settings.autoplay_countdown_seconds]
@@ -915,6 +918,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     next.set("episodeSlug", targetEpisode.slug || "");
     next.set("serverName", targetServerName);
     next.set("resumeAt", "0");
+    next.delete("completed");
+    next.delete("resumeMode");
     setSearchParams(next, { replace: true });
     setSessionState({
       controlsVisible: !shouldKeepFullscreen,

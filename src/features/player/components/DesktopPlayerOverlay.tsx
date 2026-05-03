@@ -93,21 +93,12 @@ export function DesktopPlayerOverlay({
     <div className={`cp-player-desktop-overlay-modern pointer-events-none absolute inset-0 z-10 ${controlsVisible ? "is-visible" : "is-hidden"}`}>
       <div className="cp-player-desktop-overlay-modern__top" data-player-control="true">
         <div className={`cp-player-desktop-meta-strip ${isDesktopPlayerExpanded ? "cp-player-desktop-meta-strip--expanded" : ""}`}>
-          <div className="cp-player-desktop-meta-pill__copy cp-player-desktop-meta-pill__copy--band">
+          <div className="cp-player-desktop-meta-cluster">
             <span className="cp-player-desktop-meta-pill__title">{movieTitle}</span>
-            <span className="cp-player-desktop-meta-pill__divider" aria-hidden="true">•</span>
             <span className="cp-player-desktop-meta-pill__hint cp-player-desktop-meta-pill__hint--strong">{formatEpisodeLabel(episodeName)}</span>
-            {metaHint && (
-              <>
-                <span className="cp-player-desktop-meta-pill__divider" aria-hidden="true">•</span>
-                <span className="cp-player-desktop-meta-pill__hint">{metaHint}</span>
-              </>
-            )}
+            {metaHint && <span className="cp-player-desktop-meta-pill__hint">{metaHint}</span>}
             {autoplayCountdown > 0 && nextEpisodeLabel && (
-              <>
-                <span className="cp-player-desktop-meta-pill__divider" aria-hidden="true">•</span>
-                <span className="cp-player-desktop-meta-pill__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
-              </>
+              <span className="cp-player-desktop-meta-pill__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
             )}
           </div>
         </div>
@@ -120,7 +111,7 @@ export function DesktopPlayerOverlay({
               <IconSeekBack className="cp-player-svg-icon cp-player-svg-icon--lg" />
             </span>
           </button>
-          <button type="button" onClick={onTogglePlayPause} className="cp-player-icon cp-player-icon-primary cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
+          <button type="button" onClick={onTogglePlayPause} className="cp-player-icon cp-player-icon-touch cp-player-mobile-center-button cp-player-mobile-center-button-primary pointer-events-auto" aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
             <span className="cp-player-mobile-play__icon" aria-hidden="true">
               {isPlaying ? <IconPause className="cp-player-svg-icon cp-player-svg-icon--xl" /> : <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" />}
             </span>
@@ -161,13 +152,13 @@ export function DesktopPlayerOverlay({
           <div className="cp-player-desktop-embed-note">
             <p className="cp-player-desktop-embed-note__title">{formatEpisodeLabel(episodeName)}</p>
             <p className="cp-player-desktop-embed-note__body">
-              {showEmbedResumeHint ? "Nguồn embed phát cơ bản. Mốc xem lại nằm ngay bên dưới." : "Nguồn embed phát cơ bản trong app."}
+              {showEmbedResumeHint ? "Nguồn embed phát cơ bản. Mốc xem lại nằm ở cụm riêng." : "Nguồn embed phát cơ bản trong app."}
             </p>
           </div>
         )}
 
         {showEmbedResumeHint && (
-          <div className="cp-player-desktop-inline-note pointer-events-auto">
+          <div className="cp-player-desktop-inline-note cp-player-desktop-resume-cluster pointer-events-auto">
             <div className="cp-player-desktop-inline-note__row">
               <span className="cp-player-desktop-inline-note__eyebrow">Mốc xem lại</span>
               <span className="cp-player-desktop-inline-note__stamp">{formatDuration(rememberedEmbedResumeTime)}</span>

@@ -75,7 +75,7 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
     controller.setLatestProgress({ currentTime: duration, duration, resumeTime: duration });
     controller.setLastSavedTime(duration);
     controller.setLastPersistedResume(duration);
-    const result = persist(video, { forceCloud: true });
+    const result = persist(video, { forceCloud: true, forceKeep: true });
     void result?.finally(() => clearWatchProgressWriterSession(sessionId));
     return result;
   };

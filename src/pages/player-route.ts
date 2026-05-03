@@ -1,5 +1,6 @@
 import type { ContinueWatchingItem } from "../services/library";
 import { appendAndroidOriginToSearchParams, type AndroidNavigationOrigin } from "../lib/android-navigation";
+import { getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 
 type ResumeSourceFields = Pick<
   ContinueWatchingItem,
@@ -30,13 +31,15 @@ export function createResumePlayerSearchParams(
   item: ContinueWatchingItem,
   options?: { posterUrl?: string; origin?: AndroidNavigationOrigin | null }
 ): URLSearchParams {
+  const isCompleted = isContinueCompleted(item);
+  const resumeTime = getContinueResumeTime(item);
   const params = new URLSearchParams({
     movieSlug: item.movieSlug,
     episodeName: item.episodeName,
     episodeSlug: item.episodeSlug || "",
     movieName: item.movieName,
     posterUrl: options?.posterUrl ?? item.posterUrl,
-    resumeAt: String(item.resumeTime ?? item.currentTime),
+    resumeAt: String(isCompleted ? 0 : resumeTime),
   });
 
   if (item.thumbUrl) {
@@ -57,6 +60,11 @@ export function createResumePlayerSearchParams(
 
   appendResumePlaybackSourceParams(params, item);
   appendAndroidOriginToSearchParams(params, options?.origin);
+  if (isCompleted) {
+    params.set("completed", "1");
+  } else if (resumeTime > 0) {
+    params.set("resumeMode", "force");
+  }
   return params;
 }
 

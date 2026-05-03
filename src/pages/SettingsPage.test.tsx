@@ -101,6 +101,19 @@ vi.mock("../services/cloud", () => ({
   syncCloudLibrary: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("../services/watch-history-sync-status", () => ({
+  useWatchHistorySyncStatus: () => ({
+    phase: "synced",
+    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+    lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+    lastError: null,
+    pendingCount: 0,
+    enrichingKeys: [],
+    cloudUserId: "user-1",
+    cloudEnabled: true,
+  }),
+}));
+
 describe("SettingsPage", () => {
   const renderPage = (initialTab?: ComponentProps<typeof SettingsPage>["initialTab"]) =>
     renderToStaticMarkup(

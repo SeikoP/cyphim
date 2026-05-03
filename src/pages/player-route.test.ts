@@ -79,4 +79,41 @@ describe("player route helpers", () => {
     expect(params.get("originKind")).toBe("home");
     expect(params.get("originHref")).toBe("/");
   });
+
+  it("marks normal resume links as explicit resume actions", () => {
+    const params = createResumePlayerSearchParams({
+      movieSlug: "phim-dang-xem",
+      movieName: "Phim Đang Xem",
+      posterUrl: "",
+      episodeName: "Tập 6",
+      episodeSlug: "tap-6",
+      currentTime: 154,
+      resumeTime: 154,
+      duration: 2973,
+      updatedAt: 1000,
+    });
+
+    expect(params.get("resumeAt")).toBe("154");
+    expect(params.get("resumeMode")).toBe("force");
+    expect(params.get("completed")).toBeNull();
+  });
+
+  it("marks completed resume links and starts replay from zero", () => {
+    const params = createResumePlayerSearchParams({
+      movieSlug: "phim-xong",
+      movieName: "Phim Xong",
+      posterUrl: "",
+      episodeName: "Tập 5",
+      episodeSlug: "tap-5",
+      currentTime: 1190,
+      resumeTime: 1190,
+      duration: 1200,
+      completedAt: Date.parse("2026-05-03T08:00:00.000Z"),
+      updatedAt: 1000,
+    });
+
+    expect(params.get("completed")).toBe("1");
+    expect(params.get("resumeAt")).toBe("0");
+    expect(params.get("resumeMode")).toBeNull();
+  });
 });

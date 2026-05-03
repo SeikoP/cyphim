@@ -19,7 +19,9 @@ import {
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
-import { cloudRemoveFavorite, cloudUpsertFavorite, syncCloudLibrary } from "../services/cloud";
+import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
+import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
+import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import { getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
@@ -161,7 +163,7 @@ export function HomePage() {
 
   useEffect(() => {
     loadLibrary();
-    syncCloudLibrary({ includeUserSettings: false }).then(loadLibrary).catch(() => {
+    syncCloudLibraryWhenStale({ includeUserSettings: false }).then(loadLibrary).catch(() => {
       // Không chặn trang chủ nếu cloud sync nền lỗi tạm thời.
     });
     return onLibraryUpdated(loadLibrary);
@@ -169,7 +171,7 @@ export function HomePage() {
 
   useEffect(() => {
     const syncOnReturn = () => {
-      syncCloudLibrary({ includeUserSettings: false }).then(loadLibrary).catch(loadLibrary);
+      syncCloudLibraryWhenStale({ includeUserSettings: false }).then(loadLibrary).catch(loadLibrary);
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -274,11 +276,6 @@ export function HomePage() {
     return fallbackMovie ? getPosterUrl(fallbackMovie) : "";
   };
 
-  const getWatchProgress = (item: ContinueWatchingItem): number => {
-    if (!item.duration) return 0;
-    return Math.max(0, Math.min(100, Math.round((item.currentTime / item.duration) * 100)));
-  };
-
   const formatUpdatedTime = (updatedAt: number): string => {
     const elapsedMs = nowMs - updatedAt;
     const elapsedMinutes = Math.max(1, Math.floor(elapsedMs / (1000 * 60)));
@@ -304,6 +301,7 @@ export function HomePage() {
   );
   const preferredHomeSpotlight = pickHomeSpotlightSource(settings.home_spotlight_source, continueItems.length, favorites.length);
   const heroContinueSpotlight = preferredHomeSpotlight === "continue" ? continueItems[0] ?? null : null;
+  const isHeroContinueCompleted = heroContinueSpotlight ? isContinueCompleted(heroContinueSpotlight) : false;
   const heroMovieSpotlight = preferredHomeSpotlight === "favorites" ? favorites[0] ?? null : null;
   const favoriteSpotlight = favorites[0] ?? null;
   const favoriteSecondary = favorites.slice(1);
@@ -411,7 +409,8 @@ export function HomePage() {
           {continueItems.length > 0 ? (
             <div className="mt-4 space-y-3">
               {continueItems.slice(0, 2).map((item) => {
-                const progress = getWatchProgress(item);
+                const progress = getContinueProgressPercent(item);
+                const completed = isContinueCompleted(item);
                 const poster = getContinuePoster(item);
                 return (
                   <Link
@@ -426,14 +425,14 @@ export function HomePage() {
                         <div className="flex h-full items-center justify-center text-[10px] text-slate-500">CyPhim</div>
                       )}
                       <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
+                        <div className="cp-progress-fill h-full" style={{ width: `${progress ?? 0}%` }} />
                       </div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</p>
                       <p className="mt-1 text-xs text-slate-400">{formatEpisodeLabel(item.episodeName)}</p>
                       <p className="mt-1 text-[11px] text-slate-500">
-                        {formatUpdatedTime(item.updatedAt)} · {progress}% tiến trình
+                        {formatUpdatedTime(item.updatedAt)} · {completed ? "Hoàn thành" : progress === null ? "Đang đồng bộ tiến trình" : `${Math.round(progress)}% tiến trình`}
                       </p>
                     </div>
                     <span className="cp-btn cp-btn-primary px-3 py-2 text-xs">Mở</span>
@@ -593,7 +592,7 @@ export function HomePage() {
                   to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin }) : "/lich-su"}
                   className="cp-btn cp-btn-primary min-h-12 justify-center whitespace-nowrap text-sm"
                 >
-                  {heroContinueSpotlight ? "Xem tiếp" : "Lịch sử"}
+                  {heroContinueSpotlight ? isHeroContinueCompleted ? "Xem lại" : "Xem tiếp" : "Lịch sử"}
                 </Link>
                 <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
                   Khám phá
@@ -620,7 +619,7 @@ export function HomePage() {
                     <p className="mt-2 line-clamp-2 text-sm font-semibold text-white">{spotlightTitle}</p>
                     <p className="mt-1 text-xs text-slate-400">
                       {heroContinueSpotlight
-                        ? `${formatEpisodeLabel(heroContinueSpotlight.episodeName)} • ${formatTime(heroContinueSpotlight.currentTime)}`
+                        ? `${formatEpisodeLabel(heroContinueSpotlight.episodeName)} • ${isHeroContinueCompleted ? "Hoàn thành" : formatTime(getContinueResumeTime(heroContinueSpotlight))}`
                         : "Mở chi tiết để quay lại nhanh."}
                     </p>
                   </div>
@@ -723,7 +722,9 @@ export function HomePage() {
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
                   {heroContinueSpotlight
-                    ? `Mở lại ngay ${formatEpisodeLabel(heroContinueSpotlight.episodeName)}, tiếp tục tại mốc ${formatTime(heroContinueSpotlight.currentTime)}${heroContinueSpotlight.duration > 0 ? ` trên tổng ${formatTime(heroContinueSpotlight.duration)}` : ""}.`
+                    ? isHeroContinueCompleted
+                      ? `${formatEpisodeLabel(heroContinueSpotlight.episodeName)} đã hoàn thành. Mở lại để xem từ đầu hoặc chọn tập tiếp theo trong player.`
+                      : `Mở lại ngay ${formatEpisodeLabel(heroContinueSpotlight.episodeName)}, tiếp tục tại mốc ${formatTime(getContinueResumeTime(heroContinueSpotlight))}${heroContinueSpotlight.duration > 0 ? ` trên tổng ${formatTime(heroContinueSpotlight.duration)}` : ""}.`
                     : "Một phim trong thư viện cá nhân của bạn đang sẵn sàng để quay lại xem hoặc thêm vào nhịp xem mới tối nay."}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2">
@@ -732,7 +733,7 @@ export function HomePage() {
                       to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin })}
                       className="cp-btn cp-btn-primary"
                     >
-                      Xem tiếp ngay
+                      {isHeroContinueCompleted ? "Xem lại" : "Xem tiếp ngay"}
                     </Link>
                   ) : (
                     <Link to={`/phim/${heroMovieSpotlight?.slug || ""}`} className="cp-btn cp-btn-primary">
@@ -776,7 +777,7 @@ export function HomePage() {
                     <div className="cp-home-spotlight-poster-fallback">CyPhim</div>
                   )}
                   <div className="cp-home-spotlight-poster-meta">
-                    <span>{heroContinueSpotlight ? "Đang xem" : "Thư viện"}</span>
+                    <span>{heroContinueSpotlight ? isHeroContinueCompleted ? "Hoàn thành" : "Đang xem" : "Thư viện"}</span>
                     <strong>{heroContinueSpotlight ? formatEpisodeLabel(heroContinueSpotlight.episodeName) : "Sẵn sàng mở lại"}</strong>
                   </div>
                 </div>
@@ -793,7 +794,8 @@ export function HomePage() {
             </div>
             <div className={`grid gap-3 ${isAndroidCompact ? "sm:grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
               {continueItems.map((item) => {
-                const progress = getWatchProgress(item);
+                const progress = getContinueProgressPercent(item);
+                const completed = isContinueCompleted(item);
                 const poster = getContinuePoster(item);
                 const tracker = getEpisodeTrackerEntry(item.movieSlug);
                 const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
@@ -810,7 +812,7 @@ export function HomePage() {
                         <div className="flex h-full items-center justify-center text-xs text-slate-600">—</div>
                       )}
                       <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div className="cp-progress-fill h-full" style={{ width: `${progress}%` }} />
+                        <div className="cp-progress-fill h-full" style={{ width: `${progress ?? 0}%` }} />
                       </div>
                     </div>
                     <div className="min-w-0 flex-1 py-0.5">
@@ -824,12 +826,13 @@ export function HomePage() {
                         )}
                       </div>
                       <p className={`mt-1 ${UI_CLASSNAMES.subtleMetaText}`}>
-                        {formatUpdatedTime(item.updatedAt)} • Dừng ở {formatTime(item.currentTime)}
-                        {item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}
+                        {completed
+                          ? `${formatUpdatedTime(item.updatedAt)} • Hoàn thành`
+                          : `${formatUpdatedTime(item.updatedAt)} • Dừng ở ${formatTime(getContinueResumeTime(item))}${item.duration > 0 ? ` / ${formatTime(item.duration)}` : ""}`}
                       </p>
                       <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>{progress}% tiến trình</span>
-                        <span>Mở lại</span>
+                        <span>{completed ? "Hoàn thành" : progress === null ? "Đang đồng bộ tiến trình" : `${Math.round(progress)}% tiến trình`}</span>
+                        <span>{completed ? "Xem lại" : "Mở lại"}</span>
                       </div>
                     </div>
                   </Link>

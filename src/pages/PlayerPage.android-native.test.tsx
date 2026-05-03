@@ -289,6 +289,43 @@ describe("PlayerPage Android native playback", () => {
     });
   });
 
+  it("keeps the known native duration when the final close result reports zero duration", async () => {
+    runtimeMock.launchNativePlayer.mockImplementation(async (_request, options) => {
+      options?.onProgress?.({
+        position: 760,
+        duration: 1200,
+        ended: false,
+        isPlaying: true,
+        reason: "progress",
+      });
+      return {
+        status: "close",
+        position: 780,
+        duration: 0,
+        ended: false,
+        requestedAction: null,
+        error: null,
+      };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          currentTime: 780,
+          resumeTime: 780,
+          duration: 1200,
+        }),
+        { forceCloud: true, forceKeep: true, sessionId: "native-session-test" },
+      );
+    });
+  });
+
   it("waits for the final native close checkpoint to reach cloud before clearing the native state", async () => {
     let resolveCloudWrite: () => void = () => {};
     runtimeMock.recordWatchProgress.mockImplementationOnce(() => new Promise<void>((resolve) => {

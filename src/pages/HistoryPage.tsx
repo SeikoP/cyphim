@@ -6,7 +6,9 @@ import { useOperationRecoveryStatus } from "../runtime/recovery/operation-recove
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
-import { cloudRemoveWatchHistory, syncCloudLibrary } from "../services/cloud";
+import { cloudRemoveWatchHistory } from "../services/cloud";
+import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
+import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
@@ -91,6 +93,7 @@ function buildEpisodePlayerLink(input: {
   serverName: string;
   episode: EpisodeItem;
   resumeAt?: number;
+  completed?: boolean;
 }): string {
   const params = new URLSearchParams({
     movieSlug: input.movieSlug,
@@ -125,6 +128,10 @@ function buildEpisodePlayerLink(input: {
   }
   if (typeof input.resumeAt === "number" && input.resumeAt > 0) {
     params.set("resumeAt", String(input.resumeAt));
+  }
+  if (input.completed) {
+    params.set("completed", "1");
+    params.set("resumeAt", "0");
   }
 
   return `/player?${params.toString()}`;
@@ -186,20 +193,31 @@ export function HistoryPage() {
 
   const groups = useMemo(() => groupHistoryItems(items), [items]);
   const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
+  const hasStableCloudHistory = Boolean(user && syncStatus.lastSuccessfulSyncAt && syncStatus.phase !== "error");
   const historySyncBadge = !user
     ? {
         label: "Chỉ lưu trên thiết bị này",
         tone: "neutral",
       }
-    : recoveryState?.failures
+    : syncStatus.phase === "error"
       ? {
-          label: isAndroidCompact ? "Cache thiết bị" : "Cloud suy giảm",
+          label: "Lỗi đồng bộ lịch sử",
           tone: "danger",
         }
-      : {
-          label: isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : "Đã đồng bộ",
-          tone: "success",
-        };
+      : syncStatus.pendingCount > 0 && !hasStableCloudHistory
+        ? {
+            label: `${syncStatus.pendingCount} mục chờ ghi DB`,
+            tone: "active",
+          }
+        : recoveryState?.failures
+          ? {
+              label: isAndroidCompact ? "Cache thiết bị" : "Cloud suy giảm",
+              tone: "danger",
+            }
+          : {
+              label: isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : "Đã đồng bộ",
+              tone: "success",
+            };
 
   const load = useCallback(() => {
     const nextItems = getContinueWatching();
@@ -210,7 +228,7 @@ export function HistoryPage() {
   }, []);
 
   const syncAndLoad = useCallback(() => {
-    syncCloudLibrary({ includeUserSettings: false }).then(load).catch(load);
+    syncCloudLibraryWhenStale({ includeUserSettings: false }).then(load).catch(load);
   }, [load]);
 
   const onRemoveHistory = (item: ContinueWatchingItem) => {
@@ -235,7 +253,7 @@ export function HistoryPage() {
 
   useEffect(() => {
     load();
-    syncCloudLibrary({ includeUserSettings: false }).then(load).catch(() => {
+    syncCloudLibraryWhenStale({ includeUserSettings: false }).then(load).catch(() => {
       // Không chặn lịch sử xem nếu cloud sync nền lỗi tạm thời.
     });
     return onLibraryUpdated(load);
@@ -326,6 +344,11 @@ export function HistoryPage() {
                   Lần gần nhất {formatDate(syncStatus.lastSuccessfulSyncAt)}
                 </span>
               )}
+              {syncStatus.lastError && user && (
+                <span className="text-[11px] text-red-300">
+                  {syncStatus.lastError}
+                </span>
+              )}
             </div>
           </div>
           {!isAndroidCompact && (
@@ -361,9 +384,8 @@ export function HistoryPage() {
             const tracker = getEpisodeTrackerEntry(group.movieSlug);
             const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
             const latestItem = group.latestEpisode;
-            const latestProgress = latestItem.duration > 0
-              ? Math.min(100, Math.max(0, (latestItem.currentTime / latestItem.duration) * 100))
-              : 0;
+            const latestProgress = getContinueProgressPercent(latestItem);
+            const latestCompleted = isContinueCompleted(latestItem);
             const isExpanded = expandedMovieSlug === group.movieSlug;
             const detailState = detailStates[group.movieSlug] ?? createIdleDetailState();
             const detail = detailState.detail;
@@ -436,18 +458,18 @@ export function HistoryPage() {
                           </span>
                         )}
                         <span className="text-[11px] text-slate-400">
-                          Resume {formatTime(latestItem.resumeTime ?? latestItem.currentTime)}
+                          {latestCompleted ? "Hoàn thành" : `Resume ${formatTime(getContinueResumeTime(latestItem))}`}
                         </span>
                       </div>
 
                       <div>
                         <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
-                          <span>Dừng ở {formatTime(latestItem.currentTime)}</span>
-                          <span className="font-medium">{Math.floor(latestProgress)}%</span>
+                          <span>{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatTime(getContinueResumeTime(latestItem))}`}</span>
+                          <span className="font-medium">{latestProgress === null ? "--" : `${Math.floor(latestProgress)}%`}</span>
                           <span>{latestItem.duration > 0 ? formatTime(latestItem.duration) : "--:--"}</span>
                         </div>
                         <div className="cp-progress-track h-1.5 w-full rounded-full">
-                          <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${latestProgress}%` }} />
+                          <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
                         </div>
                       </div>
 
@@ -467,7 +489,7 @@ export function HistoryPage() {
                   <div className="border-t border-[var(--cp-border)] px-4 py-5 sm:px-5">
                     <div className="flex flex-wrap gap-2">
                       <Link to={buildResumePlayerLink(latestItem)} className="cp-btn cp-btn-primary text-xs">
-                        Xem tiếp {formatEpisodeLabel(latestItem.episodeName)}
+                        {latestCompleted ? "Xem lại" : "Xem tiếp"} {formatEpisodeLabel(latestItem.episodeName)}
                       </Link>
                       {nextEpisode && (
                         <Link
@@ -505,7 +527,9 @@ export function HistoryPage() {
                         <p className="text-sm font-semibold text-white">Các tập đã xem</p>
                         <div className="mt-3 space-y-3">
                         {group.items.map((item) => {
-                          const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
+                          const progress = getContinueProgressPercent(item);
+                          const resumeTime = getContinueResumeTime(item);
+                          const completed = isContinueCompleted(item);
                           return (
                             <div key={`${group.movieSlug}-${item.episodeName}`} className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
                               <div className="flex items-center justify-between gap-2">
@@ -522,10 +546,10 @@ export function HistoryPage() {
                               </div>
                               <p className="mt-1 text-[11px] text-slate-400">{formatDate(item.updatedAt)}</p>
                               <p className="mt-2 text-[11px] text-slate-500">
-                                {formatTime(item.currentTime)} / {item.duration > 0 ? formatTime(item.duration) : "--:--"}
+                                {completed ? "Hoàn thành" : `${formatTime(resumeTime)} / ${item.duration > 0 ? formatTime(item.duration) : "--:--"}`}
                               </p>
                               <div className="cp-progress-track mt-2 h-1.5 w-full rounded-full">
-                                <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${progress}%` }} />
+                                <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${progress ?? 0}%` }} />
                               </div>
                             </div>
                           );
@@ -661,11 +685,12 @@ export function HistoryPage() {
                                       serverName,
                                       episode,
                                       resumeAt: watchedItem?.resumeTime ?? watchedItem?.currentTime,
+                                      completed: watchedItem ? isContinueCompleted(watchedItem) : false,
                                     })}
                                     className={`cp-btn text-xs sm:text-sm ${watchedItem ? "cp-btn-primary" : "cp-btn-ghost"}`}
                                   >
                                     {formatEpisodeLabel(episode.name)}
-                                    {watchedItem ? ` • ${formatTime(watchedItem.resumeTime ?? watchedItem.currentTime)}` : ""}
+                                    {watchedItem ? isContinueCompleted(watchedItem) ? " • Hoàn thành" : ` • ${formatTime(watchedItem.resumeTime ?? watchedItem.currentTime)}` : ""}
                                   </Link>
                                 );
                               })}

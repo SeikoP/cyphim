@@ -197,7 +197,15 @@ describe("playback progress writer", () => {
         resumeTime: 120,
         duration: 120,
       }),
-      { forceKeep: undefined }
+      { forceKeep: true }
+    );
+    expect(recordWatchProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 120,
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "session-test" }
     );
     expect(recordWatchProgressMock).toHaveBeenCalledTimes(1);
   });

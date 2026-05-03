@@ -8,6 +8,7 @@ import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/co
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
+import { isContinueCompleted } from "../services/continue-progress";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import {
@@ -87,6 +88,7 @@ function formatRelativeDate(value?: string): string {
 
 function formatResumeLabel(item: ContinueWatchingItem | null): string {
   if (!item) return "Chưa bắt đầu";
+  if (isContinueCompleted(item)) return "Hoàn thành";
   return `Resume ${Math.floor(Math.max(item.resumeTime ?? item.currentTime, 0))} giây`;
 }
 
@@ -131,7 +133,7 @@ function buildInsight(item: WatchlistItem, continueItems: ContinueWatchingItem[]
   if (hasNewEpisode) {
     ctaLabel = "Xem tập mới";
   } else if (latestContinueItem) {
-    ctaLabel = "Xem tiếp";
+    ctaLabel = isContinueCompleted(latestContinueItem) ? "Xem lại" : "Xem tiếp";
     ctaHref = buildResumePlayerLink(latestContinueItem);
   } else if (item.current_episode || item.episode_current) {
     ctaLabel = "Xem từ đầu";
@@ -165,7 +167,7 @@ function buildResumeInsight(item: ContinueWatchingItem): ResumeInsight {
     hasNewEpisode,
     latestEpisodeLabel,
     latestActivityLabel: formatRelativeDate(new Date(item.updatedAt).toISOString()),
-    ctaLabel: hasNewEpisode ? "Xem tập mới" : "Xem tiếp",
+    ctaLabel: hasNewEpisode ? "Xem tập mới" : isContinueCompleted(item) ? "Xem lại" : "Xem tiếp",
     ctaHref: buildResumePlayerLink(item),
     priorityScore: (hasNewEpisode ? 300 : 0) + 220,
   };
@@ -1329,7 +1331,9 @@ function InsightCluster({
                     {entry.hasNewEpisode && entry.latestEpisodeLabel
                       ? `Tập mới ${entry.latestEpisodeLabel}`
                       : entry.continueItem
-                        ? `Resume tại ${Math.floor(Math.max(entry.continueItem.resumeTime ?? entry.continueItem.currentTime, 0))} giây`
+                        ? isContinueCompleted(entry.continueItem)
+                          ? "Hoàn thành"
+                          : `Resume tại ${Math.floor(Math.max(entry.continueItem.resumeTime ?? entry.continueItem.currentTime, 0))} giây`
                         : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
                   </p>
                 </div>

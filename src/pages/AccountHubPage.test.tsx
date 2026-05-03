@@ -8,6 +8,18 @@ import { AccountHubPage } from "./AccountHubPage";
 const authState = {
   user: null as { id: string; email: string } | null,
 };
+const watchHistorySyncState = vi.hoisted(() => ({
+  status: {
+    phase: "synced" as "idle" | "pending" | "syncing" | "synced" | "enriching" | "error",
+    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime() as number | null,
+    lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime() as number | null,
+    lastError: null as string | null,
+    pendingCount: 0,
+    enrichingKeys: [] as string[],
+    cloudUserId: "user-1" as string | null,
+    cloudEnabled: true,
+  },
+}));
 
 const sharedFavoritesSpy = vi.fn();
 const syncCloudLibrarySpy = vi.fn();
@@ -66,11 +78,7 @@ vi.mock("../services/user-settings", () => ({
 }));
 
 vi.mock("../services/watch-history-sync-status", () => ({
-  useWatchHistorySyncStatus: () => ({
-    phase: "synced",
-    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
-    enrichingKeys: [],
-  }),
+  useWatchHistorySyncStatus: () => watchHistorySyncState.status,
 }));
 
 describe("AccountHubPage", () => {
@@ -92,6 +100,16 @@ describe("AccountHubPage", () => {
       },
     ]);
     syncCloudLibrarySpy.mockResolvedValue(undefined);
+    watchHistorySyncState.status = {
+      phase: "synced",
+      lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastError: null,
+      pendingCount: 0,
+      enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
+    };
   });
 
   it("renders the guest state and the shared collection", async () => {
@@ -130,5 +148,30 @@ describe("AccountHubPage", () => {
     expect(screen.getByText("user@example.com")).toBeTruthy();
     expect(screen.getAllByText("Cloud là nguồn chính").length).toBeGreaterThan(0);
     expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
+  });
+
+  it("keeps the watch-history cloud badge stable during transient pending sync", async () => {
+    authState.user = { id: "user-1", email: "user@example.com" };
+    watchHistorySyncState.status = {
+      phase: "pending",
+      lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastAttemptAt: new Date("2026-04-28T11:00:10.000Z").getTime(),
+      lastError: null,
+      pendingCount: 1,
+      enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
+    };
+
+    render(
+      <MemoryRouter>
+        <AccountHubPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Lịch sử đã lên cloud")).toBeTruthy();
+    });
+    expect(screen.queryByText("1 mục chờ ghi DB")).toBeNull();
   });
 });

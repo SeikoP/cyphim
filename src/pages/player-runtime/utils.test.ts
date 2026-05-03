@@ -46,4 +46,26 @@ describe("player runtime utils", () => {
       movieSlug: "phim-a",
     });
   });
+
+  it("reads completed resume state from route params", () => {
+    const routeState = createPlaybackRouteState(new URLSearchParams({
+      movieSlug: "phim-a",
+      episodeName: "Tập 5",
+      completed: "1",
+    }));
+
+    expect(routeState.completedResume).toBe(true);
+  });
+
+  it("reads force resume state from route params", () => {
+    const routeState = createPlaybackRouteState(new URLSearchParams({
+      movieSlug: "phim-a",
+      episodeName: "Tập 6",
+      resumeAt: "154",
+      resumeMode: "force",
+    }));
+
+    expect(routeState.resumeAt).toBe(154);
+    expect(routeState.forceResume).toBe(true);
+  });
 });

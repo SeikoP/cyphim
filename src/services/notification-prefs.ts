@@ -7,6 +7,7 @@ import {
   markGuestImportCompleted,
   readScopedStorageValueForUser,
 } from "./account-sync";
+import { resolveCloudUserId } from "./cloud-session";
 import { withRetry } from "./cloud";
 
 const PREFS_STORAGE_KEY = "cyphim_notification_prefs_v1";
@@ -173,20 +174,20 @@ export async function cloudUpsertNotificationPrefs(
   }
 }
 
-export async function syncNotificationPrefsWithCloud(): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+export async function syncNotificationPrefsWithCloud(options: { userId?: string } = {}): Promise<void> {
+  const userId = await resolveCloudUserId(options);
+  if (!userId) return;
 
   const pending = getPendingNotificationPrefs();
   if (pending) {
-    const synced = await cloudUpsertNotificationPrefs(user.id, pending);
+    const synced = await cloudUpsertNotificationPrefs(userId, pending);
     if (synced) {
       setPendingNotificationPrefs(null);
     }
     return;
   }
 
-  const cloud = await cloudGetNotificationPrefs(user.id);
+  const cloud = await cloudGetNotificationPrefs(userId);
   if (!cloud) {
     return;
   }
@@ -200,14 +201,14 @@ export async function updateAndSyncNotificationPref(
 ): Promise<void> {
   const next = updateLocalNotificationPref(key, value);
 
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  const userId = await resolveCloudUserId();
+  if (!userId) return;
 
   setPendingNotificationPrefs({
     ...next,
     updated_at: new Date().toISOString(),
   });
-  cloudUpsertNotificationPrefs(user.id, next)
+  cloudUpsertNotificationPrefs(userId, next)
     .then((didSync) => {
       if (didSync) {
         setPendingNotificationPrefs(null);

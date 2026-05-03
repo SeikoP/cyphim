@@ -132,6 +132,93 @@ describe("library continue watching", () => {
     expect(items[1]).toMatchObject({ movieSlug: "phim-b", episodeName: "Tập 2" });
   });
 
+  it("khong de tap cu noi lai khi tap moi hon da gan ket thuc", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 300,
+      duration: 1200,
+      updatedAt: 1000,
+    });
+
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 5",
+      episodeSlug: "tap-5",
+      currentTime: 1190,
+      resumeTime: 1190,
+      duration: 1200,
+      updatedAt: 5000,
+    });
+
+    expect(getContinueWatching()).toEqual([]);
+    expect(getLatestContinueWatchingByMovie()).toEqual([]);
+  });
+
+  it("giu tap da hoan thanh trong lich su local khi final checkpoint duoc forceKeep", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 5",
+      episodeSlug: "tap-5",
+      currentTime: 1200,
+      resumeTime: 1200,
+      duration: 1200,
+      updatedAt: 5000,
+    }, { forceKeep: true });
+
+    expect(getContinueWatching()).toEqual([
+      expect.objectContaining({
+        movieSlug: "phim-a",
+        episodeName: "Tập 5",
+        currentTime: 1200,
+        resumeTime: 1200,
+        duration: 1200,
+      }),
+    ]);
+  });
+
+  it("an phim khoi xem tiep khi cloud co tap moi hon da gan ket thuc", () => {
+    const merged = mergeContinueWatching(
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "Tập 3",
+          episodeSlug: "tap-3",
+          currentTime: 300,
+          duration: 1200,
+          updatedAt: 1000,
+        },
+      ],
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "Tập 5",
+          episodeSlug: "tap-5",
+          currentTime: 1190,
+          resumeTime: 1190,
+          duration: 1200,
+          updatedAt: 5000,
+        },
+      ]
+    );
+
+    setContinueWatching(merged);
+
+    expect(getContinueWatching()).toHaveLength(2);
+    expect(getLatestContinueWatchingByMovie()).toEqual([]);
+  });
+
   it("uu tien record moi nhat khi merge cloud va local", () => {
     const local = [
       {

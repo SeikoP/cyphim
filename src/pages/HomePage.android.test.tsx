@@ -41,7 +41,10 @@ vi.mock("../runtime/cache/runtime-cache", () => ({
 vi.mock("../services/cloud", () => ({
   cloudUpsertFavorite: vi.fn(),
   cloudRemoveFavorite: vi.fn(),
-  syncCloudLibrary: vi.fn(() => new Promise(() => {})),
+}));
+
+vi.mock("../services/cloud-sync-scheduler", () => ({
+  syncCloudLibraryWhenStale: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock("../services/library", () => ({
