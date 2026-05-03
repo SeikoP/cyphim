@@ -21,9 +21,10 @@ const {
     localItems: [] as ContinueWatchingItem[],
   };
 
-  const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
-  const upsertSpy = vi.fn(async (payload?: unknown) => {
+  const authGetUserSpy = vi.fn(async (): Promise<{ data: { user: { id: string } | null }; error?: unknown }> => ({ data: { user: { id: "user-1" } } }));
+  const upsertSpy = vi.fn(async (payload?: unknown, options?: unknown) => {
     void payload;
+    void options;
     return { error: state.upsertShouldFail ? { message: "upsert failed" } : null };
   });
   const upsertContinueWatchingSpy = vi.fn();
@@ -116,11 +117,13 @@ import {
   recordWatchProgress,
   syncWatchHistoryWithCloud,
 } from "./cloud";
+import { clearWatchHistorySyncStatus, getWatchHistorySyncStatus } from "./watch-history-sync-status";
 
 describe("cloud watch history sync", () => {
   beforeEach(() => {
     localStorage.clear();
-    authGetUserSpy.mockClear();
+    authGetUserSpy.mockReset();
+    authGetUserSpy.mockResolvedValue({ data: { user: { id: "user-1" } } });
     fromSpy.mockClear();
     upsertSpy.mockClear();
     upsertContinueWatchingSpy.mockClear();
@@ -131,6 +134,14 @@ describe("cloud watch history sync", () => {
     state.upsertShouldFail = false;
     state.localItems = [];
     clearActiveWatchProgressSession();
+    clearWatchHistorySyncStatus();
+  });
+
+  it("uses a supplied user id without calling Supabase Auth again", async () => {
+    await syncWatchHistoryWithCloud({ userId: "user-1" });
+
+    expect(authGetUserSpy).not.toHaveBeenCalled();
+    expect(fromSpy).toHaveBeenCalledWith("watch_history");
   });
 
   it("flushes a queued upsert before hydrating the cloud snapshot", async () => {
@@ -208,6 +219,7 @@ describe("cloud watch history sync", () => {
       }),
     ]);
     const upsertPayload = upsertSpy.mock.calls[0]?.[0] as Record<string, unknown>;
+    const upsertOptions = upsertSpy.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(upsertPayload.thumb_url).toBe("thumb-local.jpg");
     expect(upsertPayload.origin_name).toBe("The Arbitrator");
     expect(upsertPayload.year).toBe(2017);
@@ -215,6 +227,9 @@ describe("cloud watch history sync", () => {
     expect(upsertPayload.episode_current).toBe("47/47");
     expect(upsertPayload.media_url).toBe("asset://episode.mp4");
     expect(upsertPayload.mpegts_url).toBe("asset://episode.ts");
+    expect(upsertPayload.episode_key).toBe("tap-1a");
+    expect(upsertPayload.last_checkpoint_at).toBe(new Date(1000).toISOString());
+    expect(upsertOptions.onConflict).toBe("user_id,movie_slug,episode_key");
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
   });
 
@@ -289,9 +304,17 @@ describe("cloud watch history sync", () => {
     ]);
 
     await expect(syncWatchHistoryWithCloud()).rejects.toThrow(
-      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud.",
+      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud: upsert failed",
     );
 
+    expect(getWatchHistorySyncStatus()).toEqual(
+      expect.objectContaining({
+        phase: "error",
+        pendingCount: 1,
+        lastError: "Không thể đồng bộ toàn bộ lịch sử xem lên cloud: upsert failed",
+        cloudUserId: "user-1",
+      }),
+    );
     expect(mergeContinueWatchingSpy).toHaveBeenCalled();
     expect(setContinueWatchingSpy).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -300,6 +323,44 @@ describe("cloud watch history sync", () => {
       ]),
     );
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
+  });
+
+  it("keeps pending watch progress and reports auth when Supabase has no user", async () => {
+    authGetUserSpy.mockResolvedValueOnce({ data: { user: null }, error: null });
+    const item: ContinueWatchingItem = {
+      movieSlug: "movie-local",
+      movieName: "Movie Local",
+      posterUrl: "poster-local.jpg",
+      episodeName: "Tập 5",
+      episodeSlug: "tap-5",
+      currentTime: 780,
+      resumeTime: 780,
+      duration: 1800,
+      updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+    };
+
+    safeLocalStorageSet(WATCH_HISTORY_PENDING_OPS_KEY, [
+      {
+        type: "upsert-entry",
+        key: "movie-local__tap-5",
+        item,
+      },
+    ]);
+
+    await expect(syncWatchHistoryWithCloud()).rejects.toThrow(
+      "Chưa có phiên đăng nhập Supabase để đồng bộ lịch sử xem.",
+    );
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
+    expect(getWatchHistorySyncStatus()).toEqual(
+      expect.objectContaining({
+        phase: "error",
+        pendingCount: 1,
+        lastError: "Chưa có phiên đăng nhập Supabase để đồng bộ lịch sử xem.",
+        cloudUserId: null,
+      }),
+    );
   });
 
   it("uses the cloud snapshot as authoritative by default on desktop sync", async () => {
@@ -525,6 +586,50 @@ describe("cloud watch history sync", () => {
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
   });
 
+  it("hydrates a newer near-end cloud episode instead of keeping a stale local episode", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 300,
+        resumeTime: 300,
+        duration: 1200,
+        updatedAt: Date.parse("2026-04-28T09:00:00.000Z"),
+      },
+    ];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-local",
+        movie_name: "Movie Local",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 5",
+        episode_slug: "tap-5",
+        episode_key: "tap-5",
+        current_time_seconds: 1190,
+        resume_time_seconds: 1190,
+        duration_seconds: 1200,
+        completed_at: "2026-04-28T10:00:00.000Z",
+        last_checkpoint_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-local",
+        episodeName: "Tập 5",
+        currentTime: 1190,
+        resumeTime: 1190,
+        duration: 1200,
+        completedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+      }),
+    ]);
+  });
+
   it("lets a higher cloud checkpoint from another session replace an active local checkpoint", async () => {
     const activeLocalItem: ContinueWatchingItem = {
       movieSlug: "movie-local",
@@ -689,7 +794,7 @@ describe("cloud watch history sync", () => {
     ]);
 
     await expect(syncWatchHistoryWithCloud()).rejects.toThrow(
-      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud.",
+      "Không thể đồng bộ toàn bộ lịch sử xem lên cloud: delete failed",
     );
     expect(setContinueWatchingSpy).not.toHaveBeenCalled();
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);

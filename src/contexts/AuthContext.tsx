@@ -8,7 +8,9 @@ import {
 } from "react";
 import { supabase } from "../lib/supabase";
 import { setActiveStorageUserId } from "../runtime/storage/user-scope";
-import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, syncCloudLibrary, migrateGuestLibraryToAccount } from "../services/cloud";
+import { startWatchHistoryRealtimeSync, stopWatchHistoryRealtimeSync, migrateGuestLibraryToAccount } from "../services/cloud";
+import { startCloudLibraryFallbackSync, stopCloudLibraryFallbackSync, syncCloudLibraryNow } from "../services/cloud-sync-scheduler";
+import { setCloudSessionUserId } from "../services/cloud-session";
 import { clearWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 import { migrateGuestNotificationPrefsToAccount } from "../services/notification-prefs";
 import { migrateGuestUserSettingsToAccount } from "../services/user-settings";
@@ -40,12 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setActiveStorageUserId(data.session?.user?.id || null);
+      setCloudSessionUserId(data.session?.user?.id || null);
       setLoading(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       setActiveStorageUserId(newSession?.user?.id || null);
+      setCloudSessionUserId(newSession?.user?.id || null);
     });
 
     return () => listener.subscription.unsubscribe();
@@ -53,33 +57,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session?.user?.id) {
+      stopCloudLibraryFallbackSync();
       stopWatchHistoryRealtimeSync();
+      setCloudSessionUserId(null);
       clearWatchHistorySyncStatus();
       return;
     }
 
-    migrateGuestLibraryToAccount(session.user.id);
-    migrateGuestUserSettingsToAccount(session.user.id);
-    migrateGuestNotificationPrefsToAccount(session.user.id);
-    migrateGuestWatchlistsToAccount(session.user.id);
+    const userId = session.user.id;
+    setCloudSessionUserId(userId);
+
+    migrateGuestLibraryToAccount(userId);
+    migrateGuestUserSettingsToAccount(userId);
+    migrateGuestNotificationPrefsToAccount(userId);
+    migrateGuestWatchlistsToAccount(userId);
 
     // Sync ngay khi đăng nhập
-    syncCloudLibrary({ includeUserSettings: true }).catch(() => {
+    syncCloudLibraryNow({ includeUserSettings: true, userId }).catch(() => {
       // Không chặn trải nghiệm nếu sync cloud thất bại.
     });
 
     // Bật kênh realtime để đồng bộ progress giữa nhiều thiết bị gần như tức thì.
-    startWatchHistoryRealtimeSync().catch(() => {
+    startWatchHistoryRealtimeSync(userId).catch(() => {
       // Không chặn UX nếu realtime setup lỗi.
     });
 
-    // Setup periodic sync như đường fallback nếu realtime bị gián đoạn.
-    const intervalId = setInterval(() => {
-      syncCloudLibrary({ includeUserSettings: false }).catch(() => { });
-    }, 10000);
+    // Fallback nền thưa hơn để giảm Auth/DB request khi realtime vẫn hoạt động.
+    startCloudLibraryFallbackSync({ includeUserSettings: false, userId });
 
     return () => {
-      clearInterval(intervalId);
+      stopCloudLibraryFallbackSync();
       stopWatchHistoryRealtimeSync();
     };
   }, [session?.user?.id]);

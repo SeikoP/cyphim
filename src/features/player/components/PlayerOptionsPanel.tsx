@@ -121,53 +121,55 @@ export function PlayerOptionsPanel({
 
   return (
     <div className={`cp-soft-list ${compact ? "cp-soft-list--player-sheet" : ""}`}>
-      <div className={`cp-control-slab cp-player-options-now ${isAndroidCompact ? "cp-player-options-now--compact" : ""}`}>
-        <div className="cp-player-options-now__main">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Đang phát</p>
-            <h3 className="mt-1 truncate text-sm font-semibold text-white">{formatEpisodeLabel(episodeName)}</h3>
-            <p className="mt-1 truncate text-xs text-slate-400">{movieTitle}</p>
-          </div>
-          <span className="cp-player-options-progress">{Math.floor(progressPercent)}%</span>
-        </div>
-        <div className="cp-player-options-download-card">
-          <div className="cp-player-options-download-card__copy">
-            <span className="cp-player-options-download-card__icon" aria-hidden="true">
-              <IconDownload className="cp-player-svg-icon cp-player-svg-icon--md" />
-            </span>
-            <div>
-              <p className="text-xs font-semibold text-white">Tải tập hiện tại</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{downloadActionHint}</p>
+      {isAndroidCompact && (
+        <div className="cp-control-slab cp-player-options-now cp-player-options-now--compact">
+          <div className="cp-player-options-now__main">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Đang phát</p>
+              <h3 className="mt-1 truncate text-sm font-semibold text-white">{formatEpisodeLabel(episodeName)}</h3>
+              <p className="mt-1 truncate text-xs text-slate-400">{movieTitle}</p>
             </div>
+            <span className="cp-player-options-progress">{Math.floor(progressPercent)}%</span>
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadAction}
-            disabled={!canUseDownloadAction || downloadBusy}
-            className="cp-btn cp-btn-primary cp-player-options-download-card__button text-xs"
-          >
-            {downloadActionLabel}
-          </button>
-        </div>
-        {(infoChips.length > 0 || downloadMessage || embedResumeMessage) && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-            {infoChips.map((chip) => (
-              <span key={chip} className="cp-chip">{chip}</span>
-            ))}
-            </div>
-            {(downloadMessage || embedResumeMessage) && (
-            <details className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-              <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-400">Chi tiết phát</summary>
-              <div className="mt-2 space-y-1 text-[11px] text-slate-400">
-                {downloadMessage && <p>{downloadMessage}</p>}
-                {embedResumeMessage && <p>{embedResumeMessage}</p>}
+          <div className="cp-player-options-download-card">
+            <div className="cp-player-options-download-card__copy">
+              <span className="cp-player-options-download-card__icon" aria-hidden="true">
+                <IconDownload className="cp-player-svg-icon cp-player-svg-icon--md" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold text-white">Tải tập hiện tại</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">{downloadActionHint}</p>
               </div>
-            </details>
-            )}
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadAction}
+              disabled={!canUseDownloadAction || downloadBusy}
+              className="cp-btn cp-btn-primary cp-player-options-download-card__button text-xs"
+            >
+              {downloadActionLabel}
+            </button>
           </div>
-        )}
-      </div>
+          {(infoChips.length > 0 || downloadMessage || embedResumeMessage) && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {infoChips.map((chip) => (
+                  <span key={chip} className="cp-chip">{chip}</span>
+                ))}
+              </div>
+              {(downloadMessage || embedResumeMessage) && (
+                <details className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                  <summary className="cursor-pointer list-none text-[11px] font-medium text-slate-400">Chi tiết phát</summary>
+                  <div className="mt-2 space-y-1 text-[11px] text-slate-400">
+                    {downloadMessage && <p>{downloadMessage}</p>}
+                    {embedResumeMessage && <p>{embedResumeMessage}</p>}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {availableServers.length > 0 && (
         <div className="cp-control-slab space-y-3">

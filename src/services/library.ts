@@ -2,6 +2,7 @@ import type { Movie } from "../types/movie";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getActiveStorageUserId, getScopedStorageKey } from "../runtime/storage/user-scope";
 import { getRuntimeStatus } from "../runtime/status/runtime-status";
+import { getContinueResumeTime, isContinueNearEnd } from "./continue-progress";
 
 export const FAVORITES_STORAGE_KEY = "cyphim_favorites_v1";
 export const CONTINUE_STORAGE_KEY = "cyphim_continue_v1";
@@ -63,10 +64,6 @@ function isSameEpisode(
   return item.episodeName === episodeName;
 }
 
-function getResumeCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime">): number {
-  return Math.max(item.resumeTime ?? 0, item.currentTime);
-}
-
 function resolveMergedCurrentTime(existing: ContinueWatchingItem | undefined, incoming: ContinueWatchingItem): number {
   return Math.max(
     incoming.currentTime,
@@ -80,25 +77,21 @@ function resolveMergedDuration(existing: ContinueWatchingItem | undefined, incom
   return Math.max(incoming.duration, existing?.duration ?? 0);
 }
 
-function isNearEnd(item: Pick<ContinueWatchingItem, "currentTime" | "duration">): boolean {
-  return item.duration > 0 && item.duration - item.currentTime <= 15;
-}
-
 function shouldReplaceContinueItem(
   existing: ContinueWatchingItem | undefined,
   incoming: ContinueWatchingItem
 ): boolean {
   if (!existing) return true;
 
-  const incomingResume = getResumeCheckpoint(incoming);
-  const existingResume = getResumeCheckpoint(existing);
+  const incomingResume = getContinueResumeTime(incoming);
+  const existingResume = getContinueResumeTime(existing);
   const incomingHasMeaningfulData = incoming.updatedAt > 0 || incomingResume > 0 || incoming.duration > 0;
   if (!incomingHasMeaningfulData) return false;
 
   const incomingHasNewerTimestamp = incoming.updatedAt > existing.updatedAt;
   const incomingHasOlderTimestamp = incoming.updatedAt < existing.updatedAt;
-  const existingHasUsefulProgress = existingResume >= 5 && !isNearEnd(existing);
-  const incomingHasUsefulProgress = incomingResume >= 5 && !isNearEnd(incoming);
+  const existingHasUsefulProgress = existingResume >= 5 && !isContinueNearEnd(existing);
+  const incomingHasUsefulProgress = incomingResume >= 5 && !isContinueNearEnd(incoming);
 
   if (incomingHasNewerTimestamp) {
     return true;
@@ -263,8 +256,8 @@ export function getLatestContinueWatchingByMovie(): ContinueWatchingItem[] {
       continue;
     }
 
-    const itemResume = getResumeCheckpoint(item);
-    const existingResume = getResumeCheckpoint(existing);
+    const itemResume = getContinueResumeTime(item);
+    const existingResume = getContinueResumeTime(existing);
     const itemIsNewer =
       item.updatedAt > existing.updatedAt ||
       (item.updatedAt === existing.updatedAt && itemResume > existingResume);
@@ -274,9 +267,9 @@ export function getLatestContinueWatchingByMovie(): ContinueWatchingItem[] {
     }
   }
 
-  return Array.from(latestByMovie.values()).sort((a, b) => {
+  return Array.from(latestByMovie.values()).filter((item) => !isContinueNearEnd(item)).sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
-    return getResumeCheckpoint(b) - getResumeCheckpoint(a);
+    return getContinueResumeTime(b) - getContinueResumeTime(a);
   });
 }
 
@@ -377,9 +370,14 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     (entry) => !(entry.movieSlug === item.movieSlug && isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug))
   );
 
-  const nearEnd = isNearEnd(normalizedItem);
-  if (!options?.forceKeep && (normalizedItem.currentTime < 5 || nearEnd)) {
+  const nearEnd = isContinueNearEnd(normalizedItem);
+  if (!options?.forceKeep && normalizedItem.currentTime < 5) {
     setContinueWatching(list.slice(0, 60));
+    return;
+  }
+
+  if (!options?.forceKeep && nearEnd) {
+    setContinueWatching(list.filter((entry) => entry.movieSlug !== item.movieSlug).slice(0, 60));
     return;
   }
 

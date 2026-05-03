@@ -13,6 +13,7 @@ import { decodeUnicode, getTaxonomyOptions, type OPhimSortField, type OPhimSortT
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
 import { buildCatalogBrowseHref, CATALOG_LIST_TYPE_LABELS } from "../services/personalization";
+import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 import type { AppTone } from "../types/movie";
 
 type SettingsTab = "playback" | "browse" | "notifications" | "device" | "advanced";
@@ -115,6 +116,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const runtimeStatus = useRuntimeStatus();
   const schedulerTasks = useSchedulerStatus();
   const recoveryStates = useOperationRecoveryStatus();
+  const watchHistorySyncStatus = useWatchHistorySyncStatus();
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [cacheMessage, setCacheMessage] = useState("");
@@ -126,6 +128,22 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const recoveryEntries = Object.entries(getPlaybackRecoverySnapshot());
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
+  const watchHistorySyncLabel = !user
+    ? "Lịch sử chỉ lưu trên thiết bị"
+    : watchHistorySyncStatus.phase === "error"
+      ? "Lỗi ghi watch_history"
+      : watchHistorySyncStatus.pendingCount > 0
+        ? `${watchHistorySyncStatus.pendingCount} mục chờ ghi DB`
+        : watchHistorySyncStatus.lastSuccessfulSyncAt
+          ? "watch_history đã đồng bộ"
+          : "watch_history chưa có mốc sync";
+  const watchHistorySyncTone = watchHistorySyncStatus.phase === "error"
+    ? "text-red-300"
+    : watchHistorySyncStatus.pendingCount > 0
+      ? "text-amber-300"
+      : user && watchHistorySyncStatus.lastSuccessfulSyncAt
+        ? "text-emerald-300"
+        : "text-slate-300";
   const visibleTabs = isAndroidCompact ? ANDROID_SETTINGS_TABS : SETTINGS_TABS;
   const settingsSearchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const requestedTab = settingsSearchParams.get("tab");
@@ -302,6 +320,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         return [
           user ? decodeUnicode(user.email || "") : "Chưa đăng nhập",
           runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cloud suy giảm",
+          watchHistorySyncStatus.pendingCount > 0 ? `${watchHistorySyncStatus.pendingCount} mục chờ sync` : watchHistorySyncStatus.phase === "error" ? "watch_history lỗi" : "watch_history ổn",
           user ? "Sync thủ công" : "Chưa liên kết tài khoản",
         ];
       case "device":
@@ -325,7 +344,18 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       default:
         return [];
     }
-  }, [activeTab, countryOptions, isAndroidCompact, recoveryEntries.length, runtimeStatus, schedulerTasks.length, settings, user]);
+  }, [
+    activeTab,
+    countryOptions,
+    isAndroidCompact,
+    recoveryEntries.length,
+    runtimeStatus,
+    schedulerTasks.length,
+    settings,
+    user,
+    watchHistorySyncStatus.pendingCount,
+    watchHistorySyncStatus.phase,
+  ]);
 
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) ?? visibleTabs[0];
 
@@ -631,6 +661,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                 <span className="cp-chip">
                   {isAndroidCloudAuthoritative ? "Cache thiết bị dự phòng" : user && runtimeStatus?.config.cloudEnabled ? "Có thể đồng bộ đa thiết bị" : "Chỉ lưu trên thiết bị này"}
                 </span>
+                <span className={`cp-chip ${watchHistorySyncStatus.phase === "error" || watchHistorySyncStatus.pendingCount > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
+                  {watchHistorySyncLabel}
+                </span>
               </div>
               <p className="mt-3 text-sm text-slate-300">
                 {user
@@ -641,6 +674,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                     : "Tài khoản vẫn còn đăng nhập, nhưng kết nối cloud hiện không ổn định nên Android đang dùng cache thiết bị và chờ đồng bộ lại."
                   : "Đăng nhập để xem rõ bạn đang dùng tài khoản nào và mang dữ liệu cá nhân sang thiết bị khác."}
               </p>
+              {user && (watchHistorySyncStatus.lastError || watchHistorySyncStatus.pendingCount > 0) && (
+                <p className={`mt-2 text-xs leading-5 ${watchHistorySyncTone}`}>
+                  {watchHistorySyncStatus.lastError || "Tiến trình xem đang được giữ trong hàng chờ local và sẽ retry khi cloud nhận ghi."}
+                </p>
+              )}
             </div>
 
             <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
@@ -681,6 +719,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                   Đăng nhập: <span className="text-white">{user.email}</span>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  <span className={`cp-chip ${watchHistorySyncStatus.phase === "error" || watchHistorySyncStatus.pendingCount > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
+                    {watchHistorySyncLabel}
+                  </span>
                   <button
                     type="button"
                     onClick={handleManualSync}
@@ -703,6 +744,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                   Đăng nhập để đồng bộ
                 </Link>
               </>
+            )}
+            {user && (watchHistorySyncStatus.lastError || watchHistorySyncStatus.pendingCount > 0) && (
+              <p className={`mt-3 text-sm ${watchHistorySyncTone}`}>
+                {watchHistorySyncStatus.lastError || "Tiến trình xem đang nằm trong hàng chờ local và sẽ thử ghi lại lên Supabase."}
+              </p>
             )}
             {syncMessage && (
               <p className={`mt-3 text-sm ${syncMessage.startsWith("✓") ? "text-emerald-400" : syncMessage.startsWith("✗") ? "text-red-400" : "text-amber-400"}`}>

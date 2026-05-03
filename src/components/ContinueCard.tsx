@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { buildResumePlayerLink } from "../pages/player-route";
 import { decodeUnicode } from "../services/api";
+import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import { formatEpisodeLabel } from "../services/text";
 import type { ContinueWatchingItem } from "../services/library";
 
@@ -31,7 +32,9 @@ function formatTimeAgo(timestamp: number): string {
 }
 
 export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
-  const progress = item.duration > 0 ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100)) : 0;
+  const progress = getContinueProgressPercent(item);
+  const resumeTime = getContinueResumeTime(item);
+  const completed = isContinueCompleted(item);
   const timeAgo = item.updatedAt ? formatTimeAgo(item.updatedAt) : "";
 
   return (
@@ -90,15 +93,15 @@ export function ContinueCard({ item, extraEpisodes = 0 }: ContinueCardProps) {
 
         <div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-            <span>{formatTime(item.currentTime)}</span>
+            <span>{completed ? "Hoàn thành" : formatTime(resumeTime)}</span>
             <span>{item.duration > 0 ? formatTime(item.duration) : "--:--"}</span>
           </div>
           <div className={`h-1.5 w-full rounded ${UI_CLASSNAMES.progressTrack}`}>
-            <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress}%` }} />
+            <div className={`h-1.5 rounded ${UI_CLASSNAMES.progressFill}`} style={{ width: `${progress ?? 0}%` }} />
           </div>
-          {progress > 0 && (
+          {(completed || (progress !== null && progress > 0)) && (
             <p className="mt-1 text-[11px] text-slate-400">
-              {progress >= 95 ? "Đã xem xong" : `Đã xem ${Math.floor(progress)}%`}
+              {completed ? "Hoàn thành" : `Đã xem ${Math.floor(progress ?? 0)}%`}
             </p>
           )}
         </div>

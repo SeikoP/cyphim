@@ -174,6 +174,32 @@ export function AccountHubPage() {
     : user
       ? "border-amber-500/35 bg-amber-500/12 text-amber-100"
       : "border-white/10 bg-white/[0.05] text-slate-200";
+  const hasStableWatchHistorySync = Boolean(
+    user && watchHistorySyncStatus.lastSuccessfulSyncAt && watchHistorySyncStatus.phase !== "error"
+  );
+  const watchHistorySyncLabel = !user
+    ? "Lịch sử chỉ ở thiết bị"
+    : watchHistorySyncStatus.phase === "error"
+      ? "Lỗi đồng bộ lịch sử"
+      : watchHistorySyncStatus.pendingCount > 0 && !hasStableWatchHistorySync
+        ? `${watchHistorySyncStatus.pendingCount} mục chờ ghi DB`
+        : (watchHistorySyncStatus.phase === "syncing" || watchHistorySyncStatus.phase === "enriching") && !hasStableWatchHistorySync
+          ? "Đang ghi lịch sử"
+          : hasStableWatchHistorySync
+            ? "Lịch sử đã lên cloud"
+            : "Lịch sử chưa ghi cloud";
+  const watchHistorySyncClassName = watchHistorySyncStatus.phase === "error"
+    ? "border-red-500/35 bg-red-500/12 text-red-100"
+    : watchHistorySyncStatus.pendingCount > 0 && !hasStableWatchHistorySync
+      ? "border-amber-500/35 bg-amber-500/12 text-amber-100"
+      : hasStableWatchHistorySync
+        ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-100"
+        : "border-white/10 bg-white/[0.05] text-slate-200";
+  const watchHistorySyncDetail = user && watchHistorySyncStatus.lastError
+    ? watchHistorySyncStatus.lastError
+    : user && watchHistorySyncStatus.pendingCount > 0 && !hasStableWatchHistorySync
+      ? "Các mốc xem đã được giữ cục bộ và sẽ thử ghi lại lên Supabase."
+      : "";
 
   const lastSyncAt = useMemo(() => {
     const timestamps = [watchHistorySyncStatus.lastSuccessfulSyncAt, lastSettingsSyncAt].filter(
@@ -240,6 +266,9 @@ export function AccountHubPage() {
                 <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
                   {cloudStatusLabel}
                 </span>
+                <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${watchHistorySyncClassName}`}>
+                  {watchHistorySyncLabel}
+                </span>
                 <span className="cp-chip">{lastSyncAt ? formatRelativeTime(new Date(lastSyncAt).toISOString()) : "Chưa đồng bộ"}</span>
               </div>
 
@@ -266,6 +295,9 @@ export function AccountHubPage() {
                 <p className={`mt-3 text-sm ${syncMessage.includes("thất bại") || syncMessage.includes("Không thể") ? "text-red-300" : "text-slate-200"}`}>
                   {syncMessage}
                 </p>
+              )}
+              {watchHistorySyncDetail && (
+                <p className="mt-2 text-xs leading-5 text-amber-200">{watchHistorySyncDetail}</p>
               )}
             </div>
           </div>
@@ -384,6 +416,9 @@ export function AccountHubPage() {
                   <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
                     {cloudStatusLabel}
                   </span>
+                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${watchHistorySyncClassName}`}>
+                    {watchHistorySyncLabel}
+                  </span>
                   <span className="cp-chip">
                     {isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ/cache"}
                   </span>
@@ -428,6 +463,9 @@ export function AccountHubPage() {
                   {syncMessage}
                 </p>
               )}
+              {watchHistorySyncDetail && (
+                <p className="mt-2 text-xs leading-5 text-amber-200">{watchHistorySyncDetail}</p>
+              )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -441,7 +479,7 @@ export function AccountHubPage() {
               <article className="cp-compact-info-card p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Đồng bộ gần nhất</p>
                 <p className="mt-1 text-lg font-bold text-white">{lastSyncAt ? formatRelativeTime(new Date(lastSyncAt).toISOString()) : "Chưa có"}</p>
-                <p className="mt-1 text-xs text-slate-400">{user ? "Dựa trên lịch sử xem và cài đặt cá nhân." : "Sẽ xuất hiện khi bạn đăng nhập và bắt đầu đồng bộ."}</p>
+                <p className="mt-1 text-xs text-slate-400">{user ? watchHistorySyncLabel : "Sẽ xuất hiện khi bạn đăng nhập và bắt đầu đồng bộ."}</p>
               </article>
               <article className="cp-compact-info-card p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Xem tiếp</p>

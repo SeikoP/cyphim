@@ -1,19 +1,30 @@
 import { useSyncExternalStore } from "react";
 
-export type WatchHistorySyncPhase = "idle" | "synced" | "enriching";
+export type WatchHistorySyncPhase = "idle" | "pending" | "syncing" | "synced" | "enriching" | "error";
 
 export interface WatchHistorySyncStatus {
   phase: WatchHistorySyncPhase;
   lastSuccessfulSyncAt: number | null;
+  lastAttemptAt: number | null;
+  lastError: string | null;
+  pendingCount: number;
   enrichingKeys: string[];
+  cloudUserId: string | null;
+  cloudEnabled: boolean;
 }
 
 const listeners = new Set<() => void>();
+const PASSIVE_SYNC_TIMESTAMP_COOLDOWN_MS = 60 * 1000;
 
 let currentStatus: WatchHistorySyncStatus = {
   phase: "idle",
   lastSuccessfulSyncAt: null,
+  lastAttemptAt: null,
+  lastError: null,
+  pendingCount: 0,
   enrichingKeys: [],
+  cloudUserId: null,
+  cloudEnabled: true,
 };
 
 function emit(): void {
@@ -26,18 +37,69 @@ function setStatus(next: WatchHistorySyncStatus): void {
 }
 
 export function beginWatchHistorySync(enrichingKeys: string[]): void {
+  const nextPhase = enrichingKeys.length > 0
+    ? "enriching"
+    : currentStatus.pendingCount > 0 || currentStatus.phase === "error"
+      ? "syncing"
+      : currentStatus.phase;
   setStatus({
-    phase: enrichingKeys.length > 0 ? "enriching" : currentStatus.phase,
+    phase: nextPhase,
     lastSuccessfulSyncAt: currentStatus.lastSuccessfulSyncAt,
+    lastAttemptAt: Date.now(),
+    lastError: null,
+    pendingCount: currentStatus.pendingCount,
     enrichingKeys: [...new Set(enrichingKeys)],
+    cloudUserId: currentStatus.cloudUserId,
+    cloudEnabled: currentStatus.cloudEnabled,
   });
 }
 
-export function completeWatchHistorySync(): void {
+export function completeWatchHistorySync(options: { cloudUserId?: string | null; cloudEnabled?: boolean } = {}): void {
+  const now = Date.now();
+  const shouldKeepTimestamp = Boolean(
+    currentStatus.lastSuccessfulSyncAt &&
+    now - currentStatus.lastSuccessfulSyncAt < PASSIVE_SYNC_TIMESTAMP_COOLDOWN_MS
+  );
   setStatus({
     phase: "synced",
-    lastSuccessfulSyncAt: Date.now(),
+    lastSuccessfulSyncAt: shouldKeepTimestamp ? currentStatus.lastSuccessfulSyncAt : now,
+    lastAttemptAt: now,
+    lastError: null,
+    pendingCount: 0,
     enrichingKeys: [],
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+  });
+}
+
+export function markWatchHistorySyncPending(options: {
+  pendingCount: number;
+  cloudUserId?: string | null;
+  cloudEnabled?: boolean;
+}): void {
+  setStatus({
+    ...currentStatus,
+    phase: options.pendingCount > 0 ? "pending" : currentStatus.phase,
+    pendingCount: Math.max(0, options.pendingCount),
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+  });
+}
+
+export function failWatchHistorySync(
+  error: unknown,
+  options: { pendingCount?: number; cloudUserId?: string | null; cloudEnabled?: boolean } = {}
+): void {
+  const message = error instanceof Error ? error.message : String(error || "Không thể đồng bộ lịch sử xem.");
+  setStatus({
+    ...currentStatus,
+    phase: "error",
+    lastAttemptAt: Date.now(),
+    lastError: message,
+    pendingCount: Math.max(0, options.pendingCount ?? currentStatus.pendingCount),
+    enrichingKeys: [],
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
   });
 }
 
@@ -45,13 +107,21 @@ export function clearWatchHistorySyncStatus(): void {
   setStatus({
     phase: "idle",
     lastSuccessfulSyncAt: null,
+    lastAttemptAt: null,
+    lastError: null,
+    pendingCount: 0,
     enrichingKeys: [],
+    cloudUserId: null,
+    cloudEnabled: true,
   });
 }
 
 export function clearWatchHistoryEnrichment(): void {
   setStatus({
     ...currentStatus,
+    phase: currentStatus.phase === "enriching"
+      ? currentStatus.pendingCount > 0 ? "pending" : "synced"
+      : currentStatus.phase,
     enrichingKeys: [],
   });
 }

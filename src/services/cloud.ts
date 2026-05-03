@@ -3,6 +3,7 @@ import { registerOperationFailure, registerOperationRecovery } from "../runtime/
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie } from "../types/movie";
+import { resolveCloudUserId } from "./cloud-session";
 import {
   CONTINUE_STORAGE_KEY,
   FAVORITES_STORAGE_KEY,
@@ -28,6 +29,8 @@ import {
   beginWatchHistorySync,
   clearWatchHistoryEnrichment,
   completeWatchHistorySync,
+  failWatchHistorySync,
+  markWatchHistorySyncPending,
 } from "./watch-history-sync-status";
 import { syncWatchlistsWithCloud } from "./watchlists";
 
@@ -47,6 +50,7 @@ export type LibrarySyncMode = "local-first" | "cloud-authoritative";
 
 interface DomainSyncOptions {
   mode?: LibrarySyncMode;
+  userId?: string;
 }
 
 function resolveLibrarySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
@@ -110,6 +114,20 @@ function readWatchHistoryPendingOps(): WatchHistoryPendingOp[] {
 function writeWatchHistoryPendingOps(ops: WatchHistoryPendingOp[]): void {
   safeLocalStorageSet(WATCH_HISTORY_OUTBOX_KEY, ops);
   safeLocalStorageSet(WATCH_HISTORY_LEGACY_PENDING_OPS_KEY, ops);
+}
+
+export function getPendingWatchHistorySyncCount(): number {
+  return readWatchHistoryPendingOps().length;
+}
+
+function getWatchHistorySyncCloudEnabled(): boolean {
+  return getRuntimeStatus()?.config.cloudEnabled ?? true;
+}
+
+function formatCloudSyncError(error: unknown, fallback: string): Error {
+  if (error instanceof Error) return error;
+  const message = String((error as { message?: unknown } | null)?.message || error || fallback);
+  return new Error(message);
 }
 
 function createStableId(prefix: string): string {
@@ -242,7 +260,9 @@ function scheduleWatchHistoryOutboxFlush(delayMs = 800): void {
 
   watchHistoryOutboxFlushTimer = setTimeout(() => {
     watchHistoryOutboxFlushTimer = null;
-    syncWatchHistoryWithCloud().catch(() => {});
+    syncWatchHistoryWithCloud().catch((error) => {
+      registerOperationFailure("cloud-sync", error);
+    });
   }, delayMs);
 }
 
@@ -544,6 +564,7 @@ export { withRetry };
 export interface SyncCloudLibraryOptions {
   includeUserSettings?: boolean;
   mode?: LibrarySyncMode;
+  userId?: string;
 }
 
 function getRuntimeDeviceName(): string {
@@ -564,7 +585,7 @@ function getRuntimeDeviceName(): string {
 async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
     const snapshot = buildWatchHistorySnapshot(item);
-    const basePayload = {
+    const payload = {
       user_id: userId,
       movie_slug: snapshot.movieSlug,
       movie_name: snapshot.movieName,
@@ -576,6 +597,7 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       episode_current: snapshot.episodeCurrent || "",
       episode_name: snapshot.episodeName,
       episode_slug: snapshot.episodeSlug || "",
+      episode_key: snapshot.episodeKey || resolveContinueEpisodeKey(snapshot.episodeName, snapshot.episodeSlug),
       embed_url: snapshot.embedUrl || "",
       m3u8_url: snapshot.m3u8Url || "",
       media_url: snapshot.mediaUrl || "",
@@ -583,76 +605,19 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       current_time_seconds: snapshot.currentTime,
       resume_time_seconds: snapshot.resumeTime ?? snapshot.currentTime,
       duration_seconds: snapshot.duration,
-      updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString(),
-    };
-
-    const precisePayload = {
-      ...basePayload,
-      episode_key: snapshot.episodeKey || resolveContinueEpisodeKey(snapshot.episodeName, snapshot.episodeSlug),
+      progress_source: item.progressSource || "estimated",
+      subtitle_lang_used: snapshot.subtitleLangUsed || "",
+      quality_watched: snapshot.qualityWatched || "",
+      device_name: snapshot.deviceName || getRuntimeDeviceName(),
       device_id: snapshot.deviceId || getWatchHistoryDeviceId(),
       session_id: snapshot.sessionId || "",
       progress_version: snapshot.progressVersion || 0,
       last_checkpoint_at: new Date(snapshot.lastCheckpointAt || snapshot.updatedAt || Date.now()).toISOString(),
       completed_at: snapshot.completedAt ? new Date(snapshot.completedAt).toISOString() : null,
+      updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString(),
     };
 
-    const withSourcePayload = {
-      ...precisePayload,
-      progress_source: item.progressSource || "estimated",
-    };
-
-    const legacyWithSourcePayload = {
-      ...basePayload,
-      progress_source: item.progressSource || "estimated",
-    };
-
-    const withMetadataPayload = {
-      ...withSourcePayload,
-      subtitle_lang_used: snapshot.subtitleLangUsed || "",
-      quality_watched: snapshot.qualityWatched || "",
-      device_name: snapshot.deviceName || getRuntimeDeviceName(),
-    };
-
-    let { error } = await supabase.from("watch_history").upsert(withMetadataPayload, { onConflict: "user_id,movie_slug,episode_key" });
-
-    // Tương thích ngược: nếu DB chưa có các cột metadata mới thì fallback về payload cũ.
-    if (
-      error &&
-      ([
-        "subtitle_lang_used",
-        "quality_watched",
-        "device_name",
-        "episode_slug",
-        "embed_url",
-        "resume_time_seconds",
-        "thumb_url",
-        "origin_name",
-        "year",
-        "current_episode",
-        "episode_current",
-        "media_url",
-        "mpegts_url",
-        "episode_key",
-        "device_id",
-        "session_id",
-        "progress_version",
-        "last_checkpoint_at",
-        "completed_at",
-      ].some((column) =>
-        String(error?.message || "").includes(column)
-      ) ||
-        /on conflict|constraint/i.test(String(error?.message || "")))
-    ) {
-      const retryWithSource = await supabase.from("watch_history").upsert(legacyWithSourcePayload, { onConflict: "user_id,movie_slug,episode_name" });
-      error = retryWithSource.error;
-    }
-
-    // Tương thích ngược: nếu DB chưa có cột progress_source thì tự động fallback.
-    if (error && String(error.message || "").includes("progress_source")) {
-      const retry = await supabase.from("watch_history").upsert(basePayload, { onConflict: "user_id,movie_slug,episode_name" });
-      error = retry.error;
-    }
-
+    const { error } = await supabase.from("watch_history").upsert(payload, { onConflict: "user_id,movie_slug,episode_key" });
     if (error) throw error;
   });
 }
@@ -697,6 +662,10 @@ export async function recordWatchProgress(
   markActiveWatchProgressSession(normalizedItem);
   upsertContinueWatching(normalizedItem, { forceKeep: options.forceKeep });
   enqueueWatchHistoryUpsert(normalizedItem);
+  markWatchHistorySyncPending({
+    pendingCount: getPendingWatchHistorySyncCount(),
+    cloudEnabled: getWatchHistorySyncCloudEnabled(),
+  });
 
   if (options.forceCloud) {
     await syncWatchHistoryWithCloud();
@@ -712,14 +681,14 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
 }
 
 /** Fetch watch history from cloud and convert to local format */
-export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return [];
+export async function cloudGetWatchHistory(options: { userId?: string } = {}): Promise<ContinueWatchingItem[]> {
+  const userId = await resolveCloudUserId(options);
+  if (!userId) return [];
 
   const { data, error } = await supabase
     .from("watch_history")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("last_checkpoint_at", { ascending: false })
     .limit(50);
 
@@ -727,7 +696,7 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
     const fallback = await supabase
       .from("watch_history")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("updated_at", { ascending: false })
       .limit(50);
     return fallback.error || !fallback.data
@@ -741,25 +710,46 @@ export async function cloudGetWatchHistory(): Promise<ContinueWatchingItem[]> {
 }
 
 export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {}): Promise<void> {
+  let syncUserId: string | null = null;
+  const cloudEnabled = getWatchHistorySyncCloudEnabled();
   try {
     const mode = resolveWatchHistorySyncMode(options.mode);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
+    const userId = await resolveCloudUserId(options).catch((error) => {
+      throw formatCloudSyncError(error, "Không thể xác thực phiên Supabase.");
+    });
     let pendingOps = readWatchHistoryPendingOps();
+    syncUserId = userId;
+
+    markWatchHistorySyncPending({
+      pendingCount: pendingOps.length,
+      cloudUserId: syncUserId,
+      cloudEnabled,
+    });
+
+    if (!userId) {
+      if (pendingOps.length === 0) return;
+      throw new Error("Chưa có phiên đăng nhập Supabase để đồng bộ lịch sử xem.");
+    }
+
     if (mode === "cloud-authoritative" && pendingOps.some((op) => op.type === "upsert-entry")) {
-      const cloudItems = await cloudGetWatchHistory();
+      const cloudItems = await cloudGetWatchHistory({ userId });
       pendingOps = pendingOps.filter((op) => {
         if (op.type === "delete-entry") return true;
         return selectAuthoritativeLocalWatchUpserts([op.item], cloudItems).length > 0;
       });
       writeWatchHistoryPendingOps(pendingOps);
+      markWatchHistorySyncPending({
+        pendingCount: pendingOps.length,
+        cloudUserId: userId,
+        cloudEnabled,
+      });
     }
 
     const enrichingKeys = pendingOps
       .filter((op): op is Extract<WatchHistoryPendingOp, { type: "upsert-entry" }> => op.type === "upsert-entry")
       .map((op) => op.key);
     const flushedUpsertItems: ContinueWatchingItem[] = [];
+    let pendingSyncError: unknown = null;
 
     beginWatchHistorySync(enrichingKeys);
 
@@ -768,24 +758,32 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
       for (const op of pendingOps) {
         try {
           if (op.type === "upsert-entry") {
-            await pushWatchHistoryEntry(user.id, op.item);
+            await pushWatchHistoryEntry(userId, op.item);
             flushedUpsertItems.push(op.item);
           } else {
-            await deleteWatchHistoryEntry(user.id, op.movieSlug, op.episodeName, op.episodeSlug);
+            await deleteWatchHistoryEntry(userId, op.movieSlug, op.episodeName, op.episodeSlug);
           }
-        } catch {
+        } catch (error) {
+          pendingSyncError ??= error;
           remainingOps.push(op);
         }
       }
 
       writeWatchHistoryPendingOps(remainingOps);
       pendingOps = remainingOps;
+      if (pendingSyncError && pendingOps.length > 0) {
+        failWatchHistorySync(pendingSyncError, {
+          pendingCount: pendingOps.length,
+          cloudUserId: userId,
+          cloudEnabled,
+        });
+      }
     }
 
     if (pendingOps.length > 0) {
       const hasPendingDelete = pendingOps.some((op) => op.type === "delete-entry");
       if (!hasPendingDelete) {
-        const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory());
+        const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory({ userId }));
         const protectedUpsertItems = [
           ...flushedUpsertItems,
           ...pendingOps
@@ -799,18 +797,28 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
         );
       }
       clearWatchHistoryEnrichment();
-      throw new Error("Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
+      const detail = pendingSyncError instanceof Error
+        ? pendingSyncError.message
+        : String((pendingSyncError as { message?: unknown } | null)?.message || "");
+      throw new Error(detail
+        ? `Không thể đồng bộ toàn bộ lịch sử xem lên cloud: ${detail}`
+        : "Không thể đồng bộ toàn bộ lịch sử xem lên cloud.");
     }
 
-    const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory());
+    const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory({ userId }));
     setContinueWatching(
       mode === "cloud-authoritative"
         ? mergeCloudAuthoritativeWatchHistory(cloudItems, flushedUpsertItems)
         : mergeContinueWatching(getContinueWatching(), cloudItems)
     );
-    completeWatchHistorySync();
+    completeWatchHistorySync({ cloudUserId: userId, cloudEnabled });
   } catch (error) {
     clearWatchHistoryEnrichment();
+    failWatchHistorySync(error, {
+      pendingCount: getPendingWatchHistorySyncCount(),
+      cloudUserId: syncUserId,
+      cloudEnabled,
+    });
     throw error;
   }
 }
@@ -818,15 +826,16 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
 export async function cloudGetLatestWatchHistoryEntry(
   movieSlug: string,
   episodeName: string,
-  episodeSlug?: string
+  episodeSlug?: string,
+  options: { userId?: string } = {}
 ): Promise<ContinueWatchingItem | null> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !movieSlug || !episodeName) return null;
+  const userId = await resolveCloudUserId(options);
+  if (!userId || !movieSlug || !episodeName) return null;
 
   let query = supabase
     .from("watch_history")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .eq("movie_slug", movieSlug);
 
   if (episodeSlug) {
@@ -840,7 +849,7 @@ export async function cloudGetLatestWatchHistoryEntry(
     const fallbackQuery = supabase
       .from("watch_history")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("movie_slug", movieSlug)
       .eq(episodeSlug ? "episode_slug" : "episode_name", episodeSlug || episodeName);
     const fallback = await fallbackQuery.order("updated_at", { ascending: false }).limit(5);
@@ -853,29 +862,29 @@ export async function cloudGetLatestWatchHistoryEntry(
   return mapCloudWatchRecord(data[0] as CloudWatchRecord);
 }
 
-export async function startWatchHistoryRealtimeSync(): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user?.id) {
+export async function startWatchHistoryRealtimeSync(userId?: string): Promise<void> {
+  const resolvedUserId = await resolveCloudUserId({ userId });
+  if (!resolvedUserId) {
     stopWatchHistoryRealtimeSync();
     return;
   }
 
-  if (watchHistoryRealtimeChannel && watchHistoryRealtimeUserId === user.id) {
+  if (watchHistoryRealtimeChannel && watchHistoryRealtimeUserId === resolvedUserId) {
     return;
   }
 
   stopWatchHistoryRealtimeSync();
-  watchHistoryRealtimeUserId = user.id;
+  watchHistoryRealtimeUserId = resolvedUserId;
 
   const channel = supabase
-    .channel(`watch_history_realtime_${user.id}`)
+    .channel(`watch_history_realtime_${resolvedUserId}`)
     .on(
       "postgres_changes",
       {
         event: "*",
         schema: "public",
         table: "watch_history",
-        filter: `user_id=eq.${user.id}`,
+        filter: `user_id=eq.${resolvedUserId}`,
       },
       () => {
         scheduleRealtimeWatchHistoryPull();
@@ -908,13 +917,13 @@ export function stopWatchHistoryRealtimeSync(): void {
 
 /** Remove a specific watch-history entry */
 export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  const userId = await resolveCloudUserId();
+  if (!userId) {
     return;
   }
 
   enqueueWatchHistoryDelete(movieSlug, episodeName, episodeSlug);
-  await syncWatchHistoryWithCloud();
+  await syncWatchHistoryWithCloud({ userId });
   setContinueWatching(
     getContinueWatching().filter((item) => !(
       item.movieSlug === movieSlug &&
@@ -979,35 +988,35 @@ async function deleteFavorite(userId: string, movieSlug: string): Promise<void> 
 }
 
 export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !movie.slug) return;
+  const userId = await resolveCloudUserId();
+  if (!userId || !movie.slug) return;
 
   enqueueFavoriteAdd(movie);
   if (resolveLibrarySyncMode() === "cloud-authoritative") {
-    await syncFavoritesWithCloud({ mode: "cloud-authoritative" });
+    await syncFavoritesWithCloud({ mode: "cloud-authoritative", userId });
   }
 }
 
 export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !movieSlug) {
+  const userId = await resolveCloudUserId();
+  if (!userId || !movieSlug) {
     return;
   }
 
   enqueueFavoriteRemove(movieSlug);
   if (resolveLibrarySyncMode() === "cloud-authoritative") {
-    await syncFavoritesWithCloud({ mode: "cloud-authoritative" });
+    await syncFavoritesWithCloud({ mode: "cloud-authoritative", userId });
   }
 }
 
-export async function cloudGetFavorites(): Promise<Movie[]> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return [];
+export async function cloudGetFavorites(options: { userId?: string } = {}): Promise<Movie[]> {
+  const userId = await resolveCloudUserId(options);
+  if (!userId) return [];
 
   const { data, error } = await supabase
     .from("favorites")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(80);
 
@@ -1017,9 +1026,8 @@ export async function cloudGetFavorites(): Promise<Movie[]> {
 }
 
 export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): Promise<void> {
-  void options;
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  const userId = await resolveCloudUserId(options);
+  if (!userId) return;
 
   let pendingOps = readFavoritePendingOps();
   if (pendingOps.length > 0) {
@@ -1027,9 +1035,9 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
     for (const op of pendingOps) {
       try {
         if (op.type === "add-favorite") {
-          await pushFavorite(user.id, op.movie);
+          await pushFavorite(userId, op.movie);
         } else {
-          await deleteFavorite(user.id, op.movieSlug);
+          await deleteFavorite(userId, op.movieSlug);
         }
       } catch {
         remainingOps.push(op);
@@ -1044,21 +1052,39 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
     throw new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud.");
   }
 
-  const cloudItems = await cloudGetFavorites();
+  const cloudItems = await cloudGetFavorites({ userId });
   setFavorites(cloudItems);
 }
 
 export async function migrateGuestLibraryToAccount(userId: string): Promise<void> {
   if (!userId) return;
 
+  let watchHistoryImported = false;
   if (!hasCompletedGuestImport(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId)) {
     const guestItems = readScopedStorageValueForUser<ContinueWatchingItem[]>(CONTINUE_STORAGE_KEY, null, []);
     if (Array.isArray(guestItems) && guestItems.length > 0) {
       const mergedHistory = mergeContinueWatching(getContinueWatching(), guestItems);
       setContinueWatching(mergedHistory);
-      await Promise.allSettled(mergedHistory.map((item) => pushWatchHistoryEntry(userId, item)));
+      mergedHistory.forEach((item) => {
+        enqueueWatchHistoryUpsert(normalizeWatchHistoryItem(item));
+      });
+      markWatchHistorySyncPending({
+        pendingCount: getPendingWatchHistorySyncCount(),
+        cloudUserId: userId,
+        cloudEnabled: getWatchHistorySyncCloudEnabled(),
+      });
+      try {
+        await syncWatchHistoryWithCloud({ mode: "local-first", userId });
+        watchHistoryImported = true;
+      } catch {
+        watchHistoryImported = false;
+      }
+    } else {
+      watchHistoryImported = true;
     }
-    markGuestImportCompleted(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId);
+    if (watchHistoryImported) {
+      markGuestImportCompleted(WATCH_HISTORY_GUEST_IMPORT_DOMAIN, userId);
+    }
   }
 
   if (!hasCompletedGuestImport(FAVORITES_GUEST_IMPORT_DOMAIN, userId)) {
@@ -1079,20 +1105,21 @@ export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): P
   const { includeUserSettings = true } = options;
   const mode = resolveLibrarySyncMode(options.mode);
   const watchHistoryMode = resolveWatchHistorySyncMode(options.mode);
-  const { data: { user } } = await supabase.auth.getUser();
+  const userId = await resolveCloudUserId(options);
+  if (!userId) return;
 
   const results = await Promise.allSettled([
-    syncWatchHistoryWithCloud({ mode: watchHistoryMode }),
-    syncFavoritesWithCloud({ mode }),
-    user && includeUserSettings ? syncUserSettings(user.id, { mode }) : Promise.resolve(),
-    syncNotificationPrefsWithCloud(),
-    syncWatchlistsWithCloud({ mode }),
+    syncWatchHistoryWithCloud({ mode: watchHistoryMode, userId }),
+    syncFavoritesWithCloud({ mode, userId }),
+    userId && includeUserSettings ? syncUserSettings(userId, { mode }) : Promise.resolve(),
+    syncNotificationPrefsWithCloud({ userId }),
+    syncWatchlistsWithCloud({ mode, userId }),
   ]);
 
   const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (rejected.length > 0) {
     registerOperationFailure("cloud-sync", rejected[0].reason);
-    return;
+    throw rejected[0].reason;
   }
 
   registerOperationRecovery("cloud-sync");

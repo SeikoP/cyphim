@@ -13,10 +13,13 @@ const {
   fromSpy,
   state,
 } = vi.hoisted(() => {
+  const makeCloudWatchlistId = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
   const state = {
     cloudWatchlists: [] as Array<Record<string, unknown>>,
     cloudItems: [] as Array<Record<string, unknown>>,
     failCreateWatchlist: false,
+    failItemUpsert: false,
+    nextWatchlistIndex: 1,
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
@@ -46,7 +49,7 @@ const {
                 return { data: null, error: new Error("create failed") };
               }
               const created = {
-                id: `cloud-${state.cloudWatchlists.length + 1}`,
+                id: makeCloudWatchlistId(state.nextWatchlistIndex++),
                 user_id: payload.user_id,
                 name: payload.name,
                 description: payload.description,
@@ -117,6 +120,9 @@ const {
           })),
         })),
         upsert: vi.fn(async (payload: Record<string, unknown>) => {
+          if (state.failItemUpsert) {
+            return { error: new Error("item upsert failed") };
+          }
           const next = {
             id: `${payload.watchlist_id}-${payload.movie_slug}`,
             watchlist_id: payload.watchlist_id,
@@ -222,6 +228,8 @@ describe("watchlists sync", () => {
     state.cloudWatchlists = [];
     state.cloudItems = [];
     state.failCreateWatchlist = false;
+    state.failItemUpsert = false;
+    state.nextWatchlistIndex = 1;
     authGetUserSpy.mockClear();
     fromSpy.mockClear();
   });
@@ -242,7 +250,7 @@ describe("watchlists sync", () => {
     expect(state.cloudItems.find((item) => item.movie_slug === MOVIE.slug)?.current_episode).toBe("Tập 47");
 
     const syncedWatchlist = getLocalWatchlistsState().watchlists.find((item) => item.name === "Đêm phim");
-    expect(syncedWatchlist?.id.startsWith("cloud-")).toBe(true);
+    expect(syncedWatchlist?.id).toMatch(/^00000000-0000-4000-8000-\d{12}$/);
 
     await removeMovieFromWatchlist(syncedWatchlist!.id, MOVIE.slug);
     await syncWatchlistsWithCloud();
@@ -251,6 +259,46 @@ describe("watchlists sync", () => {
     await cloudDeleteWatchlist(syncedWatchlist!.id);
     await syncWatchlistsWithCloud();
     expect(state.cloudWatchlists.some((item) => item.name === "Đêm phim")).toBe(false);
+  });
+
+  it("maps the default system watchlist to a cloud uuid before syncing items", async () => {
+    const defaultWatchlist = getLocalWatchlistsState().watchlists.find((item) => item.name === "Yêu thích");
+    expect(defaultWatchlist?.id.startsWith("local-favorites-")).toBe(true);
+
+    await addMovieToWatchlist(defaultWatchlist!.id, MOVIE);
+    await syncWatchlistsWithCloud();
+
+    const cloudDefault = state.cloudWatchlists.find((item) => item.name === "Yêu thích");
+    expect(cloudDefault?.id).toMatch(/^00000000-0000-4000-8000-\d{12}$/);
+    expect(state.cloudItems.find((item) => item.movie_slug === MOVIE.slug)?.watchlist_id).toBe(cloudDefault?.id);
+
+    const localDefault = getLocalWatchlistsState().watchlists.find((item) => item.name === "Yêu thích");
+    expect(localDefault?.id).toBe(cloudDefault?.id);
+  });
+
+  it("keeps a remapped pending item and reports the cloud detail when item sync fails", async () => {
+    const defaultWatchlist = getLocalWatchlistsState().watchlists.find((item) => item.name === "Yêu thích");
+    state.failItemUpsert = true;
+
+    await addMovieToWatchlist(defaultWatchlist!.id, MOVIE);
+
+    await expect(syncWatchlistsWithCloud()).rejects.toThrow(
+      "Không thể đồng bộ toàn bộ watchlist lên cloud: item upsert failed",
+    );
+
+    const pendingAfterFailure = JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]");
+    const cloudDefault = state.cloudWatchlists.find((item) => item.name === "Yêu thích");
+    expect(pendingAfterFailure).toEqual([
+      expect.objectContaining({
+        type: "add-movie",
+        watchlistId: cloudDefault?.id,
+        movie_slug: MOVIE.slug,
+      }),
+    ]);
+
+    state.failItemUpsert = false;
+    await syncWatchlistsWithCloud();
+    expect(JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]")).toHaveLength(0);
   });
 
   it("updates metadata and order for custom watchlists", async () => {

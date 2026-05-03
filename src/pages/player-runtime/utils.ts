@@ -34,6 +34,8 @@ export interface PlaybackRouteState {
   episodeName: string;
   episodeSlug: string;
   serverName: string;
+  completedResume: boolean;
+  forceResume: boolean;
   origin: AndroidNavigationOrigin | null;
 }
 
@@ -55,6 +57,8 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     episodeName: searchParams.get("episodeName") || "tap-1",
     episodeSlug: searchParams.get("episodeSlug") || "",
     serverName: searchParams.get("serverName") || "",
+    completedResume: searchParams.get("completed") === "1",
+    forceResume: searchParams.get("resumeMode") === "force",
     origin: readAndroidOriginFromSearchParams(searchParams),
   };
 }

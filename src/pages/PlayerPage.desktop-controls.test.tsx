@@ -163,6 +163,10 @@ describe("PlayerPage desktop controls", () => {
   });
 
   it("renders the Android-inspired desktop control rail", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      seekFlash: { side: "right", label: "+10s", key: 1 },
+    });
+
     render(
       <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
         <PlayerPage />
@@ -176,6 +180,52 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByLabelText("Thanh tua video").className).toContain("cp-player-progress-desktop-modern");
     expect(screen.getByText("Phim A")).toBeTruthy();
+    expect(screen.queryByText("+10s")).toBeNull();
+  });
+
+  it("keeps the desktop options panel focused on episode, server, and quality controls", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      sidebarOpen: true,
+      qualityOptions: [
+        { height: 720, bitrate: 2_000_000 },
+        { height: 1080, bitrate: 4_000_000 },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
+    expect(screen.queryByText("Đang phát")).toBeNull();
+  });
+
+  it("hides transient desktop playback recovery messages without hiding real errors", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      playerError: "Đường truyền tạm chậm, đang thử khôi phục phát.",
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText("Đường truyền tạm chậm, đang thử khôi phục phát.")).toBeNull();
+
+    runtimeMock.value = createPlaybackRuntimeMock({
+      playerError: "Lỗi phát video: nguồn không còn khả dụng.",
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Lỗi phát video: nguồn không còn khả dụng.")).toBeTruthy();
   });
 
   it("routes hover boundary events into the runtime handlers", () => {

@@ -1,5 +1,6 @@
 import { MovieCard } from "./MovieCard";
 import { decodeUnicode, getPosterUrl } from "../services/api";
+import { isContinueCompleted } from "../services/continue-progress";
 import { getMovieStatusMeta } from "../services/movie-status";
 import type { ContinueWatchingItem } from "../services/library";
 import type { Movie, WatchlistItem } from "../types/movie";
@@ -53,6 +54,7 @@ export function WatchlistMovieCard({
   const statusMeta = getMovieStatusMeta(entry.item.current_episode || entry.item.episode_current || "", movie.total_episodes);
   const isListView = viewMode === "list";
   const isBrowseCard = workspaceMode === "browse";
+  const completedContinue = entry.continueItem ? isContinueCompleted(entry.continueItem) : false;
 
   if (isBrowseCard) {
     return <MovieCard movie={movie} />;
@@ -95,7 +97,9 @@ export function WatchlistMovieCard({
                 {entry.hasNewEpisode && entry.latestEpisodeLabel
                   ? `Có ${entry.latestEpisodeLabel} mới để bắt kịp.`
                   : entry.continueItem
-                    ? `Đang xem dở, ${resumeLabel.toLowerCase()}.`
+                    ? completedContinue
+                      ? "Tập gần nhất đã hoàn thành."
+                      : `Đang xem dở, ${resumeLabel.toLowerCase()}.`
                     : "Đã lưu trong danh sách và sẵn sàng mở lại."}
               </p>
             ) : null}

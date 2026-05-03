@@ -10,9 +10,14 @@ const state = vi.hoisted(() => ({
   user: { id: "user-1" } as { id: string } | null,
   items: [] as ContinueWatchingItem[],
   syncStatus: {
-    phase: "synced" as "idle" | "synced" | "enriching",
-    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+    phase: "synced" as "idle" | "pending" | "syncing" | "synced" | "enriching" | "error",
+    lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime() as number | null,
+    lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime() as number | null,
+    lastError: null as string | null,
+    pendingCount: 0,
     enrichingKeys: [] as string[],
+    cloudUserId: "user-1" as string | null,
+    cloudEnabled: true,
   },
   recovery: [] as Array<{ operation: "cloud-sync"; failures: number; lastError: string | null; lastFailureAt: number | null; lastRecoveredAt: number | null }>,
   runtime: {
@@ -54,7 +59,10 @@ vi.mock("../services/api", () => ({
 
 vi.mock("../services/cloud", () => ({
   cloudRemoveWatchHistory: vi.fn(),
-  syncCloudLibrary: vi.fn(() => new Promise(() => {})),
+}));
+
+vi.mock("../services/cloud-sync-scheduler", () => ({
+  syncCloudLibraryWhenStale: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock("../services/text", () => ({
@@ -95,7 +103,12 @@ describe("HistoryPage sync badges", () => {
     state.syncStatus = {
       phase: "synced",
       lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastError: null,
+      pendingCount: 0,
       enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
     };
     state.recovery = [];
     state.runtime = {
@@ -120,7 +133,12 @@ describe("HistoryPage sync badges", () => {
     state.syncStatus = {
       phase: "enriching",
       lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastError: null,
+      pendingCount: 0,
       enrichingKeys: ["nguoi-phan-xu__Tập 1"],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
     };
 
     render(
@@ -160,5 +178,70 @@ describe("HistoryPage sync badges", () => {
     );
 
     expect(screen.getByText("Chỉ lưu trên thiết bị này")).toBeTruthy();
+  });
+
+  it("shows pending watch-history DB writes", () => {
+    state.syncStatus = {
+      phase: "pending",
+      lastSuccessfulSyncAt: null,
+      lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastError: null,
+      pendingCount: 2,
+      enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
+    };
+
+    render(
+      <MemoryRouter>
+        <HistoryPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("2 mục chờ ghi DB")).toBeTruthy();
+  });
+
+  it("keeps the synced badge stable for transient pending writes after a successful sync", () => {
+    state.syncStatus = {
+      phase: "pending",
+      lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastAttemptAt: new Date("2026-04-28T11:00:10.000Z").getTime(),
+      lastError: null,
+      pendingCount: 1,
+      enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
+    };
+
+    render(
+      <MemoryRouter>
+        <HistoryPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
+    expect(screen.queryByText("1 mục chờ ghi DB")).toBeNull();
+  });
+
+  it("shows the last watch-history sync error", () => {
+    state.syncStatus = {
+      phase: "error",
+      lastSuccessfulSyncAt: null,
+      lastAttemptAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
+      lastError: "new row violates row-level security policy",
+      pendingCount: 1,
+      enrichingKeys: [],
+      cloudUserId: "user-1",
+      cloudEnabled: true,
+    };
+
+    render(
+      <MemoryRouter>
+        <HistoryPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Lỗi đồng bộ lịch sử")).toBeTruthy();
+    expect(screen.getByText("new row violates row-level security policy")).toBeTruthy();
   });
 });
