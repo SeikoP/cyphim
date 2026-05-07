@@ -23,6 +23,8 @@ function createPlaybackRuntimeMock() {
       resolvedMediaUrl: "",
       isResolvingSource: false,
       episodeMetadataStatus: "ready",
+      resumeResolutionStatus: "ready",
+      effectiveResumeAt: 0,
       availableServers: [
         {
           name: "VIP",
@@ -248,6 +250,56 @@ describe("PlayerPage Android native playback", () => {
     expect(document.querySelector("video")).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
     expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
+  });
+
+  it("waits for resume resolution before auto-launching native playback", () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.resumeResolutionStatus = "pending";
+    runtimeMock.playback.state.effectiveResumeAt = 420;
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 12,
+      duration: 100,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Đang khôi phục vị trí xem gần nhất.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Đang khôi phục..." }) as HTMLButtonElement).disabled).toBe(true);
+    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
+  });
+
+  it("passes the resolved resume position to Android native playback", async () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.effectiveResumeAt = 420;
+    runtimeMock.playback.state.playbackTime = 0;
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 430,
+      duration: 1200,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(runtimeMock.launchNativePlayer).toHaveBeenCalledTimes(1));
+    expect(runtimeMock.launchNativePlayer).toHaveBeenCalledWith(
+      expect.objectContaining({ resumeAt: 420 }),
+      expect.any(Object),
+    );
   });
 
   it("persists native checkpoints with the launched episode metadata", async () => {

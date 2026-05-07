@@ -128,10 +128,12 @@ function buildEpisodePlayerLink(input: {
   }
   if (typeof input.resumeAt === "number" && input.resumeAt > 0) {
     params.set("resumeAt", String(input.resumeAt));
+    params.set("resumeMode", "force");
   }
   if (input.completed) {
     params.set("completed", "1");
     params.set("resumeAt", "0");
+    params.delete("resumeMode");
   }
 
   return `/player?${params.toString()}`;

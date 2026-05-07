@@ -12,6 +12,7 @@ const {
   upsertContinueWatchingSpy,
   setContinueWatchingSpy,
   mergeContinueWatchingSpy,
+  getMovieDetailSpy,
   state,
 } = vi.hoisted(() => {
   const state = {
@@ -31,6 +32,9 @@ const {
   const upsertContinueWatchingSpy = vi.fn();
   const setContinueWatchingSpy = vi.fn();
   const mergeContinueWatchingSpy = vi.fn((localItems: ContinueWatchingItem[], cloudItems: ContinueWatchingItem[]) => [...localItems, ...cloudItems]);
+  const getMovieDetailSpy = vi.fn<() => Promise<unknown>>(async () => {
+    throw new Error("detail unavailable");
+  });
 
   const fromSpy = vi.fn((table: string) => {
     if (table !== "watch_history") {
@@ -81,6 +85,7 @@ const {
     upsertContinueWatchingSpy,
     setContinueWatchingSpy,
     mergeContinueWatchingSpy,
+    getMovieDetailSpy,
     state,
   };
 });
@@ -97,6 +102,10 @@ vi.mock("../lib/supabase", () => ({
 vi.mock("../runtime/recovery/operation-recovery", () => ({
   registerOperationFailure: vi.fn(),
   registerOperationRecovery: vi.fn(),
+}));
+
+vi.mock("./api", () => ({
+  getMovieDetail: getMovieDetailSpy,
 }));
 
 vi.mock("./library", () => ({
@@ -131,6 +140,8 @@ describe("cloud watch history sync", () => {
     upsertContinueWatchingSpy.mockClear();
     setContinueWatchingSpy.mockClear();
     mergeContinueWatchingSpy.mockClear();
+    getMovieDetailSpy.mockClear();
+    getMovieDetailSpy.mockRejectedValue(new Error("detail unavailable"));
     state.cloudItems = [];
     state.deleteShouldFail = false;
     state.selectError = null;
@@ -263,6 +274,75 @@ describe("cloud watch history sync", () => {
       { forceKeep: undefined },
     );
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("enriches sparse watch history payloads before pushing to cloud", async () => {
+    getMovieDetailSpy.mockResolvedValueOnce({
+      movie: {
+        slug: "movie-sparse",
+        name: "Movie Sparse",
+        origin_name: "Sparse Origin",
+        original_name: "Sparse Original",
+        poster_url: "poster-sparse.jpg",
+        thumb_url: "thumb-sparse.jpg",
+        current_episode: "Tập 3",
+        episode_current: "3/12",
+        year: 2025,
+      },
+      episodes: [
+        {
+          server_name: "VIP",
+          server_data: [
+            {
+              name: "Tập 3",
+              slug: "tap-3",
+              link_embed: "https://embed.example/tap-3",
+              link_m3u8: "https://stream.example/tap-3.m3u8",
+            },
+          ],
+        },
+      ],
+    });
+
+    await cloudUpsertWatchHistory({
+      movieSlug: "movie-sparse",
+      movieName: "movie-sparse",
+      posterUrl: "",
+      episodeName: "Tập 3",
+      episodeSlug: "tap-3",
+      currentTime: 420,
+      resumeTime: 420,
+      duration: 1800,
+      updatedAt: 1000,
+    });
+
+    const upsertPayload = upsertSpy.mock.calls[0][0] as Record<string, unknown>;
+    expect(getMovieDetailSpy).toHaveBeenCalledWith("movie-sparse");
+    expect(upsertPayload.movie_name).toBe("Movie Sparse");
+    expect(upsertPayload.poster_url).toBe("poster-sparse.jpg");
+    expect(upsertPayload.thumb_url).toBe("thumb-sparse.jpg");
+    expect(upsertPayload.origin_name).toBe("Sparse Origin");
+    expect(upsertPayload.m3u8_url).toBe("https://stream.example/tap-3.m3u8");
+    expect(upsertPayload.embed_url).toBe("https://embed.example/tap-3");
+  });
+
+  it("does not enrich watch history when payload already has metadata and a source", async () => {
+    await cloudUpsertWatchHistory({
+      movieSlug: "movie-rich",
+      movieName: "Movie Rich",
+      posterUrl: "poster-rich.jpg",
+      thumbUrl: "thumb-rich.jpg",
+      originName: "Rich Origin",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      m3u8Url: "https://stream.example/rich.m3u8",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1800,
+      updatedAt: 1000,
+    });
+
+    expect(getMovieDetailSpy).not.toHaveBeenCalled();
   });
 
   it("surfaces watch history schema errors instead of falling back to legacy reads", async () => {
@@ -405,6 +485,79 @@ describe("cloud watch history sync", () => {
     expect(mergeContinueWatchingSpy).not.toHaveBeenCalled();
     expect(setContinueWatchingSpy).toHaveBeenCalledWith([
       expect.objectContaining({ movieSlug: "movie-same", episodeName: "Tập 3" }),
+    ]);
+  });
+
+  it("hydrates sparse authoritative cloud records with richer local metadata for the same episode", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-same",
+        movieName: "Movie Same",
+        posterUrl: "poster-local.jpg",
+        thumbUrl: "thumb-local.jpg",
+        originName: "Movie Same Origin",
+        currentEpisode: "Tập 6",
+        episodeCurrent: "6/12",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        embedUrl: "https://embed.local/tap-3",
+        m3u8Url: "https://stream.local/tap-3.m3u8",
+        mediaUrl: "asset://tap-3.mp4",
+        mpegtsUrl: "asset://tap-3.ts",
+        currentTime: 420,
+        resumeTime: 420,
+        duration: 1800,
+        progressSource: "direct",
+        subtitleLangUsed: "vi",
+        qualityWatched: "1080p",
+        updatedAt: Date.parse("2026-04-28T09:59:00.000Z"),
+      },
+    ];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-same",
+        movie_name: "Movie Same",
+        poster_url: "",
+        thumb_url: "",
+        origin_name: "",
+        current_episode: "",
+        episode_current: "",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        episode_key: "tap-3",
+        embed_url: "",
+        m3u8_url: "",
+        media_url: "",
+        mpegts_url: "",
+        current_time_seconds: 780,
+        resume_time_seconds: 780,
+        duration_seconds: 0,
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(mergeContinueWatchingSpy).not.toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-same",
+        episodeName: "Tập 3",
+        currentTime: 780,
+        resumeTime: 780,
+        duration: 1800,
+        posterUrl: "poster-local.jpg",
+        thumbUrl: "thumb-local.jpg",
+        originName: "Movie Same Origin",
+        currentEpisode: "Tập 6",
+        episodeCurrent: "6/12",
+        embedUrl: "https://embed.local/tap-3",
+        m3u8Url: "https://stream.local/tap-3.m3u8",
+        mediaUrl: "asset://tap-3.mp4",
+        mpegtsUrl: "asset://tap-3.ts",
+        subtitleLangUsed: "vi",
+        qualityWatched: "1080p",
+      }),
     ]);
   });
 

@@ -3,6 +3,7 @@ import { registerOperationFailure, registerOperationRecovery } from "../runtime/
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie } from "../types/movie";
+import { getMovieDetail } from "./api";
 import { resolveCloudUserId } from "./cloud-session";
 import {
   CONTINUE_STORAGE_KEY,
@@ -385,10 +386,48 @@ function pickPreferredNumber(...values: Array<number | null | undefined>): numbe
   return undefined;
 }
 
-function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatchingItem {
+function hasWatchHistorySnapshotGaps(item: ContinueWatchingItem): boolean {
+  return !item.posterUrl ||
+    !item.thumbUrl ||
+    !item.originName ||
+    !(item.embedUrl || item.m3u8Url || item.mediaUrl || item.mpegtsUrl);
+}
+
+async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<ContinueWatchingItem> {
+  if (!item.movieSlug || !hasWatchHistorySnapshotGaps(item)) return item;
+
+  try {
+    const detail = await getMovieDetail(item.movieSlug);
+    const preferredExistingMovieName = item.movieName && item.movieName !== item.movieSlug ? item.movieName : "";
+    const matchedEpisode = detail.episodes
+      .flatMap((server) => Array.isArray(server.items) ? server.items : Array.isArray(server.server_data) ? server.server_data : [])
+      .find((episode) => (
+        (item.episodeSlug && episode.slug === item.episodeSlug) ||
+        episode.name === item.episodeName
+      ));
+
+    return {
+      ...item,
+      movieName: pickPreferredText(preferredExistingMovieName, detail.movie?.name, detail.movie?.origin_name, item.movieSlug),
+      posterUrl: pickPreferredText(item.posterUrl, detail.movie?.poster_url, detail.movie?.thumb_url),
+      thumbUrl: pickPreferredText(item.thumbUrl, detail.movie?.thumb_url, detail.movie?.poster_url),
+      originName: pickPreferredText(item.originName, detail.movie?.origin_name, detail.movie?.original_name),
+      year: pickPreferredNumber(item.year, detail.movie?.year),
+      currentEpisode: pickPreferredText(item.currentEpisode, detail.movie?.current_episode),
+      episodeCurrent: pickPreferredText(item.episodeCurrent, detail.movie?.episode_current),
+      episodeSlug: pickPreferredText(item.episodeSlug, matchedEpisode?.slug),
+      embedUrl: pickPreferredText(item.embedUrl, matchedEpisode?.link_embed, matchedEpisode?.embed),
+      m3u8Url: pickPreferredText(item.m3u8Url, matchedEpisode?.link_m3u8, matchedEpisode?.m3u8),
+    };
+  } catch {
+    return item;
+  }
+}
+
+async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<ContinueWatchingItem> {
   const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
   const episodeKey = item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
-  return {
+  const snapshot = {
     ...existing,
     ...item,
     movieName: pickPreferredText(item.movieName, existing?.movieName, item.movieSlug),
@@ -414,6 +453,8 @@ function buildWatchHistorySnapshot(item: ContinueWatchingItem): ContinueWatching
     completedAt: item.completedAt || existing?.completedAt,
     updatedAt: item.updatedAt || existing?.updatedAt || Date.now(),
   };
+
+  return enrichWatchHistorySnapshot(snapshot);
 }
 
 function buildFavoriteSnapshot(movie: Movie): Movie {
@@ -537,14 +578,72 @@ function shouldKeepAuthoritativeLocalWatchUpsert(
   return (localItem.updatedAt || 0) > (cloudItem.updatedAt || 0);
 }
 
+function hydrateAuthoritativeCloudItemFromLocal(
+  cloudItem: ContinueWatchingItem,
+  localItem: ContinueWatchingItem
+): ContinueWatchingItem {
+  return {
+    ...localItem,
+    ...cloudItem,
+    posterUrl: cloudItem.posterUrl || localItem.posterUrl || "",
+    thumbUrl: cloudItem.thumbUrl || localItem.thumbUrl || "",
+    originName: cloudItem.originName || localItem.originName || "",
+    year: cloudItem.year || localItem.year,
+    currentEpisode: cloudItem.currentEpisode || localItem.currentEpisode || "",
+    episodeCurrent: cloudItem.episodeCurrent || localItem.episodeCurrent || "",
+    movieName: cloudItem.movieName || localItem.movieName || cloudItem.movieSlug,
+    episodeKey: cloudItem.episodeKey || localItem.episodeKey || resolveContinueEpisodeKey(cloudItem.episodeName, cloudItem.episodeSlug),
+    episodeSlug: cloudItem.episodeSlug || localItem.episodeSlug,
+    embedUrl: cloudItem.embedUrl || localItem.embedUrl,
+    m3u8Url: cloudItem.m3u8Url || localItem.m3u8Url,
+    mediaUrl: cloudItem.mediaUrl || localItem.mediaUrl,
+    mpegtsUrl: cloudItem.mpegtsUrl || localItem.mpegtsUrl,
+    currentTime: cloudItem.currentTime,
+    resumeTime: Math.max(cloudItem.resumeTime ?? 0, cloudItem.currentTime),
+    duration: Math.max(cloudItem.duration, localItem.duration),
+    progressSource: cloudItem.progressSource || localItem.progressSource,
+    subtitleLangUsed: cloudItem.subtitleLangUsed || localItem.subtitleLangUsed,
+    qualityWatched: cloudItem.qualityWatched || localItem.qualityWatched,
+    deviceName: cloudItem.deviceName || localItem.deviceName,
+    deviceId: cloudItem.deviceId || localItem.deviceId,
+    sessionId: cloudItem.sessionId || localItem.sessionId,
+    progressVersion: Math.max(cloudItem.progressVersion ?? 0, localItem.progressVersion ?? 0) || undefined,
+    lastCheckpointAt: Math.max(cloudItem.lastCheckpointAt ?? 0, localItem.lastCheckpointAt ?? 0) || undefined,
+    completedAt: cloudItem.completedAt || localItem.completedAt,
+    updatedAt: Math.max(cloudItem.updatedAt || 0, localItem.updatedAt || 0),
+  };
+}
+
+function hydrateAuthoritativeCloudWatchHistory(
+  cloudItems: ContinueWatchingItem[],
+  localItems: ContinueWatchingItem[]
+): ContinueWatchingItem[] {
+  if (cloudItems.length === 0 || localItems.length === 0) return cloudItems;
+
+  const latestLocalByEpisode = new Map<string, ContinueWatchingItem>();
+  for (const item of localItems) {
+    const key = getWatchHistoryOpKey(item);
+    const existing = latestLocalByEpisode.get(key);
+    if (!existing || shouldPreferWatchCheckpoint(item, existing)) {
+      latestLocalByEpisode.set(key, item);
+    }
+  }
+
+  return cloudItems.map((cloudItem) => {
+    const localItem = latestLocalByEpisode.get(getWatchHistoryOpKey(cloudItem));
+    return localItem ? hydrateAuthoritativeCloudItemFromLocal(cloudItem, localItem) : cloudItem;
+  });
+}
+
 function mergeCloudAuthoritativeWatchHistory(
   cloudItems: ContinueWatchingItem[],
   localUpserts: ContinueWatchingItem[]
 ): ContinueWatchingItem[] {
-  const protectedLocalItems = selectAuthoritativeLocalWatchUpserts(localUpserts, cloudItems);
+  const hydratedCloudItems = hydrateAuthoritativeCloudWatchHistory(cloudItems, getContinueWatching());
+  const protectedLocalItems = selectAuthoritativeLocalWatchUpserts(localUpserts, hydratedCloudItems);
   return protectedLocalItems.length > 0
-    ? mergeContinueWatching(protectedLocalItems, cloudItems)
-    : cloudItems;
+    ? mergeContinueWatching(protectedLocalItems, hydratedCloudItems)
+    : hydratedCloudItems;
 }
 
 async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
@@ -591,7 +690,7 @@ function getRuntimeDeviceName(): string {
 
 async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
-    const snapshot = buildWatchHistorySnapshot(item);
+    const snapshot = await buildWatchHistorySnapshot(item);
     const payload = {
       user_id: userId,
       movie_slug: snapshot.movieSlug,
