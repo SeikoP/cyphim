@@ -3556,6 +3556,207 @@ select optgroup {
     color: rgba(254, 205, 211, 0.94);
   }
 
+  .cp-history-movie-card {
+    overflow: hidden;
+    border-radius: 1.35rem;
+    border: 1px solid rgba(255, 255, 255, 0.065);
+    background:
+      linear-gradient(180deg, rgba(17, 22, 32, 0.82), rgba(9, 13, 21, 0.92)),
+      rgba(255, 255, 255, 0.03);
+    box-shadow: 0 18px 42px -34px rgba(0, 0, 0, 0.82);
+  }
+
+  .cp-history-movie-card__body {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem;
+  }
+
+  .cp-history-movie-card__poster {
+    align-self: start;
+    border-radius: 1rem;
+  }
+
+  .cp-history-movie-card__main {
+    min-width: 0;
+    display: grid;
+    gap: 0.8rem;
+  }
+
+  .cp-history-movie-card__top {
+    display: grid;
+    min-width: 0;
+    gap: 0.7rem;
+  }
+
+  .cp-history-movie-card__title {
+    display: -webkit-box;
+    overflow: hidden;
+    color: #fff;
+    font-size: 1.02rem;
+    font-weight: 780;
+    line-height: 1.18;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .cp-history-movie-card__date {
+    margin-top: 0.22rem;
+    color: rgba(148, 163, 184, 0.92);
+    font-size: 0.68rem;
+  }
+
+  .cp-history-movie-card__actions {
+    align-self: start;
+  }
+
+  .cp-history-movie-card__summary {
+    display: grid;
+    width: 100%;
+    gap: 0.7rem;
+    border-radius: 1rem;
+    padding: 0.15rem;
+    text-align: left;
+    transition: background-color 160ms ease;
+  }
+
+  .cp-history-movie-card__summary:hover {
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .cp-history-movie-card__chips,
+  .cp-history-movie-card__episode-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+  }
+
+  .cp-history-movie-card__progress-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.75rem;
+    color: rgba(148, 163, 184, 0.95);
+    font-size: 0.72rem;
+  }
+
+  .cp-history-movie-card__progress-head span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-history-movie-card__progress-head strong {
+    color: #fff7ed;
+    font-weight: 820;
+  }
+
+  .cp-history-movie-card__episodes {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 0.95rem 1rem 1rem;
+  }
+
+  .cp-history-episode-panel {
+    border-radius: 1.05rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(2, 6, 23, 0.3);
+    padding: 0.85rem;
+  }
+
+  .cp-history-episode-panel__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-bottom: 0.75rem;
+  }
+
+  .cp-history-episode-panel__count {
+    flex: 0 0 auto;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.04);
+    padding: 0.28rem 0.62rem;
+    color: rgba(203, 213, 225, 0.96);
+    font-size: 0.72rem;
+    font-weight: 720;
+  }
+
+  .cp-history-episode-panel__scroller {
+    margin-top: 0.85rem;
+    max-height: min(58vh, 620px);
+    overflow-y: auto;
+    padding-right: 0.2rem;
+  }
+
+  @media (min-width: 640px) {
+    .cp-history-movie-card__body {
+      grid-template-columns: 96px minmax(0, 1fr);
+      padding: 1.1rem;
+    }
+
+    .cp-history-movie-card__top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
+  }
+
+  .cp-history-movie-card--android {
+    border-radius: 1.05rem;
+    background:
+      linear-gradient(180deg, rgba(16, 21, 31, 0.88), rgba(7, 10, 17, 0.96)),
+      rgba(255, 255, 255, 0.025);
+    box-shadow: 0 14px 28px -24px rgba(0, 0, 0, 0.86);
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__body {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 0.78rem;
+    padding: 0.78rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__poster {
+    border-radius: 0.82rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__main {
+    gap: 0.62rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__title {
+    font-size: 0.92rem;
+    line-height: 1.16;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__date {
+    font-size: 0.64rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__summary {
+    gap: 0.56rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__progress-head {
+    gap: 0.5rem;
+    font-size: 0.68rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__episodes {
+    padding: 0.72rem;
+  }
+
+  .cp-history-movie-card--android .cp-history-episode-panel {
+    border-radius: 0.9rem;
+    padding: 0.72rem;
+  }
+
   .cp-catalog-session-card {
     border-radius: 1.2rem;
     border: 1px solid rgba(255, 255, 255, 0.08);

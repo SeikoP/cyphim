@@ -112,7 +112,12 @@ vi.mock("./api", () => ({
 
 vi.mock("./library", () => ({
   getContinueWatching: () => state.localItems,
-  findContinueWatchingItem: vi.fn(() => null),
+  findContinueWatchingItem: vi.fn((movieSlug: string, episodeName: string, episodeSlug?: string) => (
+    state.localItems.find((item) => (
+      item.movieSlug === movieSlug &&
+      (episodeSlug ? item.episodeSlug === episodeSlug : item.episodeName === episodeName)
+    )) || null
+  )),
   resolveContinueEpisodeKey: (episodeName: string, episodeSlug?: string) => episodeSlug || episodeName,
   upsertContinueWatching: upsertContinueWatchingSpy,
   setContinueWatching: setContinueWatchingSpy,
@@ -346,6 +351,39 @@ describe("cloud watch history sync", () => {
     expect(upsertPayload.resume_time_seconds).toBe(315);
     expect(upsertPayload.duration_seconds).toBe(0);
     expect(upsertPayload.updated_at).toEqual(expect.any(String));
+  });
+
+  it("keeps an existing Android duration when a later checkpoint omits duration", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-android",
+        movieName: "Movie Android",
+        posterUrl: "poster-android.jpg",
+        episodeName: "Tập 8",
+        episodeSlug: "tap-8",
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 1800,
+        updatedAt: 1000,
+      },
+    ];
+
+    await cloudUpsertWatchHistory({
+      movieSlug: "movie-android",
+      movieName: "Movie Android",
+      posterUrl: "poster-android.jpg",
+      episodeName: "Tập 8",
+      episodeSlug: "tap-8",
+      currentTime: 315,
+      resumeTime: 315,
+      duration: 0,
+      updatedAt: 2000,
+    });
+
+    const upsertPayload = upsertSpy.mock.calls[0][0] as Record<string, unknown>;
+    expect(upsertPayload.current_time_seconds).toBe(315);
+    expect(upsertPayload.resume_time_seconds).toBe(315);
+    expect(upsertPayload.duration_seconds).toBe(1800);
   });
 
   it("does not enrich watch history when payload already has metadata and a source", async () => {

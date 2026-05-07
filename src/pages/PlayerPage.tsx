@@ -14,30 +14,26 @@ import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
-import { clearActiveWatchProgressSession } from "../services/cloud";
 import { mediaRuntime } from "../runtime";
 import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
-import type { ContinueWatchingItem } from "../services/library";
-import {
-  createWatchProgressCheckpointState,
-  createWatchProgressWriterSessionId,
-  persistWatchProgressCheckpoint,
-  resetWatchProgressCheckpointState,
-  type WatchProgressPersistResult,
-} from "../services/watch-progress";
+import { createWatchProgressWriterSessionId, type WatchProgressPersistResult } from "../services/watch-progress";
 import { formatEpisodeLabel } from "../services/text";
 import { decodeUnicode } from "../services/api";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import type { RuntimeNativePlayerCheckpoint, RuntimeNativePlayerEpisodeTarget, RuntimeStreamKind } from "../runtime/api/types";
+import type { RuntimeNativePlayerEpisodeTarget, RuntimeStreamKind } from "../runtime/api/types";
+import {
+  clearNativeProgressSession,
+  createNativeProgressTrackingState,
+  persistNativePlaybackProgress as persistNativePlaybackProgressCheckpoint,
+  resetNativeProgressTrackingState,
+  type NativeWatchSession,
+} from "./player-runtime/native-progress";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
 import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
-type NativeWatchSession = Omit<ContinueWatchingItem, "currentTime" | "resumeTime" | "duration" | "updatedAt"> & {
-  allowProgressReset?: boolean;
-};
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
   return kind === "hls" || kind === "media" || kind === "mpegts";
@@ -80,9 +76,7 @@ export function PlayerPage() {
   const nativeLaunchInFlightRef = useRef("");
   const completedResumePromptKeyRef = useRef("");
   const nativeActiveWatchSessionRef = useRef<NativeWatchSession | null>(null);
-  const nativeProgressStateRef = useRef(createWatchProgressCheckpointState());
-  const nativeLastKnownDurationRef = useRef(0);
-  const nativeLastCheckpointRef = useRef<{ position: number; duration: number } | null>(null);
+  const nativeProgressTrackingRef = useRef(createNativeProgressTrackingState());
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
@@ -328,60 +322,18 @@ export function PlayerPage() {
     settings.subtitle_lang,
   ]);
 
-  const buildNativeWatchItem = useCallback((session: NativeWatchSession, currentTime: number, duration: number): ContinueWatchingItem => {
-    const safeCurrentTime = Math.max(0, currentTime, nativeProgressStateRef.current.highestResumePosition);
-    const safeDuration = Math.max(0, duration, nativeLastKnownDurationRef.current);
-    if (safeDuration > 0) {
-      nativeLastKnownDurationRef.current = safeDuration;
-    }
-
-    return {
-      ...session,
-      currentTime: safeCurrentTime,
-      resumeTime: safeCurrentTime,
-      duration: safeDuration,
-      updatedAt: Date.now(),
-    };
-  }, []);
-
   const resetNativeProgressTracking = useCallback((session?: NativeWatchSession | null) => {
-    if (session?.sessionId) {
-      clearActiveWatchProgressSession(session.sessionId);
-    }
-    resetWatchProgressCheckpointState(nativeProgressStateRef.current);
-    nativeLastKnownDurationRef.current = 0;
-    nativeLastCheckpointRef.current = null;
+    clearNativeProgressSession(session);
+    resetNativeProgressTrackingState(nativeProgressTrackingRef.current);
   }, []);
 
   const persistNativePlaybackProgress = useCallback(async (
-    checkpoint: Pick<RuntimeNativePlayerCheckpoint, "position" | "duration" | "ended"> & Partial<Pick<RuntimeNativePlayerCheckpoint, "reason">>,
+    checkpoint: Parameters<typeof persistNativePlaybackProgressCheckpoint>[0],
     options?: { force?: boolean },
     session = nativeActiveWatchSessionRef.current
   ): Promise<WatchProgressPersistResult | null> => {
-    if (!session) return null;
-    const checkpointPosition = Math.max(0, checkpoint.position, nativeProgressStateRef.current.lastLocalPosition || 0);
-    const checkpointDuration = Math.max(0, checkpoint.duration, nativeLastKnownDurationRef.current);
-    if (checkpointPosition > 0 || checkpointDuration > 0) {
-      nativeLastCheckpointRef.current = {
-        position: checkpointPosition,
-        duration: checkpointDuration,
-      };
-    }
-    if (checkpoint.reason === "close" || checkpoint.reason === "ended" || checkpoint.reason === "error") {
-      return null;
-    }
-    const shouldForceFlush = options?.force || checkpoint.reason === "pause";
-
-    const item = buildNativeWatchItem(session, checkpointPosition, checkpointDuration);
-
-    return persistWatchProgressCheckpoint(item, nativeProgressStateRef.current, {
-      force: shouldForceFlush,
-      forceCloud: shouldForceFlush,
-      forceKeep: shouldForceFlush && !checkpoint.ended,
-      sessionId: item.sessionId,
-      allowProgressReset: Boolean(session.allowProgressReset) && nativeProgressStateRef.current.lastLocalSaveAt <= 0,
-    });
-  }, [buildNativeWatchItem]);
+    return persistNativePlaybackProgressCheckpoint(checkpoint, nativeProgressTrackingRef.current, session, options);
+  }, []);
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -469,7 +421,7 @@ export function PlayerPage() {
       routeState.resumeAt || 0,
       effectiveResumeAt || 0,
       playbackTime || 0,
-      nativeProgressStateRef.current.lastLocalPosition || 0
+      nativeProgressTrackingRef.current.checkpointState.lastLocalPosition || 0
     );
     const nativeWatchSession = buildNativeWatchSession(launchResumeAt);
     nativeActiveWatchSessionRef.current = nativeWatchSession;
@@ -495,6 +447,13 @@ export function PlayerPage() {
     }, {
       onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint, undefined, nativeWatchSession),
     }).then(async (result) => {
+      const reconciledFinalCheckpoint = {
+        position: Math.max(result.position, nativeProgressTrackingRef.current.lastCheckpoint?.position ?? 0),
+        duration: Math.max(result.duration, nativeProgressTrackingRef.current.lastCheckpoint?.duration ?? 0),
+        ended: result.ended || result.status === "ended",
+      };
+      const finalProgressResult = await persistNativePlaybackProgress(reconciledFinalCheckpoint, { force: true }, nativeWatchSession);
+
       if (result.requestedAction === "next" && nativeNextEpisode && currentServer) {
         const target = currentServer.items[currentEpisodeIndex + 1];
         if (target) {
@@ -525,13 +484,6 @@ export function PlayerPage() {
           return;
         }
       }
-
-      const reconciledFinalCheckpoint = {
-        position: Math.max(result.position, nativeLastCheckpointRef.current?.position ?? 0),
-        duration: Math.max(result.duration, nativeLastCheckpointRef.current?.duration ?? 0),
-        ended: result.ended || result.status === "ended",
-      };
-      const finalProgressResult = await persistNativePlaybackProgress(reconciledFinalCheckpoint, { force: true }, nativeWatchSession);
 
       setNativeDismissedKey(androidNativeLaunchKey);
       if (finalProgressResult?.attemptedCloud && !finalProgressResult.cloudSynced) {
