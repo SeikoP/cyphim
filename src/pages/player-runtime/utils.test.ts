@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlaybackRouteState, resolveFullscreenOrientationModeFromEnvironment } from "./utils";
+import { createPlaybackRouteState, pickNewestProgress, resolveFullscreenOrientationModeFromEnvironment } from "./utils";
 
 describe("player runtime utils", () => {
   it("prefers explicit screen orientation when available", () => {
@@ -67,5 +67,31 @@ describe("player runtime utils", () => {
 
     expect(routeState.resumeAt).toBe(154);
     expect(routeState.forceResume).toBe(true);
+  });
+
+  it("prefers the higher resume checkpoint over a slightly newer stale timestamp", () => {
+    const picked = pickNewestProgress(0, {
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 4",
+      episodeSlug: "tap-4",
+      currentTime: 280,
+      resumeTime: 280,
+      duration: 1200,
+      updatedAt: Date.parse("2026-05-07T10:00:00.000Z"),
+    }, {
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 4",
+      episodeSlug: "tap-4",
+      currentTime: 251,
+      resumeTime: 251,
+      duration: 1200,
+      updatedAt: Date.parse("2026-05-07T10:00:05.000Z"),
+    });
+
+    expect(picked?.resumeTime).toBe(280);
   });
 });

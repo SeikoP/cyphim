@@ -4,6 +4,14 @@ import type { PlayerServer } from "../../../domain/media/playback-sources";
 import type { EpisodeItem } from "../../../types/movie";
 import type { PlayerKind, QualityOption } from "../../../pages/player-runtime/types";
 import { IconDownload } from "./PlayerIcons";
+import {
+  ANDROID_EPISODE_RANGE_SIZE,
+  ANDROID_EPISODE_WINDOW_SIZE,
+  ANDROID_LARGE_EPISODE_THRESHOLD,
+  buildEpisodeRanges,
+  clampEpisodeWindowStart,
+  getEpisodeWindowStartForIndex,
+} from "./episode-window";
 
 const EPISODE_PAGE_SIZE = 100;
 
@@ -69,18 +77,40 @@ export function PlayerOptionsPanel({
     return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
   }, [currentServer, episodeName, episodeSlug]);
   const [episodePageIndex, setEpisodePageIndex] = useState(() => getEpisodePageIndex(currentEpisodeIndex));
-  const episodePageCount = currentServer ? Math.ceil(currentServer.items.length / EPISODE_PAGE_SIZE) : 0;
+  const totalEpisodes = currentServer?.items.length ?? 0;
+  const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(() => (
+    getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE)
+  ));
+  const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState(() => (
+    currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : ""
+  ));
+  const episodePageCount = currentServer ? Math.ceil(totalEpisodes / EPISODE_PAGE_SIZE) : 0;
   const shouldPageEpisodes = episodePageCount > 1;
-  const visibleEpisodeStart = shouldPageEpisodes ? episodePageIndex * EPISODE_PAGE_SIZE : 0;
+  const shouldUseAndroidWindowing = isAndroidCompact && totalEpisodes >= ANDROID_LARGE_EPISODE_THRESHOLD;
+  const visibleEpisodeStart = shouldUseAndroidWindowing
+    ? clampEpisodeWindowStart(totalEpisodes, ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeWindowStart)
+    : shouldPageEpisodes
+      ? episodePageIndex * EPISODE_PAGE_SIZE
+      : 0;
   const visibleEpisodeItems = useMemo(() => {
     if (!currentServer) return [];
+    if (shouldUseAndroidWindowing) {
+      return currentServer.items.slice(visibleEpisodeStart, visibleEpisodeStart + ANDROID_EPISODE_WINDOW_SIZE);
+    }
     if (!shouldPageEpisodes) return currentServer.items;
     return currentServer.items.slice(visibleEpisodeStart, visibleEpisodeStart + EPISODE_PAGE_SIZE);
-  }, [currentServer, shouldPageEpisodes, visibleEpisodeStart]);
+  }, [currentServer, shouldPageEpisodes, shouldUseAndroidWindowing, visibleEpisodeStart]);
+  const activeAndroidWindowEnd = Math.min(totalEpisodes, visibleEpisodeStart + ANDROID_EPISODE_WINDOW_SIZE);
+  const androidEpisodeRanges = useMemo(
+    () => shouldUseAndroidWindowing ? buildEpisodeRanges(totalEpisodes, ANDROID_EPISODE_RANGE_SIZE) : [],
+    [shouldUseAndroidWindowing, totalEpisodes]
+  );
 
   useEffect(() => {
     setEpisodePageIndex(getEpisodePageIndex(currentEpisodeIndex));
-  }, [currentEpisodeIndex, currentServer?.name]);
+    setAndroidEpisodeWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE));
+    setAndroidEpisodeJumpInput(currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : "");
+  }, [currentEpisodeIndex, currentServer?.name, totalEpisodes]);
 
   const handleServerChange = (serverName: string) => {
     onChangeServer(serverName);
@@ -93,6 +123,13 @@ export function PlayerOptionsPanel({
   const handleJumpToEpisode = (episode: EpisodeItem, serverName: string) => {
     onJumpToEpisode(episode, serverName);
     if (isAndroidCompact) onCloseSheet();
+  };
+  const handleAndroidEpisodeJump = () => {
+    const parsed = Number(androidEpisodeJumpInput);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const clampedEpisodeNumber = Math.min(totalEpisodes, Math.max(1, Math.floor(parsed)));
+    setAndroidEpisodeWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, clampedEpisodeNumber - 1, ANDROID_EPISODE_WINDOW_SIZE));
+    setAndroidEpisodeJumpInput(String(clampedEpisodeNumber));
   };
   const canUseDownloadAction = canOpenCurrentOfflineItem || canDownloadCurrentEpisode;
   const downloadActionLabel = canOpenCurrentOfflineItem
@@ -195,7 +232,74 @@ export function PlayerOptionsPanel({
           </div>
           {currentServer && (
             <>
-              {shouldPageEpisodes && (
+              {shouldUseAndroidWindowing ? (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-0 flex-1">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={totalEpisodes}
+                        value={androidEpisodeJumpInput}
+                        onChange={(event) => setAndroidEpisodeJumpInput(event.target.value)}
+                        className="cp-input h-11 w-full"
+                        placeholder={`1 - ${totalEpisodes}`}
+                        aria-label="Nhảy tới tập"
+                      />
+                    </label>
+                    <button type="button" onClick={handleAndroidEpisodeJump} className="cp-btn cp-btn-primary min-h-11 px-4 text-sm">
+                      Đi tới
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span>
+                      Cửa sổ tập {visibleEpisodeStart + 1}-{activeAndroidWindowEnd} / {totalEpisodes}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAndroidEpisodeWindowStart((current) => clampEpisodeWindowStart(
+                          totalEpisodes,
+                          ANDROID_EPISODE_WINDOW_SIZE,
+                          current - ANDROID_EPISODE_WINDOW_SIZE
+                        ))}
+                        disabled={visibleEpisodeStart <= 0}
+                        className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                      >
+                        Trước
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAndroidEpisodeWindowStart((current) => clampEpisodeWindowStart(
+                          totalEpisodes,
+                          ANDROID_EPISODE_WINDOW_SIZE,
+                          current + ANDROID_EPISODE_WINDOW_SIZE
+                        ))}
+                        disabled={activeAndroidWindowEnd >= totalEpisodes}
+                        className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                      >
+                        Sau
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {androidEpisodeRanges.map((range) => {
+                      const active = visibleEpisodeStart >= range.start && visibleEpisodeStart < range.end;
+                      return (
+                        <button
+                          key={`${currentServer.name}-range-${range.start}-${range.end}`}
+                          type="button"
+                          onClick={() => setAndroidEpisodeWindowStart(range.start)}
+                          className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+                        >
+                          {range.start + 1}-{range.end}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : shouldPageEpisodes && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
                   <label htmlFor="cp-episode-range" className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                     Cụm tập

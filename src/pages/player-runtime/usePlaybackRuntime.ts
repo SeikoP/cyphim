@@ -864,7 +864,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     async function resolveLatestResume() {
       const localItem = findContinueWatchingItem(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug);
       const localLatestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, null);
-      if (localLatestItem && !isAndroidCompact) {
+      if (localLatestItem) {
         ready = true;
         applyResolvedItem(localLatestItem, "ready");
       } else {
@@ -897,7 +897,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         window.clearTimeout(timeoutId);
       }
     };
-  }, [isAndroidCompact, resumeController, resumeSeed, routeState, setSessionState, shouldResolveStoredResumeForRoute]);
+  }, [resumeController, resumeSeed, routeState, setSessionState, shouldResolveStoredResumeForRoute]);
 
   useEffect(() => {
     let cancelled = false;

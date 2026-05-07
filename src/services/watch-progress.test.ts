@@ -86,6 +86,40 @@ describe("watch progress checkpoint persistence", () => {
     expect(resolved).toBe(true);
   });
 
+  it("does not suppress a forced cloud flush while a previous cloud write is still in flight", async () => {
+    const state = createWatchProgressCheckpointState();
+    let resolveFirstCloudWrite: () => void = () => {};
+    recordWatchProgressMock.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      resolveFirstCloudWrite = resolve;
+    }));
+
+    const firstWrite = persistWatchProgressCheckpoint(createItem(42), state, {
+      now: 1000,
+      sessionId: "session-test",
+    });
+    await Promise.resolve();
+
+    const pauseWrite = persistWatchProgressCheckpoint(createItem(45), state, {
+      force: true,
+      forceCloud: true,
+      forceKeep: true,
+      now: 1200,
+      sessionId: "session-test",
+    });
+
+    expect(recordWatchProgressMock).toHaveBeenCalledTimes(2);
+    expect(recordWatchProgressMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        currentTime: 45,
+        resumeTime: 45,
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "session-test" },
+    );
+
+    resolveFirstCloudWrite();
+    await Promise.all([firstWrite, pauseWrite]);
+  });
+
   it("resets checkpoint throttle state between player sessions", async () => {
     const state = createWatchProgressCheckpointState();
 

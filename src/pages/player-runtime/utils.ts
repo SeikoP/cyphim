@@ -137,7 +137,10 @@ export function pickNewestProgress(
   }
 
   return candidates.sort((left, right) => {
+    const leftResume = left.resumeTime ?? left.currentTime;
+    const rightResume = right.resumeTime ?? right.currentTime;
+    if (Math.abs(leftResume - rightResume) > 5) return rightResume - leftResume;
     if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt;
-    return (right.resumeTime ?? right.currentTime) - (left.resumeTime ?? left.currentTime);
+    return rightResume - leftResume;
   })[0];
 }

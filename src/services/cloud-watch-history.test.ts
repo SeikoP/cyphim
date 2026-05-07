@@ -861,6 +861,50 @@ describe("cloud watch history sync", () => {
     ]);
   });
 
+  it("keeps a newer local checkpoint for the same episode during authoritative cloud hydration", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 780,
+        resumeTime: 780,
+        duration: 1800,
+        sessionId: "android-session",
+        updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+      },
+    ];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-local",
+        movie_name: "Movie Local",
+        poster_url: "poster-cloud.jpg",
+        episode_name: "Tập 3",
+        episode_slug: "tap-3",
+        episode_key: "tap-3",
+        current_time_seconds: 120,
+        resume_time_seconds: 120,
+        duration_seconds: 1800,
+        session_id: "desktop-session",
+        last_checkpoint_at: "2026-04-28T10:01:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-local",
+        episodeName: "Tập 3",
+        currentTime: 780,
+        resumeTime: 780,
+        sessionId: "android-session",
+      }),
+    ]);
+  });
+
   it("keeps an active local checkpoint when another session has a lower cloud checkpoint", async () => {
     const activeLocalItem: ContinueWatchingItem = {
       movieSlug: "movie-local",

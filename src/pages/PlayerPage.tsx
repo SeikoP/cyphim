@@ -244,17 +244,7 @@ export function PlayerPage() {
     if (!candidate || (!candidate.link_embed && !candidate.link_m3u8)) return null;
     return candidate;
   }, [currentEpisodeIndex, currentServer]);
-  const androidInlineEpisodeItems = useMemo(() => {
-    if (!currentServer) return [];
-    const items = currentServer.items;
-    if (items.length <= 18) return items;
-    const safeIndex = currentEpisodeIndex >= 0 ? currentEpisodeIndex : 0;
-    const start = Math.max(0, safeIndex - 5);
-    const end = Math.min(items.length, start + 12);
-    const normalizedStart = Math.max(0, end - 12);
-    return items.slice(normalizedStart, end);
-  }, [currentEpisodeIndex, currentServer]);
-  const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > androidInlineEpisodeItems.length);
+  const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > 18);
   const androidNativeDirectSource = useMemo((): { kind: RuntimeStreamKind; url: string } | null => {
     if (!isAndroidTauriDevice) return null;
     if (resolvedM3u8Url) return { kind: "hls", url: resolvedM3u8Url };
@@ -377,13 +367,14 @@ export function PlayerPage() {
     if (checkpoint.reason === "close" || checkpoint.reason === "ended" || checkpoint.reason === "error") {
       return null;
     }
+    const shouldForceFlush = options?.force || checkpoint.reason === "pause";
 
     const item = buildNativeWatchItem(session, checkpointPosition, checkpointDuration);
 
     return persistWatchProgressCheckpoint(item, nativeProgressStateRef.current, {
-      force: options?.force,
-      forceCloud: options?.force,
-      forceKeep: options?.force && !checkpoint.ended,
+      force: shouldForceFlush,
+      forceCloud: shouldForceFlush,
+      forceKeep: shouldForceFlush && !checkpoint.ended,
       sessionId: item.sessionId,
       allowProgressReset: Boolean(session.allowProgressReset) && nativeProgressStateRef.current.lastLocalSaveAt <= 0,
     });
@@ -1076,7 +1067,7 @@ export function PlayerPage() {
             currentEpisodeIndex={currentEpisodeIndex}
             currentEpisodeName={episodeName}
             currentEpisodeSlug={episodeSlug}
-            episodes={androidInlineEpisodeItems}
+            episodes={currentServer.items}
             shouldShowAllEpisodesEntry={shouldShowAllEpisodesEntry}
             onOpenAllEpisodes={openSidebarSheet}
             onJumpToEpisode={jumpToEpisode}

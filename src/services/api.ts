@@ -459,9 +459,11 @@ export function rankSearchResults(movies: Movie[], keyword: string): Movie[] {
 export async function getCategoryMovies(
   type: "the-loai" | "quoc-gia",
   slug: string,
-  page: number
+  page: number,
+  filters?: OPhimBrowseFilters
 ): Promise<PaginatedResponse<Movie>> {
-  const path = `/v1/api/${type}/${slug}?page=${page}`;
+  const params = appendBrowseFilters(new URLSearchParams({ page: String(page) }), filters);
+  const path = `/v1/api/${type}/${slug}?${params.toString()}`;
   const payload = await requestOphim<Record<string, unknown>>(path);
   return parseOphimList(payload, page);
 }

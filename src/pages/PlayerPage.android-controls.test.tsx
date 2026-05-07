@@ -8,7 +8,17 @@ const runtimeMock = vi.hoisted(() => ({
   value: null as null | ReturnType<typeof createPlaybackRuntimeMock>,
 }));
 
+function createEpisodeItems(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `Tập ${index + 1}`,
+    slug: `tap-${index + 1}`,
+    link_embed: `https://embed.example/${index + 1}`,
+    link_m3u8: `https://stream.example/${index + 1}.m3u8`,
+  }));
+}
+
 function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
+  const defaultEpisodes = createEpisodeItems(2);
   return {
     state: {
       playerError: null,
@@ -20,10 +30,7 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       availableServers: [
         {
           name: "VIP",
-          items: [
-            { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
-            { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" },
-          ],
+          items: defaultEpisodes,
         },
       ],
       resolvedServerName: "VIP",
@@ -57,10 +64,7 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
     videoRef: { current: null },
     currentServer: {
       name: "VIP",
-      items: [
-        { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
-        { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" },
-      ],
+      items: defaultEpisodes,
     },
     currentQualityLabel: "auto",
     currentSourceLabel: "M3U8",
@@ -247,5 +251,56 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
     expect(screen.queryByText("Điều khiển nhanh")).toBeNull();
     expect(screen.queryByText("Hẹn giờ tắt")).toBeNull();
+  });
+
+  it("renders a large-episode navigator inline on Android and jumps to the correct window", () => {
+    const manyEpisodes = createEpisodeItems(130);
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isFullscreen: false,
+      availableServers: [{ name: "VIP", items: manyEpisodes }],
+    });
+    runtimeMock.value.currentServer = { name: "VIP", items: manyEpisodes };
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%2055&episodeSlug=tap-55&serverName=VIP&m3u8Url=https://stream.example/tap-55.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByLabelText("Nhảy tới tập")).toBeTruthy();
+    expect(screen.getByText("Đang xem cửa sổ tập 46-63")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Nhảy tới tập"), { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đi tới" }));
+
+    expect(screen.getByText("Đang xem cửa sổ tập 111-128")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 120" }));
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: "tap-120", name: "Tập 120" }),
+      "VIP",
+    );
+  });
+
+  it("uses the same large-episode navigator inside the Android options sheet", () => {
+    const manyEpisodes = createEpisodeItems(130);
+    runtimeMock.value = createPlaybackRuntimeMock({
+      sidebarOpen: true,
+      availableServers: [{ name: "VIP", items: manyEpisodes }],
+    });
+    runtimeMock.value.currentServer = { name: "VIP", items: manyEpisodes };
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%2055&episodeSlug=tap-55&serverName=VIP&m3u8Url=https://stream.example/tap-55.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+    expect(screen.getByText("Cửa sổ tập 46-63 / 130")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Nhảy tới tập"), { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đi tới" }));
+
+    expect(screen.getByText("Cửa sổ tập 111-128 / 130")).toBeTruthy();
   });
 });

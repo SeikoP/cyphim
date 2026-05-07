@@ -12,6 +12,7 @@ import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
   getCatalogMovies,
+  getCategoryMovies,
   getPosterUrl,
   getTaxonomyOptions,
   type OPhimBrowseFilters,
@@ -44,8 +45,8 @@ function isValidListType(value: string): value is OPhimListType {
   return value in LIST_TYPE_LABELS;
 }
 
-function getBrowseCacheKey(listType: OPhimListType, page: number, filters: OPhimBrowseFilters): string {
-  return `${BROWSE_CACHE_PREFIX}${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}`;
+function getBrowseCacheKey(listType: OPhimListType, page: number, filters: OPhimBrowseFilters, sourceKey = "catalog"): string {
+  return `${BROWSE_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}`;
 }
 
 function getMovieDisplayYear(movie: Movie): string {
@@ -127,6 +128,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
   const forcedFilters = androidDiscoveryPreset?.forcedFilters;
+  const forcedCategory = forcedFilters?.category ? String(forcedFilters.category) : "";
+  const forcedCountry = forcedFilters?.country ? String(forcedFilters.country) : "";
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
   const { session, patchSession, clearUnlocked } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
@@ -134,10 +137,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     sortField: (searchParams.get("sort_field") as OPhimSortField | null) || "modified.time",
     sortType: (searchParams.get("sort_type") as OPhimSortType | null) || "desc",
     year: forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "",
-    category: forcedFilters?.category || searchParams.get("category") || "",
-    country: forcedFilters?.country || searchParams.get("country") || "",
-    lockedCategory: forcedFilters?.category || "",
-    lockedCountry: forcedFilters?.country || "",
+    category: forcedCategory || searchParams.get("category") || "",
+    country: forcedCountry || searchParams.get("country") || "",
+    lockedCategory: forcedCategory,
+    lockedCountry: forcedCountry,
   });
   const listType: OPhimListType = isAndroidCompact ? session.listType : (androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"));
   const sortField = isAndroidCompact ? session.sortField : ((searchParams.get("sort_field") as OPhimSortField | null) || "modified.time");
@@ -157,6 +160,30 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     }),
     [category, country, sortField, sortType, year]
   );
+  const browseSourceKey = isAndroidCompact && androidDiscoveryPreset?.sourceKind === "category" && forcedCategory
+    ? `category:${forcedCategory}`
+    : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
+      ? `country:${forcedCountry}`
+      : "catalog";
+  const loadBrowseMovies = useCallback(() => {
+    if (browseSourceKey.startsWith("category:")) {
+      return getCategoryMovies("the-loai", forcedCategory, page, {
+        sortField,
+        sortType,
+        year,
+        country,
+      });
+    }
+    if (browseSourceKey.startsWith("country:")) {
+      return getCategoryMovies("quoc-gia", forcedCountry, page, {
+        sortField,
+        sortType,
+        year,
+        category,
+      });
+    }
+    return getCatalogMovies(listType, page, appliedFilters);
+  }, [appliedFilters, browseSourceKey, category, country, forcedCategory, forcedCountry, listType, page, sortField, sortType, year]);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,7 +216,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       setError("");
 
       try {
-        const cacheKey = getBrowseCacheKey(listType, page, appliedFilters);
+        const cacheKey = getBrowseCacheKey(listType, page, appliedFilters, browseSourceKey);
         const cached = readRuntimeCache<{ items: Movie[]; totalPages: number } | null>(cacheKey, BROWSE_CACHE_TTL);
         if (cached) {
           if (!cancelled) {
@@ -200,7 +227,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           return;
         }
 
-        const payload = await getCatalogMovies(listType, page, appliedFilters);
+        const payload = await loadBrowseMovies();
         if (cancelled) return;
         const items = payload.items ?? [];
         const resolvedTotalPages = payload.pagination?.totalPages ?? page;
@@ -226,7 +253,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [appliedFilters, listType, page]);
+  }, [appliedFilters, browseSourceKey, listType, loadBrowseMovies, page]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
@@ -540,8 +567,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return `${pathname}?${next.toString()}`;
   }, [androidDiscoveryPreset, category, country, listType, sortField, sortType, year]);
   const androidTitle = androidDiscoveryPreset?.title || LIST_TYPE_LABELS[listType];
-  const isForcedCategory = Boolean(forcedFilters?.category);
-  const isForcedCountry = Boolean(forcedFilters?.country);
+  const isForcedCategory = Boolean(forcedCategory);
+  const isForcedCountry = Boolean(forcedCountry);
+  const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, browseRootHref));
 
   return (
@@ -1062,7 +1090,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           ariaLabel="Bộ điều khiển duyệt phim"
           onClose={closeMobileSheet}
         >
-            {mobileSheetState === "type" && (
+            {mobileSheetState === "type" && canChangeListType && (
               <div className="space-y-2">
                 {LIST_TYPE_OPTIONS.map(([value, label]) => (
                   <button
@@ -1115,27 +1143,29 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
 
             {mobileSheetState === "filters" && (
               <div className="cp-android-filter-panel">
-                <section className="cp-android-filter-group" aria-label="Loại phim">
-                  <h3>Loại phim</h3>
-                  <div className="cp-android-filter-option-grid">
-                    {LIST_TYPE_OPTIONS.map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => {
-                          patchSession({ listType: value });
-                          navigate(`/danh-sach/${value}`);
-                          const next = new URLSearchParams(searchParams);
-                          next.set("page", "1");
-                          setSearchParams(next, { replace: true });
-                        }}
-                        className={`cp-android-filter-option ${listType === value ? "is-active" : ""}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </section>
+                {canChangeListType && (
+                  <section className="cp-android-filter-group" aria-label="Loại phim">
+                    <h3>Loại phim</h3>
+                    <div className="cp-android-filter-option-grid">
+                      {LIST_TYPE_OPTIONS.map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => {
+                            patchSession({ listType: value });
+                            navigate(`/danh-sach/${value}`);
+                            const next = new URLSearchParams(searchParams);
+                            next.set("page", "1");
+                            setSearchParams(next, { replace: true });
+                          }}
+                          className={`cp-android-filter-option ${listType === value ? "is-active" : ""}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 <section className="cp-android-filter-group" aria-label="Sắp xếp">
                   <h3>Sắp xếp</h3>

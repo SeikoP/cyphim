@@ -1,8 +1,11 @@
 import {
+  checkForAppUpdate,
   installAvailableDesktopUpdate,
+  openAppUpdateReleasePage,
   openAndroidUpdateDownload,
   useAppUpdateStatus,
 } from "../runtime/updates/app-updates";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 
 function formatLastChecked(value: number | null): string {
   if (!value) return "Chưa kiểm tra";
@@ -29,8 +32,12 @@ function getStatusLabel(phase: string): string {
 
 export function AppVersionSection() {
   const updateState = useAppUpdateStatus();
+  const runtimeStatus = useRuntimeStatus();
   const hasUpdate = updateState.phase === "available";
-  const busy = updateState.phase === "downloading" || updateState.phase === "installing";
+  const isChecking = updateState.phase === "checking";
+  const busy = isChecking || updateState.phase === "downloading" || updateState.phase === "installing";
+  const isAndroidDevice = runtimeStatus?.config.device === "android";
+  const hasAndroidDownloadLink = isAndroidDevice && Boolean(updateState.apkUrl || updateState.releaseUrl);
 
   const handleUpdateAction = () => {
     if (updateState.platform === "android") {
@@ -39,6 +46,10 @@ export function AppVersionSection() {
     }
 
     void installAvailableDesktopUpdate();
+  };
+  const handleCheckVersion = () => {
+    if (!runtimeStatus) return;
+    void checkForAppUpdate(runtimeStatus.config);
   };
 
   return (
@@ -65,20 +76,39 @@ export function AppVersionSection() {
         <p className="mt-3 text-sm text-amber-300">{updateState.errorMessage}</p>
       )}
 
-      {(hasUpdate || busy) && (
+      <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={handleUpdateAction}
-          disabled={busy}
-          className="cp-btn cp-btn-primary mt-3 text-sm"
+          onClick={handleCheckVersion}
+          disabled={!runtimeStatus || busy}
+          className="cp-btn cp-btn-ghost text-sm"
         >
-          {updateState.platform === "android"
-            ? "Tải APK mới"
-            : busy
-              ? `Đang xử lý ${updateState.downloadProgress}%`
-              : "Cài bản mới"}
+          {isChecking ? "Đang kiểm tra..." : "Kiểm tra phiên bản"}
         </button>
-      )}
+        {(hasUpdate || (updateState.platform !== "android" && busy)) && (
+          <button
+            type="button"
+            onClick={handleUpdateAction}
+            disabled={busy}
+            className="cp-btn cp-btn-primary text-sm"
+          >
+            {updateState.platform === "android"
+              ? "Tải APK mới"
+              : busy
+                ? `Đang xử lý ${updateState.downloadProgress}%`
+                : "Cài bản mới"}
+          </button>
+        )}
+        {hasAndroidDownloadLink && (
+          <button
+            type="button"
+            onClick={() => void openAppUpdateReleasePage()}
+            className="cp-btn cp-btn-ghost text-sm"
+          >
+            {updateState.apkUrl ? "Mở link tải" : "Mở release"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
