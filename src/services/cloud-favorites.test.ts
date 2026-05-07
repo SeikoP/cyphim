@@ -165,6 +165,41 @@ describe("cloud favorites sync", () => {
     expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toHaveLength(1);
   });
 
+  it("does not let a stale pending removal delete a newer cloud favorite", async () => {
+    setCloudFavorites([
+      {
+        movie_slug: "movie-1",
+        movie_name: "Movie 1",
+        origin_name: "",
+        poster_url: "poster-cloud.jpg",
+        thumb_url: "",
+        current_episode: "",
+        episode_current: "",
+        updated_at: "2026-04-28T10:30:00.000Z",
+      },
+    ]);
+    localStorage.setItem(
+      FAVORITES_PENDING_OPS_KEY,
+      JSON.stringify([
+        {
+          type: "remove-favorite",
+          movieSlug: "movie-1",
+          removedAt: "2026-04-28T10:00:00.000Z",
+        },
+      ]),
+    );
+
+    await syncFavoritesWithCloud();
+
+    expect(setFavoritesSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        slug: "movie-1",
+        poster_url: "poster-cloud.jpg",
+      }),
+    ]);
+    expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
   it("flushes a rich favorite snapshot to cloud and hydrates the authoritative record", async () => {
     setLocalFavorites([
       {

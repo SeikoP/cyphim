@@ -17,6 +17,7 @@ const {
   const state = {
     cloudItems: [] as Array<Record<string, unknown>>,
     deleteShouldFail: false,
+    selectError: null as { message: string } | null,
     upsertShouldFail: false,
     localItems: [] as ContinueWatchingItem[],
   };
@@ -50,7 +51,7 @@ const {
 
     const deleteChain: { eq: ReturnType<typeof vi.fn> } = {
       eq: vi.fn((field: string) => {
-        if (field === "episode_name") {
+        if (field === "episode_key") {
           if (state.deleteShouldFail) {
             return Promise.resolve({ error: { message: "delete failed" } });
           }
@@ -65,7 +66,7 @@ const {
       select: vi.fn(() => ({
         eq: vi.fn(() => ({
           order: vi.fn(() => ({
-            limit: vi.fn(async () => ({ data: state.cloudItems, error: null })),
+            limit: vi.fn(async () => ({ data: state.selectError ? null : state.cloudItems, error: state.selectError })),
           })),
         })),
       })),
@@ -112,6 +113,7 @@ vi.mock("./library", () => ({
 
 import {
   clearActiveWatchProgressSession,
+  cloudGetWatchHistory,
   cloudRemoveWatchHistory,
   cloudUpsertWatchHistory,
   recordWatchProgress,
@@ -131,6 +133,7 @@ describe("cloud watch history sync", () => {
     mergeContinueWatchingSpy.mockClear();
     state.cloudItems = [];
     state.deleteShouldFail = false;
+    state.selectError = null;
     state.upsertShouldFail = false;
     state.localItems = [];
     clearActiveWatchProgressSession();
@@ -260,6 +263,12 @@ describe("cloud watch history sync", () => {
       { forceKeep: undefined },
     );
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("surfaces watch history schema errors instead of falling back to legacy reads", async () => {
+    state.selectError = { message: "column watch_history.last_checkpoint_at does not exist" };
+
+    await expect(cloudGetWatchHistory({ userId: "user-1" })).rejects.toEqual(state.selectError);
   });
 
   it("still hydrates cloud history when only pending upserts fail", async () => {

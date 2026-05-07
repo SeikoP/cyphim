@@ -416,4 +416,58 @@ describe("watchlists sync", () => {
     expect(synced.watchlists.some((item) => item.name === "Cloud list")).toBe(true);
     expect(synced.watchlists.some((item) => item.name === "Local only")).toBe(false);
   });
+
+  it("does not let a stale pending watchlist update overwrite newer cloud metadata", async () => {
+    const cloudId = "00000000-0000-4000-8000-000000000123";
+    localStorage.setItem(getScopedStorageKey(WATCHLISTS_KEY), JSON.stringify([
+      {
+        id: cloudId,
+        name: "Local old",
+        description: "old",
+        is_private: false,
+        icon: "L",
+        accent: "ember",
+        sort_order: 1,
+        list_type: "custom",
+        created_at: "2026-04-28T09:00:00.000Z",
+        updated_at: "2026-04-28T09:00:00.000Z",
+      },
+    ]));
+    localStorage.setItem(getScopedStorageKey(WATCHLIST_ITEMS_KEY), JSON.stringify([]));
+    localStorage.setItem(getScopedStorageKey(PENDING_KEY), JSON.stringify([
+      {
+        type: "upsert-watchlist",
+        watchlistId: cloudId,
+        name: "Local old",
+        description: "old",
+        is_private: false,
+        icon: "L",
+        accent: "ember",
+        sort_order: 1,
+        list_type: "custom",
+        updated_at: "2026-04-28T09:00:00.000Z",
+      },
+    ]));
+    state.cloudWatchlists = [
+      {
+        id: cloudId,
+        user_id: "user-1",
+        name: "Cloud newer",
+        description: "new",
+        is_private: true,
+        icon: "C",
+        accent: "ocean",
+        sort_order: 2,
+        list_type: "custom",
+        created_at: "2026-04-28T09:00:00.000Z",
+        updated_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchlistsWithCloud();
+
+    expect(state.cloudWatchlists.find((item) => item.id === cloudId)?.name).toBe("Cloud newer");
+    expect(JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]")).toHaveLength(0);
+    expect(getLocalWatchlistsState().watchlists.find((item) => item.id === cloudId)?.name).toBe("Cloud newer");
+  });
 });
