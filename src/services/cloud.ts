@@ -128,6 +128,50 @@ function formatCloudSyncError(error: unknown, fallback: string): Error {
   return new Error(message);
 }
 
+function sanitizeNonNegativeNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+
+  return fallback;
+}
+
+function sanitizeOptionalTimestamp(value: unknown): number | undefined {
+  const sanitized = sanitizeNonNegativeNumber(value, -1);
+  return sanitized >= 0 ? sanitized : undefined;
+}
+
+function sanitizeWatchHistoryProgressFields(
+  item: Pick<
+    ContinueWatchingItem,
+    "currentTime" | "resumeTime" | "duration" | "updatedAt" | "lastCheckpointAt" | "completedAt" | "progressVersion"
+  >
+): Pick<
+  ContinueWatchingItem,
+  "currentTime" | "resumeTime" | "duration" | "updatedAt" | "lastCheckpointAt" | "completedAt" | "progressVersion"
+> {
+  const currentTime = sanitizeNonNegativeNumber(item.currentTime);
+  const resumeTime = Math.max(currentTime, sanitizeNonNegativeNumber(item.resumeTime, currentTime));
+  const updatedAt = sanitizeNonNegativeNumber(item.updatedAt, Date.now());
+
+  return {
+    currentTime: resumeTime,
+    resumeTime,
+    duration: sanitizeNonNegativeNumber(item.duration),
+    updatedAt,
+    lastCheckpointAt: sanitizeOptionalTimestamp(item.lastCheckpointAt),
+    completedAt: sanitizeOptionalTimestamp(item.completedAt),
+    progressVersion: sanitizeNonNegativeNumber(item.progressVersion),
+  };
+}
+
 function createStableId(prefix: string): string {
   const cryptoApi = typeof crypto !== "undefined" ? crypto : null;
   if (cryptoApi?.randomUUID) return `${prefix}_${cryptoApi.randomUUID()}`;
@@ -164,17 +208,19 @@ function normalizeWatchHistoryItem(item: ContinueWatchingItem, options: { sessio
   const sessionId = item.sessionId || options.sessionId || createWatchProgressSessionId();
   const now = Date.now();
   const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
-  const completedAt = item.completedAt || (isCompletedProgress(item) ? now : undefined);
+  const sanitizedProgress = sanitizeWatchHistoryProgressFields(item);
+  const completedAt = sanitizedProgress.completedAt || (isCompletedProgress(sanitizedProgress) ? now : undefined);
 
   return {
     ...item,
+    ...sanitizedProgress,
     episodeKey,
     deviceId: item.deviceId || getWatchHistoryDeviceId(),
     sessionId,
-    progressVersion: item.progressVersion || getNextProgressVersion(sessionId),
-    lastCheckpointAt: item.lastCheckpointAt || item.updatedAt || now,
+    progressVersion: sanitizedProgress.progressVersion || getNextProgressVersion(sessionId),
+    lastCheckpointAt: sanitizedProgress.lastCheckpointAt || sanitizedProgress.updatedAt || now,
     completedAt,
-    updatedAt: item.updatedAt || now,
+    updatedAt: sanitizedProgress.updatedAt || now,
   };
 }
 
@@ -426,32 +472,36 @@ async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<C
 
 async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<ContinueWatchingItem> {
   const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
-  const episodeKey = item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+  const sanitizedItem = { ...item, ...sanitizeWatchHistoryProgressFields(item) };
+  const sanitizedExisting = existing ? { ...existing, ...sanitizeWatchHistoryProgressFields(existing) } : undefined;
+  const episodeKey = sanitizedItem.episodeKey ||
+    sanitizedExisting?.episodeKey ||
+    resolveContinueEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug);
   const snapshot = {
-    ...existing,
-    ...item,
-    movieName: pickPreferredText(item.movieName, existing?.movieName, item.movieSlug),
-    posterUrl: pickPreferredText(item.posterUrl, existing?.posterUrl),
-    thumbUrl: pickPreferredText(item.thumbUrl, existing?.thumbUrl),
-    originName: pickPreferredText(item.originName, existing?.originName),
-    year: pickPreferredNumber(item.year, existing?.year),
-    currentEpisode: pickPreferredText(item.currentEpisode, existing?.currentEpisode),
-    episodeCurrent: pickPreferredText(item.episodeCurrent, existing?.episodeCurrent),
+    ...sanitizedExisting,
+    ...sanitizedItem,
+    movieName: pickPreferredText(sanitizedItem.movieName, sanitizedExisting?.movieName, sanitizedItem.movieSlug),
+    posterUrl: pickPreferredText(sanitizedItem.posterUrl, sanitizedExisting?.posterUrl),
+    thumbUrl: pickPreferredText(sanitizedItem.thumbUrl, sanitizedExisting?.thumbUrl),
+    originName: pickPreferredText(sanitizedItem.originName, sanitizedExisting?.originName),
+    year: pickPreferredNumber(sanitizedItem.year, sanitizedExisting?.year),
+    currentEpisode: pickPreferredText(sanitizedItem.currentEpisode, sanitizedExisting?.currentEpisode),
+    episodeCurrent: pickPreferredText(sanitizedItem.episodeCurrent, sanitizedExisting?.episodeCurrent),
     episodeKey,
-    episodeSlug: pickPreferredText(item.episodeSlug, existing?.episodeSlug),
-    embedUrl: pickPreferredText(item.embedUrl, existing?.embedUrl),
-    m3u8Url: pickPreferredText(item.m3u8Url, existing?.m3u8Url),
-    mediaUrl: pickPreferredText(item.mediaUrl, existing?.mediaUrl),
-    mpegtsUrl: pickPreferredText(item.mpegtsUrl, existing?.mpegtsUrl),
-    subtitleLangUsed: pickPreferredText(item.subtitleLangUsed, existing?.subtitleLangUsed),
-    qualityWatched: pickPreferredText(item.qualityWatched, existing?.qualityWatched),
-    deviceName: pickPreferredText(item.deviceName, existing?.deviceName, getRuntimeDeviceName()),
-    deviceId: pickPreferredText(item.deviceId, existing?.deviceId, getWatchHistoryDeviceId()),
-    sessionId: pickPreferredText(item.sessionId, existing?.sessionId),
-    progressVersion: Math.max(item.progressVersion ?? 0, existing?.progressVersion ?? 0) || undefined,
-    lastCheckpointAt: Math.max(item.lastCheckpointAt ?? 0, existing?.lastCheckpointAt ?? 0, item.updatedAt || 0) || undefined,
-    completedAt: item.completedAt || existing?.completedAt,
-    updatedAt: item.updatedAt || existing?.updatedAt || Date.now(),
+    episodeSlug: pickPreferredText(sanitizedItem.episodeSlug, sanitizedExisting?.episodeSlug),
+    embedUrl: pickPreferredText(sanitizedItem.embedUrl, sanitizedExisting?.embedUrl),
+    m3u8Url: pickPreferredText(sanitizedItem.m3u8Url, sanitizedExisting?.m3u8Url),
+    mediaUrl: pickPreferredText(sanitizedItem.mediaUrl, sanitizedExisting?.mediaUrl),
+    mpegtsUrl: pickPreferredText(sanitizedItem.mpegtsUrl, sanitizedExisting?.mpegtsUrl),
+    subtitleLangUsed: pickPreferredText(sanitizedItem.subtitleLangUsed, sanitizedExisting?.subtitleLangUsed),
+    qualityWatched: pickPreferredText(sanitizedItem.qualityWatched, sanitizedExisting?.qualityWatched),
+    deviceName: pickPreferredText(sanitizedItem.deviceName, sanitizedExisting?.deviceName, getRuntimeDeviceName()),
+    deviceId: pickPreferredText(sanitizedItem.deviceId, sanitizedExisting?.deviceId, getWatchHistoryDeviceId()),
+    sessionId: pickPreferredText(sanitizedItem.sessionId, sanitizedExisting?.sessionId),
+    progressVersion: Math.max(sanitizedItem.progressVersion ?? 0, sanitizedExisting?.progressVersion ?? 0) || undefined,
+    lastCheckpointAt: Math.max(sanitizedItem.lastCheckpointAt ?? 0, sanitizedExisting?.lastCheckpointAt ?? 0, sanitizedItem.updatedAt || 0) || undefined,
+    completedAt: sanitizedItem.completedAt || sanitizedExisting?.completedAt,
+    updatedAt: sanitizedItem.updatedAt || sanitizedExisting?.updatedAt || Date.now(),
   };
 
   return enrichWatchHistorySnapshot(snapshot);
@@ -691,6 +741,7 @@ function getRuntimeDeviceName(): string {
 async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
     const snapshot = await buildWatchHistorySnapshot(item);
+    const sanitizedProgress = sanitizeWatchHistoryProgressFields(snapshot);
     const payload = {
       user_id: userId,
       movie_slug: snapshot.movieSlug,
@@ -708,19 +759,19 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       m3u8_url: snapshot.m3u8Url || "",
       media_url: snapshot.mediaUrl || "",
       mpegts_url: snapshot.mpegtsUrl || "",
-      current_time_seconds: snapshot.currentTime,
-      resume_time_seconds: snapshot.resumeTime ?? snapshot.currentTime,
-      duration_seconds: snapshot.duration,
+      current_time_seconds: sanitizedProgress.currentTime,
+      resume_time_seconds: sanitizedProgress.resumeTime,
+      duration_seconds: sanitizedProgress.duration,
       progress_source: item.progressSource || "estimated",
       subtitle_lang_used: snapshot.subtitleLangUsed || "",
       quality_watched: snapshot.qualityWatched || "",
       device_name: snapshot.deviceName || getRuntimeDeviceName(),
       device_id: snapshot.deviceId || getWatchHistoryDeviceId(),
       session_id: snapshot.sessionId || "",
-      progress_version: snapshot.progressVersion || 0,
-      last_checkpoint_at: new Date(snapshot.lastCheckpointAt || snapshot.updatedAt || Date.now()).toISOString(),
+      progress_version: sanitizedProgress.progressVersion || 0,
+      last_checkpoint_at: new Date(snapshot.lastCheckpointAt || sanitizedProgress.updatedAt || Date.now()).toISOString(),
       completed_at: snapshot.completedAt ? new Date(snapshot.completedAt).toISOString() : null,
-      updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString(),
+      updated_at: new Date(sanitizedProgress.updatedAt || Date.now()).toISOString(),
     };
 
     const { error } = await supabase.from("watch_history").upsert(payload, { onConflict: "user_id,movie_slug,episode_key" });

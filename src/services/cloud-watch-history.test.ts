@@ -326,6 +326,26 @@ describe("cloud watch history sync", () => {
     expect(upsertPayload.embed_url).toBe("https://embed.example/tap-3");
   });
 
+  it("sanitizes malformed Android watch progress before pushing to cloud", async () => {
+    await cloudUpsertWatchHistory({
+      movieSlug: "movie-android",
+      movieName: "Movie Android",
+      posterUrl: "poster-android.jpg",
+      episodeName: "Tập 8",
+      episodeSlug: "tap-8",
+      currentTime: undefined as unknown as number,
+      resumeTime: 315,
+      duration: undefined as unknown as number,
+      updatedAt: undefined as unknown as number,
+    });
+
+    const upsertPayload = upsertSpy.mock.calls[0][0] as Record<string, unknown>;
+    expect(upsertPayload.current_time_seconds).toBe(315);
+    expect(upsertPayload.resume_time_seconds).toBe(315);
+    expect(upsertPayload.duration_seconds).toBe(0);
+    expect(upsertPayload.updated_at).toEqual(expect.any(String));
+  });
+
   it("does not enrich watch history when payload already has metadata and a source", async () => {
     await cloudUpsertWatchHistory({
       movieSlug: "movie-rich",
