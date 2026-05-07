@@ -90,6 +90,8 @@ export function PlayerPage() {
       resolvedMediaUrl,
       isResolvingSource,
       episodeMetadataStatus,
+      resumeResolutionStatus,
+      effectiveResumeAt,
       availableServers,
       resolvedServerName,
       autoplayCountdown,
@@ -285,7 +287,9 @@ export function PlayerPage() {
   const nativeEpisodeMetadataPending = shouldShowAndroidNativeLauncher &&
     episodeMetadataStatus === "loading" &&
     nativeEpisodeTargets.length === 0;
+  const nativeResumePending = shouldShowAndroidNativeLauncher && resumeResolutionStatus === "pending";
   const shouldUseAndroidNativePlayer = shouldShowAndroidNativeLauncher &&
+    !nativeResumePending &&
     nativeEpisodeTargets.length > 0 &&
     nativeDismissedKey !== androidNativeLaunchKey &&
     nativeFailedKey !== androidNativeLaunchKey &&
@@ -427,6 +431,7 @@ export function PlayerPage() {
 
   const openAndroidNativePlayer = useCallback((options?: { force?: boolean }) => {
     if (!androidNativeDirectSource || !androidNativeLaunchKey) return;
+    if (resumeResolutionStatus === "pending") return;
     if (nativeLaunchInFlightRef.current === androidNativeLaunchKey) return;
     if (!options?.force && nativeLaunchKeyRef.current === androidNativeLaunchKey) return;
 
@@ -452,7 +457,7 @@ export function PlayerPage() {
       sourceKind: androidNativeDirectSource.kind,
       sourceUrl: androidNativeDirectSource.url,
       title: `${decodeUnicode(routeState.movieName || movieSlug)} - ${formattedEpisodeName}`,
-      resumeAt: Math.max(routeState.resumeAt || 0, playbackTime || 0, nativeProgressStateRef.current.lastLocalPosition || 0),
+      resumeAt: Math.max(routeState.resumeAt || 0, effectiveResumeAt || 0, playbackTime || 0, nativeProgressStateRef.current.lastLocalPosition || 0),
       serverName: resolvedServerName || routeState.serverName || "",
       episodes: nativeEpisodeTargets,
       currentEpisodeIndex,
@@ -524,6 +529,7 @@ export function PlayerPage() {
     buildNativeWatchSession,
     currentEpisodeIndex,
     currentServer,
+    effectiveResumeAt,
     formattedEpisodeName,
     jumpToEpisode,
     movieSlug,
@@ -533,6 +539,7 @@ export function PlayerPage() {
     persistNativePlaybackProgress,
     playbackTime,
     resetNativeProgressTracking,
+    resumeResolutionStatus,
     resolvedServerName,
     routeState,
   ]);
@@ -880,7 +887,9 @@ export function PlayerPage() {
                     <div>
                       <p className="cp-player-native-launch__title">{nativePlayerBusy ? "Đang mở trình phát Android" : "Trình phát Android"}</p>
                       <p className="cp-player-native-launch__body">
-                        {nativeEpisodeMetadataPending
+                        {nativeResumePending
+                          ? "Đang khôi phục vị trí xem gần nhất."
+                          : nativeEpisodeMetadataPending
                           ? "Đang tải danh sách tập để mở trình phát Android đầy đủ."
                           : nativePlayerMessage || "Nguồn trực tiếp sẽ phát bằng Media3 để giảm lag trên Android."}
                       </p>
@@ -889,9 +898,9 @@ export function PlayerPage() {
                       type="button"
                       className="cp-btn cp-btn-primary"
                       onClick={() => openAndroidNativePlayer({ force: true })}
-                      disabled={nativePlayerBusy || nativeEpisodeMetadataPending}
+                      disabled={nativePlayerBusy || nativeEpisodeMetadataPending || nativeResumePending}
                     >
-                      {nativeEpisodeMetadataPending ? "Đang tải tập..." : nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
+                      {nativeResumePending ? "Đang khôi phục..." : nativeEpisodeMetadataPending ? "Đang tải tập..." : nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
                     </button>
                   </div>
                 ) : (

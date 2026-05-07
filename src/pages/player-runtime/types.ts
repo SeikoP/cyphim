@@ -9,6 +9,7 @@ export type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 export type TapZone = "left" | "center" | "right";
 export type PlaybackSurfaceMode = "none" | "web" | "native";
 export type EpisodeMetadataStatus = "idle" | "loading" | "ready" | "error";
+export type ResumeResolutionStatus = "idle" | "pending" | "ready";
 
 export interface QualityOption {
   height: number;
@@ -66,6 +67,8 @@ export interface PlaybackRuntimeState {
   resolvedMediaUrl: string;
   isResolvingSource: boolean;
   episodeMetadataStatus: EpisodeMetadataStatus;
+  resumeResolutionStatus: ResumeResolutionStatus;
+  effectiveResumeAt: number;
   availableServers: PlayerServer[];
   resolvedServerName: string;
   autoplayCountdown: number;

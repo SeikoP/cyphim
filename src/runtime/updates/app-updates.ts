@@ -1,3 +1,4 @@
+import packageInfo from "../../../package.json";
 import { isTauri } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import type { AppRuntimeConfig } from "../config/app-config";
@@ -35,6 +36,7 @@ type DesktopUpdate = Awaited<ReturnType<typeof import("@tauri-apps/plugin-update
 const LAST_CHECKED_KEY = "cyphim_app_update_last_checked_v1";
 const ANDROID_MANIFEST_URL = import.meta.env.VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL || "";
 const RELEASE_PAGE_URL = import.meta.env.VITE_CYPHIM_RELEASE_PAGE_URL || "";
+const BUNDLED_APP_VERSION = typeof packageInfo.version === "string" ? packageInfo.version : null;
 const listeners = new Set<UpdateListener>();
 let pendingDesktopUpdate: DesktopUpdate = null;
 let updateCheckStarted = false;
@@ -101,9 +103,23 @@ export function useAppUpdateStatus(): AppUpdateState {
 }
 
 async function getCurrentAppVersion(): Promise<string | null> {
+  if (BUNDLED_APP_VERSION) {
+    return BUNDLED_APP_VERSION;
+  }
+
   if (!isTauri()) return null;
   const { getVersion } = await import("@tauri-apps/api/app");
   return getVersion();
+}
+
+async function openExternalUrl(url: string): Promise<void> {
+  try {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+    return;
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 }
 
 async function checkDesktopUpdate(): Promise<void> {
@@ -286,13 +302,11 @@ export async function openAndroidUpdateDownload(): Promise<void> {
     return;
   }
 
-  const { openUrl } = await import("@tauri-apps/plugin-opener");
-  await openUrl(targetUrl);
+  await openExternalUrl(targetUrl);
 }
 
 export async function openAppUpdateReleasePage(): Promise<void> {
   const targetUrl = currentState.releaseUrl || currentState.apkUrl;
   if (!targetUrl) return;
-  const { openUrl } = await import("@tauri-apps/plugin-opener");
-  await openUrl(targetUrl);
+  await openExternalUrl(targetUrl);
 }

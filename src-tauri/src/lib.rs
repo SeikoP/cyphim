@@ -2409,14 +2409,23 @@ fn native_player_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    std::panic::set_hook(Box::new(|panic_info| {
+        eprintln!("CyPhim Rust panic: {panic_info}");
+    }));
+
+    let builder = tauri::Builder::default()
         .plugin(immersive_mode_plugin())
-        .plugin(native_player_plugin())
+        .plugin(native_player_plugin());
+
+    #[cfg(not(target_os = "android"))]
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             download_video_offline,
             delete_offline_download,

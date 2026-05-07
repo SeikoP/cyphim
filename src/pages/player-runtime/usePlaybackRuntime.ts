@@ -5,6 +5,7 @@ import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
+import { getContinueResumeTime } from "../../services/continue-progress";
 import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection } from "../../domain/media/playback-sources";
 import { formatDuration, formatSignedSeconds } from "../../domain/playback/time";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
@@ -39,8 +40,14 @@ interface UsePlaybackRuntimeOptions {
 }
 
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
+const RESUME_RESOLVE_TIMEOUT_MS = 1200;
 
-const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: boolean, initialResumeAt = routeState.resumeAt): PlaybackRuntimeState => ({
+const createInitialState = (
+  routeState: PlaybackRouteState,
+  isAndroidCompact: boolean,
+  initialResumeAt = routeState.resumeAt,
+  resumeResolutionStatus: PlaybackRuntimeState["resumeResolutionStatus"] = "idle"
+): PlaybackRuntimeState => ({
   phase: "idle",
   startupIssue: null,
   playerError: null,
@@ -50,6 +57,8 @@ const createInitialState = (routeState: PlaybackRouteState, isAndroidCompact: bo
   resolvedMediaUrl: routeState.mediaUrl,
   isResolvingSource: false,
   episodeMetadataStatus: routeState.movieSlug && routeState.movieSlug !== "unknown" ? "loading" : "idle",
+  resumeResolutionStatus,
+  effectiveResumeAt: initialResumeAt > 0 ? initialResumeAt : 0,
   availableServers: [],
   resolvedServerName: routeState.serverName,
   autoplayCountdown: 0,
@@ -88,11 +97,26 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     () => routeState.forceResume ? Math.max(routeState.resumeAt, 0) : resolveResumeSeed(routeState.resumeAt, settings.resume_behavior),
     [routeState.forceResume, routeState.resumeAt, settings.resume_behavior]
   );
+  const shouldResolveStoredResumeForRoute = useMemo(() => (
+    !routeState.forceResume &&
+    !routeState.completedResume &&
+    Boolean(routeState.movieSlug && routeState.movieSlug !== "unknown" && routeState.episodeName) &&
+    shouldResolveStoredResume(settings.resume_behavior)
+  ), [
+    routeState.completedResume,
+    routeState.episodeName,
+    routeState.forceResume,
+    routeState.movieSlug,
+    settings.resume_behavior,
+  ]);
+  const initialResumeResolutionStatus = shouldResolveStoredResumeForRoute && resumeSeed <= 0 ? "pending" : "ready";
   const autoplayCountdownSeconds = useMemo(
     () => resolveAutoplayCountdownSeconds(settings.autoplay_countdown_seconds),
     [settings.autoplay_countdown_seconds]
   );
-  const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(createInitialState(routeState, isAndroidCompact, resumeSeed)));
+  const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(
+    createInitialState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus)
+  ));
   const state = useSessionStoreValue(store);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -766,7 +790,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [setSessionState, showGestureHud]);
 
   useEffect(() => {
-    const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed);
+    const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
     const shouldPreserveFullscreen = document.fullscreenElement === playerContainerRef.current || stateRef.current.isFullscreen;
     const preservedOrientation = stateRef.current.fullscreenOrientationMode;
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
@@ -785,27 +809,27 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     resumeController.reset(resumeSeed);
     switchedServerKeysRef.current.clear();
     startupPlayRequestRef.current = null;
-  }, [isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
+  }, [initialResumeResolutionStatus, isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
 
   useEffect(() => {
-    if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return;
-    if (!shouldResolveStoredResume(settings.resume_behavior)) return;
+    if (!shouldResolveStoredResumeForRoute) {
+      setSessionState({
+        effectiveResumeAt: resumeSeed,
+        resumeResolutionStatus: "ready",
+      });
+      return;
+    }
     let cancelled = false;
+    let ready = false;
+    let timeoutId: number | null = null;
 
-    async function resolveLatestResume() {
-      const localItem = findContinueWatchingItem(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug);
-      const cloudItem = await cloudGetLatestWatchHistoryEntry(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug).catch(() => null);
-      if (cancelled) return;
-
-      const latestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, cloudItem);
-      if (!latestItem) return;
-
-      const nextResume = latestItem.resumeTime ?? latestItem.currentTime;
+    const applyResolvedItem = (latestItem: ContinueWatchingItem | null, status: PlaybackRuntimeState["resumeResolutionStatus"]) => {
+      const nextResume = latestItem ? getContinueResumeTime(latestItem) : resumeSeed;
       const currentPlaybackTime = Number.isFinite(videoRef.current?.currentTime) ? videoRef.current?.currentTime ?? 0 : 0;
-      const applied = resumeController.queueResolvedResume({
+      const applied = nextResume > 0 && resumeController.queueResolvedResume({
         candidateResumeTime: nextResume,
         currentPlaybackTime,
-        duration: latestItem.duration,
+        duration: latestItem?.duration ?? 0,
       });
 
       if (applied) {
@@ -813,21 +837,55 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       }
 
       const hasRouteSource = Boolean(routeState.embedUrl || routeState.m3u8Url || routeState.mediaUrl || routeState.mpegtsUrl);
-      if (!hasRouteSource) {
-        setSessionState({
+      setSessionState({
+        effectiveResumeAt: Math.max(nextResume, 0),
+        resumeResolutionStatus: status,
+        ...(!hasRouteSource && latestItem ? {
           resolvedEmbedUrl: latestItem.embedUrl || stateRef.current.resolvedEmbedUrl,
           resolvedM3u8Url: latestItem.m3u8Url || stateRef.current.resolvedM3u8Url,
           resolvedMediaUrl: latestItem.mediaUrl || stateRef.current.resolvedMediaUrl,
           resolvedMpegtsUrl: latestItem.mpegtsUrl || stateRef.current.resolvedMpegtsUrl,
-        });
+        } : {}),
+      });
+    };
+
+    async function resolveLatestResume() {
+      const localItem = findContinueWatchingItem(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug);
+      const localLatestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, null);
+      if (localLatestItem) {
+        ready = true;
+        applyResolvedItem(localLatestItem, "ready");
+      } else {
+        setSessionState({ resumeResolutionStatus: "pending", effectiveResumeAt: resumeSeed });
       }
+
+      timeoutId = window.setTimeout(() => {
+        if (cancelled || ready) return;
+        ready = true;
+        applyResolvedItem(localLatestItem, "ready");
+      }, RESUME_RESOLVE_TIMEOUT_MS);
+
+      const cloudItem = await cloudGetLatestWatchHistoryEntry(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug)
+        .catch(() => null);
+      if (cancelled) return;
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+
+      const latestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, cloudItem);
+      ready = true;
+      applyResolvedItem(latestItem, "ready");
     }
 
     void resolveLatestResume();
     return () => {
       cancelled = true;
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [resumeController, resumeSeed, routeState, setSessionState, settings.resume_behavior]);
+  }, [resumeController, resumeSeed, routeState, setSessionState, shouldResolveStoredResumeForRoute]);
 
   useEffect(() => {
     let cancelled = false;
@@ -986,10 +1044,10 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     playbackAttachmentRef,
     attachSessionRef,
     startupPlayRequestRef,
-    resolvedEmbedUrl: state.resolvedEmbedUrl,
-    resolvedM3u8Url: state.resolvedM3u8Url,
-    resolvedMediaUrl: state.resolvedMediaUrl,
-    resolvedMpegtsUrl: state.resolvedMpegtsUrl,
+    resolvedEmbedUrl: state.resumeResolutionStatus === "pending" ? "" : state.resolvedEmbedUrl,
+    resolvedM3u8Url: state.resumeResolutionStatus === "pending" ? "" : state.resolvedM3u8Url,
+    resolvedMediaUrl: state.resumeResolutionStatus === "pending" ? "" : state.resolvedMediaUrl,
+    resolvedMpegtsUrl: state.resumeResolutionStatus === "pending" ? "" : state.resolvedMpegtsUrl,
     preferNativeDirectPlayback,
     recoveryKey,
     startupTimeoutMs: platformProfile.startupTimeoutMs,

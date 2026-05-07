@@ -78,15 +78,38 @@ function resolveExecutable(binDir, baseName) {
   return null;
 }
 
-function buildAndroidTauriEnv(baseEnv) {
-  const ndkRoot = resolveAndroidNdkRoot(baseEnv);
-  if (!ndkRoot) {
+function ensureRustToolchainOnPath(baseEnv) {
+  const cargoBinDir = path.join(baseEnv.USERPROFILE || "", ".cargo", "bin");
+  if (!cargoBinDir || !fs.existsSync(cargoBinDir)) {
     return baseEnv;
+  }
+
+  const currentPath = baseEnv.PATH || "";
+  const normalizedEntries = currentPath
+    .split(path.delimiter)
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (normalizedEntries.includes(cargoBinDir.toLowerCase())) {
+    return baseEnv;
+  }
+
+  return {
+    ...baseEnv,
+    PATH: `${cargoBinDir}${path.delimiter}${currentPath}`,
+  };
+}
+
+function buildAndroidTauriEnv(baseEnv) {
+  const envWithRust = ensureRustToolchainOnPath(baseEnv);
+  const ndkRoot = resolveAndroidNdkRoot(envWithRust);
+  if (!ndkRoot) {
+    return envWithRust;
   }
 
   const binDir = resolveNdkPrebuiltBinDir(ndkRoot);
   if (!binDir) {
-    return baseEnv;
+    return envWithRust;
   }
 
   const llvmAr = resolveExecutable(binDir, "llvm-ar");
@@ -98,10 +121,10 @@ function buildAndroidTauriEnv(baseEnv) {
   ];
 
   const nextEnv = {
-    ...baseEnv,
+    ...envWithRust,
     ANDROID_NDK_HOME: ndkRoot,
     NDK_HOME: ndkRoot,
-    PATH: `${binDir}${path.delimiter}${baseEnv.PATH || ""}`,
+    PATH: `${binDir}${path.delimiter}${envWithRust.PATH || ""}`,
   };
 
   for (const [target, compilerBaseName] of targets) {
@@ -130,7 +153,9 @@ function buildAndroidTauriEnv(baseEnv) {
 }
 
 const tauriArgs = process.argv.slice(2);
-const tauriEnv = tauriArgs.includes("android") ? buildAndroidTauriEnv(process.env) : process.env;
+const tauriEnv = tauriArgs.includes("android")
+  ? buildAndroidTauriEnv(process.env)
+  : ensureRustToolchainOnPath(process.env);
 
 const result = spawnSync(process.execPath, [tauriCliEntrypoint, ...tauriArgs], {
   cwd: projectRoot,
