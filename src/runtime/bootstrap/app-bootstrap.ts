@@ -167,11 +167,12 @@ function scheduleRuntimeServicesStart(config: ReturnType<typeof getAppRuntimeCon
 
     const cleanups: RuntimeServiceCleanup[] = [];
 
-    const [{ startAutoSync, stopAutoSync }, episodeNotifierModule] = await Promise.all([
+    const [{ startAutoSync, stopAutoSync }, episodeNotifierModule, appUpdateModule] = await Promise.all([
       import("../../services/auto-sync"),
       config.device !== "android"
         ? import("../../services/episode-notifier")
         : Promise.resolve(null),
+      import("../updates/app-updates"),
     ]);
 
     startAutoSync();
@@ -182,6 +183,8 @@ function scheduleRuntimeServicesStart(config: ReturnType<typeof getAppRuntimeCon
       startEpisodeNotifier();
       cleanups.push(stopEpisodeNotifier);
     }
+
+    cleanups.push(appUpdateModule.startAppUpdateChecks(config));
 
     runtimeServicesCleanup = () => {
       cleanups.forEach((cleanup) => cleanup());

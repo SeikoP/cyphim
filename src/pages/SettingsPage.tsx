@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { SettingsPanel } from "../components/SettingsPanel";
+import { AppVersionSection } from "../components/AppVersionSection";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { clearRuntimeCacheScope, type RuntimeCacheScope } from "../runtime/cache/cache-scopes";
@@ -790,6 +791,10 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
             )}
           </>
         )}
+      </SettingsSection>
+
+      <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
+        <AppVersionSection />
       </SettingsSection>
 
       <SettingsSection title="Cache phát video" eyebrow="Dữ liệu cục bộ">

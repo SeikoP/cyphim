@@ -16,6 +16,11 @@ const episodeNotifierState = vi.hoisted(() => ({
   stopEpisodeNotifier: vi.fn(),
 }));
 
+const appUpdateState = vi.hoisted(() => ({
+  startAppUpdateChecks: vi.fn(() => appUpdateState.stopAppUpdateChecks),
+  stopAppUpdateChecks: vi.fn(),
+}));
+
 vi.mock("../config/app-config", () => ({
   getAppRuntimeConfig: () => ({
     device: configState.device,
@@ -27,6 +32,7 @@ vi.mock("../config/app-config", () => ({
 
 vi.mock("../../services/auto-sync", () => autoSyncState);
 vi.mock("../../services/episode-notifier", () => episodeNotifierState);
+vi.mock("../updates/app-updates", () => appUpdateState);
 vi.mock("../capabilities/app-capabilities", () => ({
   detectAppRuntimeCapabilities: () => ({}),
 }));
@@ -47,6 +53,8 @@ describe("startAppRuntimeServices", () => {
     autoSyncState.stopAutoSync.mockClear();
     episodeNotifierState.startEpisodeNotifier.mockClear();
     episodeNotifierState.stopEpisodeNotifier.mockClear();
+    appUpdateState.startAppUpdateChecks.mockClear();
+    appUpdateState.stopAppUpdateChecks.mockClear();
   });
 
   it("starts auto-sync on Android without starting the episode notifier", async () => {
@@ -57,9 +65,11 @@ describe("startAppRuntimeServices", () => {
 
     expect(autoSyncState.startAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.startEpisodeNotifier).not.toHaveBeenCalled();
+    expect(appUpdateState.startAppUpdateChecks).toHaveBeenCalledTimes(1);
 
     cleanup();
     expect(autoSyncState.stopAutoSync).toHaveBeenCalledTimes(1);
+    expect(appUpdateState.stopAppUpdateChecks).toHaveBeenCalledTimes(1);
   });
 
   it("starts both auto-sync and episode notifier outside Android", async () => {
@@ -71,9 +81,11 @@ describe("startAppRuntimeServices", () => {
 
     expect(autoSyncState.startAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.startEpisodeNotifier).toHaveBeenCalledTimes(1);
+    expect(appUpdateState.startAppUpdateChecks).toHaveBeenCalledTimes(1);
 
     cleanup();
     expect(autoSyncState.stopAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.stopEpisodeNotifier).toHaveBeenCalledTimes(1);
+    expect(appUpdateState.stopAppUpdateChecks).toHaveBeenCalledTimes(1);
   });
 });

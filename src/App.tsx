@@ -4,6 +4,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
 import { RouteRecoveryBoundary } from "./components/RouteRecoveryBoundary";
 import { RouteRecoveryPanel } from "./components/RouteRecoveryPanel";
+import { AppUpdatePrompt } from "./components/AppUpdatePrompt";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { importWithRetry } from "./lib/lazy-with-retry";
 import { getAppChromeRouteState } from "./lib/app-chrome";
@@ -154,6 +155,7 @@ function AppShell() {
           <Header />
         </Suspense>
       )}
+      <AppUpdatePrompt />
       <main className={showBottomNav ? "cp-app-shell__content cp-app-shell__content--with-bottom-nav" : "cp-app-shell__content"}>
         {routeRecoveryMessage ? (
           <RouteRecoveryPanel

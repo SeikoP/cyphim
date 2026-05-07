@@ -12,6 +12,8 @@
     "dialog:allow-open",
     "notification:default",
     "opener:default",
+    "process:default",
+    "updater:default",
     "immersive-mode:default",
     "native-player:default"
   ]

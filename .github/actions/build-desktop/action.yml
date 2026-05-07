@@ -33,6 +33,10 @@ runs:
       shell: bash
       run: npm run version:sync -- "${{ inputs.version }}"
 
+    - name: Configure Tauri updater
+      shell: bash
+      run: npm run updater:configure
+
     - name: Validate desktop build env
       shell: bash
       run: |
@@ -51,11 +55,21 @@ runs:
         $artifactDir = Join-Path $PWD "ci-artifacts/desktop"
         New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
 
-        $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $msi = Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $nsisDir = "src-tauri/target/release/bundle/nsis"
+        $msiDir = "src-tauri/target/release/bundle/msi"
+        $exe = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $msi = Get-ChildItem -Path $msiDir -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $nsisZip = Get-ChildItem -Path $nsisDir -Filter "*.nsis.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $nsisSig = Get-ChildItem -Path $nsisDir -Filter "*.nsis.zip.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $msiZip = Get-ChildItem -Path $msiDir -Filter "*.msi.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $msiSig = Get-ChildItem -Path $msiDir -Filter "*.msi.zip.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
 
         if (-not $exe -and -not $msi) {
           throw "Desktop build did not produce EXE or MSI artifacts."
+        }
+
+        if (-not $nsisZip -or -not $nsisSig) {
+          throw "Desktop build did not produce NSIS updater artifacts."
         }
 
         if ($exe) {
@@ -64,6 +78,14 @@ runs:
 
         if ($msi) {
           Copy-Item $msi.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi") -Force
+        }
+
+        Copy-Item $nsisZip.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.nsis.zip") -Force
+        Copy-Item $nsisSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.nsis.zip.sig") -Force
+
+        if ($msiZip -and $msiSig) {
+          Copy-Item $msiZip.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.zip") -Force
+          Copy-Item $msiSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.zip.sig") -Force
         }
 
         if ($env:GITHUB_STEP_SUMMARY) {
