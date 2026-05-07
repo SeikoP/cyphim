@@ -1,0 +1,298 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { useSyncExternalStore } from "react";
+import type { AppRuntimeConfig } from "../config/app-config";
+import { isNewerAppVersion, normalizeAndroidUpdateManifest } from "./app-update-version";
+
+export type AppUpdatePhase =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "installing"
+  | "installed"
+  | "up-to-date"
+  | "unsupported"
+  | "error";
+
+export type AppUpdatePlatform = "desktop" | "android" | "web";
+export interface AppUpdateState {
+  phase: AppUpdatePhase;
+  platform: AppUpdatePlatform;
+  currentVersion: string | null;
+  latestVersion: string | null;
+  releaseNotes: string;
+  releaseDate: string;
+  releaseUrl: string;
+  apkUrl: string;
+  sha256: string;
+  downloadProgress: number;
+  errorMessage: string;
+  lastCheckedAt: number | null;
+}
+type UpdateListener = () => void;
+type DesktopUpdate = Awaited<ReturnType<typeof import("@tauri-apps/plugin-updater")["check"]>>;
+
+const LAST_CHECKED_KEY = "cyphim_app_update_last_checked_v1";
+const ANDROID_MANIFEST_URL = import.meta.env.VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL || "";
+const RELEASE_PAGE_URL = import.meta.env.VITE_CYPHIM_RELEASE_PAGE_URL || "";
+const listeners = new Set<UpdateListener>();
+let pendingDesktopUpdate: DesktopUpdate = null;
+let updateCheckStarted = false;
+
+let currentState: AppUpdateState = {
+  phase: "idle",
+  platform: "web",
+  currentVersion: null,
+  latestVersion: null,
+  releaseNotes: "",
+  releaseDate: "",
+  releaseUrl: RELEASE_PAGE_URL,
+  apkUrl: "",
+  sha256: "",
+  downloadProgress: 0,
+  errorMessage: "",
+  lastCheckedAt: readLastCheckedAt(),
+};
+
+function emit(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+function setUpdateState(patch: Partial<AppUpdateState>): void {
+  currentState = { ...currentState, ...patch };
+  emit();
+}
+function readLastCheckedAt(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_CHECKED_KEY);
+    const value = raw ? Number(raw) : NaN;
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+function writeLastCheckedAt(value: number): void {
+  try {
+    localStorage.setItem(LAST_CHECKED_KEY, String(value));
+  } catch {
+    return;
+  }
+}
+function markCheckedAt(): number {
+  const checkedAt = Date.now();
+  writeLastCheckedAt(checkedAt);
+  return checkedAt;
+}
+
+export function getAppUpdateStatus(): AppUpdateState {
+  return currentState;
+}
+
+export function subscribeAppUpdateStatus(listener: UpdateListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useAppUpdateStatus(): AppUpdateState {
+  return useSyncExternalStore(subscribeAppUpdateStatus, getAppUpdateStatus, getAppUpdateStatus);
+}
+
+async function getCurrentAppVersion(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { getVersion } = await import("@tauri-apps/api/app");
+  return getVersion();
+}
+
+async function checkDesktopUpdate(): Promise<void> {
+  const [{ check }, currentVersion] = await Promise.all([
+    import("@tauri-apps/plugin-updater"),
+    getCurrentAppVersion(),
+  ]);
+
+  const update = await check({ timeout: 30000 });
+  const checkedAt = markCheckedAt();
+
+  if (!update) {
+    pendingDesktopUpdate = null;
+    setUpdateState({
+      phase: "up-to-date",
+      currentVersion,
+      latestVersion: null,
+      releaseNotes: "",
+      releaseDate: "",
+      downloadProgress: 0,
+      errorMessage: "",
+      lastCheckedAt: checkedAt,
+    });
+    return;
+  }
+
+  pendingDesktopUpdate = update;
+  setUpdateState({
+    phase: "available",
+    currentVersion: update.currentVersion || currentVersion,
+    latestVersion: update.version,
+    releaseNotes: update.body || "",
+    releaseDate: update.date || "",
+    releaseUrl: RELEASE_PAGE_URL,
+    downloadProgress: 0,
+    errorMessage: "",
+    lastCheckedAt: checkedAt,
+  });
+}
+
+async function checkAndroidUpdate(): Promise<void> {
+  const currentVersion = await getCurrentAppVersion();
+  if (!ANDROID_MANIFEST_URL) {
+    setUpdateState({
+      phase: "unsupported",
+      currentVersion,
+      errorMessage: "Chưa cấu hình Android update manifest.",
+    });
+    return;
+  }
+
+  const response = await fetch(ANDROID_MANIFEST_URL, { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`Không tải được Android update manifest: HTTP ${response.status}`);
+  }
+
+  const manifest = normalizeAndroidUpdateManifest(await response.json());
+  const checkedAt = markCheckedAt();
+  if (!manifest) {
+    throw new Error("Android update manifest không hợp lệ.");
+  }
+
+  const hasUpdate = Boolean(currentVersion && isNewerAppVersion(manifest.version, currentVersion));
+  setUpdateState({
+    phase: hasUpdate ? "available" : "up-to-date",
+    currentVersion,
+    latestVersion: hasUpdate ? manifest.version : null,
+    releaseNotes: manifest.notes || "",
+    releaseDate: manifest.pubDate || "",
+    releaseUrl: manifest.releaseUrl || RELEASE_PAGE_URL,
+    apkUrl: manifest.apkUrl || "",
+    sha256: manifest.sha256 || "",
+    downloadProgress: 0,
+    errorMessage: "",
+    lastCheckedAt: checkedAt,
+  });
+}
+
+export async function checkForAppUpdate(config: AppRuntimeConfig): Promise<void> {
+  const platform: AppUpdatePlatform =
+    config.device === "android" ? "android" : config.device === "desktop" ? "desktop" : "web";
+
+  setUpdateState({
+    phase: "checking",
+    platform,
+    downloadProgress: 0,
+    errorMessage: "",
+  });
+
+  if (!isTauri() || platform === "web") {
+    setUpdateState({
+      phase: "unsupported",
+      currentVersion: null,
+      errorMessage: "Cập nhật ứng dụng chỉ hoạt động trong bản Tauri.",
+    });
+    return;
+  }
+
+  try {
+    if (platform === "android") {
+      await checkAndroidUpdate();
+      return;
+    }
+
+    await checkDesktopUpdate();
+  } catch (error) {
+    pendingDesktopUpdate = null;
+    setUpdateState({
+      phase: "error",
+      currentVersion: await getCurrentAppVersion().catch(() => null),
+      errorMessage: error instanceof Error ? error.message : "Không kiểm tra được bản cập nhật.",
+      lastCheckedAt: markCheckedAt(),
+    });
+  }
+}
+
+export function startAppUpdateChecks(config: AppRuntimeConfig): () => void {
+  if (updateCheckStarted) return () => undefined;
+  updateCheckStarted = true;
+
+  const timer = window.setTimeout(() => {
+    void checkForAppUpdate(config);
+  }, config.deferredServices ? 1600 : 700);
+
+  return () => {
+    window.clearTimeout(timer);
+  };
+}
+
+export async function installAvailableDesktopUpdate(): Promise<void> {
+  if (!pendingDesktopUpdate) {
+    throw new Error("Không có bản cập nhật desktop đang chờ cài.");
+  }
+
+  let downloadedBytes = 0;
+  let contentLength = 0;
+  setUpdateState({ phase: "downloading", downloadProgress: 0, errorMessage: "" });
+
+  try {
+    await pendingDesktopUpdate.downloadAndInstall((event) => {
+      if (event.event === "Started") {
+        contentLength = event.data.contentLength || 0;
+        downloadedBytes = 0;
+        setUpdateState({ phase: "downloading", downloadProgress: 0 });
+        return;
+      }
+
+      if (event.event === "Progress") {
+        downloadedBytes += event.data.chunkLength;
+        const progress = contentLength > 0
+          ? Math.min(99, Math.round((downloadedBytes / contentLength) * 100))
+          : 0;
+        setUpdateState({ phase: "downloading", downloadProgress: progress });
+        return;
+      }
+
+      setUpdateState({ phase: "installing", downloadProgress: 100 });
+    }, { timeout: 120000 });
+
+    pendingDesktopUpdate = null;
+    setUpdateState({ phase: "installed", downloadProgress: 100 });
+
+    const { relaunch } = await import("@tauri-apps/plugin-process");
+    await relaunch();
+  } catch (error) {
+    setUpdateState({
+      phase: "error",
+      errorMessage: error instanceof Error ? error.message : "Không cài được bản cập nhật.",
+    });
+  }
+}
+
+export async function openAndroidUpdateDownload(): Promise<void> {
+  const targetUrl = currentState.apkUrl || currentState.releaseUrl;
+  if (!targetUrl) {
+    setUpdateState({
+      phase: "error",
+      errorMessage: "Không tìm thấy link tải APK hoặc trang release.",
+    });
+    return;
+  }
+
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(targetUrl);
+}
+
+export async function openAppUpdateReleasePage(): Promise<void> {
+  const targetUrl = currentState.releaseUrl || currentState.apkUrl;
+  if (!targetUrl) return;
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(targetUrl);
+}

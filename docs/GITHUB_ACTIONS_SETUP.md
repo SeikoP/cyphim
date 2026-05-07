@@ -17,6 +17,8 @@ Workflow release hiện đọc trực tiếp file `.env.production` từ source 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - `VITE_TMDB_TOKEN`
+- `VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL` (CI release tự sinh từ `PUBLIC_RELEASES_REPOSITORY`)
+- `VITE_CYPHIM_RELEASE_PAGE_URL` (CI release tự sinh từ `PUBLIC_RELEASES_REPOSITORY`)
 
 Ví dụ:
 
@@ -25,7 +27,20 @@ VITE_OPHIM_BASE_URL=https://ophim19.cc
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_TMDB_TOKEN=your-tmdb-bearer-token
+VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL=https://github.com/owner/cyphim-releases/releases/latest/download/android-latest.json
+VITE_CYPHIM_RELEASE_PAGE_URL=https://github.com/owner/cyphim-releases/releases/latest
 ```
+
+## Updater Release Secrets
+
+Release production cần thêm cấu hình để app kiểm tra và tải bản mới từ public GitHub Releases mirror:
+
+- Repository variable `PUBLIC_RELEASES_REPOSITORY`, ví dụ `owner/cyphim-releases`.
+- Secret `CYPHIM_UPDATER_PUBLIC_KEY`, lấy từ Tauri signer public key.
+- Secret `TAURI_SIGNING_PRIVATE_KEY`.
+- Secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+Workflow sẽ fail trước khi tạo tag nếu thiếu các giá trị này. Desktop dùng `latest.json` cho Tauri updater, Android dùng `android-latest.json` để mở link APK.
 
 ## Lưu ý
 
