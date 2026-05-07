@@ -534,7 +534,7 @@ describe("PlayerPage Android native playback", () => {
   });
 
 
-  it("does not force-save the previous native episode when selecting another episode", async () => {
+  it("force-saves the previous native episode before selecting another episode", async () => {
     runtimeMock.playback = createPlaybackRuntimeMock();
     runtimeMock.playback.state.resolvedEmbedUrl = "https://embed.example/tap-1";
     runtimeMock.playback.state.resolvedM3u8Url = "https://stream.example/tap-1.m3u8";
@@ -584,9 +584,18 @@ describe("PlayerPage Android native playback", () => {
         "VIP",
       );
     });
+    expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        movieSlug: "phim-a",
+        episodeName: "Tập 1",
+        episodeSlug: "tap-1",
+        currentTime: 88,
+        resumeTime: 88,
+        duration: 1200,
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "native-session-test", allowProgressReset: true },
+    );
     expect(runtimeMock.clearActiveWatchProgressSession).toHaveBeenCalledWith("native-session-test");
-    expect(runtimeMock.upsertContinueWatching).not.toHaveBeenCalled();
-    expect(runtimeMock.recordWatchProgress).not.toHaveBeenCalled();
   });
 
   it("keeps the native retry UI after a native launch failure instead of falling back to WebView", async () => {

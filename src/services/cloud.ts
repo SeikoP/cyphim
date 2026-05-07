@@ -554,6 +554,13 @@ async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<Co
     deviceName: pickPreferredText(sanitizedItem.deviceName, sanitizedExisting?.deviceName, getRuntimeDeviceName()),
     deviceId: pickPreferredText(sanitizedItem.deviceId, sanitizedExisting?.deviceId, getWatchHistoryDeviceId()),
     sessionId: pickPreferredText(sanitizedItem.sessionId, sanitizedExisting?.sessionId),
+    currentTime: treatAsReplayReset
+      ? sanitizedItem.currentTime
+      : Math.max(sanitizedItem.currentTime, sanitizedExisting?.currentTime ?? 0),
+    resumeTime: treatAsReplayReset
+      ? sanitizedItem.resumeTime
+      : Math.max(sanitizedItem.resumeTime ?? 0, sanitizedItem.currentTime, sanitizedExisting?.resumeTime ?? 0, sanitizedExisting?.currentTime ?? 0),
+    duration: Math.max(sanitizedItem.duration, sanitizedExisting?.duration ?? 0),
     progressVersion: treatAsReplayReset
       ? sanitizedItem.progressVersion
       : Math.max(sanitizedItem.progressVersion ?? 0, sanitizedExisting?.progressVersion ?? 0) || undefined,

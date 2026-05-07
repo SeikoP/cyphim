@@ -52,6 +52,7 @@ class NativePlayerActivity : AppCompatActivity() {
   private lateinit var titleView: TextView
   private lateinit var metaView: TextView
   private lateinit var optionsMetaView: TextView
+  private lateinit var optionsEpisodeView: TextView
   private lateinit var closeButton: MaterialButton
   private lateinit var moreButton: MaterialButton
   private lateinit var prevButton: MaterialButton
@@ -113,6 +114,7 @@ class NativePlayerActivity : AppCompatActivity() {
   private var gestureStartVolume = 0
   private var gestureStartBrightness = 1f
   private var gestureMoved = false
+  private var lastKnownDurationMs = 0L
 
   private enum class GestureMode {
     NONE,
@@ -235,6 +237,7 @@ class NativePlayerActivity : AppCompatActivity() {
     titleView = findViewById(R.id.nativePlayerTitle)
     metaView = findViewById(R.id.nativePlayerMeta)
     optionsMetaView = findViewById(R.id.nativePlayerOptionsMeta)
+    optionsEpisodeView = findViewById(R.id.nativePlayerOptionsEpisode)
     closeButton = findViewById(R.id.nativePlayerClose)
     moreButton = findViewById(R.id.nativePlayerMore)
     prevButton = findViewById(R.id.nativePlayerPrev)
@@ -258,6 +261,7 @@ class NativePlayerActivity : AppCompatActivity() {
     optionsMetaView.text = listOf(launchPayload.serverName, launchPayload.sourceKind.uppercase())
       .filter { it.isNotBlank() }
       .joinToString(" · ")
+    optionsEpisodeView.text = launchPayload.episodeName
   }
 
   private fun configureWindow() {
@@ -521,7 +525,7 @@ class NativePlayerActivity : AppCompatActivity() {
               gestureMoved = true
               controlsVisible = false
               renderControlsVisibility()
-              val duration = if (player.duration != C.TIME_UNSET && player.duration > 0L) player.duration else Long.MAX_VALUE
+              val duration = resolveSeekLimitMs()
               val seekRangeMs = 120_000L
               val deltaMs = ((dx / gestureLayer.width.coerceAtLeast(1)) * seekRangeMs.toFloat()).roundToInt().toLong()
               gesturePreviewSeekPosition = (gestureStartSeekPosition + deltaMs).coerceIn(0L, duration)
@@ -683,7 +687,7 @@ class NativePlayerActivity : AppCompatActivity() {
   }
 
   private fun seekBy(deltaMs: Long) {
-    val duration = if (player.duration != C.TIME_UNSET && player.duration > 0L) player.duration else Long.MAX_VALUE
+    val duration = resolveSeekLimitMs()
     val targetPosition = (player.currentPosition + deltaMs).coerceIn(0L, duration)
     player.seekTo(targetPosition)
     playbackEnded = false
@@ -711,11 +715,7 @@ class NativePlayerActivity : AppCompatActivity() {
   private fun updatePlaybackUi() {
     if (!::player.isInitialized) return
 
-    val durationSeconds = if (player.duration != C.TIME_UNSET && player.duration > 0L) {
-      (player.duration / 1000L).toInt()
-    } else {
-      0
-    }
+    val durationSeconds = (resolveKnownDurationMs() / 1000L).toInt()
     val positionSeconds = (player.currentPosition.coerceAtLeast(0L) / 1000L).toInt()
 
     if (!isScrubbing) {
@@ -788,14 +788,29 @@ class NativePlayerActivity : AppCompatActivity() {
     emitCheckpoint("progress")
   }
 
+  private fun resolveKnownDurationMs(): Long {
+    if (!::player.isInitialized) return lastKnownDurationMs
+    val duration = player.duration
+    if (duration != C.TIME_UNSET && duration > 0L) {
+      lastKnownDurationMs = duration
+    }
+    return lastKnownDurationMs
+  }
+
+  private fun resolveSeekLimitMs(): Long {
+    val duration = resolveKnownDurationMs()
+    return if (duration > 0L) duration else Long.MAX_VALUE
+  }
+
   private fun emitCheckpoint(reason: String) {
     if (!::player.isInitialized || finalized) return
+    val durationMs = resolveKnownDurationMs()
     lastCheckpointAt = System.currentTimeMillis()
     NativePlayerBridge.sendCheckpoint(
       launchPayload.sessionId,
       NativePlayerCheckpointPayload(
         position = player.currentPosition.coerceAtLeast(0L).toDouble() / 1000.0,
-        duration = if (player.duration != C.TIME_UNSET && player.duration > 0L) player.duration.toDouble() / 1000.0 else 0.0,
+        duration = if (durationMs > 0L) durationMs.toDouble() / 1000.0 else 0.0,
         ended = playbackEnded,
         isPlaying = player.isPlaying,
         reason = reason,
@@ -810,11 +825,12 @@ class NativePlayerActivity : AppCompatActivity() {
     }
     emitCheckpoint(if (status == "error") "error" else if (playbackEnded) "ended" else "close")
     finalized = true
+    val durationMs = resolveKnownDurationMs()
     val payload = NativePlayerActivityResultPayload(
       sessionId = if (::launchPayload.isInitialized) launchPayload.sessionId else "",
       status = status,
       position = if (::player.isInitialized) player.currentPosition.coerceAtLeast(0L).toDouble() / 1000.0 else 0.0,
-      duration = if (::player.isInitialized && player.duration != C.TIME_UNSET && player.duration > 0L) player.duration.toDouble() / 1000.0 else 0.0,
+      duration = if (durationMs > 0L) durationMs.toDouble() / 1000.0 else 0.0,
       ended = playbackEnded || status == "ended",
       requestedAction = requestedAction,
       error = error,
