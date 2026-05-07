@@ -7,6 +7,12 @@ import {
   markGuestImportCompleted,
   readScopedStorageValueForUser,
 } from "./account-sync";
+import {
+  beginCloudSyncDomain,
+  completeCloudSyncDomain,
+  failCloudSyncDomain,
+  markCloudSyncDomainPending,
+} from "./cloud-sync-status";
 import { resolveCloudUserId } from "./cloud-session";
 import { withRetry } from "./cloud";
 
@@ -100,6 +106,10 @@ function getPendingNotificationPrefs(): NotificationPrefStoredState | null {
   return pending ? normalizeNotificationPrefs(pending) : null;
 }
 
+export function getPendingNotificationPrefsSyncCount(): number {
+  return getPendingNotificationPrefs() ? 1 : 0;
+}
+
 function setPendingNotificationPrefs(value: Partial<NotificationPrefStoredState> | null): void {
   safeLocalStorageSet(getScopedStorageKey(PREFS_PENDING_KEY), value ? normalizeNotificationPrefs(value) : null);
 }
@@ -179,17 +189,45 @@ export async function syncNotificationPrefsWithCloud(options: { userId?: string 
   if (!userId) return;
 
   const pending = getPendingNotificationPrefs();
+  markCloudSyncDomainPending("notificationPrefs", {
+    pendingCount: pending ? 1 : 0,
+    cloudUserId: userId,
+    cloudEnabled: true,
+    retryable: true,
+  });
+  beginCloudSyncDomain("notificationPrefs", {
+    pendingCount: pending ? 1 : 0,
+    cloudUserId: userId,
+    cloudEnabled: true,
+  });
   const cloud = await cloudGetNotificationPrefs(userId);
   if (pending) {
     if (cloud && comparePrefsFreshness(pending, cloud) < 0) {
       setLocalStoredNotificationPrefs(cloud);
       setPendingNotificationPrefs(null);
+      completeCloudSyncDomain("notificationPrefs", {
+        pendingCount: 0,
+        cloudUserId: userId,
+        cloudEnabled: true,
+      });
       return;
     }
 
     const synced = await cloudUpsertNotificationPrefs(userId, pending);
     if (synced) {
       setPendingNotificationPrefs(null);
+      completeCloudSyncDomain("notificationPrefs", {
+        pendingCount: 0,
+        cloudUserId: userId,
+        cloudEnabled: true,
+      });
+    } else {
+      failCloudSyncDomain("notificationPrefs", new Error("Không thể ghi notification_prefs lên cloud."), {
+        pendingCount: 1,
+        cloudUserId: userId,
+        cloudEnabled: true,
+        retryable: true,
+      });
     }
     return;
   }
@@ -197,18 +235,51 @@ export async function syncNotificationPrefsWithCloud(options: { userId?: string 
   if (!cloud) {
     const local = getLocalStoredNotificationPrefs();
     if (normalizeUpdatedAt(local.updated_at)) {
-      await cloudUpsertNotificationPrefs(userId, local);
+      const synced = await cloudUpsertNotificationPrefs(userId, local);
+      if (!synced) {
+        failCloudSyncDomain("notificationPrefs", new Error("Không thể ghi notification_prefs lên cloud."), {
+          pendingCount: 1,
+          cloudUserId: userId,
+          cloudEnabled: true,
+          retryable: true,
+        });
+        return;
+      }
     }
+    completeCloudSyncDomain("notificationPrefs", {
+      pendingCount: 0,
+      cloudUserId: userId,
+      cloudEnabled: true,
+    });
     return;
   }
 
   const local = getLocalStoredNotificationPrefs();
   if (comparePrefsFreshness(local, cloud) > 0) {
-    await cloudUpsertNotificationPrefs(userId, local);
+    const synced = await cloudUpsertNotificationPrefs(userId, local);
+    if (!synced) {
+      failCloudSyncDomain("notificationPrefs", new Error("Không thể ghi notification_prefs lên cloud."), {
+        pendingCount: 1,
+        cloudUserId: userId,
+        cloudEnabled: true,
+        retryable: true,
+      });
+      return;
+    }
+    completeCloudSyncDomain("notificationPrefs", {
+      pendingCount: 0,
+      cloudUserId: userId,
+      cloudEnabled: true,
+    });
     return;
   }
 
   setLocalStoredNotificationPrefs(cloud);
+  completeCloudSyncDomain("notificationPrefs", {
+    pendingCount: 0,
+    cloudUserId: userId,
+    cloudEnabled: true,
+  });
 }
 
 export async function updateAndSyncNotificationPref(
@@ -224,14 +295,38 @@ export async function updateAndSyncNotificationPref(
     ...next,
     updated_at: new Date().toISOString(),
   });
+  markCloudSyncDomainPending("notificationPrefs", {
+    pendingCount: 1,
+    cloudUserId: userId,
+    cloudEnabled: true,
+    retryable: true,
+  });
   cloudUpsertNotificationPrefs(userId, next)
     .then((didSync) => {
       if (didSync) {
         setPendingNotificationPrefs(null);
+        completeCloudSyncDomain("notificationPrefs", {
+          pendingCount: 0,
+          cloudUserId: userId,
+          cloudEnabled: true,
+        });
+      } else {
+        failCloudSyncDomain("notificationPrefs", new Error("Không thể ghi notification_prefs lên cloud."), {
+          pendingCount: 1,
+          cloudUserId: userId,
+          cloudEnabled: true,
+          retryable: true,
+        });
       }
     })
-    .catch(() => {
+    .catch((error) => {
       // Không chặn UX nếu cloud lỗi.
+      failCloudSyncDomain("notificationPrefs", error, {
+        pendingCount: 1,
+        cloudUserId: userId,
+        cloudEnabled: true,
+        retryable: true,
+      });
     });
 }
 

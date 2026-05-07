@@ -6,6 +6,7 @@ import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-na
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/api";
 import { syncCloudLibrary } from "../services/cloud";
+import { useCloudSyncStatus } from "../services/cloud-sync-status";
 import { getContinueWatching, getFavorites, onLibraryUpdated } from "../services/library";
 import { getOfflineDownloads, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { getSharedFavorites } from "../services/shared-favorites";
@@ -30,11 +31,21 @@ function getSharedFavoritePoster(item: SharedFavoriteMovie): string {
   return item.posterUrl || item.thumbUrl || "";
 }
 
+function formatCloudSyncDomainLabel(domain: string): string {
+  if (domain === "watchHistory") return "lịch sử";
+  if (domain === "favorites") return "yêu thích";
+  if (domain === "userSettings") return "cài đặt";
+  if (domain === "notificationPrefs") return "thông báo";
+  if (domain === "watchlists") return "watchlist";
+  return domain;
+}
+
 export function AccountHubPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const runtimeStatus = useRuntimeStatus();
   const watchHistorySyncStatus = useWatchHistorySyncStatus();
+  const cloudSyncStatus = useCloudSyncStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
@@ -130,10 +141,16 @@ export function AccountHubPage() {
     setSyncMessage("Đang đồng bộ thư viện...");
 
     try {
-      await syncCloudLibrary({ includeUserSettings: true });
+      const result = await syncCloudLibrary({ includeUserSettings: true });
       const items = await getSharedFavorites(isAndroidCompact ? 6 : 8);
       setSharedFavorites(items);
-      setSyncMessage("Đồng bộ xong. Bộ sưu tập chung đã được làm mới.");
+      const syncedCount = Object.values(result.domains).filter((entry) => entry.status === "synced").length;
+      const failedCount = Object.values(result.domains).filter((entry) => entry.status === "failed").length;
+      setSyncMessage(
+        failedCount > 0
+          ? `Đồng bộ xong một phần. ${syncedCount} miền ổn định, ${failedCount} miền cần retry.`
+          : `Đồng bộ xong. ${syncedCount} miền cloud đã ổn định và bộ sưu tập chung đã được làm mới.`
+      );
     } catch (error) {
       setSyncMessage(error instanceof Error ? error.message : "Đồng bộ thất bại.");
     } finally {
@@ -174,6 +191,37 @@ export function AccountHubPage() {
     : user
       ? "border-amber-500/35 bg-amber-500/12 text-amber-100"
       : "border-white/10 bg-white/[0.05] text-slate-200";
+  const failedCloudDomainLabels = useMemo(
+    () => cloudSyncStatus.failedDomains.map((domain) => formatCloudSyncDomainLabel(domain)),
+    [cloudSyncStatus.failedDomains]
+  );
+  const pendingCloudDomainLabels = useMemo(
+    () => cloudSyncStatus.pendingDomains.map((domain) => formatCloudSyncDomainLabel(domain)),
+    [cloudSyncStatus.pendingDomains]
+  );
+  const cloudSyncHealthLabel = !user
+    ? "Chưa có tổng trạng thái cloud"
+    : failedCloudDomainLabels.length > 0
+      ? `${failedCloudDomainLabels.length} miền cloud lỗi`
+      : pendingCloudDomainLabels.length > 0
+        ? `${pendingCloudDomainLabels.length} miền đang chờ sync`
+        : cloudSyncStatus.lastSuccessfulSyncAt
+          ? "Cloud ổn trên toàn bộ miền"
+          : "Cloud chưa có mốc ổn định";
+  const cloudSyncHealthClassName = failedCloudDomainLabels.length > 0
+    ? "border-red-500/35 bg-red-500/12 text-red-100"
+    : pendingCloudDomainLabels.length > 0
+      ? "border-amber-500/35 bg-amber-500/12 text-amber-100"
+      : cloudSyncStatus.lastSuccessfulSyncAt
+        ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-100"
+        : "border-white/10 bg-white/[0.05] text-slate-200";
+  const cloudSyncHealthDetail = !user
+    ? ""
+    : failedCloudDomainLabels.length > 0
+      ? `Lỗi ở ${failedCloudDomainLabels.join(", ")}.`
+      : pendingCloudDomainLabels.length > 0
+        ? `Đang chờ đồng bộ ${pendingCloudDomainLabels.join(", ")}.`
+        : "";
   const hasStableWatchHistorySync = Boolean(
     user && watchHistorySyncStatus.lastSuccessfulSyncAt && watchHistorySyncStatus.phase !== "error"
   );
@@ -202,12 +250,12 @@ export function AccountHubPage() {
       : "";
 
   const lastSyncAt = useMemo(() => {
-    const timestamps = [watchHistorySyncStatus.lastSuccessfulSyncAt, lastSettingsSyncAt].filter(
+    const timestamps = [watchHistorySyncStatus.lastSuccessfulSyncAt, lastSettingsSyncAt, cloudSyncStatus.lastSuccessfulSyncAt].filter(
       (value): value is number => typeof value === "number" && value > 0
     );
     if (timestamps.length === 0) return null;
     return Math.max(...timestamps);
-  }, [lastSettingsSyncAt, watchHistorySyncStatus.lastSuccessfulSyncAt]);
+  }, [cloudSyncStatus.lastSuccessfulSyncAt, lastSettingsSyncAt, watchHistorySyncStatus.lastSuccessfulSyncAt]);
 
   const lastSyncLabel = user
     ? lastSyncAt
@@ -222,9 +270,10 @@ export function AccountHubPage() {
       user ? "Đã đăng nhập" : "Khách",
       runtimeStatus?.config.device === "android" ? "Android" : runtimeStatus?.config.device || "Thiết bị khác",
       isAndroidCloudAuthoritative ? "Cloud chính" : runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cache thiết bị",
+      cloudSyncHealthLabel,
       isAndroidCompact ? "Mobile hub" : "Hub đầy đủ",
     ];
-  }, [isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus, user]);
+  }, [cloudSyncHealthLabel, isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus, user]);
 
   if (isAndroidCompact) {
     return (
@@ -266,6 +315,9 @@ export function AccountHubPage() {
                 <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
                   {cloudStatusLabel}
                 </span>
+                <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudSyncHealthClassName}`}>
+                  {cloudSyncHealthLabel}
+                </span>
                 <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${watchHistorySyncClassName}`}>
                   {watchHistorySyncLabel}
                 </span>
@@ -298,6 +350,9 @@ export function AccountHubPage() {
               )}
               {watchHistorySyncDetail && (
                 <p className="mt-2 text-xs leading-5 text-amber-200">{watchHistorySyncDetail}</p>
+              )}
+              {cloudSyncHealthDetail && (
+                <p className={`mt-2 text-xs leading-5 ${failedCloudDomainLabels.length > 0 ? "text-red-200" : "text-amber-200"}`}>{cloudSyncHealthDetail}</p>
               )}
             </div>
           </div>
@@ -416,6 +471,9 @@ export function AccountHubPage() {
                   <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudStatusClassName}`}>
                     {cloudStatusLabel}
                   </span>
+                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${cloudSyncHealthClassName}`}>
+                    {cloudSyncHealthLabel}
+                  </span>
                   <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${watchHistorySyncClassName}`}>
                     {watchHistorySyncLabel}
                   </span>
@@ -466,6 +524,9 @@ export function AccountHubPage() {
               {watchHistorySyncDetail && (
                 <p className="mt-2 text-xs leading-5 text-amber-200">{watchHistorySyncDetail}</p>
               )}
+              {cloudSyncHealthDetail && (
+                <p className={`mt-2 text-xs leading-5 ${failedCloudDomainLabels.length > 0 ? "text-red-200" : "text-amber-200"}`}>{cloudSyncHealthDetail}</p>
+              )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -479,7 +540,7 @@ export function AccountHubPage() {
               <article className="cp-compact-info-card p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Đồng bộ gần nhất</p>
                 <p className="mt-1 text-lg font-bold text-white">{lastSyncAt ? formatRelativeTime(new Date(lastSyncAt).toISOString()) : "Chưa có"}</p>
-                <p className="mt-1 text-xs text-slate-400">{user ? watchHistorySyncLabel : "Sẽ xuất hiện khi bạn đăng nhập và bắt đầu đồng bộ."}</p>
+                <p className="mt-1 text-xs text-slate-400">{user ? `${cloudSyncHealthLabel} • ${watchHistorySyncLabel}` : "Sẽ xuất hiện khi bạn đăng nhập và bắt đầu đồng bộ."}</p>
               </article>
               <article className="cp-compact-info-card p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Xem tiếp</p>

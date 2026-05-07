@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { isTauri } from "@tauri-apps/api/core";
 import { AndroidEpisodeRail } from "../features/player/components/AndroidEpisodeRail";
 import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
@@ -83,6 +83,7 @@ export function PlayerPage() {
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
+      startupIssue,
       playerError,
       resolvedEmbedUrl,
       resolvedM3u8Url,
@@ -288,7 +289,9 @@ export function PlayerPage() {
     episodeMetadataStatus === "loading" &&
     nativeEpisodeTargets.length === 0;
   const nativeResumePending = shouldShowAndroidNativeLauncher && resumeResolutionStatus === "pending";
+  const hasStartupRecoveryIssue = startupIssue === "resume-timeout";
   const shouldUseAndroidNativePlayer = shouldShowAndroidNativeLauncher &&
+    !hasStartupRecoveryIssue &&
     !nativeResumePending &&
     nativeEpisodeTargets.length > 0 &&
     nativeDismissedKey !== androidNativeLaunchKey &&
@@ -313,7 +316,7 @@ export function PlayerPage() {
       m3u8Url: resolvedM3u8Url || "",
       mediaUrl: resolvedMediaUrl || "",
       mpegtsUrl: resolvedMpegtsUrl || "",
-      progressSource: "direct",
+      progressSource: "native",
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
       sessionId: createWatchProgressWriterSessionId(),
@@ -548,6 +551,36 @@ export function PlayerPage() {
     if (!shouldUseAndroidNativePlayer) return;
     openAndroidNativePlayer();
   }, [openAndroidNativePlayer, shouldUseAndroidNativePlayer]);
+
+  const clearPlaybackRecoveryUi = useCallback(() => {
+    setNativePlayerMessage("");
+    setCompletedResumeMessage("");
+    setEmbedResumeMessage("");
+    setEmbedResumeHintDismissed(false);
+    setNativeFailedKey("");
+    setNativeDismissedKey("");
+    nativeLaunchKeyRef.current = "";
+    nativeLaunchInFlightRef.current = "";
+    resetNativeProgressTracking(nativeActiveWatchSessionRef.current);
+    nativeActiveWatchSessionRef.current = null;
+  }, [resetNativeProgressTracking]);
+
+  const handleRestartCurrentEpisode = useCallback(() => {
+    clearPlaybackRecoveryUi();
+    const next = new URLSearchParams(searchParams);
+    next.set("resumeAt", "0");
+    next.delete("resumeMode");
+    next.delete("completed");
+    next.delete("retryAt");
+    setSearchParams(next, { replace: true });
+  }, [clearPlaybackRecoveryUi, searchParams, setSearchParams]);
+
+  const handleRetryCurrentEpisode = useCallback(() => {
+    clearPlaybackRecoveryUi();
+    const next = new URLSearchParams(searchParams);
+    next.set("retryAt", String(Date.now()));
+    setSearchParams(next, { replace: true });
+  }, [clearPlaybackRecoveryUi, searchParams, setSearchParams]);
 
   const handleDownloadCurrentEpisode = async () => {
     if (!canDownloadCurrentEpisode || !currentDownloadSourceUrl) {
@@ -805,6 +838,23 @@ export function PlayerPage() {
         />
       )}
 
+      {hasStartupRecoveryIssue && (
+        <div className="cp-control-slab text-sm text-slate-300">
+          <p className="font-medium text-white">Khôi phục vị trí xem bị kẹt.</p>
+          <p className="mt-1">Nguồn phát không thể bắt đầu tại mốc resume hiện tại. Bạn có thể phát từ đầu, thử nạp lại nguồn, hoặc quay về trang chi tiết để đổi server.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="cp-btn cp-btn-primary text-xs" onClick={handleRestartCurrentEpisode}>
+              Phát từ đầu
+            </button>
+            <button type="button" className="cp-btn cp-btn-secondary text-xs" onClick={handleRetryCurrentEpisode}>
+              Thử nạp lại
+            </button>
+            <Link to={detailHref} className="cp-btn cp-btn-ghost text-xs">
+              Mở trang chi tiết
+            </Link>
+          </div>
+        </div>
+      )}
       {shouldShowPlayerError && <div className="cp-error">{playerError}</div>}
       {nativePlayerMessage && !shouldShowAndroidNativeLauncher && (
         <div className="cp-control-slab text-sm text-slate-300">{nativePlayerMessage}</div>
@@ -887,7 +937,9 @@ export function PlayerPage() {
                     <div>
                       <p className="cp-player-native-launch__title">{nativePlayerBusy ? "Đang mở trình phát Android" : "Trình phát Android"}</p>
                       <p className="cp-player-native-launch__body">
-                        {nativeResumePending
+                        {hasStartupRecoveryIssue
+                          ? "Resume hiện tại chưa khởi động được. Hãy xử lý ở khối recovery phía trên trước khi mở lại."
+                          : nativeResumePending
                           ? "Đang khôi phục vị trí xem gần nhất."
                           : nativeEpisodeMetadataPending
                           ? "Đang tải danh sách tập để mở trình phát Android đầy đủ."
@@ -898,9 +950,9 @@ export function PlayerPage() {
                       type="button"
                       className="cp-btn cp-btn-primary"
                       onClick={() => openAndroidNativePlayer({ force: true })}
-                      disabled={nativePlayerBusy || nativeEpisodeMetadataPending || nativeResumePending}
+                      disabled={nativePlayerBusy || nativeEpisodeMetadataPending || nativeResumePending || hasStartupRecoveryIssue}
                     >
-                      {nativeResumePending ? "Đang khôi phục..." : nativeEpisodeMetadataPending ? "Đang tải tập..." : nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
+                      {hasStartupRecoveryIssue ? "Cần xử lý resume" : nativeResumePending ? "Đang khôi phục..." : nativeEpisodeMetadataPending ? "Đang tải tập..." : nativePlayerBusy ? "Đang mở..." : "Mở trình phát"}
                     </button>
                   </div>
                 ) : (

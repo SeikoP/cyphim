@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { MemoryRouter } from "react-router-dom";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
@@ -16,6 +16,7 @@ const runtimeMock = vi.hoisted(() => ({
 function createPlaybackRuntimeMock() {
   return {
     state: {
+      startupIssue: null as null | "resume-timeout",
       playerError: null,
       resolvedEmbedUrl: "https://embed.example/tap-4",
       resolvedM3u8Url: "https://stream.example/tap-4.m3u8",
@@ -180,6 +181,11 @@ vi.mock("./player-runtime/usePlaybackRuntime", () => ({
 }));
 
 import { PlayerPage } from "./PlayerPage";
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-search">{location.search}</div>;
+}
 
 describe("PlayerPage Android native playback", () => {
   beforeEach(() => {
@@ -515,5 +521,60 @@ describe("PlayerPage Android native playback", () => {
     expect(screen.getByRole("button", { name: "Mở trình phát" })).toBeTruthy();
     expect(document.querySelector("video")).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("shows resume recovery actions and blocks Android auto-launch while resume is stuck", async () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.startupIssue = "resume-timeout";
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 12,
+      duration: 100,
+      ended: false,
+      requestedAction: null,
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4&resumeAt=420&resumeMode=force"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Khôi phục vị trí xem bị kẹt.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phát từ đầu" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thử nạp lại" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Mở trang chi tiết" }).getAttribute("href")).toBe("/phim/phim-a");
+    expect((screen.getByRole("button", { name: "Cần xử lý resume" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled());
+  });
+
+  it("rewrites the route when restarting from the beginning or retrying a stuck resume", async () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.startupIssue = "resume-timeout";
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4&resumeAt=420&resumeMode=force&completed=1"]}>
+        <PlayerPage />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Phát từ đầu" }));
+    await waitFor(() => {
+      const search = screen.getByTestId("location-search").textContent || "";
+      const params = new URLSearchParams(search);
+      expect(params.get("resumeAt")).toBe("0");
+      expect(params.get("resumeMode")).toBeNull();
+      expect(params.get("completed")).toBeNull();
+      expect(params.get("retryAt")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Thử nạp lại" }));
+    await waitFor(() => {
+      const search = screen.getByTestId("location-search").textContent || "";
+      const params = new URLSearchParams(search);
+      expect(params.get("retryAt")).toEqual(expect.any(String));
+    });
   });
 });

@@ -33,6 +33,15 @@ import {
   failWatchHistorySync,
   markWatchHistorySyncPending,
 } from "./watch-history-sync-status";
+import {
+  beginCloudSyncDomain,
+  completeCloudSyncDomain,
+  failCloudSyncDomain,
+  getCloudSyncStatus,
+  markCloudSyncDomainPending,
+  type CloudSyncDomain,
+  type CloudSyncDomainStatus,
+} from "./cloud-sync-status";
 import { syncWatchlistsWithCloud } from "./watchlists";
 
 // TODO(architecture): Split watch history, favorites, settings, and watchlist sync into separate service modules.
@@ -48,6 +57,23 @@ const WATCH_HISTORY_GUEST_IMPORT_DOMAIN = "watch-history";
 const FAVORITES_GUEST_IMPORT_DOMAIN = "favorites";
 
 export type LibrarySyncMode = "local-first" | "cloud-authoritative";
+export type CloudLibrarySyncStatus = "synced" | "failed";
+
+export interface CloudLibrarySyncDomainResult {
+  domain: CloudSyncDomain;
+  status: CloudLibrarySyncStatus;
+  pendingCount: number;
+  lastSuccessfulSyncAt: number | null;
+  error?: string;
+}
+
+export interface CloudLibrarySyncResult {
+  ok: boolean;
+  startedAt: number;
+  finishedAt: number;
+  domains: Record<CloudSyncDomain, CloudLibrarySyncDomainResult>;
+  lastSuccessfulSyncAt: number | null;
+}
 
 interface DomainSyncOptions {
   mode?: LibrarySyncMode;
@@ -319,6 +345,10 @@ function writeFavoritePendingOps(ops: FavoritePendingOp[]): void {
   safeLocalStorageSet(FAVORITES_PENDING_OPS_KEY, ops);
 }
 
+export function getPendingFavoriteSyncCount(): number {
+  return readFavoritePendingOps().length;
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -337,6 +367,11 @@ function enqueueFavoriteAdd(movie: Movie): void {
   });
   filtered.push({ type: "add-favorite", movie: snapshot, updatedAt: nowIso() });
   writeFavoritePendingOps(filtered);
+  markCloudSyncDomainPending("favorites", {
+    pendingCount: filtered.length,
+    cloudEnabled: getRuntimeStatus()?.config.cloudEnabled ?? true,
+    retryable: true,
+  });
 }
 
 function enqueueFavoriteRemove(movieSlug: string): void {
@@ -346,6 +381,11 @@ function enqueueFavoriteRemove(movieSlug: string): void {
   });
   filtered.push({ type: "remove-favorite", movieSlug, removedAt: nowIso() });
   writeFavoritePendingOps(filtered);
+  markCloudSyncDomainPending("favorites", {
+    pendingCount: filtered.length,
+    cloudEnabled: getRuntimeStatus()?.config.cloudEnabled ?? true,
+    retryable: true,
+  });
 }
 
 function scheduleRealtimeWatchHistoryPull(delayMs = 60) {
@@ -384,7 +424,7 @@ export interface CloudWatchRecord {
   // Backward compatibility
   current_time?: number;
   duration?: number;
-  progress_source?: "direct" | "estimated";
+  progress_source?: ContinueWatchingItem["progressSource"];
   subtitle_lang_used?: string;
   quality_watched?: string;
   device_name?: string;
@@ -799,6 +839,37 @@ export interface RecordWatchProgressOptions {
   sessionId?: string;
 }
 
+function buildCloudLibrarySyncDomainResult(
+  domain: CloudSyncDomain,
+  status: CloudSyncDomainStatus
+): CloudLibrarySyncDomainResult {
+  return {
+    domain,
+    status: status.phase === "failed" ? "failed" : "synced",
+    pendingCount: status.pendingCount,
+    lastSuccessfulSyncAt: status.lastSuccessfulSyncAt,
+    error: status.lastError || undefined,
+  };
+}
+
+function buildCloudLibrarySyncResult(startedAt: number, ok: boolean): CloudLibrarySyncResult {
+  const snapshot = getCloudSyncStatus();
+  const resolvedOk = ok && snapshot.failedDomains.length === 0;
+  return {
+    ok: resolvedOk,
+    startedAt,
+    finishedAt: Date.now(),
+    lastSuccessfulSyncAt: snapshot.lastSuccessfulSyncAt,
+    domains: {
+      watchHistory: buildCloudLibrarySyncDomainResult("watchHistory", snapshot.domains.watchHistory),
+      favorites: buildCloudLibrarySyncDomainResult("favorites", snapshot.domains.favorites),
+      userSettings: buildCloudLibrarySyncDomainResult("userSettings", snapshot.domains.userSettings),
+      notificationPrefs: buildCloudLibrarySyncDomainResult("notificationPrefs", snapshot.domains.notificationPrefs),
+      watchlists: buildCloudLibrarySyncDomainResult("watchlists", snapshot.domains.watchlists),
+    },
+  };
+}
+
 export async function recordWatchProgress(
   item: ContinueWatchingItem,
   options: RecordWatchProgressOptions = {}
@@ -1159,41 +1230,74 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
   const userId = await resolveCloudUserId(options);
   if (!userId) return;
 
+  const cloudEnabled = getRuntimeStatus()?.config.cloudEnabled ?? true;
   let pendingOps = readFavoritePendingOps();
-  const cloudRecords = pendingOps.length > 0 ? await fetchCloudFavoriteRecords(userId) : [];
-  const cloudRecordBySlug = new Map(cloudRecords.map((record) => [record.movie_slug, record]));
-  if (pendingOps.length > 0) {
-    const remainingOps: FavoritePendingOp[] = [];
-    for (const op of pendingOps) {
-      try {
-        if (op.type === "add-favorite") {
-          const cloudRecord = cloudRecordBySlug.get(op.movie.slug);
-          if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.updatedAt)) {
-            continue;
+  try {
+    markCloudSyncDomainPending("favorites", {
+      pendingCount: pendingOps.length,
+      cloudUserId: userId,
+      cloudEnabled,
+      retryable: true,
+    });
+    beginCloudSyncDomain("favorites", {
+      pendingCount: pendingOps.length,
+      cloudUserId: userId,
+      cloudEnabled,
+    });
+    const cloudRecords = pendingOps.length > 0 ? await fetchCloudFavoriteRecords(userId) : [];
+    const cloudRecordBySlug = new Map(cloudRecords.map((record) => [record.movie_slug, record]));
+    if (pendingOps.length > 0) {
+      const remainingOps: FavoritePendingOp[] = [];
+      for (const op of pendingOps) {
+        try {
+          if (op.type === "add-favorite") {
+            const cloudRecord = cloudRecordBySlug.get(op.movie.slug);
+            if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.updatedAt)) {
+              continue;
+            }
+            await pushFavorite(userId, op.movie, op.updatedAt || nowIso());
+          } else {
+            const cloudRecord = cloudRecordBySlug.get(op.movieSlug);
+            if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.removedAt)) {
+              continue;
+            }
+            await deleteFavorite(userId, op.movieSlug);
           }
-          await pushFavorite(userId, op.movie, op.updatedAt || nowIso());
-        } else {
-          const cloudRecord = cloudRecordBySlug.get(op.movieSlug);
-          if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.removedAt)) {
-            continue;
-          }
-          await deleteFavorite(userId, op.movieSlug);
+        } catch {
+          remainingOps.push(op);
         }
-      } catch {
-        remainingOps.push(op);
       }
+
+      writeFavoritePendingOps(remainingOps);
+      pendingOps = remainingOps;
     }
 
-    writeFavoritePendingOps(remainingOps);
-    pendingOps = remainingOps;
-  }
+    if (pendingOps.length > 0) {
+      failCloudSyncDomain("favorites", new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud."), {
+        pendingCount: pendingOps.length,
+        cloudUserId: userId,
+        cloudEnabled,
+        retryable: true,
+      });
+      throw new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud.");
+    }
 
-  if (pendingOps.length > 0) {
-    throw new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud.");
+    const cloudItems = await cloudGetFavorites({ userId });
+    setFavorites(cloudItems);
+    completeCloudSyncDomain("favorites", {
+      pendingCount: 0,
+      cloudUserId: userId,
+      cloudEnabled,
+    });
+  } catch (error) {
+    failCloudSyncDomain("favorites", error, {
+      pendingCount: pendingOps.length,
+      cloudUserId: userId,
+      cloudEnabled,
+      retryable: true,
+    });
+    throw error;
   }
-
-  const cloudItems = await cloudGetFavorites({ userId });
-  setFavorites(cloudItems);
 }
 
 export async function migrateGuestLibraryToAccount(userId: string): Promise<void> {
@@ -1241,12 +1345,13 @@ export async function migrateGuestLibraryToAccount(userId: string): Promise<void
 }
 
 // Điểm vào đồng bộ tổng, dùng cho login bootstrap và mở rộng tính năng mới sau này.
-export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): Promise<void> {
+export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): Promise<CloudLibrarySyncResult> {
   const { includeUserSettings = true } = options;
   const mode = resolveLibrarySyncMode(options.mode);
   const watchHistoryMode = resolveWatchHistorySyncMode(options.mode);
+  const startedAt = Date.now();
   const userId = await resolveCloudUserId(options);
-  if (!userId) return;
+  if (!userId) return buildCloudLibrarySyncResult(startedAt, true);
 
   const results = await Promise.allSettled([
     syncWatchHistoryWithCloud({ mode: watchHistoryMode, userId }),
@@ -1263,5 +1368,6 @@ export async function syncCloudLibrary(options: SyncCloudLibraryOptions = {}): P
   }
 
   registerOperationRecovery("cloud-sync");
+  return buildCloudLibrarySyncResult(startedAt, true);
 }
 
