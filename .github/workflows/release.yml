@@ -249,15 +249,15 @@ jobs:
             RELEASE_FILES+=("$target_path")
           done
 
-          NSIS_ZIP_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.nsis.zip' -printf '%f\n' | sort | head -1)"
-          NSIS_SIG_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.nsis.zip.sig' -printf '%f\n' | sort | head -1)"
+          NSIS_EXE_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe' -printf '%f\n' | sort | head -1)"
+          NSIS_SIG_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe.sig' -printf '%f\n' | sort | head -1)"
           APK_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | sort | head -1)"
           if [ -z "$APK_FILE" ]; then
             APK_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort | head -1)"
           fi
 
-          if [ -z "$NSIS_ZIP_FILE" ] || [ -z "$NSIS_SIG_FILE" ]; then
-            echo "Desktop updater manifest is missing NSIS updater zip/signature."
+          if [ -z "$NSIS_EXE_FILE" ] || [ -z "$NSIS_SIG_FILE" ]; then
+            echo "Desktop updater manifest is missing NSIS updater executable/signature."
             exit 1
           fi
 
@@ -265,7 +265,7 @@ jobs:
           VERSION="$VERSION" \
           TAG="$TAG" \
           ASSET_REPOSITORY="$GITHUB_REPOSITORY" \
-          NSIS_ZIP_FILE="$NSIS_ZIP_FILE" \
+          NSIS_EXE_FILE="$NSIS_EXE_FILE" \
           NSIS_SIG_FILE="$NSIS_SIG_FILE" \
           APK_FILE="$APK_FILE" \
           python - <<'PY'
@@ -278,7 +278,7 @@ jobs:
           version = os.environ["VERSION"]
           tag = os.environ["TAG"]
           repo = os.environ["ASSET_REPOSITORY"]
-          nsis_zip = os.environ["NSIS_ZIP_FILE"]
+          nsis_exe = os.environ["NSIS_EXE_FILE"]
           nsis_sig = os.environ["NSIS_SIG_FILE"]
           apk_file = os.environ["APK_FILE"]
           release_url = f"https://github.com/{repo}/releases/tag/{tag}"
@@ -291,7 +291,7 @@ jobs:
               "platforms": {
                   "windows-x86_64": {
                       "signature": signature,
-                      "url": f"{asset_base}/{nsis_zip}",
+                      "url": f"{asset_base}/{nsis_exe}",
                   },
               },
           }
@@ -451,15 +451,15 @@ jobs:
             RELEASE_FILES+=("$target_path")
           done
 
-          NSIS_ZIP_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.nsis.zip' -printf '%f\n' | sort | head -1)"
-          NSIS_SIG_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.nsis.zip.sig' -printf '%f\n' | sort | head -1)"
+          NSIS_EXE_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe' -printf '%f\n' | sort | head -1)"
+          NSIS_SIG_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe.sig' -printf '%f\n' | sort | head -1)"
           APK_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name "CyPhim_${VERSION}_android.apk" -printf '%f\n' | sort | head -1)"
           if [ -z "$APK_FILE" ]; then
             APK_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort | head -1)"
           fi
 
-          if [ -z "$NSIS_ZIP_FILE" ] || [ -z "$NSIS_SIG_FILE" ]; then
-            echo "Desktop updater manifest is missing NSIS updater zip/signature."
+          if [ -z "$NSIS_EXE_FILE" ] || [ -z "$NSIS_SIG_FILE" ]; then
+            echo "Desktop updater manifest is missing NSIS updater executable/signature."
             exit 1
           fi
 
@@ -467,7 +467,7 @@ jobs:
           VERSION="$VERSION" \
           TAG="$TAG" \
           ASSET_REPOSITORY="$PUBLIC_RELEASES_REPOSITORY" \
-          NSIS_ZIP_FILE="$NSIS_ZIP_FILE" \
+          NSIS_EXE_FILE="$NSIS_EXE_FILE" \
           NSIS_SIG_FILE="$NSIS_SIG_FILE" \
           APK_FILE="$APK_FILE" \
           python - <<'PY'
@@ -480,7 +480,7 @@ jobs:
           version = os.environ["VERSION"]
           tag = os.environ["TAG"]
           repo = os.environ["ASSET_REPOSITORY"]
-          nsis_zip = os.environ["NSIS_ZIP_FILE"]
+          nsis_exe = os.environ["NSIS_EXE_FILE"]
           nsis_sig = os.environ["NSIS_SIG_FILE"]
           apk_file = os.environ["APK_FILE"]
           release_url = f"https://github.com/{repo}/releases/tag/{tag}"
@@ -493,7 +493,7 @@ jobs:
               "platforms": {
                   "windows-x86_64": {
                       "signature": signature,
-                      "url": f"{asset_base}/{nsis_zip}",
+                      "url": f"{asset_base}/{nsis_exe}",
                   },
               },
           }

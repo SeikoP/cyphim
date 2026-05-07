@@ -59,16 +59,14 @@ runs:
         $msiDir = "src-tauri/target/release/bundle/msi"
         $exe = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
         $msi = Get-ChildItem -Path $msiDir -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $nsisZip = Get-ChildItem -Path $nsisDir -Filter "*.nsis.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $nsisSig = Get-ChildItem -Path $nsisDir -Filter "*.nsis.zip.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $msiZip = Get-ChildItem -Path $msiDir -Filter "*.msi.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $msiSig = Get-ChildItem -Path $msiDir -Filter "*.msi.zip.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $exeSig = Get-ChildItem -Path $nsisDir -Filter "*.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+        $msiSig = Get-ChildItem -Path $msiDir -Filter "*.msi.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
 
         if (-not $exe -and -not $msi) {
           throw "Desktop build did not produce EXE or MSI artifacts."
         }
 
-        if (-not $nsisZip -or -not $nsisSig) {
+        if (-not $exe -or -not $exeSig) {
           throw "Desktop build did not produce NSIS updater artifacts."
         }
 
@@ -80,12 +78,10 @@ runs:
           Copy-Item $msi.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi") -Force
         }
 
-        Copy-Item $nsisZip.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.nsis.zip") -Force
-        Copy-Item $nsisSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.nsis.zip.sig") -Force
+        Copy-Item $exeSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe.sig") -Force
 
-        if ($msiZip -and $msiSig) {
-          Copy-Item $msiZip.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.zip") -Force
-          Copy-Item $msiSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.zip.sig") -Force
+        if ($msiSig) {
+          Copy-Item $msiSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.sig") -Force
         }
 
         if ($env:GITHUB_STEP_SUMMARY) {
