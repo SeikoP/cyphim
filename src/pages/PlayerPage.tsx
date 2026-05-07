@@ -156,6 +156,7 @@ export function PlayerPage() {
       finishSliderSeek,
       clearAutoplay,
       onChangeServer,
+      onChangeSourcePreference,
       jumpToEpisode,
       setIsTheaterMode,
       setIsLightsOff,
@@ -234,6 +235,7 @@ export function PlayerPage() {
     )
   );
   const shouldShowPlayerError = Boolean(playerError && (isAndroidCompact || !isTransientPlaybackRecoveryMessage));
+  const isDesktopTheaterMode = !isAndroidCompact && isTheaterMode && !isFullscreen && !isDesktopLightsOff;
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;
     return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
@@ -309,6 +311,7 @@ export function PlayerPage() {
       m3u8Url: resolvedM3u8Url || "",
       mediaUrl: resolvedMediaUrl || "",
       mpegtsUrl: resolvedMpegtsUrl || "",
+      sourcePreference: "direct",
       progressSource: "native",
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
@@ -385,6 +388,18 @@ export function PlayerPage() {
     sync();
     return onOfflineDownloadsUpdated(sync);
   }, []);
+
+  useEffect(() => {
+    if (!isDesktopTheaterMode) return;
+    const timer = window.setTimeout(() => {
+      playerContainerRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isDesktopTheaterMode, playerContainerRef]);
 
   useEffect(() => {
     setEmbedResumeHintDismissed(false);
@@ -786,6 +801,7 @@ export function PlayerPage() {
         canOpenCurrentOfflineItem={canOpenCurrentOfflineItem}
         canDownloadCurrentEpisode={canDownloadCurrentEpisode}
         onChangeServer={onChangeServer}
+        onChangeSourcePreference={onChangeSourcePreference}
         onJumpToEpisode={jumpToEpisode}
         onQualityChange={handleQualityChange}
         onCloseSheet={closeSidebarSheet}
@@ -820,8 +836,8 @@ export function PlayerPage() {
   );
 
   return (
-    <section className={`cp-player-page mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""}`}>
-      {!isFullscreen && !isAndroidCompact && !isLightsOff && (
+    <section className={`cp-player-page mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}>
+      {!isFullscreen && !isAndroidCompact && !isLightsOff && !isTheaterMode && (
         <DesktopPlayerHeader
           episodeName={episodeName}
           detailHref={detailHref}

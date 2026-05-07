@@ -28,23 +28,33 @@ interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<string | null>;
   signUpWithEmail: (email: string, password: string) => Promise<AuthResult>;
   resendConfirmationEmail: (email: string) => Promise<string | null>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (redirectTo?: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function reportAuthSideEffectError(label: string, error: unknown): void {
+  console.warn(`[auth] ${label} failed`, error);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setActiveStorageUserId(data.session?.user?.id || null);
-      setCloudSessionUserId(data.session?.user?.id || null);
-      setLoading(false);
-    });
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        setSession(data.session);
+        setActiveStorageUserId(data.session?.user?.id || null);
+        setCloudSessionUserId(data.session?.user?.id || null);
+      })
+      .catch(() => {
+        setSession(null);
+        setActiveStorageUserId(null);
+        setCloudSessionUserId(null);
+      })
+      .finally(() => setLoading(false));
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
@@ -67,10 +77,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const userId = session.user.id;
     setCloudSessionUserId(userId);
 
-    migrateGuestLibraryToAccount(userId);
-    migrateGuestUserSettingsToAccount(userId);
-    migrateGuestNotificationPrefsToAccount(userId);
-    migrateGuestWatchlistsToAccount(userId);
+    migrateGuestLibraryToAccount(userId).catch((error) => {
+      reportAuthSideEffectError("migrate guest library", error);
+    });
+    try {
+      migrateGuestUserSettingsToAccount(userId);
+      migrateGuestNotificationPrefsToAccount(userId);
+      migrateGuestWatchlistsToAccount(userId);
+    } catch (error) {
+      reportAuthSideEffectError("migrate guest local data", error);
+    }
 
     // Sync ngay khi đăng nhập
     syncCloudLibraryNow({ includeUserSettings: true, userId }).catch(() => {
@@ -92,36 +108,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user?.id]);
 
   async function signInWithEmail(email: string, password: string): Promise<string | null> {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return error ? error.message : null;
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      return error ? error.message : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "Không thể đăng nhập bằng email lúc này.";
+    }
   }
 
   async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: window.location.origin }
-    });
-    return {
-      error: error ? error.message : null,
-      requiresConfirmation: !data.session,
-    };
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin }
+      });
+      return {
+        error: error ? error.message : null,
+        requiresConfirmation: !data.session,
+      };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Không thể đăng ký lúc này.",
+      };
+    }
   }
 
   async function resendConfirmationEmail(email: string): Promise<string | null> {
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo: window.location.origin }
-    });
-    return error ? error.message : null;
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: window.location.origin }
+      });
+      return error ? error.message : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "Không thể gửi lại email xác thực lúc này.";
+    }
   }
 
-  async function signInWithGoogle(): Promise<void> {
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: window.location.origin },
-    });
+  async function signInWithGoogle(redirectTo?: string): Promise<string | null> {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: redirectTo || window.location.origin },
+      });
+      return error ? error.message : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "Không thể mở đăng nhập Google lúc này.";
+    }
   }
 
   async function signOut(): Promise<void> {

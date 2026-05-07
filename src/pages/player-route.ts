@@ -2,6 +2,7 @@ import type { ContinueWatchingItem } from "../services/library";
 import { appendAndroidOriginToSearchParams, type AndroidNavigationOrigin } from "../lib/android-navigation";
 import { getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import type { EpisodeItem } from "../types/movie";
+import type { PlaybackSourcePreference } from "../domain/media/playback-sources";
 
 type ResumeSourceFields = Pick<
   ContinueWatchingItem,
@@ -60,6 +61,9 @@ export function createResumePlayerSearchParams(
   }
 
   appendResumePlaybackSourceParams(params, item);
+  if (item.sourcePreference) {
+    params.set("sourcePreference", item.sourcePreference);
+  }
   appendAndroidOriginToSearchParams(params, options?.origin);
   if (isCompleted) {
     params.set("completed", "1");
@@ -80,6 +84,7 @@ export interface EpisodePlayerRouteInput {
   episodeCurrent?: string;
   serverName: string;
   episode: EpisodeItem;
+  sourcePreference?: PlaybackSourcePreference;
   resumeAt?: number;
   completed?: boolean;
   origin?: AndroidNavigationOrigin | null;
@@ -117,6 +122,9 @@ export function createEpisodePlayerSearchParams(input: EpisodePlayerRouteInput):
     mediaUrl: "",
     mpegtsUrl: "",
   });
+  if (input.sourcePreference) {
+    params.set("sourcePreference", input.sourcePreference);
+  }
   appendAndroidOriginToSearchParams(params, input.origin);
 
   if (input.completed) {

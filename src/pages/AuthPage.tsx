@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 type Mode = "login" | "register";
@@ -10,12 +10,18 @@ function normalizeAuthError(error: string | null | undefined): string {
   if (lower.includes("email not confirmed")) return "Email chưa xác thực. Vui lòng kiểm tra hộp thư hoặc gửi lại email xác thực.";
   if (lower.includes("invalid login credentials")) return "Email hoặc mật khẩu không đúng.";
   if (lower.includes("user already registered")) return "Email này đã được đăng ký.";
+  if (lower.includes("provider is not enabled")) return "Đăng nhập Google chưa được bật trong Supabase.";
+  if (lower.includes("popup") || lower.includes("oauth")) return "Không thể mở đăng nhập Google. Vui lòng thử lại hoặc dùng email/mật khẩu.";
+  if (lower.includes("failed to fetch") || lower.includes("network")) return "Không kết nối được Supabase. Kiểm tra mạng hoặc cấu hình VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY.";
   return error;
 }
 
 export function AuthPage() {
   const { signInWithEmail, signUpWithEmail, resendConfirmationEmail, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.get("returnTo");
+  const postAuthPath = returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,26 +45,45 @@ export function AuthPage() {
           if (String(err).toLowerCase().includes("email not confirmed")) {
             setShowResendConfirm(true);
           }
-        } else {
-          navigate("/");
+          return;
         }
-      } else {
-        const result = await signUpWithEmail(email, password);
-        if (result.error) {
-          setError(normalizeAuthError(result.error));
-        } else {
-          if (result.requiresConfirmation) {
-            setInfo("Đăng ký thành công! Kiểm tra email để xác nhận tài khoản.");
-            setShowResendConfirm(true);
-          } else {
-            setInfo("Đăng ký thành công. Bạn đã được đăng nhập ngay.");
-            navigate("/");
-          }
-        }
+        navigate(postAuthPath);
+        return;
       }
+
+      const result = await signUpWithEmail(email, password);
+      if (result.error) {
+        setError(normalizeAuthError(result.error));
+        return;
+      }
+      if (result.requiresConfirmation) {
+        setInfo("Đăng ký thành công! Kiểm tra email để xác nhận tài khoản.");
+        setShowResendConfirm(true);
+        return;
+      }
+      setInfo("Đăng ký thành công. Bạn đã được đăng nhập ngay.");
+      navigate(postAuthPath);
+    } catch (caughtError) {
+      const message = caughtError instanceof Error ? caughtError.message : "Không thể xử lý đăng nhập lúc này.";
+      setError(normalizeAuthError(message));
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    setInfo(null);
+    setShowResendConfirm(false);
+    setLoading(true);
+    const err = await signInWithGoogle(`${window.location.origin}${window.location.pathname}#${postAuthPath}`);
+    if (err) {
+      setError(normalizeAuthError(err));
+      setLoading(false);
+      return;
+    }
+    setInfo("Đang chuyển sang Google để xác thực...");
+    setLoading(false);
   }
 
   async function handleResendConfirmation() {
@@ -89,7 +114,8 @@ export function AuthPage() {
         <button
           type="button"
           aria-label="Đăng nhập bằng tài khoản Google"
-          onClick={() => signInWithGoogle()}
+          onClick={handleGoogleSignIn}
+          disabled={loading}
           className="cp-btn cp-btn-ghost mb-4 flex w-full items-center justify-center gap-2"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">

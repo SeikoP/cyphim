@@ -100,6 +100,7 @@ function createPlaybackRuntimeMock() {
       finishSliderSeek: vi.fn(),
       clearAutoplay: vi.fn(),
       onChangeServer: vi.fn(),
+      onChangeSourcePreference: vi.fn(),
       jumpToEpisode: vi.fn(),
       setIsTheaterMode: vi.fn(),
       setIsLightsOff: vi.fn(),

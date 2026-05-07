@@ -103,6 +103,7 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       setSleepTimer: vi.fn(),
       clearAutoplay: vi.fn(),
       onChangeServer: vi.fn(),
+      onChangeSourcePreference: vi.fn(),
       jumpToEpisode: vi.fn(),
       setIsTheaterMode: vi.fn(),
       setIsLightsOff: vi.fn(),
@@ -247,7 +248,8 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByText("Đang phát")).toBeTruthy();
     expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
     expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Chọn VIP" })).toBeTruthy();
+    const serverSelect = screen.getByRole("combobox", { name: "Chọn server phát" }) as HTMLSelectElement;
+    expect(serverSelect.value).toBe("VIP");
     expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
     expect(screen.queryByText("Điều khiển nhanh")).toBeNull();
     expect(screen.queryByText("Hẹn giờ tắt")).toBeNull();

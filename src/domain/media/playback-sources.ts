@@ -6,6 +6,8 @@ export interface PlayerServer {
   items: EpisodeItem[];
 }
 
+export type PlaybackSourcePreference = "direct" | "embed";
+
 export interface ResolveServerSelectionOptions {
   preferredServerName?: string;
   episodeName: string;
@@ -16,6 +18,33 @@ export interface ResolveServerSelectionOptions {
 
 export function isPlayableEpisode(episode: EpisodeItem): boolean {
   return Boolean(episode.link_embed || episode.link_m3u8);
+}
+
+export function hasDirectPlaybackSource(episode: EpisodeItem): boolean {
+  return Boolean(episode.link_m3u8 || episode.m3u8);
+}
+
+export function hasEmbedPlaybackSource(episode: EpisodeItem): boolean {
+  return Boolean(episode.link_embed || episode.embed);
+}
+
+export function resolveEpisodeSourcePreference(
+  episode: EpisodeItem,
+  preferredSource?: PlaybackSourcePreference | ""
+): PlaybackSourcePreference | null {
+  if (preferredSource === "embed" && hasEmbedPlaybackSource(episode)) {
+    return "embed";
+  }
+
+  if (hasDirectPlaybackSource(episode)) {
+    return "direct";
+  }
+
+  if (hasEmbedPlaybackSource(episode)) {
+    return "embed";
+  }
+
+  return null;
 }
 
 export function normalizeAvailableServers(detail: Pick<MovieDetail, "episodes"> | null | undefined): PlayerServer[] {

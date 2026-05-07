@@ -56,6 +56,42 @@ describe("resume controller", () => {
     expect(controller.getPendingResume()).toBe(0);
   });
 
+  it("keeps a forced resume pending until metadata exposes a seekable duration", () => {
+    const controller = createResumeController();
+    const video = {
+      currentTime: 0,
+      duration: Number.NaN,
+    } as HTMLVideoElement;
+
+    controller.reset(507);
+
+    expect(controller.applyToVideo(video)).toBe(false);
+    expect(controller.getPendingResume()).toBe(507);
+    expect(video.currentTime).toBe(0);
+
+    Object.defineProperty(video, "duration", {
+      configurable: true,
+      value: 1,
+    });
+
+    expect(controller.applyToVideo(video)).toBe(false);
+    expect(controller.getPendingResume()).toBe(507);
+    expect(video.currentTime).toBe(0);
+
+    Object.defineProperty(video, "duration", {
+      configurable: true,
+      value: 1383,
+    });
+
+    expect(controller.applyToVideo(video)).toBe(true);
+    expect(video.currentTime).toBe(507);
+    expect(controller.getLatestProgress()).toEqual({
+      currentTime: 507,
+      duration: 1383,
+      resumeTime: 507,
+    });
+  });
+
   it("clears pending resume immediately after a user-initiated seek", () => {
     const controller = createResumeController();
 

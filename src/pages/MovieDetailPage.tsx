@@ -69,10 +69,12 @@ function generateMovieKeywords(input: {
   originTitle: string;
   categories: string[];
   countries: string[];
+  actors: string[];
 }): string[] {
   const pool = [
     ...input.categories,
     ...input.countries,
+    ...input.actors.slice(0, 4),
     ...input.title.split(/\s+/),
     ...input.originTitle.split(/\s+/),
   ];
@@ -369,8 +371,9 @@ export function MovieDetailPage() {
         originTitle,
         categories: (movie?.category || []).map((item) => item.name),
         countries: (movie?.country || []).map((item) => item.name),
+        actors: actorList,
       }),
-    [movie?.name, movie?.category, movie?.country, originTitle]
+    [movie?.name, movie?.category, movie?.country, originTitle, actorList]
   );
   const tracker = movie?.slug ? getEpisodeTrackerEntry(movie.slug) : null;
   const statusMeta = getMovieStatusMeta(movie?.current_episode || movie?.episode_current, movie?.total_episodes);

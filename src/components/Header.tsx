@@ -118,6 +118,7 @@ export function Header() {
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const isAndroidGuest = runtimeStatus?.config.device === "android" && !user;
+  const isAdminUser = user?.app_metadata?.role === "admin";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -527,7 +528,8 @@ export function Header() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
+      const key = String(event.key || "").toLowerCase();
+      if (!key) return;
       const typing = isEditableTarget(event.target);
 
       if ((event.ctrlKey || event.metaKey) && key === "k") {
@@ -1076,6 +1078,11 @@ export function Header() {
                         <Link to="/tai-khoan" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                           Account Hub
                         </Link>
+                        {isAdminUser && (
+                          <Link to="/admin" className="cp-btn cp-btn-primary w-full justify-start text-sm">
+                            Bảng admin
+                          </Link>
+                        )}
                         <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
                           Phim đã tải
                         </Link>
@@ -1205,6 +1212,11 @@ export function Header() {
                 {user ? (
                   <div className="space-y-2">
                     <p className="truncate text-xs text-slate-300">{user.email}</p>
+                    {isAdminUser && (
+                      <Link to="/admin" className="cp-btn cp-btn-primary w-full">
+                        Bảng admin
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => signOut()}

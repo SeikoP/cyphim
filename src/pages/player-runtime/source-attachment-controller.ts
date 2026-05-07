@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { MutableRefObject, RefObject } from "react";
 import {
   attachDirectMediaSource,
@@ -55,6 +55,39 @@ export function useSourceAttachmentController({
   switchToAlternativeHls,
   switchToEmbedFallback,
 }: SourceAttachmentControllerOptions) {
+  const latestRuntimeHandlersRef = useRef({
+    recoveryKey,
+    getPendingResume,
+    applyResumePosition,
+    syncVisualState,
+    tryStartPlaybackAfterResume,
+    handlePlaybackFailure,
+    switchToAlternativeHls,
+    switchToEmbedFallback,
+  });
+
+  useEffect(() => {
+    latestRuntimeHandlersRef.current = {
+      recoveryKey,
+      getPendingResume,
+      applyResumePosition,
+      syncVisualState,
+      tryStartPlaybackAfterResume,
+      handlePlaybackFailure,
+      switchToAlternativeHls,
+      switchToEmbedFallback,
+    };
+  }, [
+    recoveryKey,
+    getPendingResume,
+    applyResumePosition,
+    syncVisualState,
+    tryStartPlaybackAfterResume,
+    handlePlaybackFailure,
+    switchToAlternativeHls,
+    switchToEmbedFallback,
+  ]);
+
   useEffect(() => {
     const video = videoRef.current;
     let cancelled = false;
@@ -78,18 +111,18 @@ export function useSourceAttachmentController({
       onPhaseChange: (phase: PlaybackRuntimeState["phase"]) => setSessionState({ phase }),
       onMetadataReady: () => {
         if (isStaleAttachSession()) return;
-        applyResumePosition(video);
-        syncVisualState();
+        latestRuntimeHandlersRef.current.applyResumePosition(video);
+        latestRuntimeHandlersRef.current.syncVisualState();
         setSessionState({ phase: "awaiting-resume" });
       },
       onCanStart: () => {
         if (isStaleAttachSession()) return;
         startupPlayRequestRef.current = () => video?.play();
-        void tryStartPlaybackAfterResume(video, () => video?.play());
+        void latestRuntimeHandlersRef.current.tryStartPlaybackAfterResume(video, () => video?.play());
       },
       onFatalError: (reason: string) => {
         if (isStaleAttachSession()) return;
-        handlePlaybackFailure(reason);
+        latestRuntimeHandlersRef.current.handlePlaybackFailure(reason);
       },
     });
 
@@ -128,12 +161,12 @@ export function useSourceAttachmentController({
         const hlsAttachment = await attachHlsJsSource({
           video,
           url: resolvedM3u8Url,
-          resumeAt: getPendingResume(),
-          recoveryKey,
+          resumeAt: latestRuntimeHandlersRef.current.getPendingResume(),
+          recoveryKey: latestRuntimeHandlersRef.current.recoveryKey,
           startupTimeoutMs,
           hooks,
-          onFallbackAlternative: switchToAlternativeHls,
-          onFallbackEmbed: switchToEmbedFallback,
+          onFallbackAlternative: (reason) => latestRuntimeHandlersRef.current.switchToAlternativeHls(reason),
+          onFallbackEmbed: (reason) => latestRuntimeHandlersRef.current.switchToEmbedFallback(reason),
         });
 
         if (isStaleAttachSession()) {
@@ -150,7 +183,7 @@ export function useSourceAttachmentController({
           playbackAttachmentRef.current = attachNativeHlsSource({
             video,
             url: resolvedM3u8Url,
-            recoveryKey,
+            recoveryKey: latestRuntimeHandlersRef.current.recoveryKey,
             startupTimeoutMs,
             hooks,
           });
@@ -170,7 +203,7 @@ export function useSourceAttachmentController({
         playbackAttachmentRef.current = attachDirectMediaSource({
           video,
           url: resolvedMediaUrl,
-          recoveryKey,
+          recoveryKey: latestRuntimeHandlersRef.current.recoveryKey,
           startupTimeoutMs,
           hooks: createCommonHooks(),
         });
@@ -186,7 +219,7 @@ export function useSourceAttachmentController({
         playbackAttachmentRef.current = await attachMpegTsSource({
           video,
           url: resolvedMpegtsUrl,
-          recoveryKey,
+          recoveryKey: latestRuntimeHandlersRef.current.recoveryKey,
           startupTimeoutMs,
           hooks: createCommonHooks(),
         });
@@ -227,12 +260,8 @@ export function useSourceAttachmentController({
       playbackAttachmentRef.current = null;
     };
   }, [
-    applyResumePosition,
     attachSessionRef,
-    getPendingResume,
-    handlePlaybackFailure,
     playbackAttachmentRef,
-    recoveryKey,
     resolvedEmbedUrl,
     resolvedM3u8Url,
     resolvedMediaUrl,
@@ -241,10 +270,6 @@ export function useSourceAttachmentController({
     setSessionState,
     startupPlayRequestRef,
     startupTimeoutMs,
-    switchToAlternativeHls,
-    switchToEmbedFallback,
-    syncVisualState,
-    tryStartPlaybackAfterResume,
     videoRef,
   ]);
 }

@@ -59,11 +59,12 @@ const state = vi.hoisted(() => ({
       episode_current: "Full",
     },
   ],
+  authUser: { email: "user@example.com" } as { email: string; app_metadata?: Record<string, string> } | null,
 }));
 
 vi.mock("../contexts/AuthContext", () => ({
   useAuth: () => ({
-    user: { email: "user@example.com" },
+    user: state.authUser,
     signOut: vi.fn(),
   }),
 }));
@@ -127,6 +128,7 @@ vi.mock("../services/api", () => ({
 describe("Header notifications", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+    state.authUser = { email: "user@example.com" };
   });
 
   it("falls back to a readable slug title and hides completed new-episode items", () => {
@@ -143,5 +145,45 @@ describe("Header notifications", () => {
     expect(screen.queryByText("• Tin mới")).toBeNull();
     expect(screen.queryByText("Movie Completed")).toBeNull();
     expect(screen.queryByText("Đã hoàn thành nhưng vẫn báo mới")).toBeNull();
+  });
+
+  it("ignores malformed keyboard events without crashing route recovery", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    const event = new KeyboardEvent("keydown", { ctrlKey: true });
+    Object.defineProperty(event, "key", { value: undefined });
+
+    expect(() => document.dispatchEvent(event)).not.toThrow();
+  });
+
+  it("hides the desktop admin shortcut for regular accounts", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /user@example.com/ }));
+
+    expect(screen.queryByRole("link", { name: "Bảng admin" })).toBeNull();
+  });
+
+  it("shows the desktop admin shortcut for admin accounts", () => {
+    state.authUser = { email: "admin@example.com", app_metadata: { role: "admin" } };
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /admin@example.com/ }));
+
+    const adminLink = screen.getByRole("link", { name: "Bảng admin" });
+    expect(adminLink.getAttribute("href")).toBe("/admin");
   });
 });

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountHubPage } from "./AccountHubPage";
 
 const authState = {
-  user: null as { id: string; email: string } | null,
+  user: null as { id: string; email: string; app_metadata?: Record<string, string> } | null,
 };
 const watchHistorySyncState = vi.hoisted(() => ({
   status: {
@@ -143,11 +143,25 @@ describe("AccountHubPage", () => {
     });
 
     expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
     expect(screen.getByText("Shared Movie")).toBeTruthy();
     expect(screen.getByText("Tài khoản")).toBeTruthy();
     expect(screen.getByText("user@example.com")).toBeTruthy();
     expect(screen.getAllByText("Cloud là nguồn chính").length).toBeGreaterThan(0);
     expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
+  });
+
+  it("shows the admin shortcut only for admin accounts", async () => {
+    authState.user = { id: "admin-1", email: "admin@example.com", app_metadata: { role: "admin" } };
+
+    render(
+      <MemoryRouter>
+        <AccountHubPage />
+      </MemoryRouter>
+    );
+
+    const adminLink = await screen.findByRole("link", { name: "Admin" });
+    expect(adminLink.getAttribute("href")).toBe("/admin");
   });
 
   it("keeps the watch-history cloud badge stable during transient pending sync", async () => {

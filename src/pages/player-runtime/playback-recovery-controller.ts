@@ -15,7 +15,12 @@ interface PlaybackRecoveryControllerOptions {
   state: PlaybackRuntimeState;
   switchedServerKeysRef: MutableRefObject<Set<string>>;
   setSessionState: SetPlaybackRuntimeState;
-  jumpToEpisode: (targetEpisode: EpisodeItem, targetServerName: string) => void;
+  jumpToEpisode: (
+    targetEpisode: EpisodeItem,
+    targetServerName: string,
+    requestedSourcePreference?: "embed" | "direct",
+    options?: { resumeAt?: number; forceResume?: boolean }
+  ) => void;
 }
 
 export function usePlaybackRecoveryController({
@@ -68,9 +73,31 @@ export function usePlaybackRecoveryController({
 
     switchedServerKeysRef.current.add(currentKey);
     setSessionState({ playerError: `${reason} Đang chuyển sang server M3U8 khác.`, phase: "recovering" });
-    jumpToEpisode(alternative.episode, alternative.serverName);
+    const resumeAt = Math.max(
+      routeState.resumeAt || 0,
+      state.effectiveResumeAt || 0,
+      state.playbackTime || 0
+    );
+    jumpToEpisode(
+      alternative.episode,
+      alternative.serverName,
+      undefined,
+      resumeAt > 0 ? { resumeAt, forceResume: true } : undefined
+    );
     return true;
-  }, [findAlternativeHlsEpisode, jumpToEpisode, routeState.episodeName, routeState.episodeSlug, routeState.movieSlug, setSessionState, state.resolvedServerName, switchedServerKeysRef]);
+  }, [
+    findAlternativeHlsEpisode,
+    jumpToEpisode,
+    routeState.episodeName,
+    routeState.episodeSlug,
+    routeState.movieSlug,
+    routeState.resumeAt,
+    setSessionState,
+    state.effectiveResumeAt,
+    state.playbackTime,
+    state.resolvedServerName,
+    switchedServerKeysRef,
+  ]);
 
   const switchToEmbedFallback = useCallback((reason: string): boolean => {
     if (!state.resolvedEmbedUrl) return false;

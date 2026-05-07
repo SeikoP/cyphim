@@ -1,29 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { buildEpisodePlayerLink, buildResumePlayerLink } from "./player-route";
 import { useOperationRecoveryStatus } from "../runtime/recovery/operation-recovery";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode, getMovieDetail, getPosterUrl } from "../services/api";
+import { decodeUnicode } from "../services/api";
 import { cloudRemoveWatchHistory } from "../services/cloud";
 import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
-import type { MovieDetail } from "../types/movie";
+import { HistoryActionBar } from "./history/HistoryActionBar";
+import { HistoryBatchControls } from "./history/HistoryBatchControls";
+import { HistoryEmptyState } from "./history/HistoryEmptyState";
+import { HistoryEpisodeCard } from "./history/HistoryEpisodeCard";
+import { HistoryPageHeader } from "./history/HistoryPageHeader";
+import { HistoryPoster } from "./history/HistoryPoster";
 
-const EPISODES_PER_GROUP = 24;
-const DETAIL_REQUEST_TIMEOUT_MS = 12000;
-
-type DetailLoadStatus = "idle" | "loading" | "success" | "error";
-
-interface HistoryDetailState {
-  status: DetailLoadStatus;
-  detail: MovieDetail | null;
-  errorMessage: string;
-}
+const HISTORY_BATCH_SIZE = 6;
 
 interface HistoryMovieGroup {
   movieSlug: string;
@@ -54,33 +48,6 @@ function formatDate(timestamp: number): string {
   });
 }
 
-function chunkEpisodes<T>(items: T[], chunkSize: number): T[][] {
-  const result: T[][] = [];
-  for (let index = 0; index < items.length; index += chunkSize) {
-    result.push(items.slice(index, index + chunkSize));
-  }
-  return result;
-}
-
-function createIdleDetailState(): HistoryDetailState {
-  return {
-    status: "idle",
-    detail: null,
-    errorMessage: "",
-  };
-}
-
-async function getMovieDetailWithTimeout(movieSlug: string): Promise<MovieDetail> {
-  return await Promise.race([
-    getMovieDetail(movieSlug),
-    new Promise<MovieDetail>((_, reject) => {
-      window.setTimeout(() => {
-        reject(new Error("Máy chủ phản hồi quá chậm. Hãy thử lại."));
-      }, DETAIL_REQUEST_TIMEOUT_MS);
-    }),
-  ]);
-}
-
 function formatProgressSource(source?: ContinueWatchingItem["progressSource"]): string {
   switch (source) {
     case "native":
@@ -102,13 +69,6 @@ function formatProgressSource(source?: ContinueWatchingItem["progressSource"]): 
     default:
       return "";
   }
-}
-
-function normalizeEpisodeIndex(name: string): number | null {
-  const match = decodeUnicode(name).match(/(\d+)/);
-  if (!match) return null;
-  const parsed = Number(match[1]);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function groupHistoryItems(items: ContinueWatchingItem[]): HistoryMovieGroup[] {
@@ -155,10 +115,13 @@ export function HistoryPage() {
   const recoveryState = useOperationRecoveryStatus().find((item) => item.operation === "cloud-sync");
   const [items, setItems] = useState<ContinueWatchingItem[]>([]);
   const [expandedMovieSlug, setExpandedMovieSlug] = useState("");
-  const [detailStates, setDetailStates] = useState<Record<string, HistoryDetailState>>({});
-  const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
+  const [visibleHistoryCounts, setVisibleHistoryCounts] = useState<Record<string, number>>({});
 
   const groups = useMemo(() => groupHistoryItems(items), [items]);
+  const trackingCount = useMemo(
+    () => groups.filter((group) => group.items.some((item) => item.currentTime > 0)).length,
+    [groups]
+  );
   const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   const hasStableCloudHistory = Boolean(user && syncStatus.lastSuccessfulSyncAt && syncStatus.phase !== "error");
   const historySyncBadge = !user
@@ -192,6 +155,10 @@ export function HistoryPage() {
     setExpandedMovieSlug((current) =>
       current && nextItems.some((item) => item.movieSlug === current) ? current : ""
     );
+    setVisibleHistoryCounts((current) => {
+      const activeSlugs = new Set(nextItems.map((item) => item.movieSlug));
+      return Object.fromEntries(Object.entries(current).filter(([movieSlug]) => activeSlugs.has(movieSlug)));
+    });
   }, []);
 
   const syncAndLoad = useCallback(() => {
@@ -243,107 +210,20 @@ export function HistoryPage() {
     };
   }, [syncAndLoad]);
 
-  const requestMovieDetail = useCallback((movieSlug: string, force = false) => {
-    if (!movieSlug) return;
-
-    let shouldFetch = false;
-    setDetailStates((prev) => {
-      const current = prev[movieSlug] ?? createIdleDetailState();
-      if (!force && (current.status === "loading" || current.status === "success")) {
-        return prev;
-      }
-
-      shouldFetch = true;
-      return {
-        ...prev,
-        [movieSlug]: {
-          status: "loading",
-          detail: current.detail,
-          errorMessage: "",
-        },
-      };
-    });
-
-    if (!shouldFetch) return;
-
-    void getMovieDetailWithTimeout(movieSlug)
-      .then((detail) => {
-        setDetailStates((prev) => ({
-          ...prev,
-          [movieSlug]: {
-            status: "success",
-            detail,
-            errorMessage: "",
-          },
-        }));
-      })
-      .catch((error) => {
-        setDetailStates((prev) => ({
-          ...prev,
-          [movieSlug]: {
-            status: "error",
-            detail: prev[movieSlug]?.detail ?? null,
-            errorMessage: error instanceof Error ? error.message : "Không tải được danh sách tập từ server.",
-          },
-        }));
-      });
-  }, []);
-
-  useEffect(() => {
-    if (!expandedMovieSlug) return;
-    requestMovieDetail(expandedMovieSlug);
-  }, [expandedMovieSlug, requestMovieDetail]);
-
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8">
-      <div className="cp-detail-section cp-reveal mb-6 p-5 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="cp-eyebrow">Theo dõi tiến trình</p>
-            <h1 className="cp-title-page">Lịch sử xem</h1>
-            <p className="cp-subtitle mt-1">Mỗi bộ phim là một hồ sơ riêng để xem tiếp, nhảy sang tập kế hoặc chọn lại đúng tập bạn muốn.</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className={`cp-history-sync-badge cp-history-sync-badge--${historySyncBadge.tone}`}>
-                {historySyncBadge.label}
-              </span>
-              {syncStatus.lastSuccessfulSyncAt && user && (
-                <span className="text-[11px] text-slate-500">
-                  Lần gần nhất {formatDate(syncStatus.lastSuccessfulSyncAt)}
-                </span>
-              )}
-              {syncStatus.lastError && user && (
-                <span className="text-[11px] text-red-300">
-                  {syncStatus.lastError}
-                </span>
-              )}
-            </div>
-          </div>
-          {!isAndroidCompact && (
-          <div className="cp-stat-grid w-full sm:w-auto sm:min-w-[360px]">
-            <article className="cp-stat-card">
-              <p className="cp-stat-label">Bộ phim</p>
-              <p className="cp-stat-value">{groups.length}</p>
-            </article>
-            <article className="cp-stat-card">
-              <p className="cp-stat-label">Tập đã lưu</p>
-              <p className="cp-stat-value">{items.length}</p>
-            </article>
-            <article className="cp-stat-card">
-              <p className="cp-stat-label">Đang theo dõi</p>
-              <p className="cp-stat-value">{groups.filter((group) => group.items.some((item) => item.currentTime > 0)).length}</p>
-            </article>
-          </div>
-          )}
-        </div>
-      </div>
+      <HistoryPageHeader
+        syncLabel={historySyncBadge.label}
+        syncTone={historySyncBadge.tone}
+        lastSyncLabel={syncStatus.lastSuccessfulSyncAt && user ? formatDate(syncStatus.lastSuccessfulSyncAt) : ""}
+        lastError={user ? syncStatus.lastError ?? "" : ""}
+        showStats={!isAndroidCompact}
+        movieCount={groups.length}
+        episodeCount={items.length}
+        trackingCount={trackingCount}
+      />
 
-      {groups.length === 0 && (
-        <div className="cp-panel cp-reveal flex flex-col items-center gap-3 px-5 py-14 text-center" style={{ animationDelay: "80ms" }}>
-          <span className="text-4xl" aria-hidden="true">📭</span>
-          <p className="text-sm font-semibold text-white">Chưa có lịch sử xem</p>
-          <p className="cp-subtitle max-w-xs">Hãy mở một tập phim để bắt đầu lưu tiến trình tự động.</p>
-        </div>
-      )}
+      {groups.length === 0 && <HistoryEmptyState />}
 
       {groups.length > 0 && (
         <div className="space-y-5">
@@ -354,34 +234,10 @@ export function HistoryPage() {
             const latestProgress = getContinueProgressPercent(latestItem);
             const latestCompleted = isContinueCompleted(latestItem);
             const isExpanded = expandedMovieSlug === group.movieSlug;
-            const detailState = detailStates[group.movieSlug] ?? createIdleDetailState();
-            const detail = detailState.detail;
-            const posterUrl = group.posterUrl || getPosterUrl(detail?.movie || { slug: group.movieSlug, name: group.movieName });
-
-            const watchedMap = new Map(group.items.map((item) => [`${item.episodeSlug || item.episodeName}`, item]));
-            const flattenedEpisodes = detail
-              ? detail.episodes.flatMap((server, serverIndex) => {
-                  const items = Array.isArray(server.items)
-                    ? server.items
-                    : Array.isArray(server.server_data)
-                      ? server.server_data
-                      : [];
-                  return items.map((episode, episodeIndex) => ({
-                    serverName: decodeUnicode(server.server_name || `Server ${serverIndex + 1}`),
-                    episode,
-                    episodeIndex,
-                  }));
-                })
-              : [];
-
-            const latestEpisodeNumber = normalizeEpisodeIndex(latestItem.episodeName);
-            const nextEpisode = flattenedEpisodes.find(({ episode }) => {
-              const nextNumber = normalizeEpisodeIndex(episode.name);
-              if (latestEpisodeNumber !== null && nextNumber !== null) {
-                return nextNumber === latestEpisodeNumber + 1;
-              }
-              return episode.slug && episode.slug !== latestItem.episodeSlug && !watchedMap.has(episode.slug);
-            });
+            const posterUrl = group.posterUrl;
+            const visibleHistoryCount = visibleHistoryCounts[group.movieSlug] ?? HISTORY_BATCH_SIZE;
+            const visibleHistoryItems = group.items.slice(0, visibleHistoryCount);
+            const hiddenHistoryCount = Math.max(group.items.length - visibleHistoryItems.length, 0);
 
             return (
               <article
@@ -389,33 +245,36 @@ export function HistoryPage() {
                 className="cp-detail-section cp-reveal overflow-hidden"
                 style={{ animationDelay: `${70 + index * 45}ms` }}
               >
-                <button
-                  type="button"
-                  onClick={() => setExpandedMovieSlug((current) => (current === group.movieSlug ? "" : group.movieSlug))}
-                  className="block w-full text-left transition hover:bg-white/[0.02]"
-                >
-                  <div className={`grid gap-3 p-4 sm:p-4 ${isAndroidCompact ? "grid-cols-[84px_minmax(0,1fr)]" : "grid-cols-[92px_minmax(0,1fr)] xl:grid-cols-[92px_minmax(0,1fr)] xl:items-center"}`}>
-                    <div className="cp-movie-card-poster aspect-[3/4] overflow-hidden self-start">
-                      {posterUrl ? (
-                        <img src={posterUrl} alt={group.movieName} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full min-h-28 items-center justify-center text-xs text-slate-500">Không có ảnh</div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 space-y-2.5">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <p className="line-clamp-2 text-lg font-semibold text-white">{decodeUnicode(group.movieName)}</p>
-                          <p className="mt-1 text-[11px] text-slate-400">Cập nhật: {formatDate(group.latestUpdatedAt)}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="cp-chip">{group.items.length} tập</span>
-                          <span className="cp-chip">{isExpanded ? "Thu gọn" : "Mở chi tiết"}</span>
-                        </div>
+                <div className={`grid gap-3 p-4 sm:gap-4 sm:p-5 ${isAndroidCompact ? "grid-cols-[76px_minmax(0,1fr)]" : "grid-cols-[84px_minmax(0,1fr)] sm:grid-cols-[96px_minmax(0,1fr)] lg:items-start"}`}>
+                  <HistoryPoster
+                    src={posterUrl}
+                    title={decodeUnicode(group.movieName)}
+                    className="aspect-[2/3] self-start sm:row-span-2"
+                  />
+                  <div className="min-w-0">
+                    <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 text-base font-semibold leading-snug text-white sm:text-lg">{decodeUnicode(group.movieName)}</p>
+                        <p className="mt-1 text-[11px] text-slate-400">Cập nhật {formatDate(group.latestUpdatedAt)}</p>
                       </div>
+                      <HistoryActionBar
+                        latestItem={latestItem}
+                        movieSlug={group.movieSlug}
+                        completed={latestCompleted}
+                        className="sm:pt-0.5"
+                        onRemoveMovie={() => onRemoveMovieHistory(group)}
+                      />
+                    </div>
+                  </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    aria-label={`${decodeUnicode(group.movieName)} - mở lịch sử tập đã xem`}
+                    onClick={() => setExpandedMovieSlug((current) => (current === group.movieSlug ? "" : group.movieSlug))}
+                    className="col-span-2 block w-full rounded-2xl text-left transition hover:bg-white/[0.02] sm:col-span-1 sm:col-start-2"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs sm:gap-2">
                         <span className="cp-chip border-cinema-accentSoft/35 bg-cinema-accent/10 text-[var(--cp-text-strong)]">
                           {formatEpisodeLabel(latestItem.episodeName)}
                         </span>
@@ -424,261 +283,99 @@ export function HistoryPage() {
                             Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}
                           </span>
                         )}
-                        <span className="text-[11px] text-slate-400">
-                          {latestCompleted ? "Hoàn thành" : `Resume ${formatTime(getContinueResumeTime(latestItem))}`}
-                        </span>
                       </div>
 
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
-                          <span>{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatTime(getContinueResumeTime(latestItem))}`}</span>
+                      <div className="space-y-1.5">
+                        <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 text-[11px] text-slate-400">
+                          <span className="min-w-0 truncate">{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatTime(getContinueResumeTime(latestItem))}`}</span>
                           <span className="font-medium">{latestProgress === null ? "--" : `${Math.floor(latestProgress)}%`}</span>
                           <span>{latestItem.duration > 0 ? formatTime(latestItem.duration) : "--:--"}</span>
                         </div>
-                        <div className="cp-progress-track h-1.5 w-full rounded-full">
-                          <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
+                        <div className="cp-history-progress-track h-1 w-full rounded-full">
+                          <div className="cp-history-progress-fill h-1 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 text-xs text-slate-400">
-                        {group.items.slice(0, isAndroidCompact ? 2 : 4).map((item) => (
-                          <span key={`${group.movieSlug}-${item.episodeName}`} className="cp-chip">
+                      <div className="flex flex-wrap gap-1.5 text-xs text-slate-400 sm:gap-2">
+                        {group.items.slice(0, 4).map((item, itemIndex) => (
+                          <span
+                            key={`${group.movieSlug}-${item.episodeName}`}
+                            className={`cp-chip ${itemIndex >= 2 ? "hidden sm:inline-flex" : ""}`}
+                          >
                             {formatEpisodeLabel(item.episodeName)}
                           </span>
                         ))}
-                        {group.items.length > (isAndroidCompact ? 2 : 4) && <span className="cp-chip">+{group.items.length - (isAndroidCompact ? 2 : 4)} tập</span>}
+                        {group.items.length > 2 && (
+                          <span className="cp-chip sm:hidden">+{group.items.length - 2} tập</span>
+                        )}
+                        {group.items.length > 4 && (
+                          <span className="cp-chip hidden sm:inline-flex">+{group.items.length - 4} tập</span>
+                        )}
                       </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                </div>
 
                 {isExpanded && (
                   <div className="border-t border-[var(--cp-border)] px-4 py-5 sm:px-5">
-                    <div className="flex flex-wrap gap-2">
-                      <Link to={buildResumePlayerLink(latestItem)} className="cp-btn cp-btn-primary text-xs">
-                        {latestCompleted ? "Xem lại" : "Xem tiếp"} {formatEpisodeLabel(latestItem.episodeName)}
-                      </Link>
-                      {nextEpisode && (
-                        <Link
-                          to={buildEpisodePlayerLink({
-                            movieSlug: group.movieSlug,
-                            movieName: group.movieName,
-                            posterUrl,
-                            thumbUrl: group.latestEpisode.thumbUrl,
-                            originName: group.latestEpisode.originName,
-                            year: group.latestEpisode.year,
-                            currentEpisode: group.latestEpisode.currentEpisode,
-                            episodeCurrent: group.latestEpisode.episodeCurrent,
-                            serverName: nextEpisode.serverName,
-                            episode: nextEpisode.episode,
+                    <div className="grid gap-4">
+                      <div className="rounded-3xl border border-white/10 bg-black/20 p-3 sm:p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
+                          <div>
+                            <p className="text-sm font-semibold text-white">Các tập đã xem</p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Sắp theo lần xem gần nhất, chỉ tải thêm khi bạn cần.
+                            </p>
+                          </div>
+                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-300">
+                            {visibleHistoryItems.length}/{group.items.length} tập
+                          </span>
+                        </div>
+                        <div className="mt-3 max-h-[min(58vh,620px)] overflow-y-auto pr-1">
+                          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                          {visibleHistoryItems.map((item) => {
+                            const progress = getContinueProgressPercent(item);
+                            const resumeTime = getContinueResumeTime(item);
+                            const completed = isContinueCompleted(item);
+                            const metadataLabel = [formatProgressSource(item.progressSource), item.qualityWatched, item.subtitleLangUsed]
+                              .filter(Boolean)
+                              .join(" • ");
+                            return (
+                              <HistoryEpisodeCard
+                                key={`${group.movieSlug}-${item.episodeName}`}
+                                item={item}
+                                progress={progress}
+                                dateLabel={formatDate(item.updatedAt)}
+                                statusLabel={completed ? "Hoàn thành" : `${formatTime(resumeTime)} / ${item.duration > 0 ? formatTime(item.duration) : "--:--"}`}
+                                metadataLabel={metadataLabel}
+                                onRemove={onRemoveHistory}
+                              />
+                            );
                           })}
-                          className="cp-btn cp-btn-secondary text-xs"
-                        >
-                          Xem tập tiếp theo: {formatEpisodeLabel(nextEpisode.episode.name)}
-                        </Link>
-                      )}
-                      <Link to={`/phim/${encodeURIComponent(group.movieSlug)}`} className="cp-btn cp-btn-ghost text-xs">
-                        Mở trang chi tiết phim
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveMovieHistory(group)}
-                        className="cp-btn cp-btn-ghost text-xs"
-                      >
-                        Xóa toàn bộ lịch sử phim này
-                      </button>
-                    </div>
-
-                    <div className={`mt-5 grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]"}`}>
-                      <div>
-                        <p className="text-sm font-semibold text-white">Các tập đã xem</p>
-                        <div className="mt-3 space-y-3">
-                        {group.items.map((item) => {
-                          const progress = getContinueProgressPercent(item);
-                          const resumeTime = getContinueResumeTime(item);
-                          const completed = isContinueCompleted(item);
-                          return (
-                            <div key={`${group.movieSlug}-${item.episodeName}`} className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
-                              <div className="flex items-center justify-between gap-2">
-                                <Link to={buildResumePlayerLink(item)} className="text-sm font-medium text-white hover:text-cinema-accent">
-                                  {formatEpisodeLabel(item.episodeName)}
-                                </Link>
-                                <button
-                                  type="button"
-                                  onClick={() => onRemoveHistory(item)}
-                                  className="text-[11px] text-slate-400 transition hover:text-white"
-                                >
-                                  Xóa
-                                </button>
-                              </div>
-                              <p className="mt-1 text-[11px] text-slate-400">{formatDate(item.updatedAt)}</p>
-                              <p className="mt-2 text-[11px] text-slate-500">
-                                {completed ? "Hoàn thành" : `${formatTime(resumeTime)} / ${item.duration > 0 ? formatTime(item.duration) : "--:--"}`}
-                              </p>
-                              {([formatProgressSource(item.progressSource), item.qualityWatched, item.subtitleLangUsed].filter(Boolean).length > 0) && (
-                                <p className="mt-1 text-[11px] text-slate-500">
-                                  {[formatProgressSource(item.progressSource), item.qualityWatched, item.subtitleLangUsed].filter(Boolean).join(" • ")}
-                                </p>
-                              )}
-                              <div className="cp-progress-track mt-2 h-1.5 w-full rounded-full">
-                                <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${progress ?? 0}%` }} />
-                              </div>
-                            </div>
-                          );
-                        })}
+                          </div>
                         </div>
+                        <HistoryBatchControls
+                          hiddenCount={hiddenHistoryCount}
+                          visibleCount={visibleHistoryItems.length}
+                          batchSize={HISTORY_BATCH_SIZE}
+                          onShowMore={() =>
+                            setVisibleHistoryCounts((prev) => ({
+                              ...prev,
+                              [group.movieSlug]: Math.min(
+                                (prev[group.movieSlug] ?? HISTORY_BATCH_SIZE) + HISTORY_BATCH_SIZE,
+                                group.items.length
+                              ),
+                            }))
+                          }
+                          onCollapse={() =>
+                            setVisibleHistoryCounts((prev) => ({
+                              ...prev,
+                              [group.movieSlug]: HISTORY_BATCH_SIZE,
+                            }))
+                          }
+                        />
                       </div>
 
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-white">Chọn tập muốn xem</p>
-                          {detailState.status === "error" && (
-                            <button
-                              type="button"
-                              onClick={() => requestMovieDetail(group.movieSlug, true)}
-                              className="cp-chip border text-xs transition hover:border-white/30 hover:text-white"
-                            >
-                              Thử lại
-                            </button>
-                          )}
-                        </div>
-
-                        {detailState.status === "loading" && (
-                          <div className="mt-3 space-y-3">
-                            <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
-                              <div className="h-3 w-28 rounded-full bg-white/10" />
-                              <div className="mt-3 flex flex-wrap gap-2">
-                                {Array.from({ length: isAndroidCompact ? 4 : 6 }).map((_, skeletonIndex) => (
-                                  <span
-                                    key={`${group.movieSlug}-episode-loading-${skeletonIndex}`}
-                                    className="inline-flex h-9 w-20 rounded-xl bg-white/8"
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {detailState.status === "error" && (
-                          <div className="mt-3 rounded-[1.2rem] border border-rose-500/20 bg-rose-500/10 p-3">
-                            <p className="text-sm font-medium text-rose-100">Chưa tải được danh sách tập từ server.</p>
-                            <p className="mt-1 text-xs text-rose-200/85">{detailState.errorMessage || "Hãy thử lại sau ít phút."}</p>
-                          </div>
-                        )}
-
-                        {detailState.status === "success" && detail && detail.episodes.length === 0 && (
-                          <div className="mt-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
-                            <p className="text-sm font-medium text-white">Phim này hiện chưa có danh sách tập.</p>
-                            <p className="mt-1 text-xs text-slate-400">Bạn vẫn có thể xem tiếp tập gần nhất từ lịch sử bên trái.</p>
-                          </div>
-                        )}
-
-                        {detail?.episodes.map((server, serverIndex) => {
-                        const serverItems = Array.isArray(server.items)
-                          ? server.items
-                          : Array.isArray(server.server_data)
-                            ? server.server_data
-                            : [];
-                        const groupsByServer = chunkEpisodes(serverItems, EPISODES_PER_GROUP);
-                        const stateKey = `${group.movieSlug}__${server.server_name || serverIndex}`;
-                        const activeGroupIndex = Math.min(
-                          episodeGroupIndexes[stateKey] ?? 0,
-                          Math.max(groupsByServer.length - 1, 0)
-                        );
-                        const visibleEpisodes = groupsByServer[activeGroupIndex] || [];
-                        const serverName = decodeUnicode(server.server_name || `Server ${serverIndex + 1}`);
-
-                        if (serverItems.length === 0) {
-                          return null;
-                        }
-
-                        return (
-                          <div key={`${group.movieSlug}-${serverName}-${serverIndex}`} className="mt-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{serverName}</p>
-                              {groupsByServer.length > 1 && (
-                                <div className="flex flex-wrap gap-2">
-                                  {groupsByServer.map((episodeGroup, groupIndex) => {
-                                    const firstLabel = formatEpisodeLabel(episodeGroup[0]?.name || `${groupIndex * EPISODES_PER_GROUP + 1}`);
-                                    const lastLabel = formatEpisodeLabel(
-                                      episodeGroup[episodeGroup.length - 1]?.name || `${groupIndex * EPISODES_PER_GROUP + episodeGroup.length}`
-                                    );
-                                    const isActive = groupIndex === activeGroupIndex;
-
-                                    return (
-                                      <button
-                                        key={`${stateKey}-group-${groupIndex}`}
-                                        type="button"
-                                        onClick={() =>
-                                          setEpisodeGroupIndexes((prev) => ({
-                                            ...prev,
-                                            [stateKey]: groupIndex,
-                                          }))
-                                        }
-                                        className={`cp-chip border text-xs transition ${isActive ? "border-cinema-accent/60 bg-cinema-accent/15 text-white" : "hover:border-white/30 hover:text-white"}`}
-                                      >
-                                        {firstLabel === lastLabel ? firstLabel : `${firstLabel} - ${lastLabel}`}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                              {visibleEpisodes.map((episode, episodeIndex) => {
-                                const canPlay = Boolean(episode.link_embed || episode.link_m3u8);
-                                const watchedItem = group.items.find(
-                                  (item) =>
-                                    item.episodeSlug === episode.slug ||
-                                    decodeUnicode(item.episodeName) === decodeUnicode(episode.name)
-                                );
-
-                                if (!canPlay) {
-                                  return (
-                                    <span key={`${serverName}-${episode.name}-${episodeIndex}`} className="inline-flex min-h-[2.5rem] items-center rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 sm:text-sm">
-                                      {formatEpisodeLabel(episode.name)} (Không có nguồn phát)
-                                    </span>
-                                  );
-                                }
-
-                                return (
-                                  <Link
-                                    key={`${serverName}-${episode.name}-${episodeIndex}`}
-                                    to={buildEpisodePlayerLink({
-                                      movieSlug: group.movieSlug,
-                                      movieName: group.movieName,
-                                      posterUrl,
-                                      thumbUrl: group.latestEpisode.thumbUrl,
-                                      originName: group.latestEpisode.originName,
-                                      year: group.latestEpisode.year,
-                                      currentEpisode: group.latestEpisode.currentEpisode,
-                                      episodeCurrent: group.latestEpisode.episodeCurrent,
-                                      serverName,
-                                      episode,
-                                      resumeAt: watchedItem ? getContinueResumeTime(watchedItem) : undefined,
-                                      completed: watchedItem ? isContinueCompleted(watchedItem) : false,
-                                    })}
-                                    className={`cp-btn text-xs sm:text-sm ${watchedItem ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                                  >
-                                    {formatEpisodeLabel(episode.name)}
-                                    {watchedItem ? isContinueCompleted(watchedItem) ? " • Hoàn thành" : ` • ${formatTime(watchedItem.resumeTime ?? watchedItem.currentTime)}` : ""}
-                                  </Link>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-                        {detailState.status === "success" && detail && detail.episodes.length > 0 && flattenedEpisodes.length === 0 && (
-                          <div className="mt-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3 text-sm text-slate-400">
-                            <p>Máy chủ hiện chưa trả về tập có thể phát.</p>
-                            <Link to={`/phim/${encodeURIComponent(group.movieSlug)}`} className="cp-btn cp-btn-ghost mt-3 inline-flex text-xs">
-                              Mở trang chi tiết phim để đổi server
-                            </Link>
-                          </div>
-                        )}
-                      </div>
                     </div>
                   </div>
                 )}
