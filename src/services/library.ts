@@ -1,7 +1,6 @@
 import type { Movie } from "../types/movie";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
-import { getActiveStorageUserId, getScopedStorageKey } from "../runtime/storage/user-scope";
-import { getRuntimeStatus } from "../runtime/status/runtime-status";
+import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import { getContinueResumeTime, isContinueNearEnd } from "./continue-progress";
 
 export const FAVORITES_STORAGE_KEY = "cyphim_favorites_v1";
@@ -17,9 +16,6 @@ export type PlaybackProgressSource =
   | "media"
   | "native"
   | "offline";
-
-let cloudContinueWatchingCache: ContinueWatchingItem[] = [];
-let cloudContinueWatchingCacheUserId = "";
 
 export interface ContinueWatchingItem {
   movieSlug: string;
@@ -49,6 +45,7 @@ export interface ContinueWatchingItem {
   progressVersion?: number;
   lastCheckpointAt?: number;
   completedAt?: number;
+  deletedAt?: number;
   updatedAt: number;
 }
 
@@ -74,17 +71,98 @@ function isSameEpisode(
   return item.episodeName === episodeName;
 }
 
-function resolveMergedCurrentTime(existing: ContinueWatchingItem | undefined, incoming: ContinueWatchingItem): number {
-  return Math.max(
-    incoming.currentTime,
-    incoming.resumeTime ?? 0,
-    existing?.currentTime ?? 0,
-    existing?.resumeTime ?? 0
-  );
+interface ContinueWatchingMergeOptions {
+  allowProgressReset?: boolean;
+}
+
+function getContinueProgressTime(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime"> | undefined): number {
+  return Math.max(item?.currentTime ?? 0, item?.resumeTime ?? 0);
+}
+
+function shouldTreatIncomingAsReplayReset(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): boolean {
+  if (!existing) return false;
+
+  const incomingProgress = getContinueProgressTime(incoming);
+  const existingProgress = getContinueProgressTime(existing);
+  if (!(incomingProgress >= 5 && incomingProgress + 5 < existingProgress)) {
+    return false;
+  }
+
+  const incomingSessionId = incoming.sessionId?.trim();
+  const existingSessionId = existing.sessionId?.trim();
+  if (incomingSessionId && existingSessionId && incomingSessionId === existingSessionId) {
+    return false;
+  }
+
+  return Boolean(options.allowProgressReset);
+}
+
+function resolveMergedCurrentTime(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): number {
+  if (shouldTreatIncomingAsReplayReset(existing, incoming, options)) {
+    return getContinueProgressTime(incoming);
+  }
+
+  return Math.max(getContinueProgressTime(incoming), getContinueProgressTime(existing));
+}
+
+function resolveMergedResumeTime(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): number {
+  if (shouldTreatIncomingAsReplayReset(existing, incoming, options)) {
+    return getContinueProgressTime(incoming);
+  }
+
+  return Math.max(getContinueProgressTime(incoming), getContinueProgressTime(existing));
 }
 
 function resolveMergedDuration(existing: ContinueWatchingItem | undefined, incoming: ContinueWatchingItem): number {
   return Math.max(incoming.duration, existing?.duration ?? 0);
+}
+
+function resolveMergedProgressVersion(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): number | undefined {
+  if (shouldTreatIncomingAsReplayReset(existing, incoming, options)) {
+    return incoming.progressVersion;
+  }
+
+  return Math.max(incoming.progressVersion ?? 0, existing?.progressVersion ?? 0) || undefined;
+}
+
+function resolveMergedLastCheckpointAt(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): number | undefined {
+  if (shouldTreatIncomingAsReplayReset(existing, incoming, options)) {
+    return Math.max(incoming.lastCheckpointAt ?? 0, incoming.updatedAt || 0) || undefined;
+  }
+
+  return Math.max(incoming.lastCheckpointAt ?? 0, existing?.lastCheckpointAt ?? 0) || undefined;
+}
+
+function resolveMergedCompletedAt(
+  existing: ContinueWatchingItem | undefined,
+  incoming: ContinueWatchingItem,
+  options: ContinueWatchingMergeOptions = {}
+): number | undefined {
+  if (shouldTreatIncomingAsReplayReset(existing, incoming, options)) {
+    return incoming.completedAt;
+  }
+
+  return incoming.completedAt || existing?.completedAt;
 }
 
 function shouldReplaceContinueItem(
@@ -137,34 +215,6 @@ function writeJson<T>(key: string, value: T) {
 
 function emitLibraryUpdated(): void {
   window.dispatchEvent(new CustomEvent(LIBRARY_UPDATED_EVENT));
-}
-
-function getCloudOnlyContinueWatchingUserId(): string {
-  const userId = getActiveStorageUserId();
-  return userId && getRuntimeStatus()?.config.cloudEnabled ? userId : "";
-}
-
-function shouldUseCloudOnlyContinueWatching(): boolean {
-  return Boolean(getCloudOnlyContinueWatchingUserId());
-}
-
-function readCloudContinueWatchingCache(): ContinueWatchingItem[] {
-  const userId = getCloudOnlyContinueWatchingUserId();
-  if (!userId) return [];
-  if (cloudContinueWatchingCacheUserId !== userId) {
-    cloudContinueWatchingCacheUserId = userId;
-    cloudContinueWatchingCache = [];
-  }
-  return cloudContinueWatchingCache;
-}
-
-function writeCloudContinueWatchingCache(items: ContinueWatchingItem[]): void {
-  cloudContinueWatchingCacheUserId = getCloudOnlyContinueWatchingUserId();
-  cloudContinueWatchingCache = items;
-}
-
-function areContinueWatchingListsEqual(a: ContinueWatchingItem[], b: ContinueWatchingItem[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export function getFavorites(): Movie[] {
@@ -248,10 +298,6 @@ export function removeFavoriteBySlug(slug: string): boolean {
 }
 
 export function getContinueWatching(): ContinueWatchingItem[] {
-  if (shouldUseCloudOnlyContinueWatching()) {
-    return [...readCloudContinueWatchingCache()].sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-
   const items = readJson<ContinueWatchingItem[]>(CONTINUE_STORAGE_KEY, []);
   return items.sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -288,15 +334,6 @@ export function setContinueWatching(items: ContinueWatchingItem[]) {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 60);
 
-  if (shouldUseCloudOnlyContinueWatching()) {
-    if (areContinueWatchingListsEqual(readCloudContinueWatchingCache(), normalized)) {
-      return;
-    }
-    writeCloudContinueWatchingCache(normalized);
-    emitLibraryUpdated();
-    return;
-  }
-
   writeJson(CONTINUE_STORAGE_KEY, normalized);
 }
 
@@ -331,7 +368,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       mediaUrl: item.mediaUrl || existing?.mediaUrl,
       mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
       currentTime: resolveMergedCurrentTime(existing, item),
-      resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
+      resumeTime: resolveMergedResumeTime(existing, item),
       duration: resolveMergedDuration(existing, item),
       progressSource: item.progressSource || existing?.progressSource,
       subtitleLangUsed: item.subtitleLangUsed || existing?.subtitleLangUsed,
@@ -339,9 +376,9 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       deviceName: item.deviceName || existing?.deviceName,
       deviceId: item.deviceId || existing?.deviceId,
       sessionId: item.sessionId || existing?.sessionId,
-      progressVersion: Math.max(item.progressVersion ?? 0, existing?.progressVersion ?? 0) || undefined,
-      lastCheckpointAt: Math.max(item.lastCheckpointAt ?? 0, existing?.lastCheckpointAt ?? 0) || undefined,
-      completedAt: item.completedAt || existing?.completedAt,
+      progressVersion: resolveMergedProgressVersion(existing, item),
+      lastCheckpointAt: resolveMergedLastCheckpointAt(existing, item),
+      completedAt: resolveMergedCompletedAt(existing, item),
     });
   };
 
@@ -351,7 +388,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
   return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 60);
 }
 
-export function upsertContinueWatching(item: ContinueWatchingItem, options?: { forceKeep?: boolean }) {
+export function upsertContinueWatching(item: ContinueWatchingItem, options?: { forceKeep?: boolean; allowProgressReset?: boolean }) {
   const existing = getContinueWatching().find(
     (entry) => entry.movieSlug === item.movieSlug && isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug)
   );
@@ -371,9 +408,12 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
     movieName: item.movieName || existing?.movieName || item.movieSlug,
     episodeKey: item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
-    currentTime: resolveMergedCurrentTime(existing, item),
-    resumeTime: Math.max(item.resumeTime ?? 0, item.currentTime, existing?.resumeTime ?? 0),
+    currentTime: resolveMergedCurrentTime(existing, item, options),
+    resumeTime: resolveMergedResumeTime(existing, item, options),
     duration: resolveMergedDuration(existing, item),
+    progressVersion: resolveMergedProgressVersion(existing, item, options),
+    lastCheckpointAt: resolveMergedLastCheckpointAt(existing, item, options),
+    completedAt: resolveMergedCompletedAt(existing, item, options),
   };
 
   const list = getContinueWatching().filter(
@@ -408,14 +448,6 @@ export function findContinueWatchingItem(
 }
 
 export function removeContinueWatching(movieSlug: string, episodeName: string, episodeSlug?: string) {
-  if (shouldUseCloudOnlyContinueWatching()) {
-    writeCloudContinueWatchingCache(readCloudContinueWatchingCache().filter(
-      (entry) => !(entry.movieSlug === movieSlug && isSameEpisode(entry, movieSlug, episodeName, episodeSlug))
-    ));
-    emitLibraryUpdated();
-    return;
-  }
-
   const list = getContinueWatching().filter(
     (entry) => !(entry.movieSlug === movieSlug && isSameEpisode(entry, movieSlug, episodeName, episodeSlug))
   );
@@ -423,18 +455,6 @@ export function removeContinueWatching(movieSlug: string, episodeName: string, e
 }
 
 export function clearContinueWatchingSourceCache() {
-  if (shouldUseCloudOnlyContinueWatching()) {
-    writeCloudContinueWatchingCache(readCloudContinueWatchingCache().map((item) => ({
-      ...item,
-      embedUrl: "",
-      m3u8Url: "",
-      mediaUrl: "",
-      mpegtsUrl: "",
-    })));
-    emitLibraryUpdated();
-    return;
-  }
-
   const sanitized = getContinueWatching().map((item) => ({
     ...item,
     embedUrl: "",

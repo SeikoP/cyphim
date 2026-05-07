@@ -35,7 +35,9 @@ import { createPlaybackRouteState } from "./player-runtime/utils";
 import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
-type NativeWatchSession = Omit<ContinueWatchingItem, "currentTime" | "resumeTime" | "duration" | "updatedAt">;
+type NativeWatchSession = Omit<ContinueWatchingItem, "currentTime" | "resumeTime" | "duration" | "updatedAt"> & {
+  allowProgressReset?: boolean;
+};
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
   return kind === "hls" || kind === "media" || kind === "mpegts";
@@ -80,6 +82,7 @@ export function PlayerPage() {
   const nativeActiveWatchSessionRef = useRef<NativeWatchSession | null>(null);
   const nativeProgressStateRef = useRef(createWatchProgressCheckpointState());
   const nativeLastKnownDurationRef = useRef(0);
+  const nativeLastCheckpointRef = useRef<{ position: number; duration: number } | null>(null);
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
@@ -298,7 +301,7 @@ export function PlayerPage() {
     nativeFailedKey !== androidNativeLaunchKey &&
     !routeState.completedResume;
 
-  const buildNativeWatchSession = useCallback((): NativeWatchSession | null => {
+  const buildNativeWatchSession = useCallback((launchResumeAt: number): NativeWatchSession | null => {
     if (!routeState.movieSlug || routeState.movieSlug === "unknown" || !routeState.episodeName) return null;
 
     return {
@@ -320,6 +323,7 @@ export function PlayerPage() {
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
       sessionId: createWatchProgressWriterSessionId(),
+      allowProgressReset: !routeState.forceResume && launchResumeAt <= 0,
     };
   }, [
     currentQualityLabel,
@@ -353,6 +357,7 @@ export function PlayerPage() {
     }
     resetWatchProgressCheckpointState(nativeProgressStateRef.current);
     nativeLastKnownDurationRef.current = 0;
+    nativeLastCheckpointRef.current = null;
   }, []);
 
   const persistNativePlaybackProgress = useCallback(async (
@@ -361,17 +366,26 @@ export function PlayerPage() {
     session = nativeActiveWatchSessionRef.current
   ): Promise<WatchProgressPersistResult | null> => {
     if (!session) return null;
+    const checkpointPosition = Math.max(0, checkpoint.position, nativeProgressStateRef.current.lastLocalPosition || 0);
+    const checkpointDuration = Math.max(0, checkpoint.duration, nativeLastKnownDurationRef.current);
+    if (checkpointPosition > 0 || checkpointDuration > 0) {
+      nativeLastCheckpointRef.current = {
+        position: checkpointPosition,
+        duration: checkpointDuration,
+      };
+    }
     if (checkpoint.reason === "close" || checkpoint.reason === "ended" || checkpoint.reason === "error") {
       return null;
     }
 
-    const item = buildNativeWatchItem(session, checkpoint.position, checkpoint.duration);
+    const item = buildNativeWatchItem(session, checkpointPosition, checkpointDuration);
 
     return persistWatchProgressCheckpoint(item, nativeProgressStateRef.current, {
       force: options?.force,
       forceCloud: options?.force,
       forceKeep: options?.force && !checkpoint.ended,
       sessionId: item.sessionId,
+      allowProgressReset: Boolean(session.allowProgressReset) && nativeProgressStateRef.current.lastLocalSaveAt <= 0,
     });
   }, [buildNativeWatchItem]);
 
@@ -445,7 +459,13 @@ export function PlayerPage() {
 
     nativeLaunchKeyRef.current = androidNativeLaunchKey;
     nativeLaunchInFlightRef.current = androidNativeLaunchKey;
-    const nativeWatchSession = buildNativeWatchSession();
+    const launchResumeAt = Math.max(
+      routeState.resumeAt || 0,
+      effectiveResumeAt || 0,
+      playbackTime || 0,
+      nativeProgressStateRef.current.lastLocalPosition || 0
+    );
+    const nativeWatchSession = buildNativeWatchSession(launchResumeAt);
     nativeActiveWatchSessionRef.current = nativeWatchSession;
     setNativePlayerBusy(true);
     setNativePlayerMessage("Đang mở trình phát Android...");
@@ -460,7 +480,7 @@ export function PlayerPage() {
       sourceKind: androidNativeDirectSource.kind,
       sourceUrl: androidNativeDirectSource.url,
       title: `${decodeUnicode(routeState.movieName || movieSlug)} - ${formattedEpisodeName}`,
-      resumeAt: Math.max(routeState.resumeAt || 0, effectiveResumeAt || 0, playbackTime || 0, nativeProgressStateRef.current.lastLocalPosition || 0),
+      resumeAt: launchResumeAt,
       serverName: resolvedServerName || routeState.serverName || "",
       episodes: nativeEpisodeTargets,
       currentEpisodeIndex,
@@ -500,11 +520,12 @@ export function PlayerPage() {
         }
       }
 
-      const finalProgressResult = await persistNativePlaybackProgress({
-        position: result.position,
-        duration: result.duration,
+      const reconciledFinalCheckpoint = {
+        position: Math.max(result.position, nativeLastCheckpointRef.current?.position ?? 0),
+        duration: Math.max(result.duration, nativeLastCheckpointRef.current?.duration ?? 0),
         ended: result.ended || result.status === "ended",
-      }, { force: true }, nativeWatchSession);
+      };
+      const finalProgressResult = await persistNativePlaybackProgress(reconciledFinalCheckpoint, { force: true }, nativeWatchSession);
 
       setNativeDismissedKey(androidNativeLaunchKey);
       if (finalProgressResult?.attemptedCloud && !finalProgressResult.cloudSynced) {

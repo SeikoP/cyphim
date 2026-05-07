@@ -129,6 +129,7 @@ export interface Watchlist {
   list_type?: "system" | "custom";
   created_at?: string;
   updated_at?: string;
+  deleted_at?: string | null;
 }
 
 export interface WatchlistItem {
@@ -145,6 +146,7 @@ export interface WatchlistItem {
   added_at?: string;
   saved_at?: string;
   updated_at?: string;
+  deleted_at?: string | null;
   sort_order?: number;
   note?: string;
 }

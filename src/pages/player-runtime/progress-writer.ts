@@ -14,6 +14,12 @@ interface CreatePlaybackProgressWriterOptions {
   createPayload: (currentTime: number, duration: number, resumeTime: number) => ContinueWatchingItem | null;
 }
 
+interface PlaybackProgressPersistOptions {
+  forceKeep?: boolean;
+  forceCloud?: boolean;
+  allowProgressReset?: boolean;
+}
+
 export function createPlaybackProgressWriter(options: CreatePlaybackProgressWriterOptions) {
   const { controller, createPayload } = options;
   const sessionId = createWatchProgressWriterSessionId();
@@ -21,7 +27,7 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
 
   const persistSnapshot = (
     snapshot: PlaybackProgressSnapshot,
-    persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }
+    persistOptions?: PlaybackProgressPersistOptions
   ): Promise<WatchProgressPersistResult> | null => {
     const currentTime = Math.max(0, snapshot.currentTime);
     const duration = Math.max(0, snapshot.duration);
@@ -36,12 +42,13 @@ export function createPlaybackProgressWriter(options: CreatePlaybackProgressWrit
       forceCloud: persistOptions?.forceCloud,
       forceKeep: persistOptions?.forceKeep,
       sessionId,
+      ...(persistOptions?.allowProgressReset ? { allowProgressReset: true } : {}),
     });
   };
 
   const persist = (
     video: HTMLVideoElement | null,
-    persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }
+    persistOptions?: PlaybackProgressPersistOptions
   ): Promise<WatchProgressPersistResult> | null => {
     if (!video) return null;
 
