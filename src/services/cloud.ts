@@ -732,6 +732,7 @@ function hydrateAuthoritativeCloudItemFromLocal(
   cloudItem: ContinueWatchingItem,
   localItem: ContinueWatchingItem
 ): ContinueWatchingItem {
+  const preferLocalCheckpoint = shouldPreferWatchCheckpoint(localItem, cloudItem);
   return {
     ...localItem,
     ...cloudItem,
@@ -748,15 +749,21 @@ function hydrateAuthoritativeCloudItemFromLocal(
     m3u8Url: cloudItem.m3u8Url || localItem.m3u8Url,
     mediaUrl: cloudItem.mediaUrl || localItem.mediaUrl,
     mpegtsUrl: cloudItem.mpegtsUrl || localItem.mpegtsUrl,
-    currentTime: cloudItem.currentTime,
-    resumeTime: Math.max(cloudItem.resumeTime ?? 0, cloudItem.currentTime),
+    currentTime: preferLocalCheckpoint ? localItem.currentTime : cloudItem.currentTime,
+    resumeTime: preferLocalCheckpoint
+      ? Math.max(localItem.resumeTime ?? 0, localItem.currentTime)
+      : Math.max(cloudItem.resumeTime ?? 0, cloudItem.currentTime),
     duration: Math.max(cloudItem.duration, localItem.duration),
-    progressSource: cloudItem.progressSource || localItem.progressSource,
+    progressSource: preferLocalCheckpoint
+      ? localItem.progressSource || cloudItem.progressSource
+      : cloudItem.progressSource || localItem.progressSource,
     subtitleLangUsed: cloudItem.subtitleLangUsed || localItem.subtitleLangUsed,
     qualityWatched: cloudItem.qualityWatched || localItem.qualityWatched,
     deviceName: cloudItem.deviceName || localItem.deviceName,
     deviceId: cloudItem.deviceId || localItem.deviceId,
-    sessionId: cloudItem.sessionId || localItem.sessionId,
+    sessionId: preferLocalCheckpoint
+      ? localItem.sessionId || cloudItem.sessionId
+      : cloudItem.sessionId || localItem.sessionId,
     progressVersion: Math.max(cloudItem.progressVersion ?? 0, localItem.progressVersion ?? 0) || undefined,
     lastCheckpointAt: Math.max(cloudItem.lastCheckpointAt ?? 0, localItem.lastCheckpointAt ?? 0) || undefined,
     completedAt: cloudItem.completedAt || localItem.completedAt,

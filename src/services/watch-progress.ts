@@ -104,12 +104,14 @@ function shouldSaveCloudCheckpoint(
   options: PersistWatchProgressCheckpointOptions,
   now: number
 ): boolean {
+  if (options.forceCloud) {
+    return true;
+  }
   const cloudDelta = Math.abs(currentTime - state.lastCloudPosition);
   return (
     !state.cloudWriteInFlight &&
     (
       options.force ||
-      options.forceCloud ||
       state.lastCloudSaveAt <= 0 ||
       cloudDelta >= WATCH_PROGRESS_CLOUD_SYNC_INTERVAL_SECONDS ||
       now - state.lastCloudSaveAt >= WATCH_PROGRESS_CLOUD_SYNC_INTERVAL_SECONDS * 1000

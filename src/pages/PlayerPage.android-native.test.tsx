@@ -347,6 +347,49 @@ describe("PlayerPage Android native playback", () => {
     });
   });
 
+  it("forces a cloud flush when the Android native player pauses after a recent checkpoint", async () => {
+    runtimeMock.launchNativePlayer.mockImplementation(async (_request, options) => {
+      options?.onProgress?.({
+        position: 42,
+        duration: 1200,
+        ended: false,
+        isPlaying: true,
+        reason: "progress",
+      });
+      options?.onProgress?.({
+        position: 45,
+        duration: 1200,
+        ended: false,
+        isPlaying: false,
+        reason: "pause",
+      });
+      return {
+        status: "close",
+        position: 46,
+        duration: 1200,
+        ended: false,
+        requestedAction: null,
+        error: null,
+      };
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.recordWatchProgress.mock.calls.some(([item, options]) => (
+        item.currentTime === 45 &&
+        item.resumeTime === 45 &&
+        options?.forceCloud === true &&
+        options?.forceKeep === true &&
+        options?.sessionId === "native-session-test"
+      ))).toBe(true);
+    });
+  });
+
   it("keeps the known native duration when the final close result reports zero duration", async () => {
     runtimeMock.launchNativePlayer.mockImplementation(async (_request, options) => {
       options?.onProgress?.({
