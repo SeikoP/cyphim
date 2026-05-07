@@ -431,6 +431,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
   }, [currentQualityLabel, routeState, settings.subtitle_lang, state.playerKind, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl]);
 
+  const shouldAllowProgressReset = useCallback(() => (
+    !routeState.forceResume &&
+    Math.max(
+      routeState.resumeAt || 0,
+      stateRef.current.effectiveResumeAt || 0,
+      resumeController.getLastPersistedResume()
+    ) <= 0
+  ), [resumeController, routeState.forceResume, routeState.resumeAt]);
+
   const progressWriter = useMemo(() => createPlaybackProgressWriter({
     controller: resumeController,
     createPayload: createWatchProgressPayload,
@@ -438,8 +447,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const persistPlaybackProgress = useCallback((persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     if (!isVideoPlayerKind(state.playerKind)) return;
-    void progressWriter.persist(videoRef.current, persistOptions);
-  }, [progressWriter, state.playerKind]);
+    void progressWriter.persist(videoRef.current, {
+      ...persistOptions,
+      allowProgressReset: shouldAllowProgressReset(),
+    });
+  }, [progressWriter, shouldAllowProgressReset, state.playerKind]);
 
   const showGestureHud = useCallback((nextHud: Exclude<MobileGestureHud, null>, autoHide = false) => {
     clearGestureHudTimer();
@@ -852,7 +864,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     async function resolveLatestResume() {
       const localItem = findContinueWatchingItem(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug);
       const localLatestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, null);
-      if (localLatestItem) {
+      if (localLatestItem && !isAndroidCompact) {
         ready = true;
         applyResolvedItem(localLatestItem, "ready");
       } else {
@@ -885,7 +897,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         window.clearTimeout(timeoutId);
       }
     };
-  }, [resumeController, resumeSeed, routeState, setSessionState, shouldResolveStoredResumeForRoute]);
+  }, [isAndroidCompact, resumeController, resumeSeed, routeState, setSessionState, shouldResolveStoredResumeForRoute]);
 
   useEffect(() => {
     let cancelled = false;

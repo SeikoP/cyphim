@@ -20,7 +20,12 @@ const {
   };
 
   const authGetUserSpy = vi.fn(async () => ({ data: { user: { id: "user-1" } } }));
-  const upsertSpy = vi.fn(async () => ({ error: null }));
+  const upsertSpy = vi.fn(async (payload?: unknown) => {
+    if ((payload as { deleted_at?: unknown } | null)?.deleted_at && state.deleteShouldFail) {
+      return { error: { message: "delete failed" } };
+    }
+    return { error: null };
+  });
   const setFavoritesSpy = vi.fn();
 
   const fromSpy = vi.fn((table: string) => {
@@ -197,6 +202,38 @@ describe("cloud favorites sync", () => {
         poster_url: "poster-cloud.jpg",
       }),
     ]);
+    expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toEqual([]);
+  });
+
+  it("does not let a stale pending add revive a deleted cloud favorite tombstone", async () => {
+    setCloudFavorites([
+      {
+        movie_slug: "movie-1",
+        movie_name: "Movie 1",
+        origin_name: "",
+        poster_url: "",
+        thumb_url: "",
+        current_episode: "",
+        episode_current: "",
+        deleted_at: "2026-04-28T10:05:00.000Z",
+        updated_at: "2026-04-28T10:05:00.000Z",
+      },
+    ]);
+    localStorage.setItem(
+      FAVORITES_PENDING_OPS_KEY,
+      JSON.stringify([
+        {
+          type: "add-favorite",
+          movie: { slug: "movie-1", name: "Movie 1" },
+          updatedAt: "2026-04-28T10:00:00.000Z",
+        },
+      ]),
+    );
+
+    await syncFavoritesWithCloud();
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(setFavoritesSpy).toHaveBeenCalledWith([]);
     expect(safeLocalStorageGet(FAVORITES_PENDING_OPS_KEY, [])).toEqual([]);
   });
 

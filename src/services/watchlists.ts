@@ -119,6 +119,14 @@ function isCloudNewer(cloudUpdatedAt: unknown, localUpdatedAt: unknown): boolean
   return cloudMs > 0 && localMs > 0 && cloudMs > localMs;
 }
 
+function mutationTimestampMs(value: { updated_at?: string | null; added_at?: string | null; deleted_at?: string | null }): number {
+  return Math.max(timestampMs(value.deleted_at), timestampMs(value.updated_at), timestampMs(value.added_at));
+}
+
+function isDeleted(value: { deleted_at?: string | null }): boolean {
+  return timestampMs(value.deleted_at) > 0;
+}
+
 function clampText(value: string): string {
   return value.trim();
 }
@@ -208,6 +216,14 @@ function readLocalState(): LocalWatchlistState {
 function writeLocalState(state: LocalWatchlistState): void {
   safeLocalStorageSet(getScopedStorageKey(WATCHLISTS_KEY), sortWatchlists(state.watchlists.map(normalizeWatchlist)));
   safeLocalStorageSet(getScopedStorageKey(WATCHLIST_ITEMS_KEY), sortWatchlistItems(state.items.map(normalizeWatchlistItem)));
+}
+
+function filterActiveCloudState(state: LocalWatchlistState): LocalWatchlistState {
+  const activeWatchlistIds = new Set(state.watchlists.filter((watchlist) => !isDeleted(watchlist)).map((watchlist) => watchlist.id));
+  return {
+    watchlists: state.watchlists.filter((watchlist) => !isDeleted(watchlist)),
+    items: state.items.filter((item) => !isDeleted(item) && activeWatchlistIds.has(item.watchlist_id)),
+  };
 }
 
 function readPendingOps(): WatchlistPendingOp[] {
@@ -609,13 +625,13 @@ function mergeCloudStateWithLocal(cloudState: LocalWatchlistState, localState: L
 async function fetchCloudState(userId: string): Promise<LocalWatchlistState> {
   const listsResult: { data: Watchlist[] | null; error: unknown } = await supabase
     .from("watchlists")
-    .select("id,user_id,name,description,is_private,icon,accent,sort_order,list_type,created_at,updated_at")
+    .select("id,user_id,name,description,is_private,icon,accent,sort_order,list_type,created_at,updated_at,deleted_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
   const itemsResult: { data: WatchlistItem[] | null; error: unknown } = await supabase
     .from("watchlist_items")
-    .select("id,watchlist_id,movie_slug,movie_name,poster_url,thumb_url,origin_name,current_episode,episode_current,year,added_at,saved_at,updated_at,sort_order,note")
+    .select("id,watchlist_id,movie_slug,movie_name,poster_url,thumb_url,origin_name,current_episode,episode_current,year,added_at,saved_at,updated_at,deleted_at,sort_order,note")
     .eq("user_id", userId)
     .order("added_at", { ascending: false });
 
@@ -668,6 +684,7 @@ async function upsertCloudWatchlist(userId: string, watchlist: Watchlist): Promi
       accent: watchlist.accent || "ember",
       sort_order: watchlist.sort_order ?? 0,
       list_type: watchlist.list_type || "custom",
+      deleted_at: null,
       updated_at: watchlist.updated_at || nowIso(),
     };
 
@@ -724,8 +741,14 @@ async function ensureCloudWatchlistId(
   return { state: remappedState, ops: remappedOps, watchlistId: cloudWatchlist.id };
 }
 
-async function deleteCloudWatchlist(userId: string, watchlistId: string): Promise<void> {
-  const { error } = await supabase.from("watchlists").delete().eq("user_id", userId).eq("id", watchlistId);
+async function deleteCloudWatchlist(userId: string, watchlistId: string, deletedAt = nowIso()): Promise<void> {
+  const table = supabase.from("watchlists") as unknown as {
+    update?: (payload: Record<string, unknown>) => { eq: (field: string, value: string) => { eq: (field: string, value: string) => Promise<{ error: unknown }> } };
+    delete: () => { eq: (field: string, value: string) => { eq: (field: string, value: string) => Promise<{ error: unknown }> } };
+  };
+  const { error } = typeof table.update === "function"
+    ? await table.update({ deleted_at: deletedAt, updated_at: deletedAt }).eq("user_id", userId).eq("id", watchlistId)
+    : await table.delete().eq("user_id", userId).eq("id", watchlistId);
   if (error) {
     throw error;
   }
@@ -746,6 +769,7 @@ async function upsertCloudWatchlistItem(userId: string, watchlistId: string, ite
       year: item.year,
       saved_at: item.saved_at,
       updated_at: item.updated_at,
+      deleted_at: null,
       sort_order: item.sort_order,
       note: item.note || "",
     };
@@ -755,25 +779,46 @@ async function upsertCloudWatchlistItem(userId: string, watchlistId: string, ite
   }, 2);
 }
 
-async function deleteCloudWatchlistItem(userId: string, watchlistId: string, movieSlug: string): Promise<void> {
+async function deleteCloudWatchlistItem(userId: string, watchlistId: string, movieSlug: string, removedAt = nowIso()): Promise<void> {
   const { error } = await supabase
     .from("watchlist_items")
-    .delete()
-    .eq("user_id", userId)
-    .eq("watchlist_id", watchlistId)
-    .eq("movie_slug", movieSlug);
+    .upsert({
+      user_id: userId,
+      watchlist_id: watchlistId,
+      movie_slug: movieSlug,
+      movie_name: movieSlug,
+      poster_url: "",
+      thumb_url: "",
+      origin_name: "",
+      current_episode: "",
+      episode_current: "",
+      saved_at: removedAt,
+      updated_at: removedAt,
+      deleted_at: removedAt,
+      sort_order: 0,
+      note: "",
+    }, { onConflict: "watchlist_id,movie_slug" });
 
   if (error) {
     throw error;
   }
 }
 
-async function deleteCloudFavorite(userId: string, movieSlug: string): Promise<void> {
+async function deleteCloudFavorite(userId: string, movieSlug: string, removedAt = nowIso()): Promise<void> {
   const { error } = await supabase
     .from("favorites")
-    .delete()
-    .eq("user_id", userId)
-    .eq("movie_slug", movieSlug);
+    .upsert({
+      user_id: userId,
+      movie_slug: movieSlug,
+      movie_name: movieSlug,
+      origin_name: "",
+      poster_url: "",
+      thumb_url: "",
+      current_episode: "",
+      episode_current: "",
+      deleted_at: removedAt,
+      updated_at: removedAt,
+    }, { onConflict: "user_id,movie_slug" });
 
   if (error) {
     throw error;
@@ -801,8 +846,9 @@ export async function cloudGetWatchlists(options: WatchlistSyncOptions = {}): Pr
 
   try {
     const cloudState = await fetchCloudState(userId);
+    const activeCloudState = filterActiveCloudState(cloudState);
     const merged = ensureDefaultWatchlist(
-      isCloudAuthoritative(options) ? cloudState : mergeCloudStateWithLocal(cloudState, getLocalWatchlistsState())
+      isCloudAuthoritative(options) ? activeCloudState : mergeCloudStateWithLocal(activeCloudState, getLocalWatchlistsState())
     );
     writeLocalState(merged);
     return merged;
@@ -833,12 +879,11 @@ export async function cloudCreateWatchlist(
     watchlists: sortWatchlists([watchlist, ...state.watchlists]),
   }));
 
+  writePendingOps(enqueueCreateWatchlist(readPendingOps(), watchlist));
   const userId = await resolveCloudUserId();
   if (!userId) {
     return watchlist;
   }
-
-  writePendingOps(enqueueCreateWatchlist(readPendingOps(), watchlist));
   try {
     await syncWatchlistsWithCloud({ userId });
     return getLocalWatchlistsState().watchlists.find((item) => item.name === watchlist.name && item.description === watchlist.description) || watchlist;
@@ -859,12 +904,11 @@ export async function cloudDeleteWatchlist(watchlistId: string): Promise<void> {
     items: current.items.filter((item) => item.watchlist_id !== watchlistId),
   }));
 
+  writePendingOps(enqueueDeleteWatchlist(readPendingOps(), watchlistId));
   const userId = await resolveCloudUserId();
   if (!userId) {
     return;
   }
-
-  writePendingOps(enqueueDeleteWatchlist(readPendingOps(), watchlistId));
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -898,10 +942,9 @@ export async function updateWatchlist(watchlistId: string, updates: WatchlistUpd
 
   if (!nextWatchlist || nextWatchlist.list_type === "system") return;
 
+  writePendingOps(enqueueUpsertWatchlist(readPendingOps(), nextWatchlist));
   const userId = await resolveCloudUserId();
   if (!userId) return;
-
-  writePendingOps(enqueueUpsertWatchlist(readPendingOps(), nextWatchlist));
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -930,14 +973,13 @@ export async function reorderWatchlists(orderedWatchlistIds: string[]): Promise<
     };
   });
 
-  const userId = await resolveCloudUserId();
-  if (!userId) return;
-
   let ops = readPendingOps();
   updatedWatchlists.filter((watchlist) => watchlist.list_type !== "system").forEach((watchlist) => {
     ops = enqueueUpsertWatchlist(ops, watchlist);
   });
   writePendingOps(ops);
+  const userId = await resolveCloudUserId();
+  if (!userId) return;
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -964,17 +1006,16 @@ export async function addMovieToWatchlist(watchlistId: string, movie: Movie, opt
     items: sortWatchlistItems([createdItem, ...current.items]),
   }));
 
-  const userId = await resolveCloudUserId();
-  if (!userId) {
-    return;
-  }
-
   let ops = readPendingOps();
   const watchlist = getLocalWatchlistsState().watchlists.find((entry) => entry.id === watchlistId);
   if (watchlist && watchlist.list_type !== "system") {
     ops = enqueueUpsertWatchlist(ops, watchlist);
   }
   writePendingOps(enqueueAddMovie(ops, watchlistId, buildWatchlistItemSnapshot(createdItem)));
+  const userId = await resolveCloudUserId();
+  if (!userId) {
+    return;
+  }
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -1000,17 +1041,16 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
     items: current.items.filter((item) => !(item.watchlist_id === watchlistId && item.movie_slug === movieSlug)),
   }));
 
-  const userId = await resolveCloudUserId();
-  if (!userId) {
-    return;
-  }
-
   let ops = readPendingOps();
   const watchlist = getLocalWatchlistsState().watchlists.find((entry) => entry.id === watchlistId);
   if (watchlist && watchlist.list_type !== "system") {
     ops = enqueueUpsertWatchlist(ops, watchlist);
   }
   writePendingOps(enqueueRemoveMovie(ops, watchlistId, movieSlug, isFavoritesWatchlist));
+  const userId = await resolveCloudUserId();
+  if (!userId) {
+    return;
+  }
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -1077,9 +1117,6 @@ export async function reorderWatchlistItems({ watchlistId, orderedMovieSlugs }: 
     };
   });
 
-  const userId = await resolveCloudUserId();
-  if (!userId) return;
-
   let ops = readPendingOps();
   updatedItems
     .filter((item) => item.watchlist_id === watchlistId && orderMap.has(item.movie_slug))
@@ -1091,6 +1128,8 @@ export async function reorderWatchlistItems({ watchlistId, orderedMovieSlugs }: 
     ops = enqueueUpsertWatchlist(ops, watchlist);
   }
   writePendingOps(ops);
+  const userId = await resolveCloudUserId();
+  if (!userId) return;
   try {
     await syncWatchlistsWithCloud({ userId });
   } catch {
@@ -1132,8 +1171,9 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
   if (pendingOps.length === 0) {
     try {
       const cloudState = await fetchCloudState(userId);
+      const activeCloudState = filterActiveCloudState(cloudState);
       const merged = ensureDefaultWatchlist(
-        isCloudAuthoritative(options) ? cloudState : mergeCloudStateWithLocal(cloudState, localState)
+        isCloudAuthoritative(options) ? activeCloudState : mergeCloudStateWithLocal(activeCloudState, localState)
       );
       writeLocalState(merged);
       completeCloudSyncDomain("watchlists", {
@@ -1185,10 +1225,10 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           continue;
         }
         const cloudWatchlist = cloudWatchlistById.get(op.watchlistId);
-        if (cloudWatchlist && isCloudNewer(cloudWatchlist.updated_at, op.deleted_at)) {
+        if (cloudWatchlist && !isDeleted(cloudWatchlist) && isCloudNewer(cloudWatchlist.updated_at, op.deleted_at)) {
           continue;
         }
-        await deleteCloudWatchlist(userId, op.watchlistId);
+        await deleteCloudWatchlist(userId, op.watchlistId, op.deleted_at || nowIso());
         continue;
       }
 
@@ -1202,7 +1242,7 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           watchlistId = resolved.watchlistId;
         }
         const cloudWatchlist = cloudWatchlistById.get(watchlistId);
-        if (cloudWatchlist && isCloudNewer(cloudWatchlist.updated_at, op.updated_at)) {
+        if (cloudWatchlist && mutationTimestampMs(cloudWatchlist) > timestampMs(op.updated_at)) {
           continue;
         }
         await upsertCloudWatchlist(userId, {
@@ -1229,7 +1269,7 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           watchlistId = resolved.watchlistId;
         }
         const cloudItem = cloudItemByKey.get(`${watchlistId}__${op.movie_slug}`);
-        if (cloudItem && isCloudNewer(cloudItem.updated_at || cloudItem.added_at, op.updated_at)) {
+        if (cloudItem && mutationTimestampMs(cloudItem) > timestampMs(op.updated_at)) {
           continue;
         }
         await upsertCloudWatchlistItem(userId, watchlistId, {
@@ -1258,12 +1298,12 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
         watchlistId = resolved.watchlistId;
       }
       const cloudItem = cloudItemByKey.get(`${watchlistId}__${op.movie_slug}`);
-      if (cloudItem && isCloudNewer(cloudItem.updated_at || cloudItem.added_at, op.removed_at)) {
+      if (cloudItem && !isDeleted(cloudItem) && isCloudNewer(cloudItem.updated_at || cloudItem.added_at, op.removed_at)) {
         continue;
       }
-      await deleteCloudWatchlistItem(userId, watchlistId, op.movie_slug);
+      await deleteCloudWatchlistItem(userId, watchlistId, op.movie_slug, op.removed_at || nowIso());
       if (op.remove_from_favorites) {
-        await deleteCloudFavorite(userId, op.movie_slug);
+        await deleteCloudFavorite(userId, op.movie_slug, op.removed_at || nowIso());
       }
     } catch (error) {
       firstSyncError ??= error;
@@ -1287,7 +1327,7 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
       : "Không thể đồng bộ toàn bộ watchlist lên cloud.");
   }
 
-  const authoritativeCloud = await fetchCloudState(userId);
+  const authoritativeCloud = filterActiveCloudState(await fetchCloudState(userId));
   const authoritative = ensureDefaultWatchlist(
     isCloudAuthoritative(options) ? authoritativeCloud : mergeCloudStateWithLocal(authoritativeCloud, workingState)
   );

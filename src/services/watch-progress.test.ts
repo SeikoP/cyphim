@@ -112,6 +112,41 @@ describe("watch progress checkpoint persistence", () => {
     );
   });
 
+  it("allows a lower checkpoint after a new replay session resets progress", async () => {
+    const state = createWatchProgressCheckpointState();
+
+    await persistWatchProgressCheckpoint(createItem(780), state, {
+      force: true,
+      forceCloud: true,
+      now: 1000,
+      sessionId: "session-test",
+    });
+    resetWatchProgressCheckpointState(state);
+    await persistWatchProgressCheckpoint(createItem(240), state, {
+      force: true,
+      forceCloud: true,
+      now: 2000,
+      sessionId: "session-replay",
+      allowProgressReset: true,
+    });
+
+    expect(recordWatchProgressMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        currentTime: 240,
+        resumeTime: 240,
+        sessionId: "session-test",
+      }),
+      { forceCloud: true, forceKeep: undefined, sessionId: "session-replay", allowProgressReset: true },
+    );
+    expect(upsertContinueWatchingMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        currentTime: 240,
+        resumeTime: 240,
+      }),
+      { forceKeep: undefined, allowProgressReset: true },
+    );
+  });
+
   it("does not mark a cloud checkpoint as synced when the cloud write fails", async () => {
     const state = createWatchProgressCheckpointState();
     recordWatchProgressMock.mockRejectedValueOnce(new Error("offline"));

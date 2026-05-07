@@ -18,6 +18,7 @@ export interface PersistWatchProgressCheckpointOptions {
   forceKeep?: boolean;
   forceCloud?: boolean;
   sessionId?: string;
+  allowProgressReset?: boolean;
   now?: number;
 }
 
@@ -129,6 +130,7 @@ async function syncWatchProgressToCloud(
       forceCloud: true,
       forceKeep: options.forceKeep,
       sessionId: options.sessionId || item.sessionId,
+      ...(options.allowProgressReset ? { allowProgressReset: true } : {}),
     });
     state.lastCloudSaveAt = now;
     state.lastCloudPosition = currentTime;
@@ -152,7 +154,10 @@ export async function persistWatchProgressCheckpoint(
 
   state.lastLocalSaveAt = now;
   state.lastLocalPosition = currentTime;
-  upsertContinueWatching(normalizedItem, { forceKeep: options.forceKeep });
+  upsertContinueWatching(normalizedItem, {
+    forceKeep: options.forceKeep,
+    ...(options.allowProgressReset ? { allowProgressReset: true } : {}),
+  });
 
   return shouldSaveCloudCheckpoint(currentTime, state, options, now)
     ? syncWatchProgressToCloud(normalizedItem, state, options, currentTime, now)

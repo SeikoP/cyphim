@@ -25,8 +25,10 @@ const {
 
   const authGetUserSpy = vi.fn(async (): Promise<{ data: { user: { id: string } | null }; error?: unknown }> => ({ data: { user: { id: "user-1" } } }));
   const upsertSpy = vi.fn(async (payload?: unknown, options?: unknown) => {
-    void payload;
     void options;
+    if ((payload as { deleted_at?: unknown } | null)?.deleted_at && state.deleteShouldFail) {
+      return { error: { message: "delete failed" } };
+    }
     return { error: state.upsertShouldFail ? { message: "upsert failed" } : null };
   });
   const upsertContinueWatchingSpy = vi.fn();
@@ -895,10 +897,6 @@ describe("cloud watch history sync", () => {
 
     await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
 
-    expect(mergeContinueWatchingSpy).toHaveBeenCalledWith(
-      [expect.objectContaining({ currentTime: 780, resumeTime: 780 })],
-      [],
-    );
     expect(setContinueWatchingSpy).toHaveBeenCalledWith([
       expect.objectContaining({ currentTime: 780, resumeTime: 780 }),
     ]);
@@ -944,6 +942,47 @@ describe("cloud watch history sync", () => {
     }
   });
 
+  it("replaces a higher pending checkpoint when a new replay session restarts the episode", async () => {
+    vi.useFakeTimers();
+    try {
+      await recordWatchProgress({
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 780,
+        resumeTime: 780,
+        duration: 1800,
+        sessionId: "desktop-session",
+        updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+      });
+      await recordWatchProgress({
+        movieSlug: "movie-local",
+        movieName: "Movie Local",
+        posterUrl: "poster-local.jpg",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 240,
+        resumeTime: 240,
+        duration: 1800,
+        sessionId: "android-session",
+        updatedAt: Date.parse("2026-04-28T10:05:00.000Z"),
+      }, { allowProgressReset: true });
+
+      expect(safeLocalStorageGet<Array<{ item: ContinueWatchingItem }>>(WATCH_HISTORY_PENDING_OPS_KEY, [])[0].item).toEqual(
+        expect.objectContaining({
+          currentTime: 240,
+          resumeTime: 240,
+          sessionId: "android-session",
+        }),
+      );
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a failed delete queued and does not rehydrate stale cloud data", async () => {
     state.cloudItems = [
       {
@@ -980,6 +1019,46 @@ describe("cloud watch history sync", () => {
     );
     expect(setContinueWatchingSpy).not.toHaveBeenCalled();
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toHaveLength(1);
+  });
+
+  it("does not let a stale pending upsert revive a deleted cloud history tombstone", async () => {
+    state.cloudItems = [
+      {
+        movie_slug: "movie-1",
+        movie_name: "Movie 1",
+        poster_url: "poster.jpg",
+        episode_name: "Tập 1",
+        episode_key: "Tập 1",
+        current_time_seconds: 0,
+        resume_time_seconds: 0,
+        duration_seconds: 1500,
+        deleted_at: "2026-04-28T10:05:00.000Z",
+        updated_at: "2026-04-28T10:05:00.000Z",
+        last_checkpoint_at: "2026-04-28T10:05:00.000Z",
+      },
+    ];
+    safeLocalStorageSet(WATCH_HISTORY_PENDING_OPS_KEY, [
+      {
+        type: "upsert-entry",
+        key: "movie-1__Tập 1",
+        item: {
+          movieSlug: "movie-1",
+          movieName: "Movie 1",
+          posterUrl: "poster.jpg",
+          episodeName: "Tập 1",
+          currentTime: 120,
+          resumeTime: 120,
+          duration: 1500,
+          updatedAt: Date.parse("2026-04-28T10:00:00.000Z"),
+        },
+      },
+    ]);
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([]);
+    expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
   });
 
   it("removes watch history directly from cloud without creating local pending ops", async () => {

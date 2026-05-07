@@ -136,6 +136,7 @@ const {
             year: payload.year,
             saved_at: payload.saved_at,
             updated_at: payload.updated_at,
+            deleted_at: payload.deleted_at,
             sort_order: payload.sort_order,
             note: payload.note,
             added_at: "2026-04-28T10:05:00.000Z",
@@ -254,7 +255,7 @@ describe("watchlists sync", () => {
 
     await removeMovieFromWatchlist(syncedWatchlist!.id, MOVIE.slug);
     await syncWatchlistsWithCloud();
-    expect(state.cloudItems.some((item) => item.movie_slug === MOVIE.slug)).toBe(false);
+    expect(state.cloudItems.some((item) => item.movie_slug === MOVIE.slug && !item.deleted_at)).toBe(false);
 
     await cloudDeleteWatchlist(syncedWatchlist!.id);
     await syncWatchlistsWithCloud();
@@ -298,6 +299,67 @@ describe("watchlists sync", () => {
 
     state.failItemUpsert = false;
     await syncWatchlistsWithCloud();
+    expect(JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]")).toHaveLength(0);
+  });
+
+  it("does not let a stale pending item add revive a deleted cloud tombstone", async () => {
+    const cloudId = "00000000-0000-4000-8000-000000000777";
+    state.cloudWatchlists = [
+      {
+        id: cloudId,
+        user_id: "user-1",
+        name: "Cloud list",
+        description: "",
+        is_private: false,
+        icon: "🎬",
+        accent: "ember",
+        sort_order: 1,
+        list_type: "custom",
+        created_at: "2026-04-28T09:00:00.000Z",
+        updated_at: "2026-04-28T09:00:00.000Z",
+      },
+    ];
+    state.cloudItems = [
+      {
+        id: `${cloudId}-${MOVIE.slug}`,
+        watchlist_id: cloudId,
+        movie_slug: MOVIE.slug,
+        movie_name: MOVIE.name,
+        added_at: "2026-04-28T09:00:00.000Z",
+        updated_at: "2026-04-28T10:05:00.000Z",
+        deleted_at: "2026-04-28T10:05:00.000Z",
+      },
+    ];
+    localStorage.setItem(getScopedStorageKey(WATCHLISTS_KEY), JSON.stringify(state.cloudWatchlists));
+    localStorage.setItem(
+      getScopedStorageKey(WATCHLIST_ITEMS_KEY),
+      JSON.stringify([{ ...state.cloudItems[0], deleted_at: null, updated_at: "2026-04-28T10:00:00.000Z" }]),
+    );
+    localStorage.setItem(
+      getScopedStorageKey(PENDING_KEY),
+      JSON.stringify([
+        {
+          type: "add-movie",
+          watchlistId: cloudId,
+          movie_slug: MOVIE.slug,
+          movie_name: MOVIE.name,
+          poster_url: MOVIE.poster_url,
+          thumb_url: MOVIE.thumb_url,
+          origin_name: MOVIE.origin_name,
+          current_episode: MOVIE.current_episode,
+          episode_current: MOVIE.episode_current,
+          year: MOVIE.year,
+          saved_at: "2026-04-28T10:00:00.000Z",
+          updated_at: "2026-04-28T10:00:00.000Z",
+          sort_order: 1,
+        },
+      ]),
+    );
+
+    await syncWatchlistsWithCloud();
+
+    expect(state.cloudItems.some((item) => item.movie_slug === MOVIE.slug && !item.deleted_at)).toBe(false);
+    expect(getLocalWatchlistsState().items.some((item) => item.movie_slug === MOVIE.slug)).toBe(false);
     expect(JSON.parse(localStorage.getItem(getScopedStorageKey(PENDING_KEY)) || "[]")).toHaveLength(0);
   });
 

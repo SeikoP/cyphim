@@ -4,7 +4,7 @@ import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/loc
 import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie } from "../types/movie";
 import { getMovieDetail } from "./api";
-import { resolveCloudUserId } from "./cloud-session";
+import { getCachedCloudUserId, resolveCloudUserId } from "./cloud-session";
 import {
   CONTINUE_STORAGE_KEY,
   FAVORITES_STORAGE_KEY,
@@ -102,6 +102,7 @@ type WatchHistoryPendingOp =
       episodeName: string;
       episodeSlug?: string;
       episodeKey?: string;
+      deletedAt?: string;
     };
 
 type FavoritePendingOp =
@@ -126,6 +127,10 @@ interface ActiveWatchProgressSession {
 let activeWatchProgressSession: ActiveWatchProgressSession | null = null;
 let watchHistoryOutboxFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const progressVersionsBySession = new Map<string, number>();
+
+interface WatchCheckpointCompareOptions {
+  allowProgressReset?: boolean;
+}
 
 function readWatchHistoryPendingOps(): WatchHistoryPendingOp[] {
   const pending = safeLocalStorageGet<WatchHistoryPendingOp[]>(WATCH_HISTORY_OUTBOX_KEY, []);
@@ -301,12 +306,12 @@ function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): Continu
   return mergeContinueWatching([activeLocalItem], filteredCloudItems);
 }
 
-function enqueueWatchHistoryUpsert(item: ContinueWatchingItem): void {
+function enqueueWatchHistoryUpsert(item: ContinueWatchingItem, options: WatchCheckpointCompareOptions = {}): void {
   const key = getWatchHistoryOpKey(item);
   let authoritativeItem = item;
   const filtered = readWatchHistoryPendingOps().filter((op) => {
     if (op.key !== key) return true;
-    if (op.type === "upsert-entry" && shouldPreferWatchCheckpoint(op.item, authoritativeItem)) {
+    if (op.type === "upsert-entry" && shouldPreferWatchCheckpoint(op.item, authoritativeItem, options)) {
       authoritativeItem = op.item;
     }
     return false;
@@ -319,7 +324,7 @@ function enqueueWatchHistoryDelete(movieSlug: string, episodeName: string, episo
   const episodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
   const key = `${movieSlug}__${episodeKey}`;
   const filtered = readWatchHistoryPendingOps().filter((op) => op.key !== key);
-  filtered.push({ type: "delete-entry", key, movieSlug, episodeName, episodeSlug, episodeKey });
+  filtered.push({ type: "delete-entry", key, movieSlug, episodeName, episodeSlug, episodeKey, deletedAt: nowIso() });
   writeWatchHistoryPendingOps(filtered);
 }
 
@@ -357,6 +362,14 @@ function parseIsoTimestamp(value: unknown): number {
   if (typeof value !== "string" || !value.trim()) return 0;
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function isCloudFavoriteDeleted(record: CloudFavoriteRecord): boolean {
+  return parseIsoTimestamp(record.deleted_at) > 0;
+}
+
+function getCloudFavoriteMutationTime(record: CloudFavoriteRecord): number {
+  return Math.max(parseIsoTimestamp(record.deleted_at), parseIsoTimestamp(record.updated_at));
 }
 
 function enqueueFavoriteAdd(movie: Movie): void {
@@ -433,6 +446,7 @@ export interface CloudWatchRecord {
   progress_version?: number;
   last_checkpoint_at?: string;
   completed_at?: string | null;
+  deleted_at?: string | null;
   updated_at?: string;
 }
 
@@ -452,6 +466,7 @@ export interface CloudFavoriteRecord {
   current_episode?: string;
   episode_current?: string;
   updated_at?: string;
+  deleted_at?: string | null;
 }
 
 function pickPreferredText(...values: Array<string | null | undefined>): string {
@@ -514,6 +529,7 @@ async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<Co
   const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
   const sanitizedItem = { ...item, ...sanitizeWatchHistoryProgressFields(item) };
   const sanitizedExisting = existing ? { ...existing, ...sanitizeWatchHistoryProgressFields(existing) } : undefined;
+  const treatAsReplayReset = shouldTreatWatchCheckpointAsReplayReset(sanitizedItem, sanitizedExisting);
   const episodeKey = sanitizedItem.episodeKey ||
     sanitizedExisting?.episodeKey ||
     resolveContinueEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug);
@@ -538,9 +554,13 @@ async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<Co
     deviceName: pickPreferredText(sanitizedItem.deviceName, sanitizedExisting?.deviceName, getRuntimeDeviceName()),
     deviceId: pickPreferredText(sanitizedItem.deviceId, sanitizedExisting?.deviceId, getWatchHistoryDeviceId()),
     sessionId: pickPreferredText(sanitizedItem.sessionId, sanitizedExisting?.sessionId),
-    progressVersion: Math.max(sanitizedItem.progressVersion ?? 0, sanitizedExisting?.progressVersion ?? 0) || undefined,
-    lastCheckpointAt: Math.max(sanitizedItem.lastCheckpointAt ?? 0, sanitizedExisting?.lastCheckpointAt ?? 0, sanitizedItem.updatedAt || 0) || undefined,
-    completedAt: sanitizedItem.completedAt || sanitizedExisting?.completedAt,
+    progressVersion: treatAsReplayReset
+      ? sanitizedItem.progressVersion
+      : Math.max(sanitizedItem.progressVersion ?? 0, sanitizedExisting?.progressVersion ?? 0) || undefined,
+    lastCheckpointAt: treatAsReplayReset
+      ? Math.max(sanitizedItem.lastCheckpointAt ?? 0, sanitizedItem.updatedAt || 0) || undefined
+      : Math.max(sanitizedItem.lastCheckpointAt ?? 0, sanitizedExisting?.lastCheckpointAt ?? 0, sanitizedItem.updatedAt || 0) || undefined,
+    completedAt: treatAsReplayReset ? sanitizedItem.completedAt : sanitizedItem.completedAt || sanitizedExisting?.completedAt,
     updatedAt: sanitizedItem.updatedAt || sanitizedExisting?.updatedAt || Date.now(),
   };
 
@@ -585,9 +605,9 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
     m3u8Url: record.m3u8_url || "",
     mediaUrl: record.media_url || "",
     mpegtsUrl: record.mpegts_url || "",
-    currentTime: record.current_time_seconds || record.current_time || 0,
-    resumeTime: record.resume_time_seconds || record.current_time_seconds || record.current_time || 0,
-    duration: record.duration_seconds || record.duration || 0,
+    currentTime: record.current_time_seconds ?? record.current_time ?? 0,
+    resumeTime: record.resume_time_seconds ?? record.current_time_seconds ?? record.current_time ?? 0,
+    duration: record.duration_seconds ?? record.duration ?? 0,
     progressSource: record.progress_source || "estimated",
     subtitleLangUsed: record.subtitle_lang_used || "",
     qualityWatched: record.quality_watched || "",
@@ -597,6 +617,7 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
     progressVersion: record.progress_version || 0,
     lastCheckpointAt: record.last_checkpoint_at ? new Date(record.last_checkpoint_at).getTime() : undefined,
     completedAt: record.completed_at ? new Date(record.completed_at).getTime() : undefined,
+    deletedAt: record.deleted_at ? new Date(record.deleted_at).getTime() : undefined,
     updatedAt: record.last_checkpoint_at
       ? new Date(record.last_checkpoint_at).getTime()
       : record.updated_at
@@ -649,7 +670,43 @@ function getWatchCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "re
   return Math.max(item.resumeTime ?? 0, item.currentTime);
 }
 
-function shouldPreferWatchCheckpoint(left: ContinueWatchingItem, right: ContinueWatchingItem): boolean {
+function getWatchMutationTime(item: Pick<ContinueWatchingItem, "updatedAt" | "lastCheckpointAt" | "deletedAt">): number {
+  return Math.max(item.deletedAt ?? 0, item.lastCheckpointAt ?? 0, item.updatedAt || 0);
+}
+
+function shouldTreatWatchCheckpointAsReplayReset(
+  candidate: ContinueWatchingItem,
+  baseline?: ContinueWatchingItem,
+  options: WatchCheckpointCompareOptions = {}
+): boolean {
+  if (!baseline) return false;
+
+  const candidateResume = getWatchCheckpoint(candidate);
+  const baselineResume = getWatchCheckpoint(baseline);
+  if (!(candidateResume >= 5 && candidateResume + 5 < baselineResume)) {
+    return false;
+  }
+
+  const candidateSessionId = candidate.sessionId?.trim();
+  const baselineSessionId = baseline.sessionId?.trim();
+  if (candidateSessionId && baselineSessionId && candidateSessionId === baselineSessionId) {
+    return false;
+  }
+
+  return Boolean(options.allowProgressReset);
+}
+
+function shouldPreferWatchCheckpoint(
+  left: ContinueWatchingItem,
+  right: ContinueWatchingItem,
+  options: WatchCheckpointCompareOptions = {}
+): boolean {
+  if (left.deletedAt || right.deletedAt) {
+    return getWatchMutationTime(left) > getWatchMutationTime(right);
+  }
+  if (shouldTreatWatchCheckpointAsReplayReset(right, left, options)) return false;
+  if (shouldTreatWatchCheckpointAsReplayReset(left, right, options)) return true;
+
   const leftResume = getWatchCheckpoint(left);
   const rightResume = getWatchCheckpoint(right);
   if (Math.abs(leftResume - rightResume) > 5) return leftResume > rightResume;
@@ -661,6 +718,9 @@ function shouldKeepAuthoritativeLocalWatchUpsert(
   cloudItem?: ContinueWatchingItem
 ): boolean {
   if (!cloudItem) return true;
+  if (cloudItem.deletedAt && cloudItem.deletedAt >= getWatchMutationTime(localItem)) return false;
+  if (shouldTreatWatchCheckpointAsReplayReset(localItem, cloudItem)) return true;
+  if (shouldTreatWatchCheckpointAsReplayReset(cloudItem, localItem)) return false;
   const localResume = getWatchCheckpoint(localItem);
   const cloudResume = getWatchCheckpoint(cloudItem);
   if (localResume > cloudResume + 5) return true;
@@ -811,6 +871,7 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
       progress_version: sanitizedProgress.progressVersion || 0,
       last_checkpoint_at: new Date(snapshot.lastCheckpointAt || sanitizedProgress.updatedAt || Date.now()).toISOString(),
       completed_at: snapshot.completedAt ? new Date(snapshot.completedAt).toISOString() : null,
+      deleted_at: null,
       updated_at: new Date(sanitizedProgress.updatedAt || Date.now()).toISOString(),
     };
 
@@ -819,14 +880,34 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
   });
 }
 
-async function deleteWatchHistoryEntry(userId: string, movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
+async function deleteWatchHistoryEntry(
+  userId: string,
+  movieSlug: string,
+  episodeName: string,
+  episodeSlug?: string,
+  deletedAt = nowIso()
+): Promise<void> {
   const episodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
+  const tombstonePayload = {
+    user_id: userId,
+    movie_slug: movieSlug,
+    movie_name: movieSlug,
+    poster_url: "",
+    episode_name: episodeName,
+    episode_slug: episodeSlug || "",
+    episode_key: episodeKey,
+    current_time_seconds: 0,
+    resume_time_seconds: 0,
+    duration_seconds: 0,
+    progress_source: "estimated",
+    deleted_at: deletedAt,
+    updated_at: deletedAt,
+    last_checkpoint_at: deletedAt,
+  };
+
   const { error } = await supabase
     .from("watch_history")
-    .delete()
-    .eq("user_id", userId)
-    .eq("movie_slug", movieSlug)
-    .eq("episode_key", episodeKey);
+    .upsert(tombstonePayload, { onConflict: "user_id,movie_slug,episode_key" });
 
   if (error) {
     throw error;
@@ -837,6 +918,7 @@ export interface RecordWatchProgressOptions {
   forceCloud?: boolean;
   forceKeep?: boolean;
   sessionId?: string;
+  allowProgressReset?: boolean;
 }
 
 function buildCloudLibrarySyncDomainResult(
@@ -876,8 +958,11 @@ export async function recordWatchProgress(
 ): Promise<void> {
   const normalizedItem = normalizeWatchHistoryItem(item, options);
   markActiveWatchProgressSession(normalizedItem);
-  upsertContinueWatching(normalizedItem, { forceKeep: options.forceKeep });
-  enqueueWatchHistoryUpsert(normalizedItem);
+  upsertContinueWatching(normalizedItem, {
+    forceKeep: options.forceKeep,
+    ...(options.allowProgressReset ? { allowProgressReset: true } : {}),
+  });
+  enqueueWatchHistoryUpsert(normalizedItem, options.allowProgressReset ? { allowProgressReset: true } : {});
   markWatchHistorySyncPending({
     pendingCount: getPendingWatchHistorySyncCount(),
     cloudEnabled: getWatchHistorySyncCloudEnabled(),
@@ -897,7 +982,7 @@ export async function cloudUpsertWatchHistory(item: ContinueWatchingItem): Promi
 }
 
 /** Fetch watch history from cloud and convert to local format */
-export async function cloudGetWatchHistory(options: { userId?: string } = {}): Promise<ContinueWatchingItem[]> {
+export async function cloudGetWatchHistory(options: { userId?: string; includeDeleted?: boolean } = {}): Promise<ContinueWatchingItem[]> {
   const userId = await resolveCloudUserId(options);
   if (!userId) return [];
 
@@ -911,7 +996,9 @@ export async function cloudGetWatchHistory(options: { userId?: string } = {}): P
   if (error) throw error;
   if (!data) return [];
 
-  return data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
+  return data
+    .map((r: CloudWatchRecord) => mapCloudWatchRecord(r))
+    .filter((item) => options.includeDeleted || !item.deletedAt);
 }
 
 export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {}): Promise<void> {
@@ -937,7 +1024,7 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
     }
 
     if (mode === "cloud-authoritative" && pendingOps.some((op) => op.type === "upsert-entry")) {
-      const cloudItems = await cloudGetWatchHistory({ userId });
+      const cloudItems = await cloudGetWatchHistory({ userId, includeDeleted: true });
       pendingOps = pendingOps.filter((op) => {
         if (op.type === "delete-entry") return true;
         return selectAuthoritativeLocalWatchUpserts([op.item], cloudItems).length > 0;
@@ -966,7 +1053,7 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
             await pushWatchHistoryEntry(userId, op.item);
             flushedUpsertItems.push(op.item);
           } else {
-            await deleteWatchHistoryEntry(userId, op.movieSlug, op.episodeName, op.episodeSlug);
+            await deleteWatchHistoryEntry(userId, op.movieSlug, op.episodeName, op.episodeSlug, op.deletedAt);
           }
         } catch (error) {
           pendingSyncError ??= error;
@@ -1048,7 +1135,8 @@ export async function cloudGetLatestWatchHistoryEntry(
   if (error) throw error;
   if (!data?.length) return null;
 
-  return mapCloudWatchRecord(data[0] as CloudWatchRecord);
+  const activeRecord = (data as CloudWatchRecord[]).find((record) => !record.deleted_at);
+  return activeRecord ? mapCloudWatchRecord(activeRecord) : null;
 }
 
 export async function startWatchHistoryRealtimeSync(userId?: string): Promise<void> {
@@ -1106,12 +1194,19 @@ export function stopWatchHistoryRealtimeSync(): void {
 
 /** Remove a specific watch-history entry */
 export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
+  if (!movieSlug || !episodeName) return;
+  const cachedUserId = getCachedCloudUserId();
+  if (cachedUserId) {
+    enqueueWatchHistoryDelete(movieSlug, episodeName, episodeSlug);
+  }
   const userId = await resolveCloudUserId();
   if (!userId) {
     return;
   }
+  if (!cachedUserId) {
+    enqueueWatchHistoryDelete(movieSlug, episodeName, episodeSlug);
+  }
 
-  enqueueWatchHistoryDelete(movieSlug, episodeName, episodeSlug);
   await syncWatchHistoryWithCloud({ userId });
   setContinueWatching(
     getContinueWatching().filter((item) => !(
@@ -1138,6 +1233,7 @@ async function pushFavorite(userId: string, movie: Movie, updatedAt?: string): P
       lang: snapshot.lang || "",
       time: snapshot.time || "",
       total_episodes: snapshot.total_episodes,
+      deleted_at: null,
       updated_at: updatedAt || nowIso(),
     };
 
@@ -1157,6 +1253,7 @@ async function pushFavorite(userId: string, movie: Movie, updatedAt?: string): P
         thumb_url: snapshot.thumb_url || "",
         current_episode: snapshot.current_episode || "",
         episode_current: snapshot.episode_current || "",
+        deleted_at: null,
         updated_at: updatedAt || nowIso(),
       };
       const retry = await supabase.from("favorites").upsert(fallback, { onConflict: "user_id,movie_slug" });
@@ -1166,12 +1263,21 @@ async function pushFavorite(userId: string, movie: Movie, updatedAt?: string): P
   });
 }
 
-async function deleteFavorite(userId: string, movieSlug: string): Promise<void> {
+async function deleteFavorite(userId: string, movieSlug: string, removedAt = nowIso()): Promise<void> {
   const { error } = await supabase
     .from("favorites")
-    .delete()
-    .eq("user_id", userId)
-    .eq("movie_slug", movieSlug);
+    .upsert({
+      user_id: userId,
+      movie_slug: movieSlug,
+      movie_name: movieSlug,
+      origin_name: "",
+      poster_url: "",
+      thumb_url: "",
+      current_episode: "",
+      episode_current: "",
+      deleted_at: removedAt,
+      updated_at: removedAt,
+    }, { onConflict: "user_id,movie_slug" });
 
   if (error) {
     throw error;
@@ -1189,12 +1295,19 @@ export async function cloudUpsertFavorite(movie: Movie): Promise<void> {
 }
 
 export async function cloudRemoveFavorite(movieSlug: string): Promise<void> {
+  if (!movieSlug) return;
+  const cachedUserId = getCachedCloudUserId();
+  if (cachedUserId) {
+    enqueueFavoriteRemove(movieSlug);
+  }
   const userId = await resolveCloudUserId();
-  if (!userId || !movieSlug) {
+  if (!userId) {
     return;
   }
+  if (!cachedUserId) {
+    enqueueFavoriteRemove(movieSlug);
+  }
 
-  enqueueFavoriteRemove(movieSlug);
   if (resolveLibrarySyncMode() === "cloud-authoritative") {
     await syncFavoritesWithCloud({ mode: "cloud-authoritative", userId });
   }
@@ -1206,7 +1319,9 @@ export async function cloudGetFavorites(options: { userId?: string } = {}): Prom
 
   try {
     const records = await fetchCloudFavoriteRecords(userId);
-    return records.map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
+    return records
+      .filter((record) => !isCloudFavoriteDeleted(record))
+      .map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
   } catch {
     return [];
   }
@@ -1252,16 +1367,16 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
         try {
           if (op.type === "add-favorite") {
             const cloudRecord = cloudRecordBySlug.get(op.movie.slug);
-            if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.updatedAt)) {
+            if (cloudRecord && getCloudFavoriteMutationTime(cloudRecord) > parseIsoTimestamp(op.updatedAt)) {
               continue;
             }
             await pushFavorite(userId, op.movie, op.updatedAt || nowIso());
           } else {
             const cloudRecord = cloudRecordBySlug.get(op.movieSlug);
-            if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.removedAt)) {
+            if (cloudRecord && !isCloudFavoriteDeleted(cloudRecord) && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.removedAt)) {
               continue;
             }
-            await deleteFavorite(userId, op.movieSlug);
+            await deleteFavorite(userId, op.movieSlug, op.removedAt || nowIso());
           }
         } catch {
           remainingOps.push(op);
