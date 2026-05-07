@@ -8,6 +8,16 @@ export const FAVORITES_STORAGE_KEY = "cyphim_favorites_v1";
 export const CONTINUE_STORAGE_KEY = "cyphim_continue_v1";
 export const LIBRARY_UPDATED_EVENT = "cyphim:library-updated";
 
+export type PlaybackProgressSource =
+  | "direct"
+  | "estimated"
+  | "hls"
+  | "mpegts"
+  | "embed"
+  | "media"
+  | "native"
+  | "offline";
+
 let cloudContinueWatchingCache: ContinueWatchingItem[] = [];
 let cloudContinueWatchingCacheUserId = "";
 
@@ -30,7 +40,7 @@ export interface ContinueWatchingItem {
   currentTime: number;
   resumeTime?: number;
   duration: number;
-  progressSource?: "direct" | "estimated";
+  progressSource?: PlaybackProgressSource;
   subtitleLangUsed?: string;
   qualityWatched?: string;
   deviceName?: string;

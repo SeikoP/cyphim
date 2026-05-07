@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAndroidNavigationOrigin } from "../lib/android-navigation";
-import { buildResumePlayerLink, createResumePlayerSearchParams } from "./player-route";
+import { buildEpisodePlayerLink, buildResumePlayerLink, createEpisodePlayerSearchParams, createResumePlayerSearchParams } from "./player-route";
 
 describe("player route helpers", () => {
   it("includes offline playback sources in resume params", () => {
@@ -115,5 +115,48 @@ describe("player route helpers", () => {
     expect(params.get("completed")).toBe("1");
     expect(params.get("resumeAt")).toBe("0");
     expect(params.get("resumeMode")).toBeNull();
+  });
+
+  it("builds an explicit episode route without leaking resume from another episode", () => {
+    const params = createEpisodePlayerSearchParams({
+      movieSlug: "phim-series",
+      movieName: "Phim Series",
+      posterUrl: "https://img.example/poster.jpg",
+      currentEpisode: "Tập 12",
+      episodeCurrent: "12/24",
+      serverName: "VIP",
+      episode: {
+        name: "Tập 2",
+        slug: "tap-2",
+        link_embed: "https://embed.example/2",
+        link_m3u8: "https://stream.example/2.m3u8",
+      },
+    });
+
+    expect(params.get("episodeName")).toBe("Tập 2");
+    expect(params.get("embedUrl")).toBe("https://embed.example/2");
+    expect(params.get("m3u8Url")).toBe("https://stream.example/2.m3u8");
+    expect(params.get("resumeAt")).toBeNull();
+    expect(params.get("resumeMode")).toBeNull();
+    expect(params.get("completed")).toBeNull();
+  });
+
+  it("forces resume only for the watched episode being reopened", () => {
+    const href = buildEpisodePlayerLink({
+      movieSlug: "phim-series",
+      movieName: "Phim Series",
+      posterUrl: "https://img.example/poster.jpg",
+      serverName: "VIP",
+      episode: {
+        name: "Tập 8",
+        slug: "tap-8",
+        link_m3u8: "https://stream.example/8.m3u8",
+      },
+      resumeAt: 245,
+    });
+
+    const params = new URLSearchParams(href.split("?")[1]);
+    expect(params.get("resumeAt")).toBe("245");
+    expect(params.get("resumeMode")).toBe("force");
   });
 });

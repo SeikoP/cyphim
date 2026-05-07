@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { buildResumePlayerLink } from "./player-route";
+import { buildEpisodePlayerLink, buildResumePlayerLink } from "./player-route";
 import { useOperationRecoveryStatus } from "../runtime/recovery/operation-recovery";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -12,7 +12,7 @@ import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted 
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";
 import { formatEpisodeLabel } from "../services/text";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
-import type { EpisodeItem, MovieDetail } from "../types/movie";
+import type { MovieDetail } from "../types/movie";
 
 const EPISODES_PER_GROUP = 24;
 const DETAIL_REQUEST_TIMEOUT_MS = 12000;
@@ -81,62 +81,27 @@ async function getMovieDetailWithTimeout(movieSlug: string): Promise<MovieDetail
   ]);
 }
 
-function buildEpisodePlayerLink(input: {
-  movieSlug: string;
-  movieName: string;
-  posterUrl: string;
-  thumbUrl?: string;
-  originName?: string;
-  year?: number;
-  currentEpisode?: string;
-  episodeCurrent?: string;
-  serverName: string;
-  episode: EpisodeItem;
-  resumeAt?: number;
-  completed?: boolean;
-}): string {
-  const params = new URLSearchParams({
-    movieSlug: input.movieSlug,
-    movieName: input.movieName,
-    posterUrl: input.posterUrl,
-    episodeName: input.episode.name,
-    episodeSlug: input.episode.slug || "",
-    serverName: input.serverName,
-  });
-
-  if (input.thumbUrl) {
-    params.set("thumbUrl", input.thumbUrl);
+function formatProgressSource(source?: ContinueWatchingItem["progressSource"]): string {
+  switch (source) {
+    case "native":
+      return "Android native";
+    case "offline":
+      return "Offline";
+    case "hls":
+      return "HLS";
+    case "mpegts":
+      return "MPEG-TS";
+    case "embed":
+      return "Embed";
+    case "media":
+      return "Media";
+    case "estimated":
+      return "Ước lượng";
+    case "direct":
+      return "Trực tiếp";
+    default:
+      return "";
   }
-  if (input.originName) {
-    params.set("originName", input.originName);
-  }
-  if (typeof input.year === "number" && Number.isFinite(input.year)) {
-    params.set("year", String(input.year));
-  }
-  if (input.currentEpisode) {
-    params.set("currentEpisode", input.currentEpisode);
-  }
-  if (input.episodeCurrent) {
-    params.set("episodeCurrent", input.episodeCurrent);
-  }
-
-  if (input.episode.link_embed) {
-    params.set("embedUrl", input.episode.link_embed);
-  }
-  if (input.episode.link_m3u8) {
-    params.set("m3u8Url", input.episode.link_m3u8);
-  }
-  if (typeof input.resumeAt === "number" && input.resumeAt > 0) {
-    params.set("resumeAt", String(input.resumeAt));
-    params.set("resumeMode", "force");
-  }
-  if (input.completed) {
-    params.set("completed", "1");
-    params.set("resumeAt", "0");
-    params.delete("resumeMode");
-  }
-
-  return `/player?${params.toString()}`;
 }
 
 function normalizeEpisodeIndex(name: string): number | null {
@@ -550,6 +515,11 @@ export function HistoryPage() {
                               <p className="mt-2 text-[11px] text-slate-500">
                                 {completed ? "Hoàn thành" : `${formatTime(resumeTime)} / ${item.duration > 0 ? formatTime(item.duration) : "--:--"}`}
                               </p>
+                              {([formatProgressSource(item.progressSource), item.qualityWatched, item.subtitleLangUsed].filter(Boolean).length > 0) && (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  {[formatProgressSource(item.progressSource), item.qualityWatched, item.subtitleLangUsed].filter(Boolean).join(" • ")}
+                                </p>
+                              )}
                               <div className="cp-progress-track mt-2 h-1.5 w-full rounded-full">
                                 <div className="cp-progress-fill h-1.5 rounded-full" style={{ width: `${progress ?? 0}%` }} />
                               </div>
@@ -686,7 +656,7 @@ export function HistoryPage() {
                                       episodeCurrent: group.latestEpisode.episodeCurrent,
                                       serverName,
                                       episode,
-                                      resumeAt: watchedItem?.resumeTime ?? watchedItem?.currentTime,
+                                      resumeAt: watchedItem ? getContinueResumeTime(watchedItem) : undefined,
                                       completed: watchedItem ? isContinueCompleted(watchedItem) : false,
                                     })}
                                     className={`cp-btn text-xs sm:text-sm ${watchedItem ? "cp-btn-primary" : "cp-btn-ghost"}`}
@@ -702,7 +672,10 @@ export function HistoryPage() {
                       })}
                         {detailState.status === "success" && detail && detail.episodes.length > 0 && flattenedEpisodes.length === 0 && (
                           <div className="mt-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3 text-sm text-slate-400">
-                            Máy chủ hiện chưa trả về tập có thể phát.
+                            <p>Máy chủ hiện chưa trả về tập có thể phát.</p>
+                            <Link to={`/phim/${encodeURIComponent(group.movieSlug)}`} className="cp-btn cp-btn-ghost mt-3 inline-flex text-xs">
+                              Mở trang chi tiết phim để đổi server
+                            </Link>
                           </div>
                         )}
                       </div>

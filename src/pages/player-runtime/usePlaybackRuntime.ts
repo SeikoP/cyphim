@@ -424,12 +424,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       currentTime,
       resumeTime,
       duration,
-      progressSource: "direct",
+      progressSource: state.playerKind === "none" ? "estimated" : state.playerKind,
       subtitleLangUsed: settings.subtitle_lang,
       qualityWatched: currentQualityLabel,
       updatedAt: Date.now(),
     };
-  }, [currentQualityLabel, routeState, settings.subtitle_lang, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl]);
+  }, [currentQualityLabel, routeState, settings.subtitle_lang, state.playerKind, state.resolvedEmbedUrl, state.resolvedM3u8Url, state.resolvedMediaUrl, state.resolvedMpegtsUrl]);
 
   const progressWriter = useMemo(() => createPlaybackProgressWriter({
     controller: resumeController,

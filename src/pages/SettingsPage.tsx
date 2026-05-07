@@ -13,6 +13,7 @@ import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode, getTaxonomyOptions, type OPhimSortField, type OPhimSortType, type TaxonomyOption } from "../services/api";
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
+import { useCloudSyncStatus } from "../services/cloud-sync-status";
 import { buildCatalogBrowseHref, CATALOG_LIST_TYPE_LABELS } from "../services/personalization";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
 import type { AppTone } from "../types/movie";
@@ -49,6 +50,15 @@ const APP_TONE_OPTIONS: Array<{ value: AppTone; label: string; description: stri
 
 const FEATURED_BROWSE_COUNTRY_SLUGS = ["han-quoc", "trung-quoc", "nhat-ban", "au-my", "thai-lan", "viet-nam"];
 const FEATURED_BROWSE_CATEGORY_SLUGS = ["hanh-dong", "tinh-cam", "co-trang", "kinh-di", "hoat-hinh", "vien-tuong"];
+
+function formatCloudSyncDomainLabel(domain: string): string {
+  if (domain === "watchHistory") return "lịch sử";
+  if (domain === "favorites") return "yêu thích";
+  if (domain === "userSettings") return "cài đặt";
+  if (domain === "notificationPrefs") return "thông báo";
+  if (domain === "watchlists") return "watchlist";
+  return domain;
+}
 
 function getCatalogSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): string {
   if (sortField === "modified.time") return "Mới cập nhật";
@@ -118,6 +128,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const schedulerTasks = useSchedulerStatus();
   const recoveryStates = useOperationRecoveryStatus();
   const watchHistorySyncStatus = useWatchHistorySyncStatus();
+  const cloudSyncStatus = useCloudSyncStatus();
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [cacheMessage, setCacheMessage] = useState("");
@@ -143,6 +154,30 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     : watchHistorySyncStatus.pendingCount > 0
       ? "text-amber-300"
       : user && watchHistorySyncStatus.lastSuccessfulSyncAt
+        ? "text-emerald-300"
+        : "text-slate-300";
+  const failedCloudDomainLabels = useMemo(
+    () => cloudSyncStatus.failedDomains.map((domain) => formatCloudSyncDomainLabel(domain)),
+    [cloudSyncStatus.failedDomains]
+  );
+  const pendingCloudDomainLabels = useMemo(
+    () => cloudSyncStatus.pendingDomains.map((domain) => formatCloudSyncDomainLabel(domain)),
+    [cloudSyncStatus.pendingDomains]
+  );
+  const cloudSyncLabel = !user
+    ? "Chưa có tổng trạng thái cloud"
+    : failedCloudDomainLabels.length > 0
+      ? `${failedCloudDomainLabels.length} miền cloud lỗi`
+      : pendingCloudDomainLabels.length > 0
+        ? `${pendingCloudDomainLabels.length} miền chờ sync`
+        : cloudSyncStatus.lastSuccessfulSyncAt
+          ? "Tất cả miền cloud ổn"
+          : "Cloud chưa có mốc sync";
+  const cloudSyncTone = failedCloudDomainLabels.length > 0
+    ? "text-red-300"
+    : pendingCloudDomainLabels.length > 0
+      ? "text-amber-300"
+      : user && cloudSyncStatus.lastSuccessfulSyncAt
         ? "text-emerald-300"
         : "text-slate-300";
   const visibleTabs = isAndroidCompact ? ANDROID_SETTINGS_TABS : SETTINGS_TABS;
@@ -256,8 +291,14 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     setSyncMessage("Đang đồng bộ...");
 
     try {
-      await syncCloudLibrary();
-      setSyncMessage("✓ Đồng bộ thành công!");
+      const result = await syncCloudLibrary();
+      const syncedCount = Object.values(result.domains).filter((entry) => entry.status === "synced").length;
+      const failedCount = Object.values(result.domains).filter((entry) => entry.status === "failed").length;
+      setSyncMessage(
+        failedCount > 0
+          ? `✗ Đồng bộ một phần: ${syncedCount} miền ổn định, ${failedCount} miền cần retry.`
+          : `✓ Đồng bộ thành công: ${syncedCount} miền cloud ổn định.`
+      );
     } catch (error) {
       setSyncMessage("✗ Đồng bộ thất bại: " + (error instanceof Error ? error.message : "Unknown error"));
     } finally {
@@ -321,7 +362,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         return [
           user ? decodeUnicode(user.email || "") : "Chưa đăng nhập",
           runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cloud suy giảm",
-          watchHistorySyncStatus.pendingCount > 0 ? `${watchHistorySyncStatus.pendingCount} mục chờ sync` : watchHistorySyncStatus.phase === "error" ? "watch_history lỗi" : "watch_history ổn",
+          cloudSyncLabel,
           user ? "Sync thủ công" : "Chưa liên kết tài khoản",
         ];
       case "device":
@@ -354,8 +395,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     schedulerTasks.length,
     settings,
     user,
-    watchHistorySyncStatus.pendingCount,
-    watchHistorySyncStatus.phase,
+    cloudSyncLabel,
   ]);
 
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) ?? visibleTabs[0];
@@ -662,6 +702,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                 <span className="cp-chip">
                   {isAndroidCloudAuthoritative ? "Cache thiết bị dự phòng" : user && runtimeStatus?.config.cloudEnabled ? "Có thể đồng bộ đa thiết bị" : "Chỉ lưu trên thiết bị này"}
                 </span>
+                <span className={`cp-chip ${failedCloudDomainLabels.length > 0 || pendingCloudDomainLabels.length > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
+                  {cloudSyncLabel}
+                </span>
                 <span className={`cp-chip ${watchHistorySyncStatus.phase === "error" || watchHistorySyncStatus.pendingCount > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
                   {watchHistorySyncLabel}
                 </span>
@@ -678,6 +721,13 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
               {user && (watchHistorySyncStatus.lastError || watchHistorySyncStatus.pendingCount > 0) && (
                 <p className={`mt-2 text-xs leading-5 ${watchHistorySyncTone}`}>
                   {watchHistorySyncStatus.lastError || "Tiến trình xem đang được giữ trong hàng chờ local và sẽ retry khi cloud nhận ghi."}
+                </p>
+              )}
+              {user && (failedCloudDomainLabels.length > 0 || pendingCloudDomainLabels.length > 0) && (
+                <p className={`mt-2 text-xs leading-5 ${cloudSyncTone}`}>
+                  {failedCloudDomainLabels.length > 0
+                    ? `Lỗi ở ${failedCloudDomainLabels.join(", ")}.`
+                    : `Đang chờ đồng bộ ${pendingCloudDomainLabels.join(", ")}.`}
                 </p>
               )}
             </div>
@@ -720,6 +770,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                   Đăng nhập: <span className="text-white">{user.email}</span>
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  <span className={`cp-chip ${failedCloudDomainLabels.length > 0 || pendingCloudDomainLabels.length > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
+                    {cloudSyncLabel}
+                  </span>
                   <span className={`cp-chip ${watchHistorySyncStatus.phase === "error" || watchHistorySyncStatus.pendingCount > 0 ? "cp-chip-soft" : "cp-chip-active"}`}>
                     {watchHistorySyncLabel}
                   </span>
@@ -749,6 +802,13 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
             {user && (watchHistorySyncStatus.lastError || watchHistorySyncStatus.pendingCount > 0) && (
               <p className={`mt-3 text-sm ${watchHistorySyncTone}`}>
                 {watchHistorySyncStatus.lastError || "Tiến trình xem đang nằm trong hàng chờ local và sẽ thử ghi lại lên Supabase."}
+              </p>
+            )}
+            {user && (failedCloudDomainLabels.length > 0 || pendingCloudDomainLabels.length > 0) && (
+              <p className={`mt-3 text-sm ${cloudSyncTone}`}>
+                {failedCloudDomainLabels.length > 0
+                  ? `Lỗi ở ${failedCloudDomainLabels.join(", ")}.`
+                  : `Đang chờ đồng bộ ${pendingCloudDomainLabels.join(", ")}.`}
               </p>
             )}
             {syncMessage && (

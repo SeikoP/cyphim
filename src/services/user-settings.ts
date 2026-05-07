@@ -17,6 +17,12 @@ import {
     markGuestImportCompleted,
     readScopedStorageValueForUser,
 } from './account-sync';
+import {
+    beginCloudSyncDomain,
+    completeCloudSyncDomain,
+    failCloudSyncDomain,
+    markCloudSyncDomainPending,
+} from "./cloud-sync-status";
 import { withRetry, type LibrarySyncMode } from './cloud';
 
 const SETTINGS_STORAGE_KEY = 'cyphim_user_settings_v1';
@@ -268,6 +274,10 @@ function getPendingUserSettings(): Omit<UserSettings, 'user_id'> | null {
     return pending ? normalizeUserSettings(pending) : null;
 }
 
+export function getPendingUserSettingsSyncCount(): number {
+    return getPendingUserSettings() ? 1 : 0;
+}
+
 function setPendingUserSettings(settings: Omit<UserSettings, 'user_id'> | null): void {
     if (!settings) {
         safeLocalStorageSet(getScopedStorageKey(SETTINGS_PENDING_KEY), null);
@@ -441,6 +451,18 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
 
     const localSettings = getLocalUserSettings();
     const pendingSettings = getPendingUserSettings();
+    const cloudEnabled = true;
+    markCloudSyncDomainPending("userSettings", {
+        pendingCount: pendingSettings ? 1 : 0,
+        cloudUserId: userId,
+        cloudEnabled,
+        retryable: true,
+    });
+    beginCloudSyncDomain("userSettings", {
+        pendingCount: pendingSettings ? 1 : 0,
+        cloudUserId: userId,
+        cloudEnabled,
+    });
     const cloudSettings = await cloudGetUserSettings(userId);
 
     if (pendingSettings) {
@@ -461,12 +483,29 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
             if (didUpdateLocal) {
                 emitUserSettingsSynced(result);
             }
+            completeCloudSyncDomain("userSettings", {
+                pendingCount: 0,
+                cloudUserId: userId,
+                cloudEnabled,
+            });
             return result;
         }
 
         const didWriteCloud = await cloudUpsertUserSettings(userId, pendingSettings);
         if (didWriteCloud) {
             setPendingUserSettings(null);
+            completeCloudSyncDomain("userSettings", {
+                pendingCount: 0,
+                cloudUserId: userId,
+                cloudEnabled,
+            });
+        } else {
+            failCloudSyncDomain("userSettings", new Error("Không thể ghi user settings lên cloud."), {
+                pendingCount: 1,
+                cloudUserId: userId,
+                cloudEnabled,
+                retryable: true,
+            });
         }
 
         return {
@@ -483,6 +522,20 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
     if (!cloudSettings) {
         const hasLocalTimestamp = Boolean(normalizeUpdatedAt(localSettings.updated_at));
         const didWriteCloud = hasLocalTimestamp ? await cloudUpsertUserSettings(userId, localSettings) : false;
+        if (!hasLocalTimestamp || didWriteCloud) {
+            completeCloudSyncDomain("userSettings", {
+                pendingCount: 0,
+                cloudUserId: userId,
+                cloudEnabled,
+            });
+        } else {
+            failCloudSyncDomain("userSettings", new Error("Không thể ghi user settings lên cloud."), {
+                pendingCount: 1,
+                cloudUserId: userId,
+                cloudEnabled,
+                retryable: true,
+            });
+        }
         return {
             userId,
             settings: localSettings,
@@ -496,6 +549,20 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
 
     if (compareSettingsFreshness(localSettings, cloudSettings) > 0) {
         const didWriteCloud = await cloudUpsertUserSettings(userId, localSettings);
+        if (didWriteCloud) {
+            completeCloudSyncDomain("userSettings", {
+                pendingCount: 0,
+                cloudUserId: userId,
+                cloudEnabled,
+            });
+        } else {
+            failCloudSyncDomain("userSettings", new Error("Không thể ghi user settings lên cloud."), {
+                pendingCount: 1,
+                cloudUserId: userId,
+                cloudEnabled,
+                retryable: true,
+            });
+        }
         return {
             userId,
             settings: localSettings,
@@ -525,6 +592,11 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
         emitUserSettingsSynced(result);
     }
 
+    completeCloudSyncDomain("userSettings", {
+        pendingCount: 0,
+        cloudUserId: userId,
+        cloudEnabled,
+    });
     return result;
 }
 
@@ -542,14 +614,38 @@ export async function updateAndSyncSetting(
     if (!userId) return;
 
     setPendingUserSettings(current);
+    markCloudSyncDomainPending("userSettings", {
+        pendingCount: 1,
+        cloudUserId: userId,
+        cloudEnabled: true,
+        retryable: true,
+    });
     cloudUpsertUserSettings(userId, current)
         .then((didSync) => {
             if (didSync) {
                 setPendingUserSettings(null);
+                completeCloudSyncDomain("userSettings", {
+                    pendingCount: 0,
+                    cloudUserId: userId,
+                    cloudEnabled: true,
+                });
+            } else {
+                failCloudSyncDomain("userSettings", new Error("Không thể ghi user settings lên cloud."), {
+                    pendingCount: 1,
+                    cloudUserId: userId,
+                    cloudEnabled: true,
+                    retryable: true,
+                });
             }
         })
         .catch((err) => {
             console.error('Failed to sync setting to cloud:', err);
+            failCloudSyncDomain("userSettings", err, {
+                pendingCount: 1,
+                cloudUserId: userId,
+                cloudEnabled: true,
+                retryable: true,
+            });
         });
 }
 

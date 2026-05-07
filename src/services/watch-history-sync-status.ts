@@ -1,4 +1,11 @@
 import { useSyncExternalStore } from "react";
+import {
+  beginCloudSyncDomain,
+  clearCloudSyncDomain,
+  completeCloudSyncDomain,
+  failCloudSyncDomain,
+  markCloudSyncDomainPending,
+} from "./cloud-sync-status";
 
 export type WatchHistorySyncPhase = "idle" | "pending" | "syncing" | "synced" | "enriching" | "error";
 
@@ -52,6 +59,11 @@ export function beginWatchHistorySync(enrichingKeys: string[]): void {
     cloudUserId: currentStatus.cloudUserId,
     cloudEnabled: currentStatus.cloudEnabled,
   });
+  beginCloudSyncDomain("watchHistory", {
+    pendingCount: currentStatus.pendingCount,
+    cloudUserId: currentStatus.cloudUserId,
+    cloudEnabled: currentStatus.cloudEnabled,
+  });
 }
 
 export function completeWatchHistorySync(options: { cloudUserId?: string | null; cloudEnabled?: boolean } = {}): void {
@@ -70,6 +82,11 @@ export function completeWatchHistorySync(options: { cloudUserId?: string | null;
     cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
     cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
   });
+  completeCloudSyncDomain("watchHistory", {
+    pendingCount: 0,
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+  });
 }
 
 export function markWatchHistorySyncPending(options: {
@@ -83,6 +100,12 @@ export function markWatchHistorySyncPending(options: {
     pendingCount: Math.max(0, options.pendingCount),
     cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
     cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+  });
+  markCloudSyncDomainPending("watchHistory", {
+    pendingCount: Math.max(0, options.pendingCount),
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+    retryable: true,
   });
 }
 
@@ -101,6 +124,12 @@ export function failWatchHistorySync(
     cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
     cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
   });
+  failCloudSyncDomain("watchHistory", error, {
+    pendingCount: Math.max(0, options.pendingCount ?? currentStatus.pendingCount),
+    cloudUserId: options.cloudUserId ?? currentStatus.cloudUserId,
+    cloudEnabled: options.cloudEnabled ?? currentStatus.cloudEnabled,
+    retryable: true,
+  });
 }
 
 export function clearWatchHistorySyncStatus(): void {
@@ -114,6 +143,7 @@ export function clearWatchHistorySyncStatus(): void {
     cloudUserId: null,
     cloudEnabled: true,
   });
+  clearCloudSyncDomain("watchHistory");
 }
 
 export function clearWatchHistoryEnrichment(): void {

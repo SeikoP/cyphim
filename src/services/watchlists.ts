@@ -8,6 +8,12 @@ import {
   markGuestImportCompleted,
   readScopedStorageValueForUser,
 } from "./account-sync";
+import {
+  beginCloudSyncDomain,
+  completeCloudSyncDomain,
+  failCloudSyncDomain,
+  markCloudSyncDomainPending,
+} from "./cloud-sync-status";
 import { resolveCloudUserId } from "./cloud-session";
 import { withRetry, type LibrarySyncMode } from "./cloud";
 import { getFavorites, removeFavoriteBySlug } from "./library";
@@ -211,6 +217,15 @@ function readPendingOps(): WatchlistPendingOp[] {
 
 function writePendingOps(ops: WatchlistPendingOp[]): void {
   safeLocalStorageSet(getScopedStorageKey(WATCHLIST_PENDING_OPS_KEY), ops);
+  markCloudSyncDomainPending("watchlists", {
+    pendingCount: ops.length,
+    cloudEnabled: getRuntimeStatus()?.config.cloudEnabled ?? true,
+    retryable: true,
+  });
+}
+
+export function getPendingWatchlistsSyncCount(): number {
+  return readPendingOps().length;
 }
 
 function getDefaultWatchlistRecord(id = `local-favorites-${Date.now()}`): Watchlist {
@@ -1092,6 +1107,18 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
   }
 
   let pendingOps = readPendingOps();
+  const cloudEnabled = getRuntimeStatus()?.config.cloudEnabled ?? true;
+  markCloudSyncDomainPending("watchlists", {
+    pendingCount: pendingOps.length,
+    cloudUserId: userId,
+    cloudEnabled,
+    retryable: true,
+  });
+  beginCloudSyncDomain("watchlists", {
+    pendingCount: pendingOps.length,
+    cloudUserId: userId,
+    cloudEnabled,
+  });
   const cloudStateForConflicts = pendingOps.length > 0
     ? await fetchCloudState(userId).catch(() => null)
     : null;
@@ -1109,9 +1136,20 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
         isCloudAuthoritative(options) ? cloudState : mergeCloudStateWithLocal(cloudState, localState)
       );
       writeLocalState(merged);
+      completeCloudSyncDomain("watchlists", {
+        pendingCount: 0,
+        cloudUserId: userId,
+        cloudEnabled,
+      });
       return;
-    } catch {
+    } catch (error) {
       writeLocalState(localState);
+      failCloudSyncDomain("watchlists", error, {
+        pendingCount: 0,
+        cloudUserId: userId,
+        cloudEnabled,
+        retryable: true,
+      });
       return;
     }
   }
@@ -1238,6 +1276,12 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
   if (remainingOps.length > 0) {
     writeLocalState(workingState);
     const detail = getErrorMessage(firstSyncError);
+    failCloudSyncDomain("watchlists", firstSyncError || new Error("Không thể đồng bộ toàn bộ watchlist lên cloud."), {
+      pendingCount: remainingOps.length,
+      cloudUserId: userId,
+      cloudEnabled,
+      retryable: true,
+    });
     throw new Error(detail
       ? `Không thể đồng bộ toàn bộ watchlist lên cloud: ${detail}`
       : "Không thể đồng bộ toàn bộ watchlist lên cloud.");
@@ -1248,6 +1292,11 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
     isCloudAuthoritative(options) ? authoritativeCloud : mergeCloudStateWithLocal(authoritativeCloud, workingState)
   );
   writeLocalState(authoritative);
+  completeCloudSyncDomain("watchlists", {
+    pendingCount: 0,
+    cloudUserId: userId,
+    cloudEnabled,
+  });
 }
 
 export function migrateGuestWatchlistsToAccount(userId: string): void {
