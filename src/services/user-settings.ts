@@ -372,14 +372,14 @@ export async function cloudGetUserSettings(
  */
 export async function cloudUpsertUserSettings(
     userId: string,
-    settings: Omit<UserSettings, 'user_id' | 'updated_at'>
+    settings: Omit<UserSettings, 'user_id'>
 ): Promise<boolean> {
     if (!userId) return false;
 
     const payload = {
         user_id: userId,
         ...settings,
-        updated_at: new Date().toISOString(),
+        updated_at: normalizeUpdatedAt(settings.updated_at) || new Date().toISOString(),
     };
 
     const upsertTask = async (): Promise<void> => {
@@ -441,12 +441,48 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
 
     const localSettings = getLocalUserSettings();
     const pendingSettings = getPendingUserSettings();
+    const cloudSettings = await cloudGetUserSettings(userId);
+
     if (pendingSettings) {
+        if (cloudSettings && compareSettingsFreshness(pendingSettings, cloudSettings) < 0) {
+            const didUpdateLocal = !areUserSettingsEquivalent(localSettings, cloudSettings)
+                || normalizeUpdatedAt(localSettings.updated_at) !== normalizeUpdatedAt(cloudSettings.updated_at);
+            setLocalUserSettings(cloudSettings);
+            setPendingUserSettings(null);
+            const result: UserSettingsSyncResult = {
+                userId,
+                settings: cloudSettings,
+                source: 'cloud',
+                localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
+                cloudUpdatedAt: normalizeUpdatedAt(cloudSettings.updated_at) || null,
+                didUpdateLocal,
+                didWriteCloud: false,
+            };
+            if (didUpdateLocal) {
+                emitUserSettingsSynced(result);
+            }
+            return result;
+        }
+
         const didWriteCloud = await cloudUpsertUserSettings(userId, pendingSettings);
         if (didWriteCloud) {
             setPendingUserSettings(null);
         }
 
+        return {
+            userId,
+            settings: localSettings,
+            source: 'local',
+            localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
+            cloudUpdatedAt: normalizeUpdatedAt(cloudSettings?.updated_at) || null,
+            didUpdateLocal: false,
+            didWriteCloud,
+        };
+    }
+
+    if (!cloudSettings) {
+        const hasLocalTimestamp = Boolean(normalizeUpdatedAt(localSettings.updated_at));
+        const didWriteCloud = hasLocalTimestamp ? await cloudUpsertUserSettings(userId, localSettings) : false;
         return {
             userId,
             settings: localSettings,
@@ -458,16 +494,16 @@ export async function syncUserSettings(userId: string, options: UserSettingsSync
         };
     }
 
-    const cloudSettings = await cloudGetUserSettings(userId);
-    if (!cloudSettings) {
+    if (compareSettingsFreshness(localSettings, cloudSettings) > 0) {
+        const didWriteCloud = await cloudUpsertUserSettings(userId, localSettings);
         return {
             userId,
             settings: localSettings,
             source: 'local',
             localUpdatedAt: normalizeUpdatedAt(localSettings.updated_at) || null,
-            cloudUpdatedAt: null,
+            cloudUpdatedAt: normalizeUpdatedAt(cloudSettings.updated_at) || null,
             didUpdateLocal: false,
-            didWriteCloud: false,
+            didWriteCloud,
         };
     }
 

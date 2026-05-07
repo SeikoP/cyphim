@@ -114,6 +114,39 @@ describe('User Settings Service - Sync', () => {
     expect(safeLocalStorageGet(getScopedStorageKey(SETTINGS_PENDING_KEY), null)).toBeNull();
   });
 
+  it('drops stale pending local settings when cloud is newer', async () => {
+    setLocalUserSettings({
+      ...DEFAULT_USER_SETTINGS,
+      language: 'en',
+      app_tone: 'ocean',
+      updated_at: '2026-04-27T02:00:00.000Z',
+    });
+    localStorage.setItem(
+      getScopedStorageKey(SETTINGS_PENDING_KEY),
+      JSON.stringify({
+        ...DEFAULT_USER_SETTINGS,
+        language: 'en',
+        app_tone: 'ocean',
+        updated_at: '2026-04-27T02:00:00.000Z',
+      })
+    );
+    mockCloudState.row = {
+      user_id: 'user-1',
+      ...DEFAULT_USER_SETTINGS,
+      language: 'ja',
+      app_tone: 'jade',
+      updated_at: '2026-04-27T03:00:00.000Z',
+    };
+
+    const result = await syncUserSettings('user-1');
+
+    expect(result?.source).toBe('cloud');
+    expect(result?.settings.language).toBe('ja');
+    expect(result?.didWriteCloud).toBe(false);
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(safeLocalStorageGet(getScopedStorageKey(SETTINGS_PENDING_KEY), null)).toBeNull();
+  });
+
   it('prefers newer cloud settings and emits a refresh event for the active user', async () => {
     setLocalUserSettings({
       ...DEFAULT_USER_SETTINGS,

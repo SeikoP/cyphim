@@ -93,6 +93,34 @@ describe("notification prefs sync", () => {
     expect(safeLocalStorageGet(getScopedStorageKey(PREFS_PENDING_KEY), null)).toBeNull();
   });
 
+  it("drops stale pending local prefs when cloud is newer", async () => {
+    writeLocalPrefs({
+      ...DEFAULT_NOTIFICATION_PREFS,
+      push_enabled: false,
+      updated_at: "2026-04-28T10:00:00.000Z",
+    });
+    localStorage.setItem(
+      getScopedStorageKey(PREFS_PENDING_KEY),
+      JSON.stringify({
+        ...DEFAULT_NOTIFICATION_PREFS,
+        push_enabled: false,
+        updated_at: "2026-04-28T10:00:00.000Z",
+      }),
+    );
+    state.cloudPrefs = {
+      user_id: "user-1",
+      ...DEFAULT_NOTIFICATION_PREFS,
+      push_enabled: true,
+      updated_at: "2026-04-28T10:30:00.000Z",
+    };
+
+    await syncNotificationPrefsWithCloud();
+
+    expect(getLocalNotificationPrefs().push_enabled).toBe(true);
+    expect(upsertSpy).not.toHaveBeenCalled();
+    expect(safeLocalStorageGet(getScopedStorageKey(PREFS_PENDING_KEY), null)).toBeNull();
+  });
+
   it("hydrates newer cloud prefs into local state", async () => {
     writeLocalPrefs({
       ...DEFAULT_NOTIFICATION_PREFS,

@@ -54,10 +54,12 @@ type WatchlistPendingOp =
       accent: string;
       sort_order: number;
       list_type: "custom";
+      updated_at: string;
     }
   | {
       type: "delete-watchlist";
       watchlistId: string;
+      deleted_at?: string;
     }
   | {
       type: "upsert-watchlist";
@@ -69,6 +71,7 @@ type WatchlistPendingOp =
       accent: string;
       sort_order: number;
       list_type: "system" | "custom";
+      updated_at: string;
     }
   | {
       type: "add-movie";
@@ -91,10 +94,23 @@ type WatchlistPendingOp =
       watchlistId: string;
       movie_slug: string;
       remove_from_favorites?: boolean;
+      removed_at?: string;
     };
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function timestampMs(value: unknown): number {
+  if (typeof value !== "string" || !value.trim()) return 0;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function isCloudNewer(cloudUpdatedAt: unknown, localUpdatedAt: unknown): boolean {
+  const cloudMs = timestampMs(cloudUpdatedAt);
+  const localMs = timestampMs(localUpdatedAt);
+  return cloudMs > 0 && localMs > 0 && cloudMs > localMs;
 }
 
 function clampText(value: string): string {
@@ -399,6 +415,7 @@ function enqueueCreateWatchlist(ops: WatchlistPendingOp[], watchlist: Watchlist)
       accent: snapshot.accent,
       sort_order: snapshot.sort_order,
       list_type: "custom",
+      updated_at: watchlist.updated_at || nowIso(),
     },
   ];
 }
@@ -425,6 +442,7 @@ function enqueueUpsertWatchlist(ops: WatchlistPendingOp[], watchlist: Watchlist)
       accent: snapshot.accent,
       sort_order: snapshot.sort_order,
       list_type: snapshot.list_type,
+      updated_at: watchlist.updated_at || nowIso(),
     },
   ];
 }
@@ -445,7 +463,7 @@ function enqueueDeleteWatchlist(ops: WatchlistPendingOp[], watchlistId: string):
     return filtered;
   }
 
-  return [...filtered, { type: "delete-watchlist", watchlistId }];
+  return [...filtered, { type: "delete-watchlist", watchlistId, deleted_at: nowIso() }];
 }
 
 function enqueueAddMovie(ops: WatchlistPendingOp[], watchlistId: string, itemSnapshot: ReturnType<typeof buildWatchlistItemSnapshot>): WatchlistPendingOp[] {
@@ -509,6 +527,7 @@ function enqueueRemoveMovie(
       watchlistId,
       movie_slug: movieSlug,
       remove_from_favorites: removeFromFavorites,
+      removed_at: nowIso(),
     },
   ];
 }
@@ -524,27 +543,49 @@ function mergeCloudStateWithLocal(cloudState: LocalWatchlistState, localState: L
         const localMatch =
           localWatchlistExtras.get(watchlist.id) ||
           localWatchlistByName.get(watchlist.name.trim().toLowerCase());
-        return normalizeWatchlist({
-          ...localMatch,
-          ...watchlist,
-          icon: localMatch?.icon || watchlist.icon,
-          accent: localMatch?.accent || watchlist.accent,
-          sort_order: localMatch?.sort_order ?? watchlist.sort_order,
-          list_type: localMatch?.list_type || watchlist.list_type,
-        }, index);
+        const useLocal = Boolean(localMatch && timestampMs(localMatch.updated_at) > timestampMs(watchlist.updated_at));
+        const mergedWatchlist: Watchlist = useLocal && localMatch
+          ? {
+              ...watchlist,
+              ...localMatch,
+              icon: localMatch.icon || watchlist.icon,
+              accent: localMatch.accent || watchlist.accent,
+              sort_order: localMatch.sort_order ?? watchlist.sort_order,
+              list_type: localMatch.list_type || watchlist.list_type,
+            }
+          : {
+              ...localMatch,
+              ...watchlist,
+              icon: watchlist.icon || localMatch?.icon,
+              accent: watchlist.accent || localMatch?.accent,
+              sort_order: watchlist.sort_order ?? localMatch?.sort_order,
+              list_type: watchlist.list_type || localMatch?.list_type,
+            };
+        return normalizeWatchlist(mergedWatchlist, index);
       })
     ),
     items: sortWatchlistItems(
       cloudState.items.map((item, index) => {
         const localMatch = localItemExtras.get(`${item.watchlist_id}__${item.movie_slug}`);
-        return normalizeWatchlistItem({
-          ...localMatch,
-          ...item,
-          saved_at: localMatch?.saved_at || item.saved_at || item.added_at,
-          updated_at: localMatch?.updated_at || item.updated_at || item.added_at,
-          sort_order: localMatch?.sort_order ?? item.sort_order,
-          note: localMatch?.note || item.note || "",
-        }, index);
+        const useLocal = Boolean(localMatch && timestampMs(localMatch.updated_at || localMatch.added_at) > timestampMs(item.updated_at || item.added_at));
+        const mergedItem: WatchlistItem = useLocal && localMatch
+          ? {
+              ...item,
+              ...localMatch,
+              saved_at: localMatch.saved_at || item.saved_at || item.added_at,
+              updated_at: localMatch.updated_at || item.updated_at || item.added_at,
+              sort_order: localMatch.sort_order ?? item.sort_order,
+              note: localMatch.note || item.note || "",
+            }
+          : {
+              ...localMatch,
+              ...item,
+              saved_at: item.saved_at || localMatch?.saved_at || item.added_at,
+              updated_at: item.updated_at || localMatch?.updated_at || item.added_at,
+              sort_order: item.sort_order ?? localMatch?.sort_order,
+              note: item.note || localMatch?.note || "",
+            };
+        return normalizeWatchlistItem(mergedItem, index);
       })
     ),
   };
@@ -612,6 +653,7 @@ async function upsertCloudWatchlist(userId: string, watchlist: Watchlist): Promi
       accent: watchlist.accent || "ember",
       sort_order: watchlist.sort_order ?? 0,
       list_type: watchlist.list_type || "custom",
+      updated_at: watchlist.updated_at || nowIso(),
     };
 
     const { error } = await supabase.from("watchlists").upsert(fullPayload, { onConflict: "id" });
@@ -1050,6 +1092,16 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
   }
 
   let pendingOps = readPendingOps();
+  const cloudStateForConflicts = pendingOps.length > 0
+    ? await fetchCloudState(userId).catch(() => null)
+    : null;
+  const cloudWatchlistById = new Map(
+    (cloudStateForConflicts?.watchlists || []).map((watchlist) => [watchlist.id, watchlist])
+  );
+  const cloudItemByKey = new Map(
+    (cloudStateForConflicts?.items || []).map((item) => [`${item.watchlist_id}__${item.movie_slug}`, item])
+  );
+
   if (pendingOps.length === 0) {
     try {
       const cloudState = await fetchCloudState(userId);
@@ -1094,6 +1146,10 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
         if (!isCloudWatchlistId(op.watchlistId)) {
           continue;
         }
+        const cloudWatchlist = cloudWatchlistById.get(op.watchlistId);
+        if (cloudWatchlist && isCloudNewer(cloudWatchlist.updated_at, op.deleted_at)) {
+          continue;
+        }
         await deleteCloudWatchlist(userId, op.watchlistId);
         continue;
       }
@@ -1107,6 +1163,10 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           opForRetry = remapWatchlistIdInOps([opForRetry], watchlistId, resolved.watchlistId)[0] || opForRetry;
           watchlistId = resolved.watchlistId;
         }
+        const cloudWatchlist = cloudWatchlistById.get(watchlistId);
+        if (cloudWatchlist && isCloudNewer(cloudWatchlist.updated_at, op.updated_at)) {
+          continue;
+        }
         await upsertCloudWatchlist(userId, {
           id: watchlistId,
           name: op.name,
@@ -1116,6 +1176,7 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           accent: op.accent,
           sort_order: op.sort_order,
           list_type: op.list_type,
+          updated_at: op.updated_at,
         });
         continue;
       }
@@ -1128,6 +1189,10 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
           pendingOps = resolved.ops;
           opForRetry = remapWatchlistIdInOps([opForRetry], watchlistId, resolved.watchlistId)[0] || opForRetry;
           watchlistId = resolved.watchlistId;
+        }
+        const cloudItem = cloudItemByKey.get(`${watchlistId}__${op.movie_slug}`);
+        if (cloudItem && isCloudNewer(cloudItem.updated_at || cloudItem.added_at, op.updated_at)) {
+          continue;
         }
         await upsertCloudWatchlistItem(userId, watchlistId, {
           movie_slug: op.movie_slug,
@@ -1153,6 +1218,10 @@ export async function syncWatchlistsWithCloud(options: WatchlistSyncOptions = {}
         pendingOps = resolved.ops;
         opForRetry = remapWatchlistIdInOps([opForRetry], watchlistId, resolved.watchlistId)[0] || opForRetry;
         watchlistId = resolved.watchlistId;
+      }
+      const cloudItem = cloudItemByKey.get(`${watchlistId}__${op.movie_slug}`);
+      if (cloudItem && isCloudNewer(cloudItem.updated_at || cloudItem.added_at, op.removed_at)) {
+        continue;
       }
       await deleteCloudWatchlistItem(userId, watchlistId, op.movie_slug);
       if (op.remove_from_favorites) {

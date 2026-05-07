@@ -14,11 +14,33 @@ where episode_key is null
    or episode_key = ''
    or last_checkpoint_at is null;
 
+with ranked as (
+    select
+        id,
+        row_number() over (
+            partition by user_id, movie_slug, episode_key
+            order by
+                greatest(
+                    coalesce(resume_time_seconds, 0),
+                    coalesce(current_time_seconds, 0)
+                ) desc,
+                coalesce(last_checkpoint_at, updated_at, created_at) desc,
+                id desc
+        ) as row_rank
+    from public.watch_history
+)
+delete from public.watch_history as target
+using ranked
+where target.id = ranked.id
+  and ranked.row_rank > 1;
+
 alter table public.watch_history
     alter column episode_key set not null;
 
 alter table public.watch_history
     drop constraint if exists watch_history_user_id_movie_slug_episode_name_key;
+
+drop index if exists public.idx_watch_history_user_movie_episode_key_unique;
 
 create unique index if not exists idx_watch_history_user_movie_episode_key_unique
     on public.watch_history (user_id, movie_slug, episode_key);

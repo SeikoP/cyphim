@@ -160,7 +160,7 @@ export async function cloudUpsertNotificationPrefs(
           {
             user_id: userId,
             ...toComparablePrefs(prefs),
-            updated_at: new Date().toISOString(),
+            updated_at: normalizeUpdatedAt((prefs as Partial<NotificationPrefStoredState>).updated_at) || new Date().toISOString(),
           },
           { onConflict: "user_id" }
         );
@@ -179,7 +179,14 @@ export async function syncNotificationPrefsWithCloud(options: { userId?: string 
   if (!userId) return;
 
   const pending = getPendingNotificationPrefs();
+  const cloud = await cloudGetNotificationPrefs(userId);
   if (pending) {
+    if (cloud && comparePrefsFreshness(pending, cloud) < 0) {
+      setLocalStoredNotificationPrefs(cloud);
+      setPendingNotificationPrefs(null);
+      return;
+    }
+
     const synced = await cloudUpsertNotificationPrefs(userId, pending);
     if (synced) {
       setPendingNotificationPrefs(null);
@@ -187,8 +194,17 @@ export async function syncNotificationPrefsWithCloud(options: { userId?: string 
     return;
   }
 
-  const cloud = await cloudGetNotificationPrefs(userId);
   if (!cloud) {
+    const local = getLocalStoredNotificationPrefs();
+    if (normalizeUpdatedAt(local.updated_at)) {
+      await cloudUpsertNotificationPrefs(userId, local);
+    }
+    return;
+  }
+
+  const local = getLocalStoredNotificationPrefs();
+  if (comparePrefsFreshness(local, cloud) > 0) {
+    await cloudUpsertNotificationPrefs(userId, local);
     return;
   }
 

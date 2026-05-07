@@ -62,11 +62,6 @@ function resolveWatchHistorySyncMode(mode?: LibrarySyncMode): LibrarySyncMode {
   return mode ?? "cloud-authoritative";
 }
 
-function isCloudSchemaError(error: unknown, columns: string[]): boolean {
-  const message = String((error as { message?: unknown } | null)?.message || "");
-  return columns.some((column) => message.includes(column));
-}
-
 type WatchHistoryPendingOp =
   | {
       type: "upsert-entry";
@@ -86,10 +81,12 @@ type FavoritePendingOp =
   | {
       type: "add-favorite";
       movie: Movie;
+      updatedAt?: string;
     }
   | {
       type: "remove-favorite";
       movieSlug: string;
+      removedAt?: string;
     };
 
 interface ActiveWatchProgressSession {
@@ -275,13 +272,23 @@ function writeFavoritePendingOps(ops: FavoritePendingOp[]): void {
   safeLocalStorageSet(FAVORITES_PENDING_OPS_KEY, ops);
 }
 
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function parseIsoTimestamp(value: unknown): number {
+  if (typeof value !== "string" || !value.trim()) return 0;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 function enqueueFavoriteAdd(movie: Movie): void {
   const snapshot = buildFavoriteSnapshot(movie);
   const filtered = readFavoritePendingOps().filter((op) => {
     if (op.type === "remove-favorite") return op.movieSlug !== snapshot.slug;
     return op.movie.slug !== snapshot.slug;
   });
-  filtered.push({ type: "add-favorite", movie: snapshot });
+  filtered.push({ type: "add-favorite", movie: snapshot, updatedAt: nowIso() });
   writeFavoritePendingOps(filtered);
 }
 
@@ -290,7 +297,7 @@ function enqueueFavoriteRemove(movieSlug: string): void {
     if (op.type === "remove-favorite") return op.movieSlug !== movieSlug;
     return op.movie.slug !== movieSlug;
   });
-  filtered.push({ type: "remove-favorite", movieSlug });
+  filtered.push({ type: "remove-favorite", movieSlug, removedAt: nowIso() });
   writeFavoritePendingOps(filtered);
 }
 
@@ -624,24 +631,12 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
 
 async function deleteWatchHistoryEntry(userId: string, movieSlug: string, episodeName: string, episodeSlug?: string): Promise<void> {
   const episodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
-  let query = supabase
+  const { error } = await supabase
     .from("watch_history")
     .delete()
     .eq("user_id", userId)
-    .eq("movie_slug", movieSlug);
-
-  query = episodeSlug ? query.eq("episode_key", episodeKey) : query.eq("episode_name", episodeName);
-
-  let { error } = await query;
-  if (error && episodeSlug && String(error.message || "").includes("episode_key")) {
-    const retry = await supabase
-      .from("watch_history")
-      .delete()
-      .eq("user_id", userId)
-      .eq("movie_slug", movieSlug)
-      .eq("episode_name", episodeName);
-    error = retry.error;
-  }
+    .eq("movie_slug", movieSlug)
+    .eq("episode_key", episodeKey);
 
   if (error) {
     throw error;
@@ -692,19 +687,8 @@ export async function cloudGetWatchHistory(options: { userId?: string } = {}): P
     .order("last_checkpoint_at", { ascending: false })
     .limit(50);
 
-  if (error && isCloudSchemaError(error, ["last_checkpoint_at"])) {
-    const fallback = await supabase
-      .from("watch_history")
-      .select("*")
-      .eq("user_id", userId)
-      .order("updated_at", { ascending: false })
-      .limit(50);
-    return fallback.error || !fallback.data
-      ? []
-      : fallback.data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
-  }
-
-  if (error || !data) return [];
+  if (error) throw error;
+  if (!data) return [];
 
   return data.map((r: CloudWatchRecord) => mapCloudWatchRecord(r));
 }
@@ -832,32 +816,16 @@ export async function cloudGetLatestWatchHistoryEntry(
   const userId = await resolveCloudUserId(options);
   if (!userId || !movieSlug || !episodeName) return null;
 
-  let query = supabase
+  const query = supabase
     .from("watch_history")
     .select("*")
     .eq("user_id", userId)
-    .eq("movie_slug", movieSlug);
+    .eq("movie_slug", movieSlug)
+    .eq("episode_key", resolveContinueEpisodeKey(episodeName, episodeSlug));
 
-  if (episodeSlug) {
-    query = query.eq("episode_key", resolveContinueEpisodeKey(episodeName, episodeSlug));
-  } else {
-    query = query.eq("episode_name", episodeName);
-  }
-
-  let { data, error } = await query.order("last_checkpoint_at", { ascending: false }).limit(5);
-  if (error && isCloudSchemaError(error, ["last_checkpoint_at", "episode_key"])) {
-    const fallbackQuery = supabase
-      .from("watch_history")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("movie_slug", movieSlug)
-      .eq(episodeSlug ? "episode_slug" : "episode_name", episodeSlug || episodeName);
-    const fallback = await fallbackQuery.order("updated_at", { ascending: false }).limit(5);
-    data = fallback.data;
-    error = fallback.error;
-  }
-
-  if (error || !data?.length) return null;
+  const { data, error } = await query.order("last_checkpoint_at", { ascending: false }).limit(5);
+  if (error) throw error;
+  if (!data?.length) return null;
 
   return mapCloudWatchRecord(data[0] as CloudWatchRecord);
 }
@@ -932,7 +900,7 @@ export async function cloudRemoveWatchHistory(movieSlug: string, episodeName: st
   );
 }
 
-async function pushFavorite(userId: string, movie: Movie): Promise<void> {
+async function pushFavorite(userId: string, movie: Movie, updatedAt?: string): Promise<void> {
   await withRetry(async () => {
     const snapshot = buildFavoriteSnapshot(movie);
     const payload = {
@@ -949,6 +917,7 @@ async function pushFavorite(userId: string, movie: Movie): Promise<void> {
       lang: snapshot.lang || "",
       time: snapshot.time || "",
       total_episodes: snapshot.total_episodes,
+      updated_at: updatedAt || nowIso(),
     };
 
     let { error } = await supabase.from("favorites").upsert(payload, { onConflict: "user_id,movie_slug" });
@@ -967,6 +936,7 @@ async function pushFavorite(userId: string, movie: Movie): Promise<void> {
         thumb_url: snapshot.thumb_url || "",
         current_episode: snapshot.current_episode || "",
         episode_current: snapshot.episode_current || "",
+        updated_at: updatedAt || nowIso(),
       };
       const retry = await supabase.from("favorites").upsert(fallback, { onConflict: "user_id,movie_slug" });
       error = retry.error;
@@ -1013,6 +983,15 @@ export async function cloudGetFavorites(options: { userId?: string } = {}): Prom
   const userId = await resolveCloudUserId(options);
   if (!userId) return [];
 
+  try {
+    const records = await fetchCloudFavoriteRecords(userId);
+    return records.map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
+  } catch {
+    return [];
+  }
+}
+
+async function fetchCloudFavoriteRecords(userId: string): Promise<CloudFavoriteRecord[]> {
   const { data, error } = await supabase
     .from("favorites")
     .select("*")
@@ -1020,9 +999,10 @@ export async function cloudGetFavorites(options: { userId?: string } = {}): Prom
     .order("updated_at", { ascending: false })
     .limit(80);
 
-  if (error || !data) return [];
+  if (error) throw error;
+  if (!data) return [];
 
-  return data.map((r: CloudFavoriteRecord) => mapCloudFavoriteRecord(r));
+  return data as CloudFavoriteRecord[];
 }
 
 export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): Promise<void> {
@@ -1030,13 +1010,23 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
   if (!userId) return;
 
   let pendingOps = readFavoritePendingOps();
+  const cloudRecords = pendingOps.length > 0 ? await fetchCloudFavoriteRecords(userId) : [];
+  const cloudRecordBySlug = new Map(cloudRecords.map((record) => [record.movie_slug, record]));
   if (pendingOps.length > 0) {
     const remainingOps: FavoritePendingOp[] = [];
     for (const op of pendingOps) {
       try {
         if (op.type === "add-favorite") {
-          await pushFavorite(userId, op.movie);
+          const cloudRecord = cloudRecordBySlug.get(op.movie.slug);
+          if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.updatedAt)) {
+            continue;
+          }
+          await pushFavorite(userId, op.movie, op.updatedAt || nowIso());
         } else {
+          const cloudRecord = cloudRecordBySlug.get(op.movieSlug);
+          if (cloudRecord && parseIsoTimestamp(cloudRecord.updated_at) > parseIsoTimestamp(op.removedAt)) {
+            continue;
+          }
           await deleteFavorite(userId, op.movieSlug);
         }
       } catch {
