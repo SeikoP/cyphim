@@ -101,6 +101,48 @@ export function DesktopPlayerOverlay({
               <span className="cp-player-desktop-meta-pill__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
             )}
           </div>
+          <div className="cp-player-desktop-control-dock">
+            <div className="cp-player-mobile-actions cp-player-mobile-actions--desktop">
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
+                aria-label={sidebarOpen ? "Ẩn danh sách tập" : "Danh sách tập"}
+              >
+                <IconMore className="cp-player-svg-icon cp-player-svg-icon--md" />
+                <span>{sidebarOpen ? "Ẩn tập" : "Tập"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
+                aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+              >
+                <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />
+                <span>{isFullscreen ? "Thoát" : "Full"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleLightsOff}
+                className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
+                aria-label={isLightsOff ? "Bật giao diện lại" : "Tắt đèn"}
+              >
+                <IconLightsOff className="cp-player-svg-icon cp-player-svg-icon--md" />
+                <span>{isLightsOff ? "Bật" : "Đèn"}</span>
+              </button>
+              {!isLightsOff && (
+                <button
+                  type="button"
+                  onClick={onToggleTheaterMode}
+                  className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
+                  aria-label={isTheaterMode ? "Thu nhỏ player" : "Mở rộng player"}
+                >
+                  <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />
+                  <span>{isTheaterMode ? "Thu" : "Rộng"}</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -125,38 +167,6 @@ export function DesktopPlayerOverlay({
       )}
 
       <div className={`cp-player-desktop-overlay-modern__bottom ${isDesktopPlayerExpanded ? "cp-player-desktop-overlay-modern__bottom--expanded" : ""}`} data-player-control="true">
-        {!isEmbed ? (
-          <>
-            <div className="cp-player-mobile-time-row cp-player-mobile-time-row--desktop">
-              <span className="cp-player-mobile-time cp-player-mobile-time__current">{formatDuration(playbackTime)}</span>
-              <span className="cp-player-mobile-time cp-player-mobile-time__duration">{playbackDurationLabel}</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(playbackDuration, 0)}
-              step="0.1"
-              value={Math.min(playbackTime, playbackDuration || playbackTime)}
-              onChange={(event) => onSeekChange(Number(event.target.value))}
-              onMouseDown={onBeginSliderSeek}
-              onMouseUp={onFinishSliderSeek}
-              onTouchStart={onBeginSliderSeek}
-              onTouchEnd={onFinishSliderSeek}
-              className={`cp-player-progress cp-player-progress-desktop-modern ${isDesktopPlayerExpanded ? "cp-player-progress-desktop-modern--expanded" : ""} pointer-events-auto`}
-              style={progressTrackStyle}
-              data-player-control="true"
-              aria-label="Thanh tua video"
-            />
-          </>
-        ) : (
-          <div className="cp-player-desktop-embed-note">
-            <p className="cp-player-desktop-embed-note__title">{formatEpisodeLabel(episodeName)}</p>
-            <p className="cp-player-desktop-embed-note__body">
-              {showEmbedResumeHint ? "Nguồn embed phát cơ bản. Mốc xem lại nằm ở cụm riêng." : "Nguồn embed phát cơ bản trong app."}
-            </p>
-          </div>
-        )}
-
         {showEmbedResumeHint && (
           <div className="cp-player-desktop-inline-note cp-player-desktop-resume-cluster pointer-events-auto">
             <div className="cp-player-desktop-inline-note__row">
@@ -183,46 +193,39 @@ export function DesktopPlayerOverlay({
           </div>
         )}
 
-        <div className="cp-player-mobile-actions cp-player-mobile-actions--desktop" data-player-control="true">
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
-            aria-label={sidebarOpen ? "Ẩn danh sách tập" : "Danh sách tập"}
-          >
-            <IconMore className="cp-player-svg-icon cp-player-svg-icon--md" />
-            <span>{sidebarOpen ? "Ẩn tập" : "Danh sách tập"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
-            aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-          >
-            <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />
-            <span>{isFullscreen ? "Thoát fullscreen" : "Toàn màn hình"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleLightsOff}
-            className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
-            aria-label={isLightsOff ? "Bật giao diện lại" : "Tắt đèn"}
-          >
-            <IconLightsOff className="cp-player-svg-icon cp-player-svg-icon--md" />
-            <span>{isLightsOff ? "Bật giao diện" : "Tắt đèn"}</span>
-          </button>
-          {!isLightsOff && (
-            <button
-              type="button"
-              onClick={onToggleTheaterMode}
-              className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
-              aria-label={isTheaterMode ? "Thu nhỏ player" : "Mở rộng player"}
-            >
-              <IconFullscreen className="cp-player-svg-icon cp-player-svg-icon--md" />
-              <span>{isTheaterMode ? "Thu nhỏ" : "Mở rộng"}</span>
-            </button>
-          )}
-        </div>
+        {isEmbed && (
+          <div className="cp-player-desktop-embed-note">
+            <p className="cp-player-desktop-embed-note__title">{formatEpisodeLabel(episodeName)}</p>
+            <p className="cp-player-desktop-embed-note__body">
+              {showEmbedResumeHint ? "Nguồn embed phát cơ bản. Mốc xem lại nằm ở cụm riêng." : "Nguồn embed phát cơ bản trong app."}
+            </p>
+          </div>
+        )}
+
+        {!isEmbed && (
+          <div className="cp-player-desktop-progress-footer">
+            <div className="cp-player-mobile-time-row cp-player-mobile-time-row--desktop">
+              <span className="cp-player-mobile-time cp-player-mobile-time__current">{formatDuration(playbackTime)}</span>
+              <span className="cp-player-mobile-time cp-player-mobile-time__duration">{playbackDurationLabel}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(playbackDuration, 0)}
+              step="0.1"
+              value={Math.min(playbackTime, playbackDuration || playbackTime)}
+              onChange={(event) => onSeekChange(Number(event.target.value))}
+              onMouseDown={onBeginSliderSeek}
+              onMouseUp={onFinishSliderSeek}
+              onTouchStart={onBeginSliderSeek}
+              onTouchEnd={onFinishSliderSeek}
+              className={`cp-player-progress cp-player-progress-desktop-modern ${isDesktopPlayerExpanded ? "cp-player-progress-desktop-modern--expanded" : ""} pointer-events-auto`}
+              style={progressTrackStyle}
+              data-player-control="true"
+              aria-label="Thanh tua video"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

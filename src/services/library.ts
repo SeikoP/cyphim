@@ -1,4 +1,5 @@
 import type { Movie } from "../types/movie";
+import type { PlaybackSourcePreference } from "../domain/media/playback-sources";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import { getContinueResumeTime, isContinueNearEnd } from "./continue-progress";
@@ -33,6 +34,7 @@ export interface ContinueWatchingItem {
   m3u8Url?: string;
   mediaUrl?: string;
   mpegtsUrl?: string;
+  sourcePreference?: PlaybackSourcePreference;
   currentTime: number;
   resumeTime?: number;
   duration: number;
@@ -329,10 +331,54 @@ export function getLatestContinueWatchingByMovie(): ContinueWatchingItem[] {
   });
 }
 
+function areContinueWatchingItemsEqual(a: ContinueWatchingItem, b: ContinueWatchingItem): boolean {
+  return a.movieSlug === b.movieSlug &&
+    a.movieName === b.movieName &&
+    a.posterUrl === b.posterUrl &&
+    a.thumbUrl === b.thumbUrl &&
+    a.originName === b.originName &&
+    a.year === b.year &&
+    a.currentEpisode === b.currentEpisode &&
+    a.episodeCurrent === b.episodeCurrent &&
+    a.episodeName === b.episodeName &&
+    a.episodeSlug === b.episodeSlug &&
+    a.episodeKey === b.episodeKey &&
+    a.embedUrl === b.embedUrl &&
+    a.m3u8Url === b.m3u8Url &&
+    a.mediaUrl === b.mediaUrl &&
+    a.mpegtsUrl === b.mpegtsUrl &&
+    a.sourcePreference === b.sourcePreference &&
+    a.currentTime === b.currentTime &&
+    a.resumeTime === b.resumeTime &&
+    a.duration === b.duration &&
+    a.progressSource === b.progressSource &&
+    a.subtitleLangUsed === b.subtitleLangUsed &&
+    a.qualityWatched === b.qualityWatched &&
+    a.deviceName === b.deviceName &&
+    a.deviceId === b.deviceId &&
+    a.sessionId === b.sessionId &&
+    a.progressVersion === b.progressVersion &&
+    a.lastCheckpointAt === b.lastCheckpointAt &&
+    a.completedAt === b.completedAt &&
+    a.deletedAt === b.deletedAt &&
+    a.updatedAt === b.updatedAt;
+}
+
+function areContinueWatchingListsEqual(a: ContinueWatchingItem[], b: ContinueWatchingItem[]): boolean {
+  return a.length === b.length && a.every((item, index) => areContinueWatchingItemsEqual(item, b[index]));
+}
+
 export function setContinueWatching(items: ContinueWatchingItem[]) {
   const normalized = [...items]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 60);
+
+  const current = readJson<ContinueWatchingItem[]>(CONTINUE_STORAGE_KEY, [])
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 60);
+  if (areContinueWatchingListsEqual(current, normalized)) {
+    return;
+  }
 
   writeJson(CONTINUE_STORAGE_KEY, normalized);
 }
@@ -367,6 +413,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       m3u8Url: item.m3u8Url || existing?.m3u8Url,
       mediaUrl: item.mediaUrl || existing?.mediaUrl,
       mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
+      sourcePreference: item.sourcePreference || existing?.sourcePreference,
       currentTime: resolveMergedCurrentTime(existing, item),
       resumeTime: resolveMergedResumeTime(existing, item),
       duration: resolveMergedDuration(existing, item),
@@ -406,6 +453,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     m3u8Url: item.m3u8Url || existing?.m3u8Url,
     mediaUrl: item.mediaUrl || existing?.mediaUrl,
     mpegtsUrl: item.mpegtsUrl || existing?.mpegtsUrl,
+    sourcePreference: item.sourcePreference || existing?.sourcePreference,
     movieName: item.movieName || existing?.movieName || item.movieSlug,
     episodeKey: item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
     currentTime: resolveMergedCurrentTime(existing, item, options),

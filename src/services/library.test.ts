@@ -1,9 +1,10 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { safeLocalStorageGet } from "../runtime/storage/local-store";
 import { getScopedStorageKey, setActiveStorageUserId } from "../runtime/storage/user-scope";
 import { setRuntimeStatus, type AppRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   CONTINUE_STORAGE_KEY,
+  LIBRARY_UPDATED_EVENT,
   findContinueWatchingItem,
   getContinueWatching,
   getLatestContinueWatchingByMovie,
@@ -602,5 +603,30 @@ describe("library continue watching", () => {
         episodeName: "Tập 3",
       }),
     ]);
+  });
+
+  it("khong phat event cap nhat neu watch-history realtime hydrate khong doi du lieu", () => {
+    const listener = vi.fn();
+    window.addEventListener(LIBRARY_UPDATED_EVENT, listener);
+    const items = [
+      {
+        movieSlug: "phim-cloud",
+        movieName: "Phim Cloud",
+        posterUrl: "",
+        episodeName: "Tập 3",
+        episodeSlug: "tap-3",
+        currentTime: 120,
+        resumeTime: 120,
+        duration: 1000,
+        updatedAt: 3000,
+      },
+    ];
+
+    setContinueWatching(items);
+    listener.mockClear();
+    setContinueWatching([...items]);
+
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener(LIBRARY_UPDATED_EVENT, listener);
   });
 });

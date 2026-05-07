@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatEpisodeLabel } from "../../../services/text";
-import type { PlayerServer } from "../../../domain/media/playback-sources";
+import {
+  hasDirectPlaybackSource,
+  hasEmbedPlaybackSource,
+  type PlaybackSourcePreference,
+  type PlayerServer,
+} from "../../../domain/media/playback-sources";
 import type { EpisodeItem } from "../../../types/movie";
 import type { PlayerKind, QualityOption } from "../../../pages/player-runtime/types";
 import { IconDownload } from "./PlayerIcons";
@@ -13,7 +18,7 @@ import {
   getEpisodeWindowStartForIndex,
 } from "./episode-window";
 
-const EPISODE_PAGE_SIZE = 100;
+const EPISODE_PAGE_SIZE = 40;
 
 interface PlayerOptionsPanelProps {
   compact?: boolean;
@@ -35,6 +40,7 @@ interface PlayerOptionsPanelProps {
   canOpenCurrentOfflineItem: boolean;
   canDownloadCurrentEpisode: boolean;
   onChangeServer: (serverName: string) => void;
+  onChangeSourcePreference: (preference: PlaybackSourcePreference) => void;
   onJumpToEpisode: (episode: EpisodeItem, serverName: string) => void;
   onQualityChange: (levelIndex: number) => void;
   onCloseSheet: () => void;
@@ -66,6 +72,7 @@ export function PlayerOptionsPanel({
   canOpenCurrentOfflineItem,
   canDownloadCurrentEpisode,
   onChangeServer,
+  onChangeSourcePreference,
   onJumpToEpisode,
   onQualityChange,
   onCloseSheet,
@@ -87,6 +94,23 @@ export function PlayerOptionsPanel({
   const episodePageCount = currentServer ? Math.ceil(totalEpisodes / EPISODE_PAGE_SIZE) : 0;
   const shouldPageEpisodes = episodePageCount > 1;
   const shouldUseAndroidWindowing = isAndroidCompact && totalEpisodes >= ANDROID_LARGE_EPISODE_THRESHOLD;
+  const currentEpisode = useMemo(() => (
+    currentEpisodeIndex >= 0 && currentServer
+      ? currentServer.items[currentEpisodeIndex]
+      : undefined
+  ), [currentEpisodeIndex, currentServer]);
+  const sourceOptions = useMemo(() => {
+    if (!currentEpisode) return [];
+    const options: Array<{ key: PlaybackSourcePreference; label: string }> = [];
+    if (hasDirectPlaybackSource(currentEpisode)) {
+      options.push({ key: "direct", label: "M3U8" });
+    }
+    if (hasEmbedPlaybackSource(currentEpisode)) {
+      options.push({ key: "embed", label: "Embed" });
+    }
+    return options;
+  }, [currentEpisode]);
+  const selectedSourcePreference: PlaybackSourcePreference = playerKind === "embed" ? "embed" : "direct";
   const visibleEpisodeStart = shouldUseAndroidWindowing
     ? clampEpisodeWindowStart(totalEpisodes, ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeWindowStart)
     : shouldPageEpisodes
@@ -118,6 +142,10 @@ export function PlayerOptionsPanel({
   };
   const handleQualityChange = (levelIndex: number) => {
     onQualityChange(levelIndex);
+    if (isAndroidCompact) onCloseSheet();
+  };
+  const handleSourcePreferenceChange = (preference: PlaybackSourcePreference) => {
+    onChangeSourcePreference(preference);
     if (isAndroidCompact) onCloseSheet();
   };
   const handleJumpToEpisode = (episode: EpisodeItem, serverName: string) => {
@@ -162,9 +190,9 @@ export function PlayerOptionsPanel({
         <div className="cp-control-slab cp-player-options-now cp-player-options-now--compact">
           <div className="cp-player-options-now__main">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Đang phát</p>
-              <h3 className="mt-1 truncate text-sm font-semibold text-white">{formatEpisodeLabel(episodeName)}</h3>
-              <p className="mt-1 truncate text-xs text-slate-400">{movieTitle}</p>
+              <p className="cp-player-options-now__eyebrow">Đang phát</p>
+              <h3 className="cp-player-options-now__episode">{formatEpisodeLabel(episodeName)}</h3>
+              <p className="cp-player-options-now__title">{movieTitle}</p>
             </div>
             <span className="cp-player-options-progress">{Math.floor(progressPercent)}%</span>
           </div>
@@ -209,26 +237,46 @@ export function PlayerOptionsPanel({
       )}
 
       {availableServers.length > 0 && (
-        <div className="cp-control-slab space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chọn tập / Server / Chất lượng</p>
-            {currentServer && <span className="text-[11px] text-slate-500">{currentServer.items.length} tập</span>}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {availableServers.map((server) => {
-              const active = server.name === (currentServer?.name || "");
-              return (
-                <button
-                  key={server.name}
-                  type="button"
-                  onClick={() => handleServerChange(server.name)}
-                  aria-label={`Chọn ${server.name}`}
-                  className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
+        <div className="cp-control-slab cp-player-options-panel">
+          <div className="cp-player-options-toolbar">
+            <div className="min-w-0">
+              <p className="cp-player-options-eyebrow">Chọn tập / Server / Chất lượng</p>
+              {currentServer && <p className="cp-player-options-summary">{currentServer.name} · {currentServer.items.length} tập</p>}
+            </div>
+            <div className="cp-player-options-controls">
+              <label className="cp-player-options-field">
+                <span>Server</span>
+                <select
+                  value={currentServer?.name || ""}
+                  onChange={(event) => handleServerChange(event.target.value)}
+                  className="cp-player-options-select"
+                  aria-label="Chọn server phát"
                 >
-                  {server.name}
-                </button>
-              );
-            })}
+                  {availableServers.map((server) => (
+                    <option key={server.name} value={server.name}>
+                      {server.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {sourceOptions.length > 1 && (
+                <div className="cp-player-options-field">
+                  <span>Nguồn</span>
+                  <div className="cp-player-options-segments" role="group" aria-label="Nguồn phát">
+                    {sourceOptions.map((option) => (
+                      <button
+                        key={`${currentServer?.name || "current"}-${option.key}`}
+                        type="button"
+                        onClick={() => handleSourcePreferenceChange(option.key)}
+                        className={`cp-player-options-segment ${selectedSourcePreference === option.key ? "is-active" : ""}`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           {currentServer && (
             <>

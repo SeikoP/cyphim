@@ -11,6 +11,17 @@ describe("app chrome route state", () => {
     });
   });
 
+  it("hides the consumer shell for the admin command route", () => {
+    expect(getAppChromeRouteState("/admin")).toEqual({
+      hideHeader: true,
+      showBottomNav: false,
+      showAndroidStickySearch: false,
+      activeAndroidNav: null,
+    });
+    expect(getAppChromeRouteState("/admin/reports").hideHeader).toBe(true);
+    expect(getAppChromeRouteState("/admin/reports").showBottomNav).toBe(false);
+  });
+
   it("keeps sticky search off for the simplified android shell", () => {
     expect(getAppChromeRouteState("/").showAndroidStickySearch).toBe(false);
     expect(getAppChromeRouteState("/danh-sach/phim-moi-cap-nhat").showAndroidStickySearch).toBe(false);

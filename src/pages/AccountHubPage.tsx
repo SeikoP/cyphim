@@ -47,6 +47,7 @@ export function AccountHubPage() {
   const watchHistorySyncStatus = useWatchHistorySyncStatus();
   const cloudSyncStatus = useCloudSyncStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const isAdminUser = user?.app_metadata?.role === "admin";
   const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
     if (hasBrowserHistoryEntry()) {
@@ -378,6 +379,11 @@ export function AccountHubPage() {
             <Link to="/xep-hang" className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
               Xếp hạng
             </Link>
+            {isAdminUser && (
+              <Link to="/admin" className="cp-btn cp-btn-primary min-h-12 justify-center whitespace-nowrap text-sm">
+                Admin
+              </Link>
+            )}
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-400">
             {isAndroidCloudAuthoritative
@@ -598,6 +604,11 @@ export function AccountHubPage() {
               <Link to="/cai-dat" className="cp-btn cp-btn-ghost min-h-12 justify-start text-sm">
                 Cài đặt chi tiết
               </Link>
+              {isAdminUser && (
+                <Link to="/admin" className="cp-btn cp-btn-primary min-h-12 justify-start text-sm">
+                  Bảng admin
+                </Link>
+              )}
             </div>
           </div>
 

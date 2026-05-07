@@ -288,10 +288,16 @@ export async function getMovieDetail(slug: string): Promise<MovieDetail> {
 export async function searchMovies(keyword: string): Promise<Movie[]> {
   const trimmed = keyword.trim();
   if (!trimmed) return [];
-  // Tạo các biến thể của keyword để tìm kiếm
-  const variants = generateSearchVariants(trimmed);
+  const [directResults, actorResults] = await Promise.all([
+    searchOphimByVariants(trimmed, generateSearchVariants(trimmed)),
+    searchActorRelatedMovies(trimmed),
+  ]);
 
-  // Thử tìm với từng biến thể cho đến khi có đủ kết quả
+  const results = actorResults.length > 0 ? actorResults : directResults;
+  return rankSearchResults(mergeSearchResults(results), trimmed);
+}
+
+async function searchOphimByVariants(keyword: string, variants: string[]): Promise<Movie[]> {
   const allResults: Movie[] = [];
   const seen = new Set<string>();
 
@@ -326,7 +332,203 @@ export async function searchMovies(keyword: string): Promise<Movie[]> {
     }
   }
 
-  return rankSearchResults(allResults, trimmed);
+  return rankSearchResults(allResults, keyword);
+}
+
+function mergeSearchResults(movies: Movie[]): Movie[] {
+  const merged: Movie[] = [];
+  const seen = new Map<string, number>();
+  for (const movie of movies) {
+    const key = movie.slug || movie._id || `${movie.name}-${movie.origin_name}`;
+    if (!key) continue;
+    const existingIndex = seen.get(key);
+    if (existingIndex !== undefined) {
+      const existing = merged[existingIndex];
+      if (movie.searchMatchKind === "actor" && existing.searchMatchKind !== "actor") {
+        merged[existingIndex] = { ...existing, searchMatchKind: "actor", searchMatchedPerson: movie.searchMatchedPerson };
+      }
+      continue;
+    }
+    seen.set(key, merged.length);
+    merged.push(movie);
+  }
+  return merged;
+}
+
+function isLikelyPersonQuery(keyword: string): boolean {
+  const words = keyword.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 5) return false;
+  const normalized = normalizeText(keyword);
+  const titleWords = ["phim", "tap", "season", "movie", "series", "anime", "hoat hinh"];
+  return !titleWords.some((word) => normalized.includes(word));
+}
+
+function getTmdbCreditTitle(credit: TmdbMovie | TmdbPersonCredit): string {
+  return credit.title || credit.name || credit.original_title || credit.original_name || "";
+}
+
+function getTmdbCreditOriginalTitle(credit: TmdbMovie | TmdbPersonCredit): string {
+  return credit.original_title || credit.original_name || credit.title || credit.name || "";
+}
+
+function getTmdbCreditYear(credit: TmdbMovie | TmdbPersonCredit): number | undefined {
+  const value = credit.release_date || credit.first_air_date || "";
+  const year = value.match(/\b(19|20)\d{2}\b/)?.[0];
+  return year ? Number(year) : undefined;
+}
+
+function pickPersonCreditTitleRefs(input: {
+  person: TmdbPersonSearchResult;
+  credits: TmdbPersonCredit[];
+}): Array<{ title: string; year?: number }> {
+  const credits = [
+    ...(input.person.known_for ?? []),
+    ...input.credits,
+  ]
+    .filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type)
+    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+    .slice(0, 30);
+
+  const refs: Array<{ title: string; year?: number }> = [];
+  const seen = new Set<string>();
+  for (const credit of credits) {
+    const year = getTmdbCreditYear(credit);
+    for (const title of [getTmdbCreditTitle(credit), getTmdbCreditOriginalTitle(credit)]) {
+      const trimmed = title.trim();
+      if (trimmed.length < 2) continue;
+      const key = `${normalizeText(trimmed)}-${year ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ title: trimmed, year });
+    }
+  }
+  return refs.slice(0, 24);
+}
+
+function getPersonAliases(keyword: string, person: TmdbPersonSearchResult, details?: TmdbPersonDetails): string[] {
+  return Array.from(new Set([
+    keyword,
+    person.name,
+    person.original_name,
+    ...(details?.also_known_as ?? []),
+  ]
+    .map((value) => decodeUnicode(value || "").trim())
+    .filter((value) => value.length >= 2)));
+}
+
+function isMovieTitleMatch(movie: Movie, creditTitle: string): boolean {
+  const target = normalizeText(decodeUnicode(creditTitle)).trim();
+  if (target.length < 2) return false;
+
+  const values = [
+    movie.name,
+    movie.origin_name,
+    movie.original_name,
+  ]
+    .map((value) => normalizeText(decodeUnicode(value || "")).trim())
+    .filter((value) => value.length >= 2);
+
+  return values.some((value) => value === target || value.includes(target) || target.includes(value));
+}
+
+function isMovieCreditMatch(movie: Movie, credit: { title: string; year?: number }): boolean {
+  if (!isMovieTitleMatch(movie, credit.title)) return false;
+  if (!credit.year || !movie.year) return true;
+  return Math.abs(movie.year - credit.year) <= 1;
+}
+
+function hasPersonTag(movie: Movie, aliases: string[]): boolean {
+  const normalizedAliases = aliases.map((alias) => normalizeText(alias)).filter((alias) => alias.length >= 2);
+  const people = [
+    ...(Array.isArray(movie.actor) ? movie.actor : []),
+    ...(Array.isArray(movie.casts) ? movie.casts : []),
+    ...(Array.isArray(movie.director) ? movie.director : typeof movie.director === "string" ? [movie.director] : []),
+  ].map((value) => normalizeText(decodeUnicode(value || "")));
+
+  return people.some((personName) => normalizedAliases.some((alias) => personName === alias));
+}
+
+async function getOphimMovieDetailMovie(slug: string): Promise<Movie | null> {
+  try {
+    const detail = await getMovieDetail(slug);
+    return detail.movie;
+  } catch {
+    return null;
+  }
+}
+
+async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
+  const aliasResults = await Promise.allSettled(
+    aliases.slice(0, 8).map((alias) => searchOphimByVariants(alias, generateSearchVariants(alias).slice(0, 2)))
+  );
+  const candidates = mergeSearchResults(aliasResults.flatMap((result) => result.status === "fulfilled" ? result.value : []));
+  const detailResults = await Promise.allSettled(
+    candidates.slice(0, 24).map(async (candidate) => {
+      const detailMovie = await getOphimMovieDetailMovie(candidate.slug);
+      if (!detailMovie || !hasPersonTag(detailMovie, aliases)) return null;
+      return { ...candidate, ...detailMovie };
+    })
+  );
+
+  return detailResults
+    .flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
+}
+
+async function searchActorRelatedMovies(keyword: string): Promise<Movie[]> {
+  if (!isLikelyPersonQuery(keyword)) return [];
+
+  try {
+    const personQueries = Array.from(new Set([keyword, normalizeText(keyword)]))
+      .map((query) => query.trim())
+      .filter((query) => query.length >= 2);
+    const personPayloads = await Promise.allSettled(
+      personQueries.flatMap((query) => ["vi-VN", "en-US"].map((language) => {
+        const params = new URLSearchParams({
+          query,
+          language,
+          include_adult: "false",
+          page: "1",
+        });
+        return tmdbRequest<{ results: TmdbPersonSearchResult[] }>(`/search/person?${params.toString()}`);
+      }))
+    );
+    const people = personPayloads.flatMap((result) => result.status === "fulfilled" ? result.value.results ?? [] : []);
+    const person = people
+      .filter((item) => item.known_for_department === "Acting" || (item.known_for ?? []).length > 0)
+      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0];
+
+    if (!person || (person.popularity ?? 0) < 1) return [];
+
+    const [detailsResult, creditsPayload] = await Promise.all([
+      tmdbRequest<TmdbPersonDetails>(`/person/${person.id}?language=en-US`).catch(() => undefined),
+      tmdbRequest<{ cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] }>(`/person/${person.id}/combined_credits?language=vi-VN`),
+    ]);
+    const aliases = getPersonAliases(keyword, person, detailsResult);
+    const titleRefs = pickPersonCreditTitleRefs({
+      person,
+      credits: creditsPayload.cast ?? [],
+    });
+
+    const [titleResults, taggedMovies] = await Promise.all([
+      Promise.allSettled(titleRefs.slice(0, 18).map(async (titleRef) => {
+        const movies = await searchOphimByVariants(titleRef.title, generateSearchVariants(titleRef.title).slice(0, 2));
+        return movies.filter((movie) => isMovieCreditMatch(movie, titleRef));
+      })),
+      searchActorTaggedMovies(aliases),
+    ]);
+    return mergeSearchResults([
+      ...taggedMovies,
+      ...titleResults.flatMap((result) => result.status === "fulfilled" ? result.value : []),
+    ])
+      .map((movie) => ({
+        ...movie,
+        searchMatchKind: "actor" as const,
+        searchMatchedPerson: keyword,
+        actor: Array.from(new Set([...(Array.isArray(movie.actor) ? movie.actor : []), person.name, keyword])),
+      }));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -598,6 +800,26 @@ export interface TmdbMovie {
   popularity: number;
   release_date?: string;
   first_air_date?: string;
+}
+
+interface TmdbPersonSearchResult {
+  id: number;
+  name: string;
+  original_name?: string;
+  known_for_department?: string;
+  popularity?: number;
+  known_for?: TmdbMovie[];
+}
+
+interface TmdbPersonDetails {
+  also_known_as?: string[];
+}
+
+interface TmdbPersonCredit extends Omit<TmdbMovie, "media_type"> {
+  media_type?: "movie" | "tv";
+  character?: string;
+  job?: string;
+  department?: string;
 }
 
 export type TmdbMediaType = "all" | "movie" | "tv";

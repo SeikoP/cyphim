@@ -37,6 +37,7 @@ describe("player route helpers", () => {
         episodeSlug: "tap-1",
         embedUrl: "https://embed.example/1",
         m3u8Url: "https://stream.example/1.m3u8",
+        sourcePreference: "embed",
         currentTime: 90,
         resumeTime: 91,
         duration: 1000,
@@ -54,6 +55,7 @@ describe("player route helpers", () => {
     expect(params.get("episodeCurrent")).toBe("12/24");
     expect(params.get("embedUrl")).toBe("https://embed.example/1");
     expect(params.get("m3u8Url")).toBe("https://stream.example/1.m3u8");
+    expect(params.get("sourcePreference")).toBe("embed");
   });
 
   it("adds Android origin fallback metadata when provided", () => {
@@ -158,5 +160,23 @@ describe("player route helpers", () => {
     const params = new URLSearchParams(href.split("?")[1]);
     expect(params.get("resumeAt")).toBe("245");
     expect(params.get("resumeMode")).toBe("force");
+  });
+
+  it("can build an episode route that explicitly prefers embed", () => {
+    const params = createEpisodePlayerSearchParams({
+      movieSlug: "phim-series",
+      movieName: "Phim Series",
+      posterUrl: "https://img.example/poster.jpg",
+      serverName: "VIP",
+      sourcePreference: "embed",
+      episode: {
+        name: "Tập 3",
+        slug: "tap-3",
+        link_embed: "https://embed.example/3",
+        link_m3u8: "https://stream.example/3.m3u8",
+      },
+    });
+
+    expect(params.get("sourcePreference")).toBe("embed");
   });
 });

@@ -6,7 +6,13 @@ import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
 import { getContinueResumeTime } from "../../services/continue-progress";
-import { normalizeAvailableServers, pickEpisodeForServer, resolveServerSelection } from "../../domain/media/playback-sources";
+import {
+  normalizeAvailableServers,
+  pickEpisodeForServer,
+  resolveEpisodeSourcePreference,
+  resolveServerSelection,
+  type PlaybackSourcePreference,
+} from "../../domain/media/playback-sources";
 import { formatDuration, formatSignedSeconds } from "../../domain/playback/time";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
 import { useFullscreenController } from "./fullscreen-controller";
@@ -39,8 +45,31 @@ interface UsePlaybackRuntimeOptions {
   updateVolume: (value: number) => Promise<void> | void;
 }
 
+interface JumpToEpisodeOptions {
+  resumeAt?: number;
+  forceResume?: boolean;
+}
+
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 const RESUME_RESOLVE_TIMEOUT_MS = 1200;
+
+function resolveRoutePlaybackUrls(routeState: PlaybackRouteState) {
+  const prefersEmbed = routeState.sourcePreference === "embed" && Boolean(routeState.embedUrl);
+  return {
+    resolvedEmbedUrl: routeState.embedUrl,
+    resolvedM3u8Url: prefersEmbed ? "" : routeState.m3u8Url,
+    resolvedMpegtsUrl: prefersEmbed ? "" : routeState.mpegtsUrl,
+    resolvedMediaUrl: prefersEmbed ? "" : routeState.mediaUrl,
+  };
+}
+
+function resolveCurrentPlaybackSourcePreference(
+  routeState: PlaybackRouteState,
+  playerKind: PlaybackRuntimeState["playerKind"]
+): PlaybackSourcePreference {
+  if (playerKind === "embed") return "embed";
+  return routeState.sourcePreference || "direct";
+}
 
 const createInitialState = (
   routeState: PlaybackRouteState,
@@ -51,10 +80,7 @@ const createInitialState = (
   phase: "idle",
   startupIssue: null,
   playerError: null,
-  resolvedEmbedUrl: routeState.embedUrl,
-  resolvedM3u8Url: routeState.m3u8Url,
-  resolvedMpegtsUrl: routeState.mpegtsUrl,
-  resolvedMediaUrl: routeState.mediaUrl,
+  ...resolveRoutePlaybackUrls(routeState),
   isResolvingSource: false,
   episodeMetadataStatus: routeState.movieSlug && routeState.movieSlug !== "unknown" ? "loading" : "idle",
   resumeResolutionStatus,
@@ -244,7 +270,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const applyResumePosition = useCallback((video: HTMLVideoElement | null) => {
     resumeController.applyToVideo(video, (playbackTime) => {
-      setSessionState({ playbackTime, phase: "awaiting-resume" });
+      const playAfterResume = startupPlayRequestRef.current;
+      if (playAfterResume) {
+        startupPlayRequestRef.current = null;
+        const playbackRequest = playAfterResume();
+        if (playbackRequest && typeof (playbackRequest as Promise<void>).catch === "function") {
+          void (playbackRequest as Promise<void>).catch(() => {});
+        }
+      }
+      setSessionState({ playbackTime, phase: playAfterResume ? "ready" : "awaiting-resume", startupIssue: null });
     });
   }, [resumeController, setSessionState]);
 
@@ -260,7 +294,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     if (force && resumeController.getPendingResume() > 0) {
       setSessionState({ startupIssue: "resume-timeout" });
-      clearPendingResume();
+      return false;
     }
 
     const playbackRequest = playFn ? playFn() : video.play();
@@ -270,7 +304,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     setSessionState({ phase: "ready" });
     startupPlayRequestRef.current = null;
     return true;
-  }, [applyResumePosition, clearPendingResume, resumeController, setSessionState, syncVisualState]);
+  }, [applyResumePosition, resumeController, setSessionState, syncVisualState]);
 
   const getPendingResume = useCallback(() => resumeController.getPendingResume(), [resumeController]);
 
@@ -421,6 +455,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       m3u8Url: state.resolvedM3u8Url || "",
       mediaUrl: state.resolvedMediaUrl || "",
       mpegtsUrl: state.resolvedMpegtsUrl || "",
+      sourcePreference: state.playerKind === "embed" ? "embed" : "direct",
       currentTime,
       resumeTime,
       duration,
@@ -937,7 +972,16 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
         if (!shouldResolveSource || !selectedEpisode) return;
 
-        if (selectedEpisode.link_m3u8) {
+        const preferredSource = resolveEpisodeSourcePreference(selectedEpisode, routeState.sourcePreference);
+
+        if (preferredSource === "embed" && selectedEpisode.link_embed) {
+          setSessionState({
+            resolvedEmbedUrl: selectedEpisode.link_embed,
+            resolvedM3u8Url: "",
+            resolvedMpegtsUrl: "",
+            resolvedMediaUrl: "",
+          });
+        } else if (selectedEpisode.link_m3u8) {
           setSessionState({
             resolvedEmbedUrl: selectedEpisode.link_embed || "",
             resolvedM3u8Url: selectedEpisode.link_m3u8,
@@ -970,8 +1014,17 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
   }, [routeState, setSessionState]);
 
-  const jumpToEpisode = useCallback((targetEpisode: EpisodeItem, targetServerName: string) => {
-    if (!targetEpisode.link_embed && !targetEpisode.link_m3u8) return;
+  const jumpToEpisode = useCallback((
+    targetEpisode: EpisodeItem,
+    targetServerName: string,
+    requestedSourcePreference?: PlaybackSourcePreference,
+    options?: JumpToEpisodeOptions
+  ) => {
+    const targetSourcePreference = resolveEpisodeSourcePreference(
+      targetEpisode,
+      requestedSourcePreference || resolveCurrentPlaybackSourcePreference(routeState, stateRef.current.playerKind)
+    );
+    if (!targetSourcePreference) return;
 
     const shouldKeepFullscreen = stateRef.current.isFullscreen || document.fullscreenElement === playerContainerRef.current;
     if (shouldKeepFullscreen) {
@@ -987,9 +1040,18 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     next.set("episodeName", targetEpisode.name);
     next.set("episodeSlug", targetEpisode.slug || "");
     next.set("serverName", targetServerName);
-    next.set("resumeAt", "0");
+    next.set("sourcePreference", targetSourcePreference);
     next.delete("completed");
-    next.delete("resumeMode");
+
+    const nextResumeAt = Math.max(0, Math.floor(options?.resumeAt ?? 0));
+    if (options?.forceResume && nextResumeAt > 0) {
+      next.set("resumeAt", String(nextResumeAt));
+      next.set("resumeMode", "force");
+    } else {
+      next.set("resumeAt", "0");
+      next.delete("resumeMode");
+    }
+
     setSearchParams(next, { replace: true });
     setSessionState({
       controlsVisible: !shouldKeepFullscreen,
@@ -998,7 +1060,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       startupIssue: null,
       playerError: null,
     });
-  }, [clearPendingResume, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
+  }, [clearPendingResume, routeState, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
 
   const {
     handlePlaybackFailure,
@@ -1113,6 +1175,50 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!playable) return;
     jumpToEpisode(playable, targetName);
   }, [jumpToEpisode, routeState.episodeName, routeState.episodeSlug, state.availableServers]);
+
+  const onChangeSourcePreference = useCallback((nextPreference: PlaybackSourcePreference) => {
+    if (!currentServer) return;
+    const currentEpisode = currentServer.items.find((episode) => (
+      (routeState.episodeSlug && episode.slug ? episode.slug === routeState.episodeSlug : false) ||
+      episode.name === routeState.episodeName
+    ));
+    if (!currentEpisode) return;
+
+    const targetSourcePreference = resolveEpisodeSourcePreference(currentEpisode, nextPreference);
+    if (!targetSourcePreference) return;
+
+    const shouldKeepFullscreen = stateRef.current.isFullscreen || document.fullscreenElement === playerContainerRef.current;
+    if (shouldKeepFullscreen) {
+      scheduleFullscreenReentry();
+    }
+
+    clearPendingResume();
+    const next = new URLSearchParams(searchParams);
+    next.set("embedUrl", currentEpisode.link_embed || "");
+    next.set("m3u8Url", currentEpisode.link_m3u8 || "");
+    next.delete("mpegtsUrl");
+    next.delete("mediaUrl");
+    next.set("sourcePreference", targetSourcePreference);
+    next.delete("completed");
+
+    const resumeAt = Math.max(0, Math.floor(stateRef.current.playbackTime || 0));
+    if (resumeAt > 0) {
+      next.set("resumeAt", String(resumeAt));
+      next.set("resumeMode", "force");
+    } else {
+      next.set("resumeAt", "0");
+      next.delete("resumeMode");
+    }
+
+    setSearchParams(next, { replace: true });
+    setSessionState({
+      controlsVisible: !shouldKeepFullscreen,
+      sidebarOpen: false,
+      isCompactControlMenuOpen: false,
+      startupIssue: null,
+      playerError: null,
+    });
+  }, [clearPendingResume, currentServer, routeState.episodeName, routeState.episodeSlug, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
 
   useEffect(() => {
     if (!isVideoPlayerKind(state.playerKind)) return;
@@ -1399,6 +1505,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       finishSliderSeek,
       clearAutoplay: () => setSessionState({ autoplayCountdown: 0, nextEpisode: null }),
       onChangeServer,
+      onChangeSourcePreference,
       jumpToEpisode,
       setIsTheaterMode: (nextUpdater: boolean | ((current: boolean) => boolean)) => {
         setSessionState((current) => ({

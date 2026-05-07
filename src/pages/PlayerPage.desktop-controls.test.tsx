@@ -95,6 +95,7 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       finishSliderSeek: vi.fn(),
       clearAutoplay: vi.fn(),
       onChangeServer: vi.fn(),
+      onChangeSourcePreference: vi.fn(),
       jumpToEpisode: vi.fn(),
       setIsTheaterMode: vi.fn(),
       setIsLightsOff: vi.fn(),
@@ -160,6 +161,10 @@ import { PlayerPage } from "./PlayerPage";
 describe("PlayerPage desktop controls", () => {
   beforeEach(() => {
     runtimeMock.value = createPlaybackRuntimeMock();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
   });
 
   it("renders the Android-inspired desktop control rail", () => {
@@ -200,6 +205,22 @@ describe("PlayerPage desktop controls", () => {
 
     expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
     expect(screen.queryByText("Đang phát")).toBeNull();
+  });
+
+  it("lets the user switch the current episode to embed when both sources exist", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      sidebarOpen: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8&embedUrl=https://embed.example/2"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Embed" }));
+
+    expect(runtimeMock.value?.actions.onChangeSourcePreference).toHaveBeenCalledWith("embed");
   });
 
   it("hides transient desktop playback recovery messages without hiding real errors", () => {
@@ -260,6 +281,22 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.queryByText("Player")).toBeNull();
     expect(screen.queryByText("Quay lại chi tiết phim")).toBeNull();
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+  });
+
+  it("centers the desktop theater player without the header chrome", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isTheaterMode: true,
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText("Player")).toBeNull();
+    expect(screen.queryByText("Quay lại chi tiết phim")).toBeNull();
+    expect(container.querySelector(".cp-player-page-theater")).toBeTruthy();
   });
 
   it("toggles lights-off from the desktop control rail", () => {

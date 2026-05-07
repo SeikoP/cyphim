@@ -37,6 +37,8 @@ export interface Movie {
     vote_average?: number;
     vote_count?: number;
   };
+  searchMatchKind?: "title" | "actor" | "keyword";
+  searchMatchedPerson?: string;
 }
 
 export interface EpisodeItem {

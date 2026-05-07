@@ -1,4 +1,5 @@
 import { getOptionalEnv } from "../../lib/env";
+import { recordAdminDiagnosticEvent } from "../../services/admin-diagnostics";
 import { CyphimRuntimeError, toRuntimeError, type RuntimeErrorKind } from "./errors";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -41,6 +42,18 @@ function normalizeContext(context?: LogContext): LogContext {
 
 function emit(level: LogLevel, event: string, context?: LogContext, error?: unknown): void {
   if (!shouldLog(level)) return;
+
+  try {
+    recordAdminDiagnosticEvent({
+      level,
+      source: "runtime",
+      event,
+      context,
+      error,
+    });
+  } catch {
+    // Diagnostics must never break app logging.
+  }
 
   const payload = {
     event,

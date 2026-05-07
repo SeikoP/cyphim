@@ -28,6 +28,7 @@ const AccountHubPage = lazy(() => importWithRetry("AccountHubPage", () => import
 const CategoryPage = lazy(() => importWithRetry("CategoryPage", () => import("./pages/CategoryPage")).then((module) => ({ default: module.CategoryPage })));
 const AuthPage = lazy(() => importWithRetry("AuthPage", () => import("./pages/AuthPage")).then((module) => ({ default: module.AuthPage })));
 const RankingPage = lazy(() => importWithRetry("RankingPage", () => import("./pages/RankingPage")).then((module) => ({ default: module.RankingPage })));
+const AdminDashboardPage = lazy(() => importWithRetry("AdminDashboardPage", () => import("./pages/AdminDashboardPage")).then((module) => ({ default: module.AdminDashboardPage })));
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { errorMessage: string | null }> {
   constructor(props: { children: ReactNode }) {
@@ -182,6 +183,7 @@ function AppShell() {
               <Route path="/quoc-gia/:slug" element={withRouteRecovery(<CategoryPage type="quoc-gia" />)} />
               <Route path="/auth" element={withRouteRecovery(<AuthPage />)} />
               <Route path="/xep-hang" element={withRouteRecovery(<RankingPage />)} />
+              <Route path="/admin/*" element={withRouteRecovery(<AdminDashboardPage />)} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

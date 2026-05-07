@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Header } from "./Header";
 
 const authState = {
-  user: null as { email: string } | null,
+  user: null as { email: string; app_metadata?: Record<string, string> } | null,
 };
 
 vi.mock("../contexts/AuthContext", () => ({

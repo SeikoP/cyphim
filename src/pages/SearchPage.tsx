@@ -203,10 +203,15 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     .slice(0, 6);
   const visibleTypeTabs = isAndroidCompact ? TYPE_TABS.filter((tab) => tab.key !== "hoat-hinh") : TYPE_TABS;
   const searchIntent = keyword.trim();
-  const resultLabel = searchIntent ? `"${searchIntent}"` : "không có từ khóa";
+  const actorMatchedName = movies.find((movie) => movie.searchMatchKind === "actor" && movie.searchMatchedPerson)?.searchMatchedPerson || "";
+  const resultLabel = actorMatchedName ? `diễn viên "${actorMatchedName}"` : searchIntent ? `"${searchIntent}"` : "không có từ khóa";
+  const resultEyebrow = actorMatchedName ? "Kết quả theo diễn viên" : "Kết quả hiện tại";
+  const resultSummary = actorMatchedName
+    ? `Đang ưu tiên phim trong credits của diễn viên, có đối chiếu thêm từ khóa "${searchIntent}".`
+    : filtered.length !== movies.length ? `${movies.length} kết quả gốc, đã thu gọn theo loại phim.` : "Danh sách đang để gọn, ưu tiên độ liên quan và khả năng mở phim nhanh.";
   const heroSummary = isAndroidCompact
-    ? "Nhập tên phim để mở nhanh. Lọc sâu và dạo theo gu được giữ ở khu Khám phá."
-    : "Khi đã biết mình muốn xem gì, chỉ cần nhập tên phim. Luồng này được giữ gọn để bạn mở đúng phim nhanh hơn, còn phần lọc sâu được chuyển sang khu khám phá.";
+    ? "Nhập tên phim hoặc diễn viên để mở nhanh. Lọc sâu và dạo theo gu được giữ ở khu Khám phá."
+    : "Khi đã biết mình muốn xem gì, nhập tên phim hoặc diễn viên. Luồng này ưu tiên mở đúng phim nhanh hơn, còn phần lọc sâu được chuyển sang khu khám phá.";
   const exploreSummary = isAndroidCompact
     ? "Nếu chưa nhớ rõ tên phim, hãy sang Khám phá để đi theo thể loại, quốc gia và nhịp cập nhật."
     : "Tìm kiếm dùng để tới đích nhanh. Khám phá là nơi bạn đi vòng, đổi gu, lọc theo quốc gia, thể loại, năm và nhịp cập nhật như đang dạo một thư viện phim.";
@@ -242,7 +247,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
                 <input
                   value={inputKeyword}
                   onChange={(event) => setInputKeyword(event.target.value)}
-                  placeholder="Tên Việt hoặc tên gốc..."
+                  placeholder="Tên phim, tên gốc hoặc diễn viên..."
                   className="cp-input cp-search-command__input"
                   aria-label="Từ khóa tìm kiếm"
                 />
@@ -335,13 +340,11 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
         <div>
           <div className="cp-search-results-head cp-reveal" style={{ animationDelay: "105ms" }}>
             <div>
-              <p className="cp-eyebrow">Kết quả hiện tại</p>
+              <p className="cp-eyebrow">{resultEyebrow}</p>
               <h2 className="mt-2 text-xl font-semibold text-white">
                 {filtered.length} mục cho {resultLabel}
               </h2>
-              <p className="mt-1 text-sm text-slate-400">
-                {filtered.length !== movies.length ? `${movies.length} kết quả gốc, đã thu gọn theo loại phim.` : "Danh sách đang để gọn, ưu tiên độ liên quan và khả năng mở phim nhanh."}
-              </p>
+              <p className="mt-1 text-sm text-slate-400">{resultSummary}</p>
             </div>
             {!isAndroidCompact ? (
               <div className="flex flex-wrap items-center gap-2">

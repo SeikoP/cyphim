@@ -13,6 +13,7 @@ export interface AppChromeRouteState {
 
 export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
   const isPlayerRoute = Boolean(matchPath("/player", pathname));
+  const isAdminRoute = Boolean(matchPath("/admin/*", pathname));
   const isBrowseRoute = Boolean(
     matchPath("/danh-sach/:slug", pathname) ||
       matchPath("/the-loai/:slug", pathname) ||
@@ -30,8 +31,8 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
   const isHomeRoute = Boolean(matchPath("/", pathname));
 
   return {
-    hideHeader: isPlayerRoute,
-    showBottomNav: !isPlayerRoute,
+    hideHeader: isPlayerRoute || isAdminRoute,
+    showBottomNav: !isPlayerRoute && !isAdminRoute,
     showAndroidStickySearch: false,
     activeAndroidNav: isHomeRoute
       ? "home"

@@ -1,4 +1,4 @@
-import { syncFavoritesWithCloud, syncWatchHistoryWithCloud } from "./cloud";
+import { syncWatchHistoryWithCloud } from "./cloud";
 import { clearScheduledNamespace, scheduleTimeout } from "../runtime/scheduler/task-scheduler";
 import { onLibraryUpdated } from "./library";
 
@@ -7,22 +7,16 @@ let unsubscribeLibrary: (() => void) | null = null;
 const AUTO_SYNC_NAMESPACE = "auto-sync";
 
 /**
- * Tự động sync favorites và watch history lên cloud sau khi có thay đổi.
- * Debounce ngắn để vẫn giữ UX gần realtime nhưng tránh spam request.
+ * Tự động sync watch history lên cloud sau khi có thay đổi.
+ * Favorites không cần realtime; các luồng sync nền/login xử lý sau.
  */
 function scheduleSyncToCloud() {
     clearScheduledNamespace(AUTO_SYNC_NAMESPACE);
 
     scheduleTimeout(AUTO_SYNC_NAMESPACE, () => {
-        try {
-            // Sync song song
-            void Promise.allSettled([
-                syncFavoritesWithCloud(),
-                syncWatchHistoryWithCloud(),
-            ]);
-        } catch (error) {
+        syncWatchHistoryWithCloud().catch((error) => {
             console.warn("Auto-sync to cloud failed:", error);
-        }
+        });
     }, 800);
 }
 

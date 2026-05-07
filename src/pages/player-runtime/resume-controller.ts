@@ -71,13 +71,10 @@ export function createResumeController(): ResumeController {
     applyToVideo(video, onApplied) {
       if (!video) return false;
       if (!(pendingResumeAt > 0)) return false;
-      if (!Number.isFinite(video.duration) || video.duration <= 0) return false;
+      if (!Number.isFinite(video.duration) || video.duration <= 2) return false;
 
       const safeTarget = Math.min(pendingResumeAt, Math.max(0, video.duration - 2));
-      if (!(safeTarget > 0)) {
-        pendingResumeAt = 0;
-        return false;
-      }
+      if (!(safeTarget > 0)) return false;
 
       const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
       if (!shouldRetryPendingResume({

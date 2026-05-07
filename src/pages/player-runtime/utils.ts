@@ -2,6 +2,7 @@ import type { ContinueWatchingItem } from "../../services/library";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { FullscreenOrientationMode, PlayerKind, TapZone } from "./types";
 import { readAndroidOriginFromSearchParams, type AndroidNavigationOrigin } from "../../lib/android-navigation";
+import type { PlaybackSourcePreference } from "../../domain/media/playback-sources";
 
 export type HlsErrorDataLike = {
   type?: unknown;
@@ -22,6 +23,7 @@ export interface PlaybackRouteState {
   m3u8Url: string;
   mpegtsUrl: string;
   mediaUrl: string;
+  sourcePreference: PlaybackSourcePreference;
   resumeAt: number;
   movieSlug: string;
   movieName: string;
@@ -45,6 +47,7 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     m3u8Url: searchParams.get("m3u8Url") || "",
     mpegtsUrl: searchParams.get("mpegtsUrl") || "",
     mediaUrl: searchParams.get("mediaUrl") || "",
+    sourcePreference: searchParams.get("sourcePreference") === "embed" ? "embed" : "direct",
     resumeAt: Number(searchParams.get("resumeAt") || "0"),
     movieSlug: searchParams.get("movieSlug") || "unknown",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
