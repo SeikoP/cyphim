@@ -32,6 +32,7 @@ jobs:
           version: 0.0.${{ github.run_number }}
 
       - name: Upload desktop staging artifacts
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: cyphim-desktop-staging
@@ -62,6 +63,7 @@ jobs:
           version_code: ${{ github.run_number }}
 
       - name: Upload Android staging artifacts
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: cyphim-android-staging
