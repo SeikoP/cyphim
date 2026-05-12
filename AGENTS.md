@@ -18,20 +18,28 @@ This repo uses npm with `package-lock.json`. Do not mix package managers or add 
 
 - `npm install` installs dependencies.
 - `npm run dev` starts Tauri desktop development.
+- `npm run desktop:dev` is an alias for Tauri desktop development.
 - `npm run vite:dev` starts only the Vite frontend server on port `1420`.
 - `npm run build` creates a production Tauri build.
+- `npm run desktop:build` is an alias for the production Tauri desktop build.
 - `npm run typecheck` runs `tsc --noEmit`.
 - `npm run lint` runs ESLint for `src/**/*.{ts,tsx}`.
 - `npm test` runs the Vitest suite.
+- `npm run test:watch` starts Vitest in watch mode.
 - `npm run android:prepare` ensures the generated Android project exists and syncs overlays/icons.
 - `npm run android:init` force-regenerates the Android project, then reapplies repo patches and icon sync.
 - `npm run android:dev` runs the Android development workflow.
 - `npm run android:logs` streams `adb logcat` from the selected Android device.
 - `npm run android:build` builds Android through Tauri.
 - `npm run android:build:release` builds release APK targets.
+- `npm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
+- `npm run android:icons:sync` copies launcher icons from `src-tauri/icons/android/` into the generated Android app resources.
+- `npm run android:probe:download -- <slug...>` probes sample OPhim episode sources and reports whether Android direct media playback is available.
 - `npm run env:local:init` creates `.env.local` from `.env.example` without overwriting an existing local file.
 - `npm run version:sync -- <x.y.z>` syncs the app version across `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 - `npm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.
+- `npm run run:desktop` runs the helper PowerShell desktop workflow, including prerequisite checks and optional release binary execution.
+- `npm run run:android` is an alias for the Android PowerShell workflow.
 - `npm run offline:resolver` starts the local offline resolver server.
 - `npm run offline:resolver:lan` prints and exports LAN-friendly resolver env vars for Android testing before starting the resolver.
 
@@ -44,12 +52,15 @@ For Android changes, prefer editing the durable source:
 - Update `scripts/ensure-android-generated.mjs` when generation needs to patch Gradle or generated project files.
 - Run `npm run android:prepare` after Android generation changes and verify the generated output. This script is also responsible for reapplying generated-project patches such as buildSrc wrapper fixes, Media3 dependencies, debug `applicationIdSuffix`, native-lib extraction, and launcher icon sync.
 - Run `npm run android:init` instead of editing `src-tauri/gen/android/` manually when the generated Android project needs to be recreated from scratch.
+- Use `npm run android:icons:sync` when launcher assets under `src-tauri/icons/android/` change and you only need to resync generated Android resources without a full regenerate.
+- Use `npm run android:signing:setup` after `npm run android:init` when release signing or Android version env wiring must be restored in the generated Gradle project.
 - Vite hot reload only applies to the React WebView bundle. Native Android changes in Kotlin, XML layouts, drawables, manifests, Gradle files, or Tauri plugins require syncing overlays and reinstalling the debug app before they are visible on a USB device or emulator.
 - For native Android UI verification on a connected device, run `npm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `npm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
-- `npm run android:dev` expects a connected device or emulator, prefers a single USB device when present, sets `adb reverse` for ports `1420` and `1421`, and mirrors session logs into `.tmp/logs/android-dev*.log`. Set `ANDROID_SERIAL` when more than one device is connected.
+- `npm run android:dev` is USB-only fail-fast: it requires exactly one ready device unless `ANDROID_SERIAL` is set, sets `adb reverse` for ports `1420` and `1421`, reuses or respawns the Vite dev server as needed, and mirrors session logs into `.tmp/logs/android-dev*.log` plus `.tmp/logs/android-dev.latest.log`.
 - Use `npm run android:logs` in a separate terminal for runtime `adb logcat` output while `npm run android:dev` is running.
 - When a phone is connected over USB, prefer adb for Android verification that does not require a rebuild, such as checking installed packages, activity stacks, logcat, screenshots, and force-stopping/relaunching the current installed app.
 - Android offline-resolver work should use `npm run offline:resolver:lan` so the resolver binds to `0.0.0.0` and emits a LAN URL suitable for `VITE_OFFLINE_RESOLVER_URL`.
+- For Android source troubleshooting, `npm run android:probe:download -- <slug...>` can quickly check whether upstream episode sources resolve to direct media URLs that the native player can consume.
 - Keep `src-tauri/tauri.conf.json` as the source for the app identifier, product name, dev URL, and bundle settings.
 
 The debug Android package should match the Tauri CLI launch target unless the launch command is updated at the same time.
