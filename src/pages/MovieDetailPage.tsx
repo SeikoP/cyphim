@@ -795,7 +795,7 @@ export function MovieDetailPage() {
             {firstPlayableEpisodeTarget ? (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
+                className="cp-btn cp-detail-btn-primary min-h-12 justify-center text-sm"
               >
                 Xem ngay
               </Link>
@@ -814,19 +814,19 @@ export function MovieDetailPage() {
 
         <AndroidThumbActionBar labelledBy="danh-sach-tap-title">
           {firstPlayableEpisodeTarget ? (
-            <Link
-              to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-              className="cp-btn cp-btn-primary justify-center"
-            >
-              Xem ngay
-            </Link>
+              <Link
+                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
+                className="cp-btn cp-detail-btn-primary justify-center"
+              >
+                Xem ngay
+              </Link>
           ) : (
             <span className="cp-btn cp-btn-ghost justify-center opacity-60">Chưa có</span>
           )}
           <button
             type="button"
             onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="cp-btn cp-btn-ghost justify-center"
+            className="cp-btn cp-detail-btn-outline justify-center"
           >
             Tập
           </button>
@@ -834,7 +834,7 @@ export function MovieDetailPage() {
             type="button"
             aria-pressed={favorite}
             onClick={() => onToggleFavorite()}
-            className={`cp-btn justify-center ${favorite ? "cp-btn-primary" : "cp-btn-ghost"}`}
+            className="cp-btn cp-detail-btn-ghost justify-center"
           >
             {favorite ? "Đã lưu" : "Lưu"}
           </button>
@@ -1005,28 +1005,10 @@ export function MovieDetailPage() {
   return (
     <section className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-8">
       <div className="cp-detail-hero overflow-hidden p-4 sm:p-6">
-        {poster && (
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-[0.2]"
-            style={{ backgroundImage: `url(${poster})` }}
-            aria-hidden="true"
-          />
-        )}
         {heroBackdrop && (
-          <>
-            <div
-              className="absolute inset-0 bg-cover bg-center opacity-[0.18]"
-              style={{ backgroundImage: `url(${heroBackdrop})` }}
-              aria-hidden="true"
-            />
-          </>
+          <img src={heroBackdrop} alt="" className="cp-detail-hero-backdrop" aria-hidden="true" />
         )}
-        {poster && (
-          <div className="cp-detail-poster-backdrop" aria-hidden="true">
-            <img src={poster} alt="" className="h-full w-full object-cover" />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(229,9,20,0.16),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(216,162,76,0.12),transparent_26%),linear-gradient(135deg,rgba(2,6,23,0.78),rgba(15,23,42,0.56),rgba(2,6,23,0.88))]" aria-hidden="true" />
+        <div className="cp-detail-hero-gradient" aria-hidden="true" />
 
         <div className={`relative z-[1] grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[300px_minmax(0,1fr)]"}`}>
         <div className={`space-y-3 ${isAndroidCompact ? "" : "sm:sticky sm:top-24 sm:h-fit"}`}>
@@ -1041,12 +1023,12 @@ export function MovieDetailPage() {
             {firstPlayableEpisodeTarget && (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-btn-primary w-full"
+                className="cp-btn cp-detail-btn-primary w-full"
               >
                 Xem ngay {formatEpisodeLabel(firstPlayableEpisodeTarget.episode.name || "Tập đầu")}
               </Link>
             )}
-            <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost w-full justify-center">
+            <a href="#danh-sach-tap" className="cp-btn cp-detail-btn-outline w-full justify-center">
               Chọn tập để xem
             </a>
             <button
@@ -1054,12 +1036,12 @@ export function MovieDetailPage() {
               aria-pressed={favorite}
               aria-label={favorite ? "Bỏ yêu thích phim này" : "Thêm phim này vào danh sách yêu thích"}
               onClick={onToggleFavorite}
-              className={`cp-btn w-full ${favorite ? "cp-btn-primary" : "cp-btn-ghost"}`}
+              className="cp-btn cp-detail-btn-ghost w-full"
             >
               {favorite ? "Đã yêu thích" : "Thêm vào yêu thích"}
             </button>
             {user && watchlists.length > 0 && (
-              <>
+              <div className="mt-2 space-y-3">
                 <select
                   value={selectedWatchlistId}
                   onChange={(event) => setSelectedWatchlistId(event.target.value)}
@@ -1073,26 +1055,25 @@ export function MovieDetailPage() {
                 <button
                   type="button"
                   onClick={onAddToWatchlist}
-                  className="cp-btn cp-btn-secondary w-full"
+                  className="cp-btn cp-detail-btn-outline w-full"
                 >
                   Thêm vào danh sách
                 </button>
-              </>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="cp-detail-content p-5 sm:p-6">
+        <div className="cp-detail-content cp-detail-profile-card p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="cp-eyebrow">Hồ sơ phim</p>
               <h1 className="cp-title-page mt-2">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
             </div>
-            {!isAndroidCompact && (
-            <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
-              <span className="cp-chip">Poster làm nền</span>
-              {heroBackdrop && <span className="cp-chip">Backdrop nổi bật</span>}
-            </div>
+            {!isAndroidCompact && poster && (
+              <div className="cp-detail-profile-poster">
+                <img src={poster} alt="" loading="lazy" />
+              </div>
             )}
           </div>
 
@@ -1108,9 +1089,9 @@ export function MovieDetailPage() {
             {typeof movie.tmdb?.vote_average === "number" && (
               <span className="cp-chip">TMDB {movie.tmdb.vote_average.toFixed(1)}</span>
             )}
-            {typeof movie.imdb?.vote_average === "number" && (
-              <span className="cp-chip">IMDb {movie.imdb.vote_average.toFixed(1)}</span>
-            )}
+            <span className="cp-imdb-badge">
+              IMDb: {typeof movie.imdb?.vote_average === "number" ? movie.imdb.vote_average.toFixed(1) : "—"}
+            </span>
             {tracker?.hasNewEpisode && tracker.lastKnownEpisode && (
               <span className="cp-chip">Tập mới: {formatEpisodeLabel(tracker.lastKnownEpisode)}</span>
             )}
@@ -1121,11 +1102,11 @@ export function MovieDetailPage() {
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-btn-primary text-sm"
+                className="cp-btn cp-detail-btn-primary text-sm"
               >
                 Xem ngay
               </Link>
-              <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost text-sm">
+              <a href="#danh-sach-tap" className="cp-btn cp-detail-btn-outline text-sm">
                 Danh sách tập
               </a>
             </div>
@@ -1192,51 +1173,46 @@ export function MovieDetailPage() {
 
             {!isAndroidCompact && (
             <div className="space-y-4">
-              <div className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                {heroBackdrop ? (
-                  <div className="relative">
-                    <img src={heroBackdrop} alt={movie.name} className="aspect-[16/10] w-full object-cover" />
-                    <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent,rgba(2,6,23,0.72))]" />
-                    <div className="absolute inset-x-0 bottom-0 p-4">
-                      <p className="text-xs uppercase tracking-[0.28em] text-cinema-amber/80">Spotlight</p>
-                      <p className="mt-2 text-sm font-semibold text-white">
-                        {statusMeta.statusLabel}{statusMeta.totalEpisodesLabel ? ` • ${statusMeta.totalEpisodesLabel}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex aspect-[16/10] items-center justify-center text-sm text-slate-500">Không có ảnh nền</div>
-                )}
-              </div>
-
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
-                  <p className="mt-2 text-lg font-semibold text-white">
-                    {tracker?.lastSeenEpisode ? formatEpisodeLabel(tracker.lastSeenEpisode) : "Chưa xem"}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong ứng dụng.</p>
+                <div className="flex gap-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                  <div className="cp-detail-sidebar-thumb animate-shimmer" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
+                    <p className="mt-2 text-lg font-semibold text-white">
+                      {tracker?.lastSeenEpisode ? formatEpisodeLabel(tracker.lastSeenEpisode) : "Chưa xem"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong ứng dụng.</p>
+                  </div>
                 </div>
-                <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Cập nhật</p>
-                  <p className="mt-2 text-lg font-semibold text-white">
-                    {tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : formatEpisodeLabel(movie.current_episode || "Đang cập nhật")}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-400">Snapshot tập mới nhất mà app đang biết.</p>
+                <div className="flex gap-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
+                  <div className="cp-detail-sidebar-thumb animate-shimmer" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Cập nhật</p>
+                    <p className="mt-2 text-lg font-semibold text-white">
+                      {tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : formatEpisodeLabel(movie.current_episode || "Đang cập nhật")}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">Snapshot tập mới nhất mà app đang biết.</p>
+                  </div>
                 </div>
               </div>
 
               <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-4">
                 <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Diễn viên nổi bật</p>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
                   {actorList.length === 0 && <span className="text-sm text-slate-400">Đang cập nhật</span>}
                   {actorList.slice(0, 8).map((actor) => (
                     <Link
                       key={actor}
                       to={`/dien-vien/${encodeURIComponent(actor)}`}
-                      className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
+                      className="cp-cast-avatar-item"
                     >
-                      {actor}
+                      <span className="cp-cast-avatar" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 21a8 8 0 0 0-16 0" />
+                          <circle cx="12" cy="8" r="4" />
+                        </svg>
+                      </span>
+                      <span className="cp-cast-avatar-name">{actor}</span>
                     </Link>
                   ))}
                 </div>
