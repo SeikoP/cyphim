@@ -109,6 +109,26 @@ jobs:
           git tag "${{ steps.bump.outputs.new_tag }}"
           git push origin "${{ steps.bump.outputs.new_tag }}"
 
+      - name: Ensure draft release exists
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.bump.outputs.new_tag }}"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; reusing it for this run."
+            exit 0
+          fi
+
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CyPhim ${TAG}" \
+            --notes "Preparing release artifacts..." \
+            --draft
+
       - name: Append summary
         shell: bash
         run: |
@@ -126,6 +146,8 @@ jobs:
     runs-on: windows-latest
     needs: create-tag
     environment: production
+    permissions:
+      contents: write
     env:
       VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -150,13 +172,20 @@ jobs:
           version: ${{ needs.create-tag.outputs.version }}
           updater_artifacts: "true"
 
-      - name: Upload desktop release artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: cyphim-desktop-release
-          path: ci-artifacts/desktop/*
-          if-no-files-found: error
-          retention-days: 30
+      - name: Upload desktop release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(ci-artifacts/desktop/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "Desktop release assets are missing."; exit 1; }
+
+          gh release upload "${{ needs.create-tag.outputs.new_tag }}" \
+            "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
 
   android-build:
     name: android build
@@ -164,6 +193,8 @@ jobs:
     needs: create-tag
     environment: production
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -187,13 +218,20 @@ jobs:
           version: ${{ needs.create-tag.outputs.version }}
           version_code: ${{ needs.create-tag.outputs.version_code }}
 
-      - name: Upload Android release artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: cyphim-android-release
-          path: ci-artifacts/android/*
-          if-no-files-found: error
-          retention-days: 30
+      - name: Upload Android release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(ci-artifacts/android/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "Android release assets are missing."; exit 1; }
+
+          gh release upload "${{ needs.create-tag.outputs.new_tag }}" \
+            "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
 
   create-release:
     name: create release
@@ -212,22 +250,31 @@ jobs:
       RELEASE_SHA: ${{ needs.create-tag.outputs.release_sha }}
 
     steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v5
-        with:
-          path: artifacts
+      - name: Download built release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_ASSETS_DIR="release-assets"
+          mkdir -p "$RELEASE_ASSETS_DIR"
+
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$RELEASE_ASSETS_DIR" \
+            --clobber \
+            -p '*.exe' \
+            -p '*.msi' \
+            -p '*.sig' \
+            -p '*.apk'
 
       - name: Create GitHub release and checksums
         shell: bash
         run: |
           set -euo pipefail
 
-          DESKTOP_DIR="artifacts/cyphim-desktop-release"
-          ANDROID_DIR="artifacts/cyphim-android-release"
           RELEASE_ASSETS_DIR="release-assets"
 
-          mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.zip' -o -name '*.sig' \) | sort)
-          mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+          mapfile -t DESKTOP_FILES < <(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.zip' -o -name '*.sig' \) | sort)
+          mapfile -t ANDROID_FILES < <(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
 
           if [ "${#DESKTOP_FILES[@]}" -eq 0 ]; then
             echo "Desktop release is missing both EXE and MSI artifacts."
@@ -238,15 +285,6 @@ jobs:
             echo "Android release is missing APK artifacts."
             exit 1
           fi
-
-          mkdir -p "$RELEASE_ASSETS_DIR"
-
-          RELEASE_FILES=()
-          for file in "${DESKTOP_FILES[@]}" "${ANDROID_FILES[@]}"; do
-            target_path="$RELEASE_ASSETS_DIR/$(basename "$file")"
-            cp "$file" "$target_path"
-            RELEASE_FILES+=("$target_path")
-          done
 
           NSIS_EXE_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe' -printf '%f\n' | sort | head -1)"
           NSIS_SIG_FILE="$(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*_setup.exe.sig' -printf '%f\n' | sort | head -1)"
@@ -314,8 +352,6 @@ jobs:
           (asset_dir / "android-latest.json").write_text(json.dumps(android_latest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
 
-          RELEASE_FILES+=("$RELEASE_ASSETS_DIR/latest.json" "$RELEASE_ASSETS_DIR/android-latest.json")
-
           (
             cd "$RELEASE_ASSETS_DIR"
             sha256sum ./* > SHA256SUMS.txt
@@ -337,22 +373,30 @@ jobs:
           GENERATED_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="${TAG}" -f target_commitish="${RELEASE_SHA}" --jq .body)"
           printf '\n\n%s\n' "$GENERATED_NOTES" >> release-notes.md
 
-          gh release create "$TAG" \
-            "${RELEASE_FILES[@]}" \
+          gh release upload "$TAG" \
+            "$RELEASE_ASSETS_DIR/latest.json" \
+            "$RELEASE_ASSETS_DIR/android-latest.json" \
             "$RELEASE_ASSETS_DIR/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+          gh release edit "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$RELEASE_SHA" \
             --title "CyPhim ${TAG}" \
             --notes-file release-notes.md \
-            --latest
+            --latest \
+            --draft=false
 
           {
             echo "## Release artifacts"
             echo ""
             echo "- Release tag: \`${TAG}\`"
-            for file in "${RELEASE_FILES[@]}"; do
+            for file in "${DESKTOP_FILES[@]}" "${ANDROID_FILES[@]}"; do
               echo "- Asset: \`$(basename "$file")\`"
             done
+            echo "- Asset: \`latest.json\`"
+            echo "- Asset: \`android-latest.json\`"
             echo "- Asset: \`SHA256SUMS.txt\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -376,10 +420,26 @@ jobs:
       VERSION: ${{ needs.create-tag.outputs.version }}
 
     steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v5
-        with:
-          path: artifacts
+      - name: Download release assets from primary release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PRIMARY_RELEASE_DIR="artifacts/cyphim-release"
+          mkdir -p "$PRIMARY_RELEASE_DIR"
+
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$PRIMARY_RELEASE_DIR" \
+            --clobber \
+            -p '*.exe' \
+            -p '*.msi' \
+            -p '*.sig' \
+            -p '*.apk' \
+            -p 'latest.json' \
+            -p 'android-latest.json' \
+            -p 'SHA256SUMS.txt'
 
       - name: Mirror release assets to the public repository
         id: mirror
@@ -407,8 +467,8 @@ jobs:
 
           export GH_TOKEN="${PUBLIC_RELEASES_TOKEN}"
 
-          DESKTOP_DIR="artifacts/cyphim-desktop-release"
-          ANDROID_DIR="artifacts/cyphim-android-release"
+          DESKTOP_DIR="artifacts/cyphim-release"
+          ANDROID_DIR="artifacts/cyphim-release"
           RELEASE_ASSETS_DIR="release-assets"
 
           fail_softly() {
@@ -627,18 +687,31 @@ jobs:
       PUBLIC_RELEASES_ENABLED: ${{ needs.mirror-public-release.outputs.enabled }}
 
     steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v5
-        with:
-          path: artifacts
+      - name: Download release assets from primary release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PRIMARY_RELEASE_DIR="artifacts/cyphim-release"
+          mkdir -p "$PRIMARY_RELEASE_DIR"
+
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$PRIMARY_RELEASE_DIR" \
+            --clobber \
+            -p '*.exe' \
+            -p '*.msi' \
+            -p '*.sig' \
+            -p '*.apk'
 
       - name: Resolve artifact metadata
         id: assets
         shell: bash
         run: |
           set -euo pipefail
-          DESKTOP_DIR="artifacts/cyphim-desktop-release"
-          ANDROID_DIR="artifacts/cyphim-android-release"
+          DESKTOP_DIR="artifacts/cyphim-release"
+          ANDROID_DIR="artifacts/cyphim-release"
 
           first_match_basename() {
             local dir="$1"
