@@ -53,16 +53,6 @@ interface CollectionInsight {
   priorityScore: number;
 }
 
-interface ResumeInsight {
-  continueItem: ContinueWatchingItem;
-  hasNewEpisode: boolean;
-  latestEpisodeLabel: string;
-  latestActivityLabel: string;
-  ctaLabel: string;
-  ctaHref: string;
-  priorityScore: number;
-}
-
 const WATCHLIST_ICONS = ["🎬", "📺", "✨", "🔥", "💘", "⚡", "🌸", "🧭"];
 const WATCHLIST_ACCENTS = ["ember", "gold", "ocean", "jade", "rose", "violet"];
 
@@ -154,22 +144,6 @@ function buildInsight(item: WatchlistItem, continueItems: ContinueWatchingItem[]
     ctaLabel,
     ctaHref,
     priorityScore,
-  };
-}
-
-function buildResumeInsight(item: ContinueWatchingItem): ResumeInsight {
-  const tracker = getEpisodeTrackerEntry(item.movieSlug);
-  const hasNewEpisode = Boolean(tracker?.hasNewEpisode);
-  const latestEpisodeLabel = tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : "";
-
-  return {
-    continueItem: item,
-    hasNewEpisode,
-    latestEpisodeLabel,
-    latestActivityLabel: formatRelativeDate(new Date(item.updatedAt).toISOString()),
-    ctaLabel: hasNewEpisode ? "Xem tập mới" : isContinueCompleted(item) ? "Xem lại" : "Xem tiếp",
-    ctaHref: buildResumePlayerLink(item),
-    priorityScore: (hasNewEpisode ? 300 : 0) + 220,
   };
 }
 
@@ -300,11 +274,6 @@ export function WatchlistPage() {
     [allUniqueItems, continueItems]
   );
 
-  const allInsights = useMemo(
-    () => allUniqueItems.map((item) => buildInsight(item, continueItems)),
-    [allUniqueItems, continueItems]
-  );
-
   const activeItems = useMemo(
     () => (activeWatchlist ? itemsByList[activeWatchlist.id] || [] : []),
     [activeWatchlist, itemsByList]
@@ -345,41 +314,6 @@ export function WatchlistPage() {
 
     return next;
   }, [collectionInsights, workspaceSearch, workspaceSort]);
-
-  const nextUpInsights = useMemo(
-    () =>
-      [...allInsights]
-        .filter((entry) => entry.hasNewEpisode || Boolean(entry.continueItem))
-        .sort((left, right) => right.priorityScore - left.priorityScore)
-        .slice(0, isAndroidCompact ? 3 : 4),
-    [allInsights, isAndroidCompact]
-  );
-
-  const resumeFallbackInsights = useMemo(() => {
-    const watchlistSlugs = new Set(allUniqueItems.map((item) => item.movie_slug));
-    return continueItems
-      .filter((item) => !watchlistSlugs.has(item.movieSlug))
-      .map((item) => buildResumeInsight(item))
-      .sort((left, right) => right.priorityScore - left.priorityScore)
-      .slice(0, isAndroidCompact ? 3 : 4);
-  }, [allUniqueItems, continueItems, isAndroidCompact]);
-
-  const needsAttentionInsights = useMemo(
-    () =>
-      [...allInsights]
-        .filter((entry) => entry.hasNewEpisode)
-        .sort((left, right) => right.priorityScore - left.priorityScore)
-        .slice(0, isAndroidCompact ? 2 : 3),
-    [allInsights, isAndroidCompact]
-  );
-
-  const recentlySavedInsights = useMemo(
-    () =>
-      [...allInsights]
-        .sort((left, right) => (right.item.saved_at || right.item.added_at || "").localeCompare(left.item.saved_at || left.item.added_at || ""))
-        .slice(0, isAndroidCompact ? 2 : 3),
-    [allInsights, isAndroidCompact]
-  );
 
   const onCreateWatchlist = async (template?: WatchlistTemplate) => {
     const finalName = clampValue(template?.name || createName);
@@ -533,9 +467,6 @@ export function WatchlistPage() {
   }
 
   if (isAndroidCompact) {
-    const androidNextUpItems = nextUpInsights.length > 0 ? nextUpInsights : [];
-    const androidResumeItems = androidNextUpItems.length > 0 ? [] : resumeFallbackInsights;
-
     return (
       <section className="mx-auto w-full max-w-3xl space-y-3 px-3 py-3">
         <div className={`cp-reveal overflow-hidden p-4 ${UI_CLASSNAMES.sectionPanel}`}>
@@ -585,71 +516,6 @@ export function WatchlistPage() {
             {statusBanner.text}
           </div>
         )}
-
-        <div className={`cp-reveal overflow-hidden p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "30ms" }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="cp-eyebrow">Next Up</p>
-              <h2 className="cp-title-section mt-1">Nên xem tiếp</h2>
-            </div>
-            <span className="cp-chip">{androidNextUpItems.length || androidResumeItems.length}</span>
-          </div>
-          <div className="mt-3 space-y-2">
-            {androidNextUpItems.length > 0 ? (
-              androidNextUpItems.map((entry) => (
-                <Link
-                  key={`android-next-up-${entry.item.movie_slug}`}
-                  to={entry.ctaHref}
-                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5"
-                >
-                  <div className="h-16 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-900">
-                    {entry.item.poster_url || entry.item.thumb_url ? (
-                      <img src={entry.item.poster_url || entry.item.thumb_url} alt={decodeUnicode(entry.item.movie_name)} className="h-full w-full object-cover" loading="lazy" />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-1 text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
-                    <p className="mt-1 truncate text-xs text-slate-400">
-                      {entry.hasNewEpisode && entry.latestEpisodeLabel
-                        ? `Có ${entry.latestEpisodeLabel} mới`
-                        : entry.continueItem
-                          ? formatResumeLabel(entry.continueItem)
-                          : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
-                    </p>
-                  </div>
-                  <span className="cp-btn cp-btn-primary shrink-0 px-3 py-2 text-xs">{entry.ctaLabel}</span>
-                </Link>
-              ))
-            ) : androidResumeItems.length > 0 ? (
-              androidResumeItems.map((entry) => (
-                <Link
-                  key={`android-resume-${entry.continueItem.movieSlug}`}
-                  to={entry.ctaHref}
-                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5"
-                >
-                  <div className="h-16 w-11 shrink-0 overflow-hidden rounded-xl bg-slate-900">
-                    {entry.continueItem.posterUrl ? (
-                      <img src={entry.continueItem.posterUrl} alt={decodeUnicode(entry.continueItem.movieName)} className="h-full w-full object-cover" loading="lazy" />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-1 text-sm font-semibold text-white">{decodeUnicode(entry.continueItem.movieName)}</p>
-                    <p className="mt-1 truncate text-xs text-slate-400">
-                      {entry.hasNewEpisode && entry.latestEpisodeLabel
-                        ? `Có ${entry.latestEpisodeLabel} mới`
-                        : `${formatEpisodeLabel(entry.continueItem.episodeName)} · ${formatResumeLabel(entry.continueItem)}`}
-                    </p>
-                  </div>
-                  <span className="cp-btn cp-btn-primary shrink-0 px-3 py-2 text-xs">{entry.ctaLabel}</span>
-                </Link>
-              ))
-            ) : (
-              <p className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
-                Chưa có phim nào đủ tín hiệu để ưu tiên ngay.
-              </p>
-            )}
-          </div>
-        </div>
 
         {createCollectionOpen && (
           <div className={`cp-reveal p-4 ${UI_CLASSNAMES.sectionPanel}`} style={{ animationDelay: "45ms" }}>
@@ -869,6 +735,13 @@ export function WatchlistPage() {
             <span className="cp-chip">{totalItems} phim đã lưu</span>
             <span className="cp-chip">{totalContinueMovies} phim đang xem</span>
             <span className="cp-chip">{totalNewEpisodes} phim có tập mới</span>
+            <button
+              type="button"
+              onClick={() => setCreateCollectionOpen((prev) => !prev)}
+              className="cp-btn cp-btn-primary text-xs"
+            >
+              {createCollectionOpen ? "Ẩn tạo danh sách" : "Tạo danh sách"}
+            </button>
           </div>
         </div>
       </div>
@@ -885,104 +758,9 @@ export function WatchlistPage() {
         </div>
       )}
 
-      <div className={`cp-reveal overflow-hidden p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <p className="cp-eyebrow">Next Up</p>
-            <h2 className="cp-title-section !text-xl">Mở trang là thấy ngay phim nên xem tiếp</h2>
-            <p className="cp-subtitle mt-2">
-              Tín hiệu từ tiến trình xem, tập mới và phim mới lưu được gom lại để bạn quyết định ngay mà không phải lướt từng list.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {activeWatchlist && (
-              <button type="button" onClick={() => void onShareWatchlist(activeWatchlist)} className="cp-btn cp-btn-ghost text-xs">
-                Chia sẻ danh sách đang chọn
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCreateCollectionOpen((prev) => !prev)}
-              className="cp-btn cp-btn-primary text-xs"
-            >
-              {createCollectionOpen ? "Ẩn tạo danh sách" : "Tạo danh sách"}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
-          <article className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nên mở ngay</p>
-                <p className="mt-1 text-base font-semibold text-white">Next up cho toàn bộ watchlist</p>
-              </div>
-              <span className="cp-chip">{nextUpInsights.length || resumeFallbackInsights.length}</span>
-            </div>
-            <div className="mt-4 space-y-3">
-              {nextUpInsights.length > 0 ? (
-                nextUpInsights.map((entry) => (
-                  <div key={`next-up-${entry.item.movie_slug}`} className="rounded-[1rem] border border-white/10 bg-black/20 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
-                        <p className="mt-1 text-xs text-slate-400">
-                          {entry.hasNewEpisode && entry.latestEpisodeLabel
-                            ? `Có ${entry.latestEpisodeLabel} mới`
-                            : entry.continueItem
-                              ? formatResumeLabel(entry.continueItem)
-                              : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                          <span className="cp-chip">{entry.continueItem ? "Đang xem dở" : "Sẵn sàng mở"}</span>
-                          {entry.item.note ? <span className="cp-chip">Note: {entry.item.note}</span> : null}
-                        </div>
-                      </div>
-                      <Link to={entry.ctaHref} className="cp-btn cp-btn-primary shrink-0 text-xs">
-                        {entry.ctaLabel}
-                      </Link>
-                    </div>
-                  </div>
-                ))
-              ) : resumeFallbackInsights.length > 0 ? (
-                resumeFallbackInsights.map((entry) => (
-                  <div
-                    key={`next-up-resume-${entry.continueItem.movieSlug}`}
-                    className="rounded-[1rem] border border-white/10 bg-black/20 p-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">{decodeUnicode(entry.continueItem.movieName)}</p>
-                        <p className="mt-1 text-xs text-slate-400">
-                          {entry.hasNewEpisode && entry.latestEpisodeLabel
-                            ? `Có ${entry.latestEpisodeLabel} mới`
-                            : `${formatEpisodeLabel(entry.continueItem.episodeName)} • ${formatResumeLabel(entry.continueItem)}`}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                          <span className="cp-chip">Đang xem dở</span>
-                          <span className="cp-chip">Lần chạm gần nhất {entry.latestActivityLabel}</span>
-                        </div>
-                      </div>
-                      <Link to={entry.ctaHref} className="cp-btn cp-btn-primary shrink-0 text-xs">
-                        {entry.ctaLabel}
-                      </Link>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-slate-400">Chưa có phim nào đủ tín hiệu để ưu tiên ngay.</p>
-              )}
-            </div>
-          </article>
-
-          <div className="grid gap-3">
-            <InsightCluster title="Cần bắt kịp" entries={needsAttentionInsights} empty="Chưa có phim nào cần bắt kịp tập mới." />
-            <InsightCluster title="Mới thêm gần đây" entries={recentlySavedInsights} empty="Chưa có phim mới được lưu gần đây." />
-          </div>
-        </div>
-
-        {createCollectionOpen && (
-          <div className="mt-4 rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-4">
+      {createCollectionOpen && (
+        <div className={`cp-reveal overflow-hidden p-4 sm:p-5 ${UI_CLASSNAMES.sectionPanel}`}>
+          <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.03] p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-white">Tạo danh sách mới</p>
@@ -1063,8 +841,8 @@ export function WatchlistPage() {
               </div>
             </div>
           </div>
+        </div>
         )}
-      </div>
 
       <div className={`grid gap-5 ${isAndroidCompact ? "" : "xl:grid-cols-[300px_minmax(0,1fr)]"}`}>
         <aside className="space-y-5">
@@ -1304,45 +1082,4 @@ export function WatchlistPage() {
 
 function clampValue(value: string): string {
   return value.trim();
-}
-
-function InsightCluster({
-  title,
-  entries,
-  empty,
-}: {
-  title: string;
-  entries: CollectionInsight[];
-  empty: string;
-}) {
-  return (
-    <article className="rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{title}</p>
-      <div className="mt-3 space-y-2">
-        {entries.length === 0 ? (
-          <p className="text-xs text-slate-500">{empty}</p>
-        ) : (
-          entries.map((entry) => (
-            <div key={`${title}-${entry.item.movie_slug}`} className="rounded-[1rem] border border-white/8 bg-black/20 p-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white">{decodeUnicode(entry.item.movie_name)}</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {entry.hasNewEpisode && entry.latestEpisodeLabel
-                      ? `Tập mới ${entry.latestEpisodeLabel}`
-                      : entry.continueItem
-                        ? isContinueCompleted(entry.continueItem)
-                          ? "Hoàn thành"
-                          : `Resume tại ${Math.floor(Math.max(entry.continueItem.resumeTime ?? entry.continueItem.currentTime, 0))} giây`
-                        : `Lưu ${formatRelativeDate(entry.item.saved_at || entry.item.added_at)}`}
-                  </p>
-                </div>
-                <span className="cp-chip text-[11px]">{entry.ctaLabel}</span>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </article>
-  );
 }

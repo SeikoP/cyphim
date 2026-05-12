@@ -196,7 +196,7 @@ describe("WatchlistPage hub", () => {
     ];
   });
 
-  it("renders next up first plus an active collection workspace", async () => {
+  it("renders an active collection workspace without the next up section", async () => {
     render(
       <MemoryRouter initialEntries={["/danh-sach-xem?list=weekend"]}>
         <Routes>
@@ -206,20 +206,21 @@ describe("WatchlistPage hub", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Mở trang là thấy ngay phim nên xem tiếp")).toBeTruthy();
+      expect(screen.getByText("Collection Workspace")).toBeTruthy();
     });
 
-    expect(screen.getByText("Next up cho toàn bộ watchlist")).toBeTruthy();
+    expect(screen.queryByText("Mở trang là thấy ngay phim nên xem tiếp")).toBeNull();
+    expect(screen.queryByText("Next Up")).toBeNull();
+    expect(screen.queryByText("Next up cho toàn bộ watchlist")).toBeNull();
     expect(screen.getByText("Collections")).toBeTruthy();
     expect(screen.getAllByText("Xem cuối tuần").length).toBeGreaterThan(0);
-    expect(screen.getByText("Collection Workspace")).toBeTruthy();
-    expect(screen.getAllByText("Movie Two").length).toBeGreaterThan(0);
-    expect(screen.getByText("Movie One")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByText("Movie Two").length).toBeGreaterThan(0);
+    });
     expect(screen.queryByPlaceholderText("Tên danh sách")).toBeNull();
     expect(screen.queryByRole("button", { name: "List" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Grid" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Sắp xếp danh sách" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: /Movie Two/i }).length).toBeGreaterThan(0);
   });
 
   it("keeps create flow collapsed by default and expands on demand", async () => {
@@ -232,7 +233,7 @@ describe("WatchlistPage hub", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Mở trang là thấy ngay phim nên xem tiếp")).toBeTruthy();
+      expect(screen.getByText("Collection Workspace")).toBeTruthy();
     });
     await waitFor(() => {
       expect(screen.queryByText("Đang tải workspace...")).toBeNull();
@@ -265,7 +266,7 @@ describe("WatchlistPage hub", () => {
     expect(screen.getByRole("button", { name: "Clear selection" })).toBeTruthy();
   });
 
-  it("uses continue watching as a real next up fallback when watchlists are empty", async () => {
+  it("does not render continue watching as a next up fallback when watchlists are empty", async () => {
     state.watchlists = [];
     state.items = [];
     state.continueItems = [
@@ -290,10 +291,11 @@ describe("WatchlistPage hub", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByText("Movie Two").length).toBeGreaterThan(0);
+      expect(screen.getByText("Collections")).toBeTruthy();
     });
 
-    expect(screen.getByRole("link", { name: "Xem tập mới" })).toBeTruthy();
+    expect(screen.queryByText("Next Up")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Xem tập mới" })).toBeNull();
     expect(screen.queryByText("Chưa có phim nào đủ tín hiệu để ưu tiên ngay.")).toBeNull();
   });
 
@@ -309,9 +311,11 @@ describe("WatchlistPage hub", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Nên xem tiếp")).toBeTruthy();
+      expect(screen.getByText("Chọn list")).toBeTruthy();
     });
 
+    expect(screen.queryByText("Next Up")).toBeNull();
+    expect(screen.queryByText("Nên xem tiếp")).toBeNull();
     expect(screen.getByText("Chọn list")).toBeTruthy();
     expect(screen.getAllByText("Movie Two").length).toBeGreaterThan(0);
     expect(screen.queryByText("Collection Workspace")).toBeNull();

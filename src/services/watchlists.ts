@@ -276,6 +276,22 @@ function getNextItemSortOrder(items: WatchlistItem[], watchlistId: string): numb
   ) + 1;
 }
 
+function buildDefaultFavoriteItems(watchlistId: string, existingItems: WatchlistItem[]): WatchlistItem[] {
+  const activeDefaultSlugs = new Set(
+    existingItems
+      .filter((item) => item.watchlist_id === watchlistId && !isDeleted(item))
+      .map((item) => item.movie_slug)
+  );
+  const firstSortOrder = getNextItemSortOrder(existingItems, watchlistId);
+  return getFavorites()
+    .filter((movie) => movie.slug && !activeDefaultSlugs.has(movie.slug))
+    .map((movie, index) =>
+      createLocalWatchlistItem(watchlistId, movie, {
+        sort_order: firstSortOrder + index,
+      })
+    );
+}
+
 function ensureDefaultWatchlist(state: LocalWatchlistState): LocalWatchlistState {
   const existing = state.watchlists.find((w) => w.name.toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase());
   if (existing) {
@@ -283,31 +299,30 @@ function ensureDefaultWatchlist(state: LocalWatchlistState): LocalWatchlistState
       watchlists: sortWatchlists(state.watchlists.map((watchlist, index) => normalizeWatchlist(watchlist, index))),
       items: sortWatchlistItems(state.items.map((item, index) => normalizeWatchlistItem(item, index))),
     };
-    return normalizedState;
+    const defaultWatchlist = normalizedState.watchlists.find((w) => w.name.toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase());
+    const missingFavoriteItems = defaultWatchlist
+      ? buildDefaultFavoriteItems(defaultWatchlist.id, normalizedState.items)
+      : [];
+    if (missingFavoriteItems.length === 0) {
+      return normalizedState;
+    }
+    const nextState = {
+      watchlists: normalizedState.watchlists,
+      items: sortWatchlistItems([
+        ...normalizedState.items.filter(
+          (item) =>
+            item.watchlist_id !== defaultWatchlist?.id ||
+            !missingFavoriteItems.some((favoriteItem) => favoriteItem.movie_slug === item.movie_slug && isDeleted(item))
+        ),
+        ...missingFavoriteItems,
+      ]),
+    };
+    writeLocalState(nextState);
+    return nextState;
   }
 
   const defaultWatchlist = getDefaultWatchlistRecord();
-  const timestamp = nowIso();
-  const favoriteItems = getFavorites()
-    .filter((movie) => movie.slug)
-    .map((movie, index) =>
-      normalizeWatchlistItem({
-        id: `local-item-${defaultWatchlist.id}-${movie.slug}`,
-        watchlist_id: defaultWatchlist.id,
-        movie_slug: movie.slug,
-        movie_name: movie.name,
-        poster_url: movie.poster_url || movie.thumb_url || "",
-        thumb_url: movie.thumb_url || movie.poster_url || "",
-        origin_name: movie.origin_name || movie.original_name || "",
-        current_episode: movie.current_episode || "",
-        episode_current: movie.episode_current || "",
-        year: movie.year,
-        added_at: timestamp,
-        saved_at: timestamp,
-        updated_at: timestamp,
-        sort_order: index + 1,
-      }, index)
-    );
+  const favoriteItems = buildDefaultFavoriteItems(defaultWatchlist.id, []);
 
   const nextState = {
     watchlists: sortWatchlists([defaultWatchlist, ...state.watchlists]),

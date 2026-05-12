@@ -44,6 +44,20 @@ const state = vi.hoisted(() => ({
       createdAt: 400,
       read: false,
     },
+    {
+      id: "episode-3",
+      type: "episode",
+      title: "Có tập mới",
+      message: "Không còn trong yêu thích",
+      movieSlug: "movie-not-favorite",
+      episodeName: "Tập 9",
+      movieName: "Movie Not Favorite",
+      posterUrl: "",
+      actionHref: "/phim/movie-not-favorite",
+      contextLabel: "Theo dõi phim bộ",
+      createdAt: 600,
+      read: false,
+    },
   ],
   favorites: [
     {
@@ -138,13 +152,18 @@ describe("Header notifications", () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByLabelText("Mở thông báo và tiến trình tải"));
+    const notificationButton = screen.getByLabelText("Mở thông báo và tiến trình tải");
+    expect(notificationButton.textContent).toContain("1");
+
+    fireEvent.click(notificationButton);
 
     expect(screen.getAllByText("movie fallback slug").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Tin mới").length).toBeGreaterThan(0);
     expect(screen.queryByText("• Tin mới")).toBeNull();
     expect(screen.queryByText("Movie Completed")).toBeNull();
     expect(screen.queryByText("Đã hoàn thành nhưng vẫn báo mới")).toBeNull();
+    expect(screen.queryByText("Movie Not Favorite")).toBeNull();
+    expect(screen.queryByText("Không còn trong yêu thích")).toBeNull();
   });
 
   it("ignores malformed keyboard events without crashing route recovery", () => {

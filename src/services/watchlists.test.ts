@@ -17,6 +17,7 @@ const {
   const state = {
     cloudWatchlists: [] as Array<Record<string, unknown>>,
     cloudItems: [] as Array<Record<string, unknown>>,
+    favorites: [] as Movie[],
     failCreateWatchlist: false,
     failItemUpsert: false,
     nextWatchlistIndex: 1,
@@ -193,7 +194,7 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 vi.mock("./library", () => ({
-  getFavorites: () => [],
+  getFavorites: () => state.favorites,
   removeFavoriteBySlug: vi.fn(() => true),
 }));
 
@@ -228,6 +229,7 @@ describe("watchlists sync", () => {
     setActiveStorageUserId("user-1");
     state.cloudWatchlists = [];
     state.cloudItems = [];
+    state.favorites = [];
     state.failCreateWatchlist = false;
     state.failItemUpsert = false;
     state.nextWatchlistIndex = 1;
@@ -275,6 +277,39 @@ describe("watchlists sync", () => {
 
     const localDefault = getLocalWatchlistsState().watchlists.find((item) => item.name === "Yêu thích");
     expect(localDefault?.id).toBe(cloudDefault?.id);
+  });
+
+  it("backfills the default favorites watchlist from local favorites when it already exists", () => {
+    state.favorites = [MOVIE];
+    localStorage.setItem(getScopedStorageKey(WATCHLISTS_KEY), JSON.stringify([
+      {
+        id: "local-favorites-existing",
+        name: "Yêu thích",
+        description: "Danh sách yêu thích mặc định",
+        is_private: false,
+        icon: "❤",
+        accent: "rose",
+        sort_order: -1000,
+        list_type: "system",
+        created_at: "2026-04-28T09:00:00.000Z",
+        updated_at: "2026-04-28T09:00:00.000Z",
+      },
+    ]));
+    localStorage.setItem(getScopedStorageKey(WATCHLIST_ITEMS_KEY), JSON.stringify([]));
+
+    const localState = getLocalWatchlistsState();
+
+    expect(localState.items).toEqual([
+      expect.objectContaining({
+        watchlist_id: "local-favorites-existing",
+        movie_slug: MOVIE.slug,
+        movie_name: MOVIE.name,
+        poster_url: "poster.jpg",
+        thumb_url: "thumb.jpg",
+        current_episode: "Tập 47",
+        episode_current: "47/47",
+      }),
+    ]);
   });
 
   it("keeps a remapped pending item and reports the cloud detail when item sync fails", async () => {

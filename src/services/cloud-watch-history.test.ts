@@ -39,6 +39,21 @@ const {
   });
 
   const fromSpy = vi.fn((table: string) => {
+    const createWatchHistorySelectChain = () => ({
+      eq: vi.fn(() => ({
+        order: vi.fn(() => ({
+          limit: vi.fn(async (count: number) => ({
+            data: state.selectError ? null : state.cloudItems.slice(0, count),
+            error: state.selectError,
+          })),
+          range: vi.fn(async (from: number, to: number) => ({
+            data: state.selectError ? null : state.cloudItems.slice(from, to + 1),
+            error: state.selectError,
+          })),
+        })),
+      })),
+    });
+
     if (table !== "watch_history") {
       return {
         upsert: vi.fn(async () => ({ error: null })),
@@ -69,13 +84,7 @@ const {
 
     return {
       upsert: upsertSpy,
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          order: vi.fn(() => ({
-            limit: vi.fn(async () => ({ data: state.selectError ? null : state.cloudItems, error: state.selectError })),
-          })),
-        })),
-      })),
+      select: vi.fn(createWatchHistorySelectChain),
       delete: vi.fn(() => deleteChain),
     };
   });
@@ -285,6 +294,33 @@ describe("cloud watch history sync", () => {
         updatedAt: Date.parse("2026-04-28T10:01:00.000Z"),
       }),
     ]);
+  });
+
+  it("pulls every active cloud history page instead of stopping at the first 50 rows", async () => {
+    state.cloudItems = Array.from({ length: 65 }, (_, index) => ({
+      movie_slug: `movie-${index + 1}`,
+      movie_name: `Movie ${index + 1}`,
+      poster_url: `poster-${index + 1}.jpg`,
+      episode_name: "Tập 1",
+      episode_slug: "tap-1",
+      episode_key: "tap-1",
+      current_time_seconds: 120 + index,
+      resume_time_seconds: 120 + index,
+      duration_seconds: 1800,
+      progress_version: index + 1,
+      updated_at: "2026-04-28T10:00:00.000Z",
+      last_checkpoint_at: "2026-04-28T10:01:00.000Z",
+    }));
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ movieSlug: "movie-1" }),
+        expect.objectContaining({ movieSlug: "movie-65" }),
+      ]),
+    );
+    expect(setContinueWatchingSpy.mock.calls[0][0]).toHaveLength(65);
   });
 
   it("upserts watch history directly to cloud without creating local pending ops", async () => {
@@ -652,6 +688,57 @@ describe("cloud watch history sync", () => {
         qualityWatched: "1080p",
       }),
     ]);
+  });
+
+  it("repairs sparse cloud history rows when local cache has the missing duration", async () => {
+    state.localItems = [
+      {
+        movieSlug: "movie-repair",
+        movieName: "Movie Repair",
+        posterUrl: "poster-local.jpg",
+        thumbUrl: "thumb-local.jpg",
+        episodeName: "Tập 7",
+        episodeSlug: "tap-7",
+        currentTime: 420,
+        resumeTime: 420,
+        duration: 1800,
+        progressSource: "native",
+        updatedAt: Date.parse("2026-04-28T09:59:00.000Z"),
+      },
+    ];
+    state.cloudItems = [
+      {
+        movie_slug: "movie-repair",
+        movie_name: "Movie Repair",
+        poster_url: "",
+        thumb_url: "",
+        episode_name: "Tập 7",
+        episode_slug: "tap-7",
+        episode_key: "tap-7",
+        current_time_seconds: 780,
+        resume_time_seconds: 780,
+        duration_seconds: 0,
+        progress_source: "native",
+        last_checkpoint_at: "2026-04-28T10:00:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-repair",
+        currentTime: 780,
+        resumeTime: 780,
+        duration: 1800,
+      }),
+    ]);
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    const repairPayload = upsertSpy.mock.calls[0][0] as Record<string, unknown>;
+    expect(repairPayload.movie_slug).toBe("movie-repair");
+    expect(repairPayload.current_time_seconds).toBe(780);
+    expect(repairPayload.resume_time_seconds).toBe(780);
+    expect(repairPayload.duration_seconds).toBe(1800);
   });
 
   it("does not let a lower local checkpoint overwrite a higher cloud checkpoint for the same episode", async () => {
