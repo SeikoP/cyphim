@@ -168,6 +168,7 @@ export function MovieDetailPage() {
   const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
   const [episodeActionBusyKey, setEpisodeActionBusyKey] = useState("");
   const [translatedDescription, setTranslatedDescription] = useState("");
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
@@ -361,6 +362,8 @@ export function MovieDetailPage() {
   );
   const originTitle = decodeUnicode(movie?.origin_name || movie?.original_name || "");
   const movieDescription = translatedDescription || normalizeDescription(movie?.content || "");
+  const shouldCollapseDescription = movieDescription.length > 280;
+  const showCollapsedDescription = shouldCollapseDescription && !descriptionExpanded;
   const showTranslationBadge = Boolean(translatedDescription);
   const currentMovieSlug = detail?.movie?.slug || "";
   const heroBackdrop = movie?.thumb_url || poster;
@@ -386,6 +389,10 @@ export function MovieDetailPage() {
       }),
     [movie?.name, originTitle, actorList]
   );
+
+  useEffect(() => {
+    setDescriptionExpanded(false);
+  }, [currentMovieSlug, translatedDescription]);
 
   useEffect(() => {
     if (!detail) return;
@@ -1028,9 +1035,13 @@ export function MovieDetailPage() {
                 Xem ngay {formatEpisodeLabel(firstPlayableEpisodeTarget.episode.name || "Tập đầu")}
               </Link>
             )}
-            <a href="#danh-sach-tap" className="cp-btn cp-detail-btn-outline w-full justify-center">
+            <button
+              type="button"
+              onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="cp-btn cp-detail-btn-outline w-full justify-center"
+            >
               Chọn tập để xem
-            </a>
+            </button>
             <button
               type="button"
               aria-pressed={favorite}
@@ -1070,11 +1081,6 @@ export function MovieDetailPage() {
               <p className="cp-eyebrow">Hồ sơ phim</p>
               <h1 className="cp-title-page mt-2">{decodeUnicode(movie.name || movie.origin_name || movie.original_name || slug)}</h1>
             </div>
-            {!isAndroidCompact && poster && (
-              <div className="cp-detail-profile-poster">
-                <img src={poster} alt="" loading="lazy" />
-              </div>
-            )}
           </div>
 
           {originTitle && <p className="cp-subtitle mt-1">{originTitle}</p>}
@@ -1106,16 +1112,29 @@ export function MovieDetailPage() {
               >
                 Xem ngay
               </Link>
-              <a href="#danh-sach-tap" className="cp-btn cp-detail-btn-outline text-sm">
+              <button
+                type="button"
+                onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                className="cp-btn cp-detail-btn-outline text-sm"
+              >
                 Danh sách tập
-              </a>
+              </button>
             </div>
           )}
           <div className={`mt-6 grid gap-5 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]"}`}>
             <div>
-              <p className="whitespace-pre-line text-sm leading-7 text-slate-300">
+              <p className={`cp-detail-description whitespace-pre-line text-sm leading-7 text-slate-300 ${showCollapsedDescription ? "cp-detail-description--collapsed" : ""}`}>
                 {movieDescription || "Đang cập nhật mô tả"}
               </p>
+              {shouldCollapseDescription && (
+                <button
+                  type="button"
+                  onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+                  className="cp-detail-description-toggle"
+                >
+                  {descriptionExpanded ? "Thu gọn" : "Xem thêm"}
+                </button>
+              )}
               {isTranslatingDescription && (
                 <p className="mt-2 text-xs text-amber-300">Đang dịch mô tả sang tiếng Việt...</p>
               )}
@@ -1173,29 +1192,6 @@ export function MovieDetailPage() {
 
             {!isAndroidCompact && (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex gap-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
-                  <div className="cp-detail-sidebar-thumb animate-shimmer" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Theo dõi</p>
-                    <p className="mt-2 text-lg font-semibold text-white">
-                      {tracker?.lastSeenEpisode ? formatEpisodeLabel(tracker.lastSeenEpisode) : "Chưa xem"}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">Tập gần nhất bạn đã mở trong ứng dụng.</p>
-                  </div>
-                </div>
-                <div className="flex gap-3 rounded-[1.2rem] border border-white/10 bg-white/[0.04] p-4">
-                  <div className="cp-detail-sidebar-thumb animate-shimmer" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Cập nhật</p>
-                    <p className="mt-2 text-lg font-semibold text-white">
-                      {tracker?.lastKnownEpisode ? formatEpisodeLabel(tracker.lastKnownEpisode) : formatEpisodeLabel(movie.current_episode || "Đang cập nhật")}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">Snapshot tập mới nhất mà app đang biết.</p>
-                  </div>
-                </div>
-              </div>
-
               <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-4">
                 <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Diễn viên nổi bật</p>
                 <div className="mt-3 flex gap-3 overflow-x-auto pb-1">

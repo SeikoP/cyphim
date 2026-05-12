@@ -45,7 +45,6 @@ export function DesktopPlayerHeader({
           <div>
             <p className="cp-eyebrow">Player</p>
             <h1 className="cp-title-page mt-2">Đang xem: {formatEpisodeLabel(episodeName)}</h1>
-            <p className="cp-subtitle mt-2">Player dark-only, runtime playback thống nhất cho desktop lẫn Android compact.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
