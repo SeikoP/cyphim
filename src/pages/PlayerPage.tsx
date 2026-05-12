@@ -217,7 +217,7 @@ export function PlayerPage() {
       )
     : "media";
   const canDownloadCurrentEpisode = offlineDownloadAvailable && Boolean(currentDownloadSourceUrl) && movieSlug !== "unknown";
-  const currentDownloadId = `${movieSlug}_${formattedEpisodeName}`;
+  const currentDownloadId = `${movieSlug}_${episodeSlug || formattedEpisodeName}`;
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
   const canOpenCurrentOfflineItem = currentOfflineItem ? canOpenOfflineItemExternally(currentOfflineItem) : false;
   const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);

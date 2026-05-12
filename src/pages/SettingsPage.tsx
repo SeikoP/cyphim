@@ -905,9 +905,6 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
           <p className="mt-3 text-sm text-slate-400">
             OPhim API: <span className="text-slate-200">{runtimeStatus.config.ophimBaseUrl}</span>
           </p>
-          <p className="mt-2 text-sm text-slate-400">
-            Offline Resolver: <span className="text-slate-200">{runtimeStatus.config.offlineResolverUrl || "Chưa cấu hình"}</span>
-          </p>
           {runtimeStatus.issues.length > 0 ? (
             <div className="mt-3 space-y-2">
               {runtimeStatus.issues.map((issue) => (

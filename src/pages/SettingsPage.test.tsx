@@ -55,7 +55,6 @@ vi.mock("../runtime/status/runtime-status", () => ({
       tmdbEnabled: true,
       offlineDownloadProvider: "android-native",
       ophimBaseUrl: "https://ophim.test",
-      offlineResolverUrl: "",
     },
     capabilities: {
       offlineDownload: true,

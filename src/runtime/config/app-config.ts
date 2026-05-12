@@ -2,7 +2,7 @@ import { getMissingEnvKeys, getOptionalEnv, REQUIRED_APP_ENV_KEYS } from "../../
 
 export type AppRuntimeMode = "tauri" | "web";
 export type AppRuntimeDevice = "desktop" | "android" | "ios" | "web";
-export type OfflineDownloadProviderMode = "desktop-local" | "android-native" | "server-assisted" | "unavailable";
+export type OfflineDownloadProviderMode = "desktop-local" | "android-native" | "unavailable";
 export type AppRuntimeUiProfile = "default" | "android-compact";
 
 export interface AppRuntimeConfig {
@@ -14,7 +14,6 @@ export interface AppRuntimeConfig {
   cloudEnabled: boolean;
   tmdbEnabled: boolean;
   ophimBaseUrl: string;
-  offlineResolverUrl: string | null;
   offlineDownloadProvider: OfflineDownloadProviderMode;
   deferredServices: boolean;
   reducedMotionAndroid: boolean;
@@ -40,14 +39,11 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
   const mode = detectRuntimeMode();
   const device = detectRuntimeDevice(mode);
   const uiProfile: AppRuntimeUiProfile = device === "android" ? "android-compact" : "default";
-  const offlineResolverUrl = getOptionalEnv("VITE_OFFLINE_RESOLVER_URL") || null;
   const offlineDownloadProvider: OfflineDownloadProviderMode =
     device === "desktop"
       ? "desktop-local"
       : device === "android"
         ? "android-native"
-      : offlineResolverUrl
-        ? "server-assisted"
         : "unavailable";
 
   return {
@@ -59,7 +55,6 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     cloudEnabled: missingEnvKeys.length === 0,
     tmdbEnabled: Boolean(getOptionalEnv("VITE_TMDB_TOKEN")),
     ophimBaseUrl: (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, ""),
-    offlineResolverUrl,
     offlineDownloadProvider,
     deferredServices: device === "android",
     reducedMotionAndroid: device === "android",

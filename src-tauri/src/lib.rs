@@ -292,6 +292,42 @@ fn resolve_download_output_dir(app: &tauri::AppHandle) -> Result<PathBuf, String
     offline_root_dir(app)
 }
 
+fn offline_allowed_roots(app: &tauri::AppHandle) -> Result<Vec<PathBuf>, String> {
+    let mut allowed_roots = vec![offline_root_dir(app)?];
+    if cfg!(target_os = "android") {
+        if let Ok(download_root) = android_public_download_root_dir(app) {
+            allowed_roots.push(download_root);
+        }
+    }
+    Ok(allowed_roots)
+}
+
+fn resolve_existing_offline_path(app: &tauri::AppHandle, path: &str) -> Result<Option<PathBuf>, String> {
+    let trimmed_path = path.trim();
+    if trimmed_path.is_empty() {
+        return Err("Đường dẫn offline không hợp lệ.".to_string());
+    }
+
+    let target = PathBuf::from(trimmed_path);
+    if !target.exists() {
+        return Ok(None);
+    }
+
+    let canonical_target = target
+        .canonicalize()
+        .map_err(|e| format!("Không truy cập được file offline: {e}"))?;
+    let is_allowed = offline_allowed_roots(app)?.iter().any(|root| {
+        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        canonical_target.starts_with(&canonical_root)
+    });
+
+    if !is_allowed {
+        return Err("Chỉ được truy cập file trong thư mục offline của CyPhim.".to_string());
+    }
+
+    Ok(Some(canonical_target))
+}
+
 fn ensure_unique_output_path(path: PathBuf) -> PathBuf {
     if !path.exists() {
         return path;
@@ -2107,29 +2143,9 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
         return Err("Đường dẫn tải offline không hợp lệ.".to_string());
     }
 
-    let mut allowed_roots = vec![offline_root_dir(&app)?];
-    if cfg!(target_os = "android") {
-        if let Ok(download_root) = android_public_download_root_dir(&app) {
-            allowed_roots.push(download_root);
-        }
-    }
-
-    let target = PathBuf::from(trimmed_path);
-    if !target.exists() {
+    let Some(canonical_target) = resolve_existing_offline_path(&app, trimmed_path)? else {
         return Ok(());
-    }
-
-    let canonical_target = target
-        .canonicalize()
-        .map_err(|e| format!("Không truy cập được file đã tải: {e}"))?;
-    let is_allowed = allowed_roots.iter().any(|root| {
-        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
-        canonical_target.starts_with(&canonical_root)
-    });
-
-    if !is_allowed {
-        return Err("Chỉ được xóa file trong thư mục offline của CyPhim.".to_string());
-    }
+    };
 
     let hls_parent_dir = canonical_target
         .extension()
@@ -2154,16 +2170,15 @@ async fn delete_offline_download(app: tauri::AppHandle, path: String) -> Result<
 }
 
 #[tauri::command]
-async fn resolve_offline_playback_path(path: String) -> Result<String, String> {
+async fn resolve_offline_playback_path(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let trimmed_path = path.trim();
     if trimmed_path.is_empty() {
         return Err("Đường dẫn offline không hợp lệ.".to_string());
     }
 
-    let manifest_path = PathBuf::from(trimmed_path);
-    if !manifest_path.exists() {
+    let Some(manifest_path) = resolve_existing_offline_path(&app, trimmed_path)? else {
         return Ok(trimmed_path.to_string());
-    }
+    };
 
     Ok(resolve_preferred_offline_manifest_path(&manifest_path)
         .to_string_lossy()
@@ -2171,24 +2186,27 @@ async fn resolve_offline_playback_path(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn inspect_offline_media_kind(path: String) -> Result<String, String> {
+async fn inspect_offline_media_kind(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let trimmed_path = path.trim();
     if trimmed_path.is_empty() {
         return Err("Đường dẫn offline không hợp lệ.".to_string());
     }
 
-    let file_path = PathBuf::from(trimmed_path);
-    if !file_path.exists() {
+    let Some(file_path) = resolve_existing_offline_path(&app, trimmed_path)? else {
         return Err("Không tìm thấy file offline.".to_string());
-    }
+    };
 
     let lower = trimmed_path.to_ascii_lowercase();
     if lower.ends_with(".m3u8") {
         return Ok("hls".to_string());
     }
 
-    let bytes = fs::read(&file_path).map_err(|e| format!("Không đọc được file offline: {e}"))?;
-    if looks_like_transport_stream(&bytes[..bytes.len().min(564)]) {
+    let mut file = fs::File::open(&file_path).map_err(|e| format!("Không đọc được file offline: {e}"))?;
+    let mut header = [0_u8; 564];
+    let bytes_read = file
+        .read(&mut header)
+        .map_err(|e| format!("Không đọc được file offline: {e}"))?;
+    if looks_like_transport_stream(&header[..bytes_read]) {
         return Ok("mpegts".to_string());
     }
 
