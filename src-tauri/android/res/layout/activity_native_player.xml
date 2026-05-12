@@ -499,11 +499,13 @@
             android:fillViewport="false"
             android:overScrollMode="ifContentScrolls">
 
-            <LinearLayout
+            <GridLayout
                 android:id="@+id/nativePlayerEpisodeList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:alignmentMode="alignMargins"
+                android:columnCount="4"
+                android:useDefaultMargins="false" />
         </ScrollView>
     </LinearLayout>
 

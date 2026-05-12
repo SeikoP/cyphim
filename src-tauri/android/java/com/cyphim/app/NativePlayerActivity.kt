@@ -15,7 +15,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
+import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -36,6 +37,8 @@ import com.google.android.material.button.MaterialButton
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import org.json.JSONArray
+import org.json.JSONObject
 
 // TODO(architecture): Split player UI binding, gestures, and playback state out of this Activity.
 class NativePlayerActivity : AppCompatActivity() {
@@ -57,7 +60,7 @@ class NativePlayerActivity : AppCompatActivity() {
   private lateinit var moreButton: MaterialButton
   private lateinit var prevButton: MaterialButton
   private lateinit var nextButton: MaterialButton
-  private lateinit var episodeListView: LinearLayout
+  private lateinit var episodeListView: GridLayout
   private lateinit var playPauseButton: MaterialButton
   private lateinit var seekBackButton: MaterialButton
   private lateinit var seekForwardButton: MaterialButton
@@ -174,6 +177,7 @@ class NativePlayerActivity : AppCompatActivity() {
 
     bindViews()
     configureWindow()
+    configureOptionsPanelLayout()
     configureButtons()
     configureSeekBar()
     configureGestureLayer()
@@ -182,6 +186,9 @@ class NativePlayerActivity : AppCompatActivity() {
     updatePlaybackUi()
     renderControlsVisibility()
     scheduleControlsAutoHide()
+    if (intent.getBooleanExtra(EXTRA_DEBUG_OPEN_OPTIONS, false)) {
+      uiHandler.post { openOptionsSheet() }
+    }
   }
 
   override fun onResume() {
@@ -220,6 +227,8 @@ class NativePlayerActivity : AppCompatActivity() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     hideSystemBars()
+    configureOptionsPanelLayout()
+    configureEpisodeList()
     updateRotateButtonLabel()
     updatePlaybackUi()
   }
@@ -268,6 +277,28 @@ class NativePlayerActivity : AppCompatActivity() {
     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     applyAspectRatioMode()
     updateRotateButtonLabel()
+  }
+
+  private fun configureOptionsPanelLayout() {
+    val params = optionsSheet.layoutParams as? FrameLayout.LayoutParams ?: return
+    val isLandscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    if (isLandscapeNow) {
+      params.width = dp(360)
+      params.height = ViewGroup.LayoutParams.MATCH_PARENT
+      params.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+      params.setMargins(dp(8), dp(8), dp(8), dp(8))
+      episodeListView.columnCount = 3
+    } else {
+      params.width = ViewGroup.LayoutParams.MATCH_PARENT
+      params.height = (resources.displayMetrics.heightPixels * 0.62f).roundToInt()
+        .coerceAtLeast(dp(360))
+      params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+      params.setMargins(dp(8), dp(8), dp(8), dp(8))
+      episodeListView.columnCount = 4
+    }
+
+    optionsSheet.layoutParams = params
   }
 
   private fun configureButtons() {
@@ -413,41 +444,42 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     episodeListView.visibility = View.VISIBLE
+    configureOptionsPanelLayout()
     val currentIndex = launchPayload.currentEpisodeIndex
     episodes.forEachIndexed { index, episode ->
       val button = MaterialButton(this).apply {
-        layoutParams = LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-          bottomMargin = dp(6)
+        layoutParams = GridLayout.LayoutParams().apply {
+          width = 0
+          height = dp(40)
+          columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+          setMargins(dp(3), dp(3), dp(3), dp(3))
         }
+        minWidth = 0
+        minimumWidth = 0
         minHeight = dp(40)
         minimumHeight = dp(40)
         insetTop = 0
         insetBottom = 0
         iconPadding = 0
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        setPadding(dp(14), 0, dp(14), 0)
+        gravity = Gravity.CENTER
+        setPadding(dp(8), 0, dp(8), 0)
         setAllCaps(false)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
-        textSize = 13f
-        text = if (index == currentIndex) {
-          "Đang phát · ${episode.episodeName}"
-        } else {
-          episode.episodeName
-        }
+        textSize = 12f
+        text = episode.episodeName
         contentDescription = if (index == currentIndex) {
           "Tập đang phát ${episode.episodeName}"
         } else {
           "Mở ${episode.episodeName}"
         }
         setTextColor(getColor(android.R.color.white))
-        backgroundTintList = ColorStateList.valueOf(getColor(if (index == currentIndex) R.color.cp_player_accent_alt else android.R.color.transparent))
+        backgroundTintList = ColorStateList.valueOf(
+          getColor(if (index == currentIndex) R.color.cp_player_accent_alt else android.R.color.transparent),
+        )
         strokeColor = ColorStateList.valueOf(getColor(R.color.cp_player_group_border))
         strokeWidth = dp(1)
-        cornerRadius = dp(14)
+        cornerRadius = dp(12)
         setOnClickListener {
           if (index == currentIndex) {
             closeOptionsSheet()
@@ -902,6 +934,8 @@ class NativePlayerActivity : AppCompatActivity() {
   companion object {
     private const val EXTRA_LAUNCH_PAYLOAD = "com.cyphim.app.EXTRA_NATIVE_PLAYER_PAYLOAD"
     private const val EXTRA_RESULT_PAYLOAD = "com.cyphim.app.EXTRA_NATIVE_PLAYER_RESULT"
+    private const val EXTRA_DEBUG_LAUNCH_PAYLOAD = "com.cyphim.app.EXTRA_NATIVE_PLAYER_DEBUG_PAYLOAD"
+    private const val EXTRA_DEBUG_OPEN_OPTIONS = "com.cyphim.app.EXTRA_NATIVE_PLAYER_DEBUG_OPEN_OPTIONS"
 
     fun createIntent(context: Context, payload: NativePlayerLaunchPayload): Intent {
       return Intent(context, NativePlayerActivity::class.java).apply {
@@ -914,7 +948,53 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     private fun readLaunchPayload(intent: Intent): NativePlayerLaunchPayload? {
-      return intent.serializableExtraCompat(EXTRA_LAUNCH_PAYLOAD)
+      return intent.serializableExtraCompat(EXTRA_LAUNCH_PAYLOAD) ?: readDebugLaunchPayload(intent)
+    }
+
+    private fun readDebugLaunchPayload(intent: Intent): NativePlayerLaunchPayload? {
+      val rawPayload = intent.getStringExtra(EXTRA_DEBUG_LAUNCH_PAYLOAD)?.takeIf { it.isNotBlank() }
+        ?: return null
+      return runCatching {
+        val json = JSONObject(rawPayload)
+        val episodes = readDebugEpisodes(json.optJSONArray("episodes") ?: JSONArray())
+        val currentIndex = json.optInt("currentEpisodeIndex", -1)
+        NativePlayerLaunchPayload(
+          sessionId = json.optString("sessionId", "debug-${System.currentTimeMillis()}"),
+          sourceKind = json.optString("sourceKind", "hls"),
+          sourceUrl = json.optString("sourceUrl"),
+          title = json.optString("title", json.optString("movieName", "CyPhim")),
+          resumeAt = json.optDouble("resumeAt", 0.0),
+          movieSlug = json.optString("movieSlug", "debug-movie"),
+          movieName = json.optString("movieName", json.optString("title", "CyPhim")),
+          posterUrl = json.optString("posterUrl").takeIf { it.isNotBlank() },
+          episodeName = json.optString("episodeName", episodes.getOrNull(currentIndex)?.episodeName ?: "Tập hiện tại"),
+          episodeSlug = json.optString("episodeSlug").takeIf { it.isNotBlank() },
+          serverName = json.optString("serverName", "Debug"),
+          episodes = episodes,
+          currentEpisodeIndex = currentIndex,
+          prevEpisode = episodes.getOrNull(currentIndex - 1),
+          nextEpisode = episodes.getOrNull(currentIndex + 1),
+        )
+      }.getOrNull()
+    }
+
+    private fun readDebugEpisodes(jsonEpisodes: JSONArray): ArrayList<NativePlayerEpisodeTarget> {
+      val episodes = arrayListOf<NativePlayerEpisodeTarget>()
+      for (index in 0 until jsonEpisodes.length()) {
+        val episodeJson = jsonEpisodes.optJSONObject(index) ?: continue
+        episodes.add(
+          NativePlayerEpisodeTarget().apply {
+            episodeName = episodeJson.optString("episodeName", episodeJson.optString("name", "Tập ${index + 1}"))
+            episodeSlug = episodeJson.optString("episodeSlug").takeIf { it.isNotBlank() }
+            serverName = episodeJson.optString("serverName", "Debug")
+            embedUrl = episodeJson.optString("embedUrl").takeIf { it.isNotBlank() }
+            m3u8Url = episodeJson.optString("m3u8Url").takeIf { it.isNotBlank() }
+            mediaUrl = episodeJson.optString("mediaUrl").takeIf { it.isNotBlank() }
+            mpegtsUrl = episodeJson.optString("mpegtsUrl").takeIf { it.isNotBlank() }
+          },
+        )
+      }
+      return episodes
     }
   }
 }

@@ -204,6 +204,36 @@ function Ensure-AdbReversePort {
   return ($ruleExists | Select-Object -First 1).ToString().Trim()
 }
 
+function Clear-StaleAndroidDebugPackageOutputs {
+  param(
+    [string]$ProjectRoot
+  )
+
+  $androidAppBuildRoot = Join-Path $ProjectRoot "src-tauri\gen\android\app\build"
+  if (-not (Test-Path $androidAppBuildRoot)) {
+    return 0
+  }
+
+  $stalePaths = @(
+    "outputs\apk\arm64\debug",
+    "intermediates\apk_ide_redirect_file\arm64Debug",
+    "intermediates\packageArm64Debug",
+    "intermediates\merged_native_libs\arm64Debug",
+    "intermediates\stripped_native_libs\arm64Debug"
+  )
+
+  $removedCount = 0
+  foreach ($relativePath in $stalePaths) {
+    $targetPath = Join-Path $androidAppBuildRoot $relativePath
+    if (Test-Path $targetPath) {
+      Remove-Item -LiteralPath $targetPath -Recurse -Force
+      $removedCount += 1
+    }
+  }
+
+  return $removedCount
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $nodeScripts = Join-Path $projectRoot ".nodeenv\Scripts"
 $nodeModulesBin = Join-Path $projectRoot "node_modules\.bin"
@@ -561,6 +591,11 @@ try {
   node .\scripts\ensure-android-generated.mjs
   if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
+  }
+
+  $clearedDebugOutputs = Clear-StaleAndroidDebugPackageOutputs -ProjectRoot $projectRoot
+  if ($clearedDebugOutputs -gt 0) {
+    Write-AndroidDevLogLine "[phase:bootstrap] Da don $clearedDebugOutputs Android debug package output cu de buoc package/install dung native lib moi"
   }
 
   $env:ANDROID_SERIAL = $connectedDevice
