@@ -397,11 +397,11 @@ export function HomePage() {
       <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
         <div className="cp-android-hero-card cp-reveal p-4">
           <div className="flex items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="cp-eyebrow">Tiếp tục</p>
-              <h1 className="cp-title-page mt-1">Mở phim đang dở.</h1>
+              <h1 className="cp-title-page mt-1 whitespace-nowrap text-[clamp(1.35rem,6vw,1.95rem)]">Mở phim đang dở.</h1>
             </div>
-            <Link to="/lich-su" className="cp-btn cp-btn-ghost text-xs">
+            <Link to="/lich-su" className="cp-btn cp-btn-ghost shrink-0 whitespace-nowrap text-xs">
               Lịch sử
             </Link>
           </div>

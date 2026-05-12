@@ -254,6 +254,39 @@ describe("cloud watch history sync", () => {
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
   });
 
+  it("normalizes numeric cloud progress fields before pulling history into local storage", async () => {
+    state.cloudItems = [
+      {
+        movie_slug: "movie-string-progress",
+        movie_name: "Movie String Progress",
+        poster_url: "poster.jpg",
+        episode_name: "Tập 2",
+        episode_slug: "tap-2",
+        episode_key: "tap-2",
+        current_time_seconds: "613",
+        resume_time_seconds: "614",
+        duration_seconds: "1200",
+        progress_version: "7",
+        updated_at: "2026-04-28T10:00:00.000Z",
+        last_checkpoint_at: "2026-04-28T10:01:00.000Z",
+      },
+    ];
+
+    await syncWatchHistoryWithCloud({ mode: "cloud-authoritative" });
+
+    expect(setContinueWatchingSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        movieSlug: "movie-string-progress",
+        episodeName: "Tập 2",
+        currentTime: 613,
+        resumeTime: 614,
+        duration: 1200,
+        progressVersion: 7,
+        updatedAt: Date.parse("2026-04-28T10:01:00.000Z"),
+      }),
+    ]);
+  });
+
   it("upserts watch history directly to cloud without creating local pending ops", async () => {
     const item: ContinueWatchingItem = {
       movieSlug: "movie-direct",

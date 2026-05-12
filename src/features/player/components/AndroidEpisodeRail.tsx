@@ -35,11 +35,9 @@ export function AndroidEpisodeRail({
 }: AndroidEpisodeRailProps) {
   const canUseLargeNavigator = totalEpisodes >= ANDROID_LARGE_EPISODE_THRESHOLD;
   const [windowStart, setWindowStart] = useState(() => getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE));
-  const [jumpInput, setJumpInput] = useState(() => currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : "");
 
   useEffect(() => {
     setWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE));
-    setJumpInput(currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : "");
   }, [currentEpisodeIndex, serverName, totalEpisodes]);
 
   const clampedWindowStart = clampEpisodeWindowStart(totalEpisodes, ANDROID_EPISODE_WINDOW_SIZE, windowStart);
@@ -53,14 +51,6 @@ export function AndroidEpisodeRail({
     () => canUseLargeNavigator ? buildEpisodeRanges(totalEpisodes, ANDROID_EPISODE_RANGE_SIZE) : [],
     [canUseLargeNavigator, totalEpisodes]
   );
-
-  const handleJumpSubmit = () => {
-    const parsed = Number(jumpInput);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    const clampedEpisodeNumber = Math.min(totalEpisodes, Math.max(1, Math.floor(parsed)));
-    setWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, clampedEpisodeNumber - 1, ANDROID_EPISODE_WINDOW_SIZE));
-    setJumpInput(String(clampedEpisodeNumber));
-  };
 
   const moveWindow = (direction: -1 | 1) => {
     setWindowStart((current) => clampEpisodeWindowStart(
@@ -91,29 +81,10 @@ export function AndroidEpisodeRail({
       </div>
 
       {canUseLargeNavigator && (
-        <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="min-w-0 flex-1">
-              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
-              <input
-                type="number"
-                min={1}
-                max={totalEpisodes}
-                value={jumpInput}
-                onChange={(event) => setJumpInput(event.target.value)}
-                className="cp-input h-11 w-full"
-                placeholder={`1 - ${totalEpisodes}`}
-                aria-label="Nhảy tới tập"
-              />
-            </label>
-            <button type="button" onClick={handleJumpSubmit} className="cp-btn cp-btn-primary min-h-11 px-4 text-sm">
-              Đi tới
-            </button>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div className="cp-android-episode-jump-card cp-android-episode-jump-card--compact mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+          <div className="cp-android-episode-jump-card__meta mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>
-              Đang xem cửa sổ tập {clampedWindowStart + 1}-{activeWindowEnd}
+              Tập {clampedWindowStart + 1}-{activeWindowEnd} / {totalEpisodes}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -121,21 +92,23 @@ export function AndroidEpisodeRail({
                 onClick={() => moveWindow(-1)}
                 disabled={clampedWindowStart <= 0}
                 className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                aria-label="Cửa sổ tập trước"
               >
-                Trước
+                ‹
               </button>
               <button
                 type="button"
                 onClick={() => moveWindow(1)}
                 disabled={activeWindowEnd >= totalEpisodes}
                 className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                aria-label="Cửa sổ tập sau"
               >
-                Sau
+                ›
               </button>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="cp-android-episode-jump-card__ranges mt-3 flex flex-wrap gap-2">
             {episodeRanges.map((range) => {
               const active = clampedWindowStart >= range.start && clampedWindowStart < range.end;
               return (

@@ -180,6 +180,7 @@ describe("PlayerPage android inline controls", () => {
 
     expect(screen.getByRole("button", { name: "Thoát toàn màn hình" })).toBeTruthy();
     expect(document.querySelector(".cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta")).toBeTruthy();
+    expect(document.querySelector(".cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta--camera-safe")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
@@ -269,13 +270,16 @@ describe("PlayerPage android inline controls", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByLabelText("Nhảy tới tập")).toBeTruthy();
-    expect(screen.getByText("Đang xem cửa sổ tập 46-63")).toBeTruthy();
+    expect(screen.queryByLabelText("Nhảy tới tập")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đi tới" })).toBeNull();
+    expect(document.querySelector(".cp-android-episode-jump-card--compact")).toBeTruthy();
+    expect(screen.getByText("Tập 46-63 / 130")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Nhảy tới tập"), { target: { value: "120" } });
-    fireEvent.click(screen.getByRole("button", { name: "Đi tới" }));
+    fireEvent.click(screen.getByRole("button", { name: "101-130" }));
 
-    expect(screen.getByText("Đang xem cửa sổ tập 111-128")).toBeTruthy();
+    expect(screen.getByText("Tập 101-118 / 130")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cửa sổ tập sau" }));
+    expect(screen.getByText("Tập 113-130 / 130")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Phát Tập 120" }));
     expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
       expect.objectContaining({ slug: "tap-120", name: "Tập 120" }),
@@ -298,11 +302,15 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
-    expect(screen.getByText("Cửa sổ tập 46-63 / 130")).toBeTruthy();
+    expect(document.querySelector(".cp-player-options-panel .cp-android-episode-jump-card--compact")).toBeTruthy();
+    expect(screen.queryByLabelText("Nhảy tới tập")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đi tới" })).toBeNull();
+    expect(screen.getByText("Tập 46-63 / 130")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Nhảy tới tập"), { target: { value: "120" } });
-    fireEvent.click(screen.getByRole("button", { name: "Đi tới" }));
+    fireEvent.click(screen.getByRole("button", { name: "101-130" }));
 
-    expect(screen.getByText("Cửa sổ tập 111-128 / 130")).toBeTruthy();
+    expect(screen.getByText("Tập 101-118 / 130")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cửa sổ tập sau" }));
+    expect(screen.getByText("Tập 113-130 / 130")).toBeTruthy();
   });
 });

@@ -109,6 +109,8 @@ describe("HomePage android compact", () => {
       expect(screen.getByText("Mở phim đang dở.")).toBeTruthy();
     });
 
+    expect(screen.getByRole("heading", { name: "Mở phim đang dở." }).className).toContain("whitespace-nowrap");
+    expect(screen.getByRole("link", { name: "Lịch sử" }).className).toContain("whitespace-nowrap");
     expect(screen.getByText("Đang nổi bật")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Bảng xếp hạng" }).getAttribute("href")).toBe("/xep-hang");
     expect(screen.getByRole("button", { name: "Series" })).toBeTruthy();

@@ -30,9 +30,6 @@ const androidBuildTaskSource = path.join(
   "kotlin",
   "BuildTask.kt"
 );
-const androidGeneratedOverrideFiles = new Set([
-  path.normalize(path.join("java", "com", "cyphim", "app", "RustWebViewClient.kt")),
-]);
 const tauriGeneratedKotlinFiles = [
   "Ipc.kt",
   "Logger.kt",
@@ -43,9 +40,7 @@ const tauriGeneratedKotlinFiles = [
   "TauriActivity.kt",
   "WryActivity.kt",
 ];
-const tauriGeneratedRootFilesToDelete = tauriGeneratedKotlinFiles.filter(
-  (fileName) => fileName !== "RustWebViewClient.kt"
-);
+const tauriGeneratedRootFilesToDelete = tauriGeneratedKotlinFiles;
 const force = process.argv.includes("--force");
 
 function runOrThrow(command, args, options = {}) {
@@ -110,81 +105,12 @@ function patchAndroidBuildTask() {
     );
   }
 
-  if (!patched.includes("applyCyphimAndroidSourceOverrides")) {
-    patched = patched.replace(
-      /(\s*}\.assertNormalExitValue\(\)\r?\n)/,
-      `$1        applyCyphimAndroidSourceOverrides(rootDirRel)\n`
+  patched = patched
+    .replace(/\r?\n\s*applyCyphimAndroidSourceOverrides\(rootDirRel\)/g, "")
+    .replace(
+      /\r?\n\s*private fun applyCyphimAndroidSourceOverrides\(rootDirRel: String\) \{[\s\S]*?\n\s{4}\}\r?\n(?=\})/,
+      "\n"
     );
-    patched = patched.replace(
-      /\r?\n}\s*$/,
-      `
-
-    private fun applyCyphimAndroidSourceOverrides(rootDirRel: String) {
-        val tauriProjectDir = File(project.projectDir, rootDirRel).canonicalFile
-        val source = File(tauriProjectDir, "android/java/com/cyphim/app/RustWebViewClient.kt")
-        if (!source.exists()) {
-            return
-        }
-
-        val target = File(project.projectDir, "src/main/java/com/cyphim/app/RustWebViewClient.kt")
-        target.parentFile.mkdirs()
-        source.copyTo(target, overwrite = true)
-        File(project.projectDir, "src/main/java/com/cyphim/app/generated/RustWebViewClient.kt").delete()
-        listOf(
-            "Ipc.kt",
-            "Logger.kt",
-            "PermissionHelper.kt",
-            "RustWebChromeClient.kt",
-            "RustWebView.kt",
-            "TauriActivity.kt",
-            "WryActivity.kt",
-        ).forEach { fileName ->
-            File(project.projectDir, "src/main/java/com/cyphim/app/$fileName").delete()
-        }
-    }
-}
-`
-    );
-  }
-
-  if (
-    patched.includes("applyCyphimAndroidSourceOverrides") &&
-    !patched.includes('"Ipc.kt",')
-  ) {
-    patched = patched.replace(
-      /        source\.copyTo\(target, overwrite = true\)\r?\n(?:        File\(project\.projectDir, "src\/main\/java\/com\/cyphim\/app\/RustWebViewClient\.kt"\)\.delete\(\)\r?\n)?/,
-      `        source.copyTo(target, overwrite = true)
-        File(project.projectDir, "src/main/java/com/cyphim/app/generated/RustWebViewClient.kt").delete()
-        listOf(
-            "Ipc.kt",
-            "Logger.kt",
-            "PermissionHelper.kt",
-            "RustWebChromeClient.kt",
-            "RustWebView.kt",
-            "TauriActivity.kt",
-            "WryActivity.kt",
-        ).forEach { fileName ->
-            File(project.projectDir, "src/main/java/com/cyphim/app/$fileName").delete()
-        }
-`
-    );
-  }
-
-  if (patched.includes("applyCyphimAndroidSourceOverrides")) {
-    patched = patched.replace(
-      'val target = File(project.projectDir, "src/main/java/com/cyphim/app/generated/RustWebViewClient.kt")',
-      'val target = File(project.projectDir, "src/main/java/com/cyphim/app/RustWebViewClient.kt")'
-    );
-
-    if (!patched.includes('src/main/java/com/cyphim/app/generated/RustWebViewClient.kt").delete()')) {
-      patched = patched.replace(
-        "        source.copyTo(target, overwrite = true)\n",
-        '        source.copyTo(target, overwrite = true)\n        File(project.projectDir, "src/main/java/com/cyphim/app/generated/RustWebViewClient.kt").delete()\n'
-      );
-    }
-
-    patched = patched.replace(/\r?\n\s+"RustWebViewClient\.kt",(?=\r?\n\s+"TauriActivity\.kt",)/g, "");
-  }
 
   if (patched === source) {
     return;
@@ -267,6 +193,52 @@ function renderAndroidTemplate(source, packageName, libraryName) {
     .replaceAll("{{class-extension}}", "");
 }
 
+function patchRustWebViewClientTemplate(source) {
+  const interceptBlock = `        lastInterceptedUrl = request.url
+        return if (withAssetLoader()) {
+            assetLoader.shouldInterceptRequest(request.url)
+        } else {
+            val rustWebview = view as RustWebView;
+            val response = handleRequest(rustWebview.id, request, rustWebview.isDocumentStartScriptEnabled)
+            interceptedState[request.url.toString()] = response != null
+            return response
+        }`;
+  const patchedInterceptBlock = `        lastInterceptedUrl = request.url
+        if (withAssetLoader()) {
+            return assetLoader.shouldInterceptRequest(request.url)
+        }
+
+        if (isExternalHttpRequest(request.url)) {
+            interceptedState[request.url.toString()] = false
+            return null
+        }
+
+        val rustWebview = view as RustWebView;
+        val response = handleRequest(rustWebview.id, request, rustWebview.isDocumentStartScriptEnabled)
+        interceptedState[request.url.toString()] = response != null
+        return response`;
+  const nativeDeclaration = "    private external fun assetLoaderDomain(): String";
+  const helperBlock = `    private fun isExternalHttpRequest(uri: Uri): Boolean {
+        val scheme = uri.scheme ?: return false
+        if (scheme != "http" && scheme != "https") {
+            return false
+        }
+
+        return uri.host != assetLoaderDomain()
+    }
+
+${nativeDeclaration}`;
+
+  const patched = source
+    .replace(interceptBlock, patchedInterceptBlock)
+    .replace(nativeDeclaration, helperBlock);
+  if (patched === source) {
+    throw new Error("Không vá được RustWebViewClient template; cấu trúc Wry đã thay đổi.");
+  }
+
+  return patched;
+}
+
 function writeIfChanged(targetPath, content) {
   if (fs.existsSync(targetPath) && fs.readFileSync(targetPath, "utf8") === content) {
     return false;
@@ -318,6 +290,10 @@ dependencies {
   const wryTemplateRoot = path.join(wryRoot, "src", "android", "kotlin");
   const generatedTemplates = [
     [path.join(wryTemplateRoot, "proguard-wry.pro"), path.join(androidRoot, "app", "proguard-wry.pro")],
+    [
+      path.join(wryTemplateRoot, "RustWebViewClient.kt"),
+      path.join(packagePath, "generated", "RustWebViewClient.kt"),
+    ],
   ];
 
   for (const fileName of tauriGeneratedRootFilesToDelete) {
@@ -329,7 +305,10 @@ dependencies {
     if (!fs.existsSync(sourcePath)) {
       throw new Error(`Không tìm thấy Android template: ${sourcePath}`);
     }
-    const rendered = renderAndroidTemplate(fs.readFileSync(sourcePath, "utf8"), packageName, readRustLibraryName());
+    let rendered = renderAndroidTemplate(fs.readFileSync(sourcePath, "utf8"), packageName, readRustLibraryName());
+    if (path.basename(targetPath) === "RustWebViewClient.kt") {
+      rendered = patchRustWebViewClientTemplate(rendered);
+    }
     changed = writeIfChanged(targetPath, rendered) || changed;
   }
 
@@ -354,10 +333,6 @@ function copyDirRecursive(sourceRoot, targetRoot, baseSourceRoot = sourceRoot) {
       continue;
     }
 
-    if (androidGeneratedOverrideFiles.has(relativeSourcePath)) {
-      continue;
-    }
-
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     fs.copyFileSync(sourcePath, targetPath);
   }
@@ -369,50 +344,7 @@ function syncAndroidOverlay() {
   }
 
   copyDirRecursive(androidOverlayRoot, androidMainRoot, androidOverlayRoot);
-  fs.rmSync(path.join(androidMainRoot, "java", "com", "cyphim", "app", "generated", "RustWebViewClient.kt"), {
-    force: true,
-  });
   console.log("Đã đồng bộ Android source-of-truth vào generated app/src/main.");
-}
-
-function syncAndroidGeneratedOverrides() {
-  const rustWebViewClientSource = path.join(
-    androidOverlayRoot,
-    "java",
-    "com",
-    "cyphim",
-    "app",
-    "RustWebViewClient.kt"
-  );
-  const rustWebViewClientTarget = path.join(
-    androidMainRoot,
-    "java",
-    "com",
-    "cyphim",
-    "app",
-    "RustWebViewClient.kt"
-  );
-  const generatedRustWebViewClientTarget = path.join(
-    androidMainRoot,
-    "java",
-    "com",
-    "cyphim",
-    "app",
-    "generated",
-    "RustWebViewClient.kt"
-  );
-
-  if (!fs.existsSync(rustWebViewClientSource) || !fs.existsSync(path.dirname(rustWebViewClientTarget))) {
-    return;
-  }
-
-  fs.copyFileSync(rustWebViewClientSource, rustWebViewClientTarget);
-  fs.rmSync(generatedRustWebViewClientTarget, { force: true });
-  const packageRoot = path.join(androidMainRoot, "java", "com", "cyphim", "app");
-  for (const fileName of tauriGeneratedRootFilesToDelete) {
-    fs.rmSync(path.join(packageRoot, fileName), { force: true });
-  }
-  console.log("Đã áp Android generated override cho RustWebViewClient.");
 }
 
 function ensureMedia3Dependencies() {
@@ -476,50 +408,38 @@ function ensureDebugVariantIsolation() {
   console.log("Đã cấu hình debug Android dùng applicationId riêng để cài song song với release.");
 }
 
-function ensureRustWebViewClientSourceExclusion() {
+function removeRustWebViewClientSourceExclusion() {
   if (!fs.existsSync(androidAppGradle)) {
     return;
   }
 
-  const source = fs
-    .readFileSync(androidAppGradle, "utf8")
-    .replace(/\n    sourceSets\s*\{\s*getByName\("main"\)\s*\{\s*(?:java|kotlin)\.[^}]+RustWebViewClient\.kt[^}]+\}\s*\}\r?\n/s, "\n");
-  if (
-    source.includes("tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>()") &&
-    source.includes('"**/com/cyphim/app/Ipc.kt"') &&
-    source.includes('"**/com/cyphim/app/generated/RustWebViewClient.kt"')
-  ) {
-    fs.writeFileSync(androidAppGradle, source);
-    return;
-  }
-
-  const match = source.match(/apply\(from = "tauri\.build\.gradle\.kts"\)\s*$/);
-  if (!match) {
-    throw new Error("Không tìm thấy vị trí để cấu hình KotlinCompile exclude trong app/build.gradle.kts.");
-  }
-
-  const kotlinCompileExcludeBlock = `
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    exclude(
-        "**/com/cyphim/app/Ipc.kt",
-        "**/com/cyphim/app/Logger.kt",
-        "**/com/cyphim/app/PermissionHelper.kt",
-        "**/com/cyphim/app/RustWebChromeClient.kt",
-        "**/com/cyphim/app/RustWebView.kt",
-        "**/com/cyphim/app/TauriActivity.kt",
-        "**/com/cyphim/app/WryActivity.kt",
-        "**/com/cyphim/app/generated/RustWebViewClient.kt",
+  const source = fs.readFileSync(androidAppGradle, "utf8");
+  const patched = source
+    .replace(/\n    sourceSets\s*\{\s*getByName\("main"\)\s*\{\s*(?:java|kotlin)\.[^}]+RustWebViewClient\.kt[^}]+\}\s*\}\r?\n/s, "\n")
+    .replace(
+      /\ntasks\.withType<org\.jetbrains\.kotlin\.gradle\.tasks\.KotlinCompile>\(\)\.configureEach\s*\{\s*exclude\(\s*(?:"\*\*\/com\/cyphim\/app\/(?:Ipc|Logger|PermissionHelper|RustWebChromeClient|RustWebView|RustWebViewClient|TauriActivity|WryActivity)\.kt",\s*)*"\*\*\/com\/cyphim\/app\/generated\/RustWebViewClient\.kt",\s*\)\s*\}\r?\n/s,
+      "\n"
     )
+    .replace(/\n\s*"RustWebViewClient\.kt",(?=\r?\n\s*"TauriActivity\.kt",)/g, "");
+
+  if (patched !== source) {
+    fs.writeFileSync(androidAppGradle, patched);
+    console.log("Đã gỡ cấu hình loại RustWebViewClient generated khỏi Android source set.");
+  }
 }
-`;
 
-  const withoutOldCompileExclude = source.replace(
-    /\ntasks\.withType<org\.jetbrains\.kotlin\.gradle\.tasks\.KotlinCompile>\(\)\.configureEach\s*\{[\s\S]*?\n}\r?\n(?=apply\(from = "tauri\.build\.gradle\.kts"\))/,
-    "\n"
-  );
+function ensureTauriGeneratedRootFilesAreRemoved() {
+  const packageName = readAndroidPackageName();
+  const packageRoot = path.join(androidMainRoot, "java", ...packageName.split("."));
+  for (const fileName of tauriGeneratedRootFilesToDelete) {
+    fs.rmSync(path.join(packageRoot, fileName), { force: true });
+  }
+}
 
-  fs.writeFileSync(androidAppGradle, withoutOldCompileExclude.replace(match[0], `${kotlinCompileExcludeBlock}${match[0]}`));
-  console.log("Đã loại generated/RustWebViewClient.kt khỏi Android source set để tránh redeclaration.");
+function ensureLegacyRootRustWebViewClientRemoved() {
+  fs.rmSync(path.join(androidMainRoot, "java", "com", "cyphim", "app", "RustWebViewClient.kt"), {
+    force: true,
+  });
 }
 
 function ensureNativeLibExtraction() {
@@ -567,10 +487,11 @@ function main() {
   patchAndroidBuildTask();
   ensureTauriGeneratedFiles();
   syncAndroidOverlay();
-  syncAndroidGeneratedOverrides();
+  ensureTauriGeneratedRootFilesAreRemoved();
+  ensureLegacyRootRustWebViewClientRemoved();
   ensureMedia3Dependencies();
   ensureDebugVariantIsolation();
-  ensureRustWebViewClientSourceExclusion();
+  removeRustWebViewClientSourceExclusion();
   ensureNativeLibExtraction();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
