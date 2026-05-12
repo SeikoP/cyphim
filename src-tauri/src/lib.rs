@@ -18,6 +18,11 @@ use jni::{
     JavaVM,
 };
 
+#[cfg(target_os = "android")]
+fn install_android_rustls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 const OFFLINE_ERROR_PREFIX: &str = "offline_error::";
 const DOWNLOAD_PROGRESS_CAP_PERCENT: u8 = 90;
 const REMUX_PROGRESS_START_PERCENT: u8 = 91;
@@ -2409,6 +2414,9 @@ fn native_player_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    install_android_rustls_provider();
+
     std::panic::set_hook(Box::new(|panic_info| {
         eprintln!("CyPhim Rust panic: {panic_info}");
     }));

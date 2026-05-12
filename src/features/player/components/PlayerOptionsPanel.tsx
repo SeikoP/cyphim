@@ -88,9 +88,6 @@ export function PlayerOptionsPanel({
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(() => (
     getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE)
   ));
-  const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState(() => (
-    currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : ""
-  ));
   const episodePageCount = currentServer ? Math.ceil(totalEpisodes / EPISODE_PAGE_SIZE) : 0;
   const shouldPageEpisodes = episodePageCount > 1;
   const shouldUseAndroidWindowing = isAndroidCompact && totalEpisodes >= ANDROID_LARGE_EPISODE_THRESHOLD;
@@ -133,7 +130,6 @@ export function PlayerOptionsPanel({
   useEffect(() => {
     setEpisodePageIndex(getEpisodePageIndex(currentEpisodeIndex));
     setAndroidEpisodeWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, currentEpisodeIndex, ANDROID_EPISODE_WINDOW_SIZE));
-    setAndroidEpisodeJumpInput(currentEpisodeIndex >= 0 ? String(currentEpisodeIndex + 1) : "");
   }, [currentEpisodeIndex, currentServer?.name, totalEpisodes]);
 
   const handleServerChange = (serverName: string) => {
@@ -151,13 +147,6 @@ export function PlayerOptionsPanel({
   const handleJumpToEpisode = (episode: EpisodeItem, serverName: string) => {
     onJumpToEpisode(episode, serverName);
     if (isAndroidCompact) onCloseSheet();
-  };
-  const handleAndroidEpisodeJump = () => {
-    const parsed = Number(androidEpisodeJumpInput);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    const clampedEpisodeNumber = Math.min(totalEpisodes, Math.max(1, Math.floor(parsed)));
-    setAndroidEpisodeWindowStart(getEpisodeWindowStartForIndex(totalEpisodes, clampedEpisodeNumber - 1, ANDROID_EPISODE_WINDOW_SIZE));
-    setAndroidEpisodeJumpInput(String(clampedEpisodeNumber));
   };
   const canUseDownloadAction = canOpenCurrentOfflineItem || canDownloadCurrentEpisode;
   const downloadActionLabel = canOpenCurrentOfflineItem
@@ -281,28 +270,10 @@ export function PlayerOptionsPanel({
           {currentServer && (
             <>
               {shouldUseAndroidWindowing ? (
-                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3">
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="min-w-0 flex-1">
-                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={totalEpisodes}
-                        value={androidEpisodeJumpInput}
-                        onChange={(event) => setAndroidEpisodeJumpInput(event.target.value)}
-                        className="cp-input h-11 w-full"
-                        placeholder={`1 - ${totalEpisodes}`}
-                        aria-label="Nhảy tới tập"
-                      />
-                    </label>
-                    <button type="button" onClick={handleAndroidEpisodeJump} className="cp-btn cp-btn-primary min-h-11 px-4 text-sm">
-                      Đi tới
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="cp-android-episode-jump-card cp-android-episode-jump-card--compact space-y-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3">
+                  <div className="cp-android-episode-jump-card__meta flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                     <span>
-                      Cửa sổ tập {visibleEpisodeStart + 1}-{activeAndroidWindowEnd} / {totalEpisodes}
+                      Tập {visibleEpisodeStart + 1}-{activeAndroidWindowEnd} / {totalEpisodes}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -314,8 +285,9 @@ export function PlayerOptionsPanel({
                         ))}
                         disabled={visibleEpisodeStart <= 0}
                         className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                        aria-label="Cửa sổ tập trước"
                       >
-                        Trước
+                        ‹
                       </button>
                       <button
                         type="button"
@@ -326,12 +298,13 @@ export function PlayerOptionsPanel({
                         ))}
                         disabled={activeAndroidWindowEnd >= totalEpisodes}
                         className="cp-btn cp-btn-ghost min-h-9 px-3 py-1 text-[11px] disabled:opacity-40"
+                        aria-label="Cửa sổ tập sau"
                       >
-                        Sau
+                        ›
                       </button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="cp-android-episode-jump-card__ranges flex flex-wrap gap-2">
                     {androidEpisodeRanges.map((range) => {
                       const active = visibleEpisodeStart >= range.start && visibleEpisodeStart < range.end;
                       return (

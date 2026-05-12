@@ -4782,7 +4782,7 @@ select optgroup {
   }
 
   .cp-player-mobile-meta--inline {
-    top: env(safe-area-inset-top);
+    top: max(calc(env(safe-area-inset-top) + 0.42rem), 0.58rem);
     right: max(0.62rem, env(safe-area-inset-right));
     width: auto;
     max-width: none;
@@ -4840,7 +4840,7 @@ select optgroup {
   }
 
   .cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline {
-    top: 0.12rem;
+    top: max(calc(env(safe-area-inset-top) + 0.42rem), 0.58rem);
     left: 0.14rem;
     right: 0.14rem;
     transform: translateY(-0.35rem) scale(0.98);
@@ -4851,7 +4851,7 @@ select optgroup {
   }
 
   .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta {
-    top: max(0.38rem, env(safe-area-inset-top));
+    top: max(calc(env(safe-area-inset-top) + 0.74rem), 1.08rem);
     gap: 0.28rem;
     border-color: rgba(255, 255, 255, 0.16);
     background: rgba(3, 6, 12, 0.78);
@@ -5851,6 +5851,55 @@ select optgroup {
     border-color: rgba(252, 211, 77, 0.42);
     background: linear-gradient(180deg, rgba(252, 211, 77, 0.24), rgba(251, 146, 60, 0.13));
     color: #fffbea;
+  }
+
+  .cp-android-episode-jump-card--compact {
+    display: grid;
+    gap: 0.42rem;
+    border-radius: 0.92rem;
+    padding: 0.55rem;
+  }
+
+  .cp-android-episode-jump-card--compact .cp-btn {
+    min-height: 2.18rem;
+    border-radius: 0.74rem;
+    padding-inline: 0.68rem;
+    white-space: nowrap;
+  }
+
+  .cp-android-episode-jump-card__meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.38rem;
+    align-items: center;
+  }
+
+  .cp-android-episode-jump-card__meta > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-android-episode-jump-card__ranges {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.36rem;
+    margin-inline: -0.1rem;
+    overflow-x: auto;
+    padding: 0.02rem 0.1rem 0.12rem;
+    scrollbar-width: none;
+  }
+
+  .cp-android-episode-jump-card__ranges::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cp-android-episode-jump-card__ranges .cp-btn {
+    flex: 0 0 auto;
+    min-height: 1.82rem;
+    padding-inline: 0.56rem;
+    font-size: 0.66rem;
   }
 
   @media (min-width: 640px) {

@@ -2,7 +2,7 @@
 
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
   launchNativePlayer: vi.fn(),
@@ -198,6 +198,10 @@ describe("PlayerPage Android native playback", () => {
     runtimeMock.createWatchProgressSessionId.mockReturnValue("native-session-test");
     runtimeMock.clearActiveWatchProgressSession.mockReset();
     runtimeMock.upsertContinueWatching.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("does not mount the WebView video surface for Android direct playback", async () => {
@@ -598,6 +602,61 @@ describe("PlayerPage Android native playback", () => {
     expect(runtimeMock.clearActiveWatchProgressSession).toHaveBeenCalledWith("native-session-test");
   });
 
+  it("switches Android native episodes even when the final cloud write is still pending", async () => {
+    runtimeMock.playback = createPlaybackRuntimeMock();
+    runtimeMock.playback.state.resolvedEmbedUrl = "https://embed.example/tap-1";
+    runtimeMock.playback.state.resolvedM3u8Url = "https://stream.example/tap-1.m3u8";
+    runtimeMock.playback.state.availableServers = [
+      {
+        name: "VIP",
+        items: [
+          { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+          { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
+        ],
+      },
+    ];
+    runtimeMock.playback.currentServer = {
+      name: "VIP",
+      items: [
+        { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
+        { name: "Tập 3", slug: "tap-3", link_embed: "https://embed.example/3", link_m3u8: "https://stream.example/3.m3u8" },
+      ],
+    };
+    runtimeMock.recordWatchProgress.mockImplementationOnce(() => new Promise<void>(() => {}));
+    runtimeMock.launchNativePlayer.mockResolvedValue({
+      status: "close",
+      position: 88,
+      duration: 1200,
+      ended: false,
+      requestedAction: "episode:1",
+      error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/tap-1.m3u8&embedUrl=https://embed.example/tap-1"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(runtimeMock.playback?.actions.jumpToEpisode).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Tập 3", slug: "tap-3" }),
+        "VIP",
+      );
+    });
+    expect(runtimeMock.upsertContinueWatching).toHaveBeenCalledWith(
+      expect.objectContaining({
+        movieSlug: "phim-a",
+        episodeName: "Tập 1",
+        episodeSlug: "tap-1",
+        currentTime: 88,
+        resumeTime: 88,
+        duration: 1200,
+      }),
+      expect.objectContaining({ forceKeep: true }),
+    );
+  });
+
   it("keeps the native retry UI after a native launch failure instead of falling back to WebView", async () => {
     runtimeMock.launchNativePlayer.mockRejectedValue(new Error("Native failed"));
 
@@ -611,6 +670,28 @@ describe("PlayerPage Android native playback", () => {
     expect(screen.getByRole("button", { name: "Mở trình phát" })).toBeTruthy();
     expect(document.querySelector("video")).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("recovers the Android native launch UI when the native activity finishes without resolving", async () => {
+    vi.useFakeTimers();
+    runtimeMock.launchNativePlayer.mockImplementation(() => new Promise(() => {}));
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect((screen.getByRole("button", { name: "Đang mở..." }) as HTMLButtonElement).disabled).toBe(true);
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(1600);
+    });
+
+    expect(screen.getByText("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Mở trình phát" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("shows resume recovery actions and blocks Android auto-launch while resume is stuck", async () => {

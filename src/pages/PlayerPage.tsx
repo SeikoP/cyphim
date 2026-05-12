@@ -34,9 +34,24 @@ import { createPlaybackRouteState } from "./player-runtime/utils";
 import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
+const NATIVE_FINAL_PROGRESS_WAIT_MS = 3500;
+const NATIVE_STALLED_LAUNCH_RECOVERY_MS = 1500;
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
   return kind === "hls" || kind === "media" || kind === "mpegts";
+}
+
+function limitNativeFinalProgressWait(
+  promise: Promise<WatchProgressPersistResult | null>
+): Promise<WatchProgressPersistResult | null> {
+  return Promise.race([
+    promise,
+    new Promise<WatchProgressPersistResult>((resolve) => {
+      window.setTimeout(() => {
+        resolve({ savedLocal: true, attemptedCloud: true, cloudSynced: false });
+      }, NATIVE_FINAL_PROGRESS_WAIT_MS);
+    }),
+  ]);
 }
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -452,14 +467,18 @@ export function PlayerPage() {
         duration: Math.max(result.duration, nativeProgressTrackingRef.current.lastCheckpoint?.duration ?? 0),
         ended: result.ended || result.status === "ended",
       };
-      const finalProgressResult = await persistNativePlaybackProgress(reconciledFinalCheckpoint, { force: true }, nativeWatchSession);
+      const finalProgressPromise = persistNativePlaybackProgress(reconciledFinalCheckpoint, { force: true }, nativeWatchSession);
+      const continueAfterNativeEpisodeAction = (target: EpisodeItem): void => {
+        nativeLaunchKeyRef.current = "";
+        void finalProgressPromise.catch(() => {});
+        resetNativeProgressTracking(nativeWatchSession);
+        jumpToEpisode(target, currentServer?.name || "");
+      };
 
       if (result.requestedAction === "next" && nativeNextEpisode && currentServer) {
         const target = currentServer.items[currentEpisodeIndex + 1];
         if (target) {
-          nativeLaunchKeyRef.current = "";
-          resetNativeProgressTracking(nativeWatchSession);
-          jumpToEpisode(target, currentServer.name);
+          continueAfterNativeEpisodeAction(target);
           return;
         }
       }
@@ -467,9 +486,7 @@ export function PlayerPage() {
       if (result.requestedAction === "prev" && nativePrevEpisode && currentServer) {
         const target = currentServer.items[currentEpisodeIndex - 1];
         if (target) {
-          nativeLaunchKeyRef.current = "";
-          resetNativeProgressTracking(nativeWatchSession);
-          jumpToEpisode(target, currentServer.name);
+          continueAfterNativeEpisodeAction(target);
           return;
         }
       }
@@ -478,13 +495,12 @@ export function PlayerPage() {
         const targetIndex = Number(result.requestedAction.slice("episode:".length));
         const target = Number.isFinite(targetIndex) ? currentServer.items[targetIndex] : null;
         if (target) {
-          nativeLaunchKeyRef.current = "";
-          resetNativeProgressTracking(nativeWatchSession);
-          jumpToEpisode(target, currentServer.name);
+          continueAfterNativeEpisodeAction(target);
           return;
         }
       }
 
+      const finalProgressResult = await limitNativeFinalProgressWait(finalProgressPromise);
       setNativeDismissedKey(androidNativeLaunchKey);
       if (finalProgressResult?.attemptedCloud && !finalProgressResult.cloudSynced) {
         setNativePlayerMessage("Đã lưu tiến độ trên máy. Cloud sẽ đồng bộ lại khi kết nối ổn định.");
@@ -530,6 +546,40 @@ export function PlayerPage() {
     if (!shouldUseAndroidNativePlayer) return;
     openAndroidNativePlayer();
   }, [openAndroidNativePlayer, shouldUseAndroidNativePlayer]);
+
+  useEffect(() => {
+    if (!nativePlayerBusy || !androidNativeLaunchKey) return;
+
+    let recoveryTimer: number | null = null;
+    const scheduleRecovery = () => {
+      if (recoveryTimer !== null) {
+        window.clearTimeout(recoveryTimer);
+      }
+      recoveryTimer = window.setTimeout(() => {
+        if (nativeLaunchInFlightRef.current !== androidNativeLaunchKey) return;
+        nativeLaunchInFlightRef.current = "";
+        nativeLaunchKeyRef.current = "";
+        resetNativeProgressTracking(nativeActiveWatchSessionRef.current);
+        nativeActiveWatchSessionRef.current = null;
+        setNativeDismissedKey("");
+        setNativeFailedKey(androidNativeLaunchKey);
+        setNativePlayerBusy(false);
+        setNativePlayerMessage("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.");
+      }, NATIVE_STALLED_LAUNCH_RECOVERY_MS);
+    };
+
+    window.addEventListener("focus", scheduleRecovery);
+    window.addEventListener("pageshow", scheduleRecovery);
+    document.addEventListener("visibilitychange", scheduleRecovery);
+    return () => {
+      if (recoveryTimer !== null) {
+        window.clearTimeout(recoveryTimer);
+      }
+      window.removeEventListener("focus", scheduleRecovery);
+      window.removeEventListener("pageshow", scheduleRecovery);
+      document.removeEventListener("visibilitychange", scheduleRecovery);
+    };
+  }, [androidNativeLaunchKey, nativePlayerBusy, resetNativeProgressTracking]);
 
   const clearPlaybackRecoveryUi = useCallback(() => {
     setNativePlayerMessage("");

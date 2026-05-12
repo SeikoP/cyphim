@@ -291,11 +291,11 @@ class NativePlayerActivity : AppCompatActivity() {
       episodeListView.columnCount = 3
     } else {
       params.width = ViewGroup.LayoutParams.MATCH_PARENT
-      params.height = (resources.displayMetrics.heightPixels * 0.62f).roundToInt()
-        .coerceAtLeast(dp(360))
+      params.height = (resources.displayMetrics.heightPixels * 0.54f).roundToInt()
+        .coerceAtLeast(dp(320))
       params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
       params.setMargins(dp(8), dp(8), dp(8), dp(8))
-      episodeListView.columnCount = 4
+      episodeListView.columnCount = 5
     }
 
     optionsSheet.layoutParams = params
@@ -450,24 +450,24 @@ class NativePlayerActivity : AppCompatActivity() {
       val button = MaterialButton(this).apply {
         layoutParams = GridLayout.LayoutParams().apply {
           width = 0
-          height = dp(40)
+          height = dp(34)
           columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-          setMargins(dp(3), dp(3), dp(3), dp(3))
+          setMargins(dp(2), dp(2), dp(2), dp(2))
         }
         minWidth = 0
         minimumWidth = 0
-        minHeight = dp(40)
-        minimumHeight = dp(40)
+        minHeight = dp(34)
+        minimumHeight = dp(34)
         insetTop = 0
         insetBottom = 0
         iconPadding = 0
         gravity = Gravity.CENTER
-        setPadding(dp(8), 0, dp(8), 0)
+        setPadding(dp(4), 0, dp(4), 0)
         setAllCaps(false)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
-        textSize = 12f
-        text = episode.episodeName
+        textSize = 11f
+        text = formatEpisodeChipLabel(episode.episodeName)
         contentDescription = if (index == currentIndex) {
           "Tập đang phát ${episode.episodeName}"
         } else {
@@ -479,7 +479,7 @@ class NativePlayerActivity : AppCompatActivity() {
         )
         strokeColor = ColorStateList.valueOf(getColor(R.color.cp_player_group_border))
         strokeWidth = dp(1)
-        cornerRadius = dp(12)
+        cornerRadius = dp(10)
         setOnClickListener {
           if (index == currentIndex) {
             closeOptionsSheet()
@@ -1009,6 +1009,12 @@ private fun formatDuration(seconds: Long): String {
   } else {
     String.format("%d:%02d", minutes, remainingSeconds)
   }
+}
+
+private fun formatEpisodeChipLabel(label: String): String {
+  val compact = Regex("^(Tập|Tap|Episode|Ep)\\s+", RegexOption.IGNORE_CASE)
+    .replace(label.trim(), "")
+  return compact.ifBlank { label.trim() }
 }
 
 private fun Double.roundToLongSafe(): Long {

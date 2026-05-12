@@ -431,19 +431,19 @@ export interface CloudWatchRecord {
   m3u8_url?: string;
   media_url?: string;
   mpegts_url?: string;
-  current_time_seconds?: number;
-  resume_time_seconds?: number;
-  duration_seconds?: number;
+  current_time_seconds?: number | string | null;
+  resume_time_seconds?: number | string | null;
+  duration_seconds?: number | string | null;
   // Backward compatibility
-  current_time?: number;
-  duration?: number;
+  current_time?: number | string | null;
+  duration?: number | string | null;
   progress_source?: ContinueWatchingItem["progressSource"];
   subtitle_lang_used?: string;
   quality_watched?: string;
   device_name?: string;
   device_id?: string;
   session_id?: string;
-  progress_version?: number;
+  progress_version?: number | string | null;
   last_checkpoint_at?: string;
   completed_at?: string | null;
   deleted_at?: string | null;
@@ -485,6 +485,21 @@ function pickPreferredNumber(...values: Array<number | null | undefined>): numbe
     }
   }
   return undefined;
+}
+
+function coerceWatchNumber(value: number | string | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) ? Math.max(0, value) : 0;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+  }
+  return 0;
+}
+
+function coerceWatchTimestamp(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
 function hasWatchHistorySnapshotGaps(item: ContinueWatchingItem): boolean {
@@ -596,6 +611,9 @@ function buildFavoriteSnapshot(movie: Movie): Movie {
 }
 
 function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
+  const lastCheckpointAt = coerceWatchTimestamp(record.last_checkpoint_at);
+  const updatedAt = lastCheckpointAt ?? coerceWatchTimestamp(record.updated_at) ?? 0;
+
   return {
     movieSlug: record.movie_slug,
     movieName: record.movie_name,
@@ -612,24 +630,20 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
     m3u8Url: record.m3u8_url || "",
     mediaUrl: record.media_url || "",
     mpegtsUrl: record.mpegts_url || "",
-    currentTime: record.current_time_seconds ?? record.current_time ?? 0,
-    resumeTime: record.resume_time_seconds ?? record.current_time_seconds ?? record.current_time ?? 0,
-    duration: record.duration_seconds ?? record.duration ?? 0,
+    currentTime: coerceWatchNumber(record.current_time_seconds ?? record.current_time),
+    resumeTime: coerceWatchNumber(record.resume_time_seconds ?? record.current_time_seconds ?? record.current_time),
+    duration: coerceWatchNumber(record.duration_seconds ?? record.duration),
     progressSource: record.progress_source || "estimated",
     subtitleLangUsed: record.subtitle_lang_used || "",
     qualityWatched: record.quality_watched || "",
     deviceName: record.device_name || "",
     deviceId: record.device_id || "",
     sessionId: record.session_id || "",
-    progressVersion: record.progress_version || 0,
-    lastCheckpointAt: record.last_checkpoint_at ? new Date(record.last_checkpoint_at).getTime() : undefined,
-    completedAt: record.completed_at ? new Date(record.completed_at).getTime() : undefined,
-    deletedAt: record.deleted_at ? new Date(record.deleted_at).getTime() : undefined,
-    updatedAt: record.last_checkpoint_at
-      ? new Date(record.last_checkpoint_at).getTime()
-      : record.updated_at
-        ? new Date(record.updated_at).getTime()
-        : 0,
+    progressVersion: coerceWatchNumber(record.progress_version),
+    lastCheckpointAt,
+    completedAt: coerceWatchTimestamp(record.completed_at),
+    deletedAt: coerceWatchTimestamp(record.deleted_at),
+    updatedAt,
   };
 }
 
