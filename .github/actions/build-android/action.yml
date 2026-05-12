@@ -55,6 +55,10 @@ runs:
       shell: bash
       run: npm ci
 
+    - name: Fetch Cargo dependencies
+      shell: bash
+      run: cargo fetch --manifest-path src-tauri/Cargo.toml
+
     - name: Sync release version into workspace
       shell: bash
       run: npm run version:sync -- "${{ inputs.version }}"

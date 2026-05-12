@@ -131,7 +131,6 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
-      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
       VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL: ${{ format('https://github.com/{0}/releases/latest/download/android-latest.json', vars.PUBLIC_RELEASES_REPOSITORY) }}
       VITE_CYPHIM_RELEASE_PAGE_URL: ${{ format('https://github.com/{0}/releases/latest', vars.PUBLIC_RELEASES_REPOSITORY) }}
       CYPHIM_UPDATER_PUBLIC_KEY: ${{ secrets.CYPHIM_UPDATER_PUBLIC_KEY }}
@@ -149,6 +148,7 @@ jobs:
         uses: ./.github/actions/build-desktop
         with:
           version: ${{ needs.create-tag.outputs.version }}
+          updater_artifacts: "true"
 
       - name: Upload desktop release artifacts
         uses: actions/upload-artifact@v6
@@ -169,7 +169,6 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
-      VITE_OFFLINE_RESOLVER_URL: ${{ vars.VITE_OFFLINE_RESOLVER_URL || 'http://127.0.0.1:4319' }}
       VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL: ${{ format('https://github.com/{0}/releases/latest/download/android-latest.json', vars.PUBLIC_RELEASES_REPOSITORY) }}
       VITE_CYPHIM_RELEASE_PAGE_URL: ${{ format('https://github.com/{0}/releases/latest', vars.PUBLIC_RELEASES_REPOSITORY) }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

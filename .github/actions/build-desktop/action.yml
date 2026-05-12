@@ -5,6 +5,10 @@ inputs:
   version:
     description: Version string to sync into the workspace before the build.
     required: true
+  updater_artifacts:
+    description: Whether to configure and require Tauri updater signature artifacts.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -34,6 +38,7 @@ runs:
       run: npm run version:sync -- "${{ inputs.version }}"
 
     - name: Configure Tauri updater
+      if: ${{ inputs.updater_artifacts == 'true' }}
       shell: bash
       run: npm run updater:configure
 
@@ -66,7 +71,9 @@ runs:
           throw "Desktop build did not produce EXE or MSI artifacts."
         }
 
-        if (-not $exe -or -not $exeSig) {
+        $requireUpdaterArtifacts = "${{ inputs.updater_artifacts }}" -eq "true"
+
+        if ($requireUpdaterArtifacts -and (-not $exe -or -not $exeSig)) {
           throw "Desktop build did not produce NSIS updater artifacts."
         }
 
@@ -78,7 +85,9 @@ runs:
           Copy-Item $msi.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi") -Force
         }
 
-        Copy-Item $exeSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe.sig") -Force
+        if ($exeSig) {
+          Copy-Item $exeSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe.sig") -Force
+        }
 
         if ($msiSig) {
           Copy-Item $msiSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.sig") -Force
