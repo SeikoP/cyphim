@@ -95,4 +95,31 @@ describe("offline downloads", () => {
 
     expect(getOfflineDownloads()[0].progressPercent).toBe(91);
   });
+
+  it("keeps same-label episodes separate when episode slugs differ", () => {
+    const first = beginOfflineDownload({
+      movieSlug: "movie-a",
+      movieName: "Movie A",
+      episodeName: "Tap 1",
+      episodeSlug: "server-a-tap-1",
+      sourceUrl: "https://cdn.example/server-a/tap-1.m3u8",
+      sourceType: "hls",
+      kind: "hls",
+    });
+
+    const second = beginOfflineDownload({
+      movieSlug: "movie-a",
+      movieName: "Movie A",
+      episodeName: "Tap 1",
+      episodeSlug: "server-b-tap-1",
+      sourceUrl: "https://cdn.example/server-b/tap-1.m3u8",
+      sourceType: "hls",
+      kind: "hls",
+    });
+
+    const saved = getOfflineDownloads();
+    expect(saved).toHaveLength(2);
+    expect(new Set(saved.map((item) => item.id))).toEqual(new Set([first.id, second.id]));
+    expect(saved.map((item) => item.episodeSlug).sort()).toEqual(["server-a-tap-1", "server-b-tap-1"]);
+  });
 });

@@ -52,9 +52,8 @@ vi.mock("../runtime/status/runtime-status", () => ({
       device: "desktop",
       cloudEnabled: true,
       tmdbEnabled: true,
-      offlineDownloadProvider: "web",
+      offlineDownloadProvider: "unavailable",
       ophimBaseUrl: "https://ophim.test",
-      offlineResolverUrl: "",
     },
     capabilities: {
       offlineDownload: false,

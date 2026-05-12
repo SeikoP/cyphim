@@ -57,27 +57,11 @@ function buildIssues(config: AppRuntimeConfig, capabilities: AppRuntimeCapabilit
     });
   }
 
-  if (config.device === "android" && config.offlineDownloadProvider === "unavailable") {
-    issues.push({
-      code: "offline-android-server-missing",
-      severity: "warning",
-      message: "Android chưa có backend server-assisted cho tải offline. Luồng tải ổn định hiện chỉ sẵn sàng trên desktop.",
-    });
-  }
-
   if (config.device === "android" && config.offlineDownloadProvider === "android-native") {
     issues.push({
       code: "offline-android-external-playback",
       severity: "warning",
       message: "Android offline hiện chỉ ổn định với nguồn m3u8 hoặc file media trực tiếp. App sẽ tải dữ liệu nguồn, remux ra file media rồi mở bằng ứng dụng khác.",
-    });
-  }
-
-  if (config.offlineDownloadProvider === "server-assisted" && !config.offlineResolverUrl) {
-    issues.push({
-      code: "offline-server-url-missing",
-      severity: "warning",
-      message: "Runtime được đặt theo hướng server-assisted nhưng chưa có VITE_OFFLINE_RESOLVER_URL.",
     });
   }
 

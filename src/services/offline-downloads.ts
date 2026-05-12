@@ -21,6 +21,7 @@ export interface OfflineDownloadItem {
     movieSlug: string;
     movieName: string;
     episodeName: string;
+    episodeSlug?: string;
     posterUrl?: string;
     sourceUrl: string;
     sourceType: OfflineSourceType;
@@ -103,16 +104,19 @@ export function beginOfflineDownload(input: {
     movieSlug: string;
     movieName: string;
     episodeName: string;
+    episodeSlug?: string;
     posterUrl?: string;
     sourceUrl: string;
     sourceType: OfflineSourceType;
     kind: OfflineDownloadKind;
 }) {
+    const episodeKey = input.episodeSlug?.trim() || input.episodeName;
+    const id = `${input.movieSlug}_${episodeKey}`;
     const items = getOfflineDownloads().filter(
-        (item) => !(item.movieSlug === input.movieSlug && item.episodeName === input.episodeName)
+        (item) => item.id !== id
     );
     const next: OfflineDownloadItem = {
-        id: `${input.movieSlug}_${input.episodeName}`,
+        id,
         createdAt: Date.now(),
         updatedAt: Date.now(),
         filePath: "",
