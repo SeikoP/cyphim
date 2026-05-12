@@ -20,6 +20,10 @@ async function sendNotification(title: string, body: string) {
     }
 }
 
+function isFavoriteMovieSlug(movieSlug: string): boolean {
+    return getFavorites().some((movie) => movie.slug === movieSlug);
+}
+
 async function checkOnce() {
     const trackedMovies = new Map<string, { slug: string; name?: string }>();
     getFavorites().forEach((movie) => {
@@ -41,6 +45,7 @@ async function checkOnce() {
 
             if (!latestEp) continue;
             if (isCompletedEpisodeStatus(detail.movie?.episode_current || latestEp)) continue;
+            if (!isFavoriteMovieSlug(movie.slug)) continue;
 
             const previous = getEpisodeTrackerEntry(movie.slug);
             const next = syncLatestEpisode(movie.slug, latestEp);

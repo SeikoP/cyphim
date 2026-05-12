@@ -219,10 +219,6 @@ export function Header() {
     () => (isAndroidGuest ? notifications.filter((item) => item.type === "download") : notifications),
     [isAndroidGuest, notifications]
   );
-  const unreadCount = useMemo(
-    () => visibleNotifications.filter((item) => !item.read).length,
-    [visibleNotifications]
-  );
   const favoriteSlugSet = useMemo(
     () => new Set(favoriteItems.map((movie) => movie.slug).filter(Boolean)),
     [favoriteItems]
@@ -237,6 +233,23 @@ export function Header() {
       ),
     [favoriteItems]
   );
+  const eligibleVisibleNotifications = useMemo(
+    () =>
+      visibleNotifications.filter(
+        (item) =>
+          item.type !== "episode" ||
+          (
+            item.movieSlug &&
+            favoriteSlugSet.has(item.movieSlug) &&
+            !completedFavoriteSlugSet.has(item.movieSlug)
+          )
+      ),
+    [completedFavoriteSlugSet, favoriteSlugSet, visibleNotifications]
+  );
+  const unreadCount = useMemo(
+    () => eligibleVisibleNotifications.filter((item) => !item.read).length,
+    [eligibleVisibleNotifications]
+  );
   const favoriteEpisodeEntries = getTrackedNewEpisodeEntries().filter(
     (entry) => favoriteSlugSet.has(entry.movieSlug) && !completedFavoriteSlugSet.has(entry.movieSlug)
   );
@@ -246,14 +259,8 @@ export function Header() {
 
   const notificationFeedItems = useMemo(() => {
     const episodeNotificationMovieSlugs = new Set(
-      visibleNotifications
-        .filter(
-          (item) =>
-            item.type === "episode" &&
-            item.movieSlug &&
-            favoriteSlugSet.has(item.movieSlug) &&
-            !completedFavoriteSlugSet.has(item.movieSlug)
-        )
+      eligibleVisibleNotifications
+        .filter((item) => item.type === "episode" && item.movieSlug)
         .map((item) => item.movieSlug as string)
     );
 
@@ -303,9 +310,7 @@ export function Header() {
       canMarkRead: false,
     }));
 
-    const rawAppItems: NotificationFeedItem[] = visibleNotifications
-      .filter((item) => item.type !== "episode" || (item.movieSlug && favoriteSlugSet.has(item.movieSlug)))
-      .filter((item) => item.type !== "episode" || !item.movieSlug || !completedFavoriteSlugSet.has(item.movieSlug))
+    const rawAppItems: NotificationFeedItem[] = eligibleVisibleNotifications
       .map((item) => {
       const category: NotificationFeedItem["category"] =
         item.type === "episode" ? "episodes" : item.type === "download" ? "downloads" : "system";
@@ -398,13 +403,11 @@ export function Header() {
     return merged.filter((item) => item.category === notificationFilter);
   }, [
     activeDownloads,
-    completedFavoriteSlugSet,
-    favoriteSlugSet,
+    eligibleVisibleNotifications,
     newEpisodeEntries,
     notificationFilter,
     resolveMovieLabel,
     resolveMoviePoster,
-    visibleNotifications,
   ]);
   const defaultCatalogHref = useMemo(() => buildCatalogBrowseHref({
     listType: settings.catalog_default_list_type,

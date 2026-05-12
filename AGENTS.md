@@ -196,6 +196,13 @@ If a command cannot be run, state exactly what was not verified and why.
 ## Commit & Pull Request Guidelines
 Keep commits focused and descriptive. Use short imperative subjects such as `Fix Android debug launch package` or conventional prefixes like `fix:`, `feat:`, and `chore:` if the surrounding history uses them.
 
+- Before committing, show the current branch, inspect `git status --short`, and review the staged diff.
+- After completing and verifying a requested change, automatically create a focused commit for the related files.
+- Commit only files related to the requested change. Do not include unrelated or pre-existing user edits.
+- Before pushing, state the target remote and branch, and confirm the local branch is ahead of that target.
+- After committing, automatically push the current branch to its configured upstream when one exists.
+- Never force-push, amend pushed commits, or push unrelated commits unless explicitly instructed.
+
 Pull requests should include:
 
 - A concise summary.

@@ -55,6 +55,7 @@ const DEVICE_ID_STORAGE_KEY = "cyphim_device_id_v1";
 const FAVORITES_PENDING_OPS_KEY = "cyphim_favorites_pending_ops_v1";
 const WATCH_HISTORY_GUEST_IMPORT_DOMAIN = "watch-history";
 const FAVORITES_GUEST_IMPORT_DOMAIN = "favorites";
+const WATCH_HISTORY_CLOUD_PAGE_SIZE = 1000;
 
 export type LibrarySyncMode = "local-first" | "cloud-authoritative";
 export type CloudLibrarySyncStatus = "synced" | "failed";
@@ -824,6 +825,48 @@ function mergeCloudAuthoritativeWatchHistory(
     : hydratedCloudItems;
 }
 
+function shouldRepairHydratedCloudWatchHistory(
+  cloudItem: ContinueWatchingItem,
+  hydratedItem: ContinueWatchingItem
+): boolean {
+  if (cloudItem.deletedAt) return false;
+  const cloudCheckpoint = getWatchCheckpoint(cloudItem);
+  const hydratedCheckpoint = getWatchCheckpoint(hydratedItem);
+  if (cloudItem.duration <= 0 && hydratedItem.duration > 0) return true;
+  if (cloudCheckpoint <= 0 && hydratedCheckpoint > 0) return true;
+  return false;
+}
+
+function selectHydratedCloudHistoryRepairs(
+  cloudItems: ContinueWatchingItem[],
+  hydratedItems: ContinueWatchingItem[]
+): ContinueWatchingItem[] {
+  if (cloudItems.length === 0 || hydratedItems.length === 0) return [];
+
+  const hydratedByKey = new Map<string, ContinueWatchingItem>();
+  for (const item of hydratedItems) {
+    hydratedByKey.set(getWatchHistoryOpKey(item), item);
+  }
+
+  return cloudItems
+    .map((cloudItem) => {
+      const hydratedItem = hydratedByKey.get(getWatchHistoryOpKey(cloudItem));
+      return hydratedItem && shouldRepairHydratedCloudWatchHistory(cloudItem, hydratedItem)
+        ? hydratedItem
+        : null;
+    })
+    .filter((item): item is ContinueWatchingItem => Boolean(item));
+}
+
+async function repairSparseCloudWatchHistoryRows(userId: string, items: ContinueWatchingItem[]): Promise<void> {
+  if (items.length === 0) return;
+  const results = await Promise.allSettled(items.map((item) => pushWatchHistoryEntry(userId, item)));
+  const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+  if (failed) {
+    registerOperationFailure("cloud-sync", failed.reason);
+  }
+}
+
 async function withRetry<T>(task: () => Promise<T>, retries = 2): Promise<T> {
   let attempt = 0;
   let lastError: unknown;
@@ -1014,17 +1057,26 @@ export async function cloudGetWatchHistory(options: { userId?: string; includeDe
   const userId = await resolveCloudUserId(options);
   if (!userId) return [];
 
-  const { data, error } = await supabase
-    .from("watch_history")
-    .select("*")
-    .eq("user_id", userId)
-    .order("last_checkpoint_at", { ascending: false })
-    .limit(50);
+  const records: CloudWatchRecord[] = [];
+  let from = 0;
 
-  if (error) throw error;
-  if (!data) return [];
+  while (true) {
+    const { data, error } = await supabase
+      .from("watch_history")
+      .select("*")
+      .eq("user_id", userId)
+      .order("last_checkpoint_at", { ascending: false })
+      .range(from, from + WATCH_HISTORY_CLOUD_PAGE_SIZE - 1);
 
-  return data
+    if (error) throw error;
+    if (!data?.length) break;
+
+    records.push(...data as CloudWatchRecord[]);
+    if (data.length < WATCH_HISTORY_CLOUD_PAGE_SIZE) break;
+    from += WATCH_HISTORY_CLOUD_PAGE_SIZE;
+  }
+
+  return records
     .map((r: CloudWatchRecord) => mapCloudWatchRecord(r))
     .filter((item) => options.includeDeleted || !item.deletedAt);
 }
@@ -1126,11 +1178,12 @@ export async function syncWatchHistoryWithCloud(options: DomainSyncOptions = {})
     }
 
     const cloudItems = protectActiveWatchProgress(await cloudGetWatchHistory({ userId }));
-    setContinueWatching(
+    const nextHistory =
       mode === "cloud-authoritative"
         ? mergeCloudAuthoritativeWatchHistory(cloudItems, flushedUpsertItems)
-        : mergeContinueWatching(getContinueWatching(), cloudItems)
-    );
+        : mergeContinueWatching(getContinueWatching(), cloudItems);
+    setContinueWatching(nextHistory);
+    await repairSparseCloudWatchHistoryRows(userId, selectHydratedCloudHistoryRepairs(cloudItems, nextHistory));
     completeWatchHistorySync({ cloudUserId: userId, cloudEnabled });
   } catch (error) {
     clearWatchHistoryEnrichment();
