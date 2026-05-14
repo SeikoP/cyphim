@@ -687,11 +687,62 @@ describe("PlayerPage Android native playback", () => {
     act(() => {
       window.dispatchEvent(new Event("focus"));
       document.dispatchEvent(new Event("visibilitychange"));
-      vi.advanceTimersByTime(1600);
+      vi.advanceTimersByTime(5100);
     });
 
     expect(screen.getByText("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Mở trình phát" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("force-saves the latest native checkpoint when the native close result stalls", async () => {
+    vi.useFakeTimers();
+    runtimeMock.launchNativePlayer.mockImplementation((_request, options) => {
+      options?.onProgress?.({
+        position: 95,
+        duration: 1200,
+        ended: false,
+        isPlaying: true,
+        reason: "progress",
+      });
+      return new Promise(() => {});
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        movieSlug: "phim-a",
+        episodeName: "Tập 4",
+        episodeSlug: "tap-4",
+        currentTime: 95,
+        resumeTime: 95,
+        duration: 1200,
+      }),
+      expect.any(Object),
+    );
+    runtimeMock.recordWatchProgress.mockClear();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(5100);
+    });
+
+    expect(screen.getByText("Đã lưu vị trí gần nhất từ trình phát Android. Bạn có thể mở lại.")).toBeTruthy();
+    expect(runtimeMock.recordWatchProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 95,
+        resumeTime: 95,
+        duration: 1200,
+      }),
+      { forceCloud: true, forceKeep: true, sessionId: "native-session-test" },
+    );
   });
 
   it("starts a fresh Android native launch when retrying after a stalled close result", async () => {
@@ -715,7 +766,7 @@ describe("PlayerPage Android native playback", () => {
 
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
-      vi.advanceTimersByTime(1600);
+      vi.advanceTimersByTime(5100);
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Mở trình phát" }));

@@ -218,10 +218,10 @@ describe("PlayerPage Android native recovery", () => {
 
     act(() => {
       window.dispatchEvent(new Event("focus"));
-      vi.advanceTimersByTime(1500);
+      vi.advanceTimersByTime(5100);
     });
 
-    expect(screen.getByText("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.")).toBeTruthy();
+    expect(screen.getByText("Đã lưu vị trí gần nhất từ trình phát Android. Bạn có thể mở lại.")).toBeTruthy();
     expect(runtimeState.resetNativeProgressTrackingState).not.toHaveBeenCalled();
     expect(runtimeState.clearNativeProgressSession).not.toHaveBeenCalled();
   });

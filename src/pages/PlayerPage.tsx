@@ -35,7 +35,7 @@ import type { EpisodeItem } from "../types/movie";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
 const NATIVE_FINAL_PROGRESS_WAIT_MS = 3500;
-const NATIVE_STALLED_LAUNCH_RECOVERY_MS = 1500;
+const NATIVE_STALLED_LAUNCH_RECOVERY_MS = 5000;
 
 function isVideoPlayerKind(kind: PlayerKind): boolean {
   return kind === "hls" || kind === "media" || kind === "mpegts";
@@ -351,6 +351,24 @@ export function PlayerPage() {
     return persistNativePlaybackProgressCheckpoint(checkpoint, nativeProgressTrackingRef.current, session, options);
   }, []);
 
+  const flushNativeRecoveryCheckpoint = useCallback((): Promise<WatchProgressPersistResult | null> | null => {
+    const trackingState = nativeProgressTrackingRef.current;
+    const lastCheckpoint = trackingState.lastCheckpoint;
+    const position = Math.max(
+      lastCheckpoint?.position ?? 0,
+      trackingState.checkpointState.lastLocalPosition,
+      trackingState.checkpointState.highestResumePosition
+    );
+    const duration = Math.max(lastCheckpoint?.duration ?? 0, trackingState.lastKnownDuration);
+
+    if (position <= 0 && duration <= 0) return null;
+    return persistNativePlaybackProgress(
+      { position, duration, ended: false, reason: "close" },
+      { force: true },
+      nativeActiveWatchSessionRef.current
+    );
+  }, [persistNativePlaybackProgress]);
+
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
     sync();
@@ -570,10 +588,16 @@ export function PlayerPage() {
         if (nativeLaunchInFlightRef.current !== androidNativeLaunchKey) return;
         nativeLaunchInFlightRef.current = "";
         nativeLaunchKeyRef.current = "";
+        const recoveryProgressPromise = flushNativeRecoveryCheckpoint();
+        void recoveryProgressPromise?.catch(() => {});
         setNativeDismissedKey("");
         setNativeFailedKey(androidNativeLaunchKey);
         setNativePlayerBusy(false);
-        setNativePlayerMessage("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.");
+        setNativePlayerMessage(
+          recoveryProgressPromise
+            ? "Đã lưu vị trí gần nhất từ trình phát Android. Bạn có thể mở lại."
+            : "Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại."
+        );
       }, NATIVE_STALLED_LAUNCH_RECOVERY_MS);
     };
 
@@ -588,7 +612,7 @@ export function PlayerPage() {
       window.removeEventListener("pageshow", scheduleRecovery);
       document.removeEventListener("visibilitychange", scheduleRecovery);
     };
-  }, [androidNativeLaunchKey, nativePlayerBusy, resetNativeProgressTracking]);
+  }, [androidNativeLaunchKey, flushNativeRecoveryCheckpoint, nativePlayerBusy, resetNativeProgressTracking]);
 
   const clearPlaybackRecoveryUi = useCallback(() => {
     setNativePlayerMessage("");
