@@ -1,0 +1,220 @@
+// @vitest-environment jsdom
+
+import { MemoryRouter } from "react-router-dom";
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const runtimeMock = vi.hoisted(() => ({
+  launchNativePlayer: vi.fn(),
+  usePlaybackRuntime: vi.fn(),
+}));
+
+function createEpisodeItems(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `Tập ${index + 1}`,
+    slug: `tap-${index + 1}`,
+    link_embed: `https://embed.example/${index + 1}`,
+    link_m3u8: `https://stream.example/${index + 1}.m3u8`,
+  }));
+}
+
+function createPlaybackRuntimeMock() {
+  const defaultEpisodes = createEpisodeItems(2);
+  return {
+    state: {
+      startupIssue: null,
+      playerError: null,
+      resolvedEmbedUrl: "https://embed.example/tap-2",
+      resolvedM3u8Url: "https://stream.example/tap-2.m3u8",
+      resolvedMpegtsUrl: "",
+      resolvedMediaUrl: "",
+      isResolvingSource: false,
+      episodeMetadataStatus: "ready",
+      resumeResolutionStatus: "ready",
+      effectiveResumeAt: 125,
+      availableServers: [
+        {
+          name: "VIP",
+          items: defaultEpisodes,
+        },
+      ],
+      resolvedServerName: "VIP",
+      autoplayCountdown: 0,
+      nextEpisode: null,
+      playerKind: "hls",
+      playbackSurface: "web",
+      qualityOptions: [],
+      selectedQualityLevel: -1,
+      sidebarOpen: false,
+      isTheaterMode: true,
+      isLightsOff: false,
+      isFullscreen: true,
+      fullscreenOrientationMode: "landscape",
+      isAutoRotateEnabled: false,
+      playerAspectMode: "contain",
+      controlsVisible: true,
+      isPointerInsidePlayer: false,
+      isPlayerLocked: false,
+      isPlaying: true,
+      playbackTime: 125,
+      playbackDuration: 1500,
+      isSeekingSlider: false,
+      brightnessLevel: 1,
+      sleepTimerMinutes: 0,
+      sleepTimerRemainingSeconds: 0,
+      gestureHud: null,
+      seekFlash: null,
+    },
+    playerContainerRef: { current: null },
+    videoRef: { current: null },
+    currentServer: {
+      name: "VIP",
+      items: defaultEpisodes,
+    },
+    currentQualityLabel: "auto",
+    currentSourceLabel: "M3U8",
+    progressPercent: 10,
+    progressTrackStyle: { background: "transparent" },
+    playbackDurationLabel: "25:00",
+    autoplayProgressPercent: 0,
+    compactOptionsLabel: "Tùy chọn phát",
+    aspectModeLabel: "Vừa khung",
+    hasCompactOptionsSheet: true,
+    isAndroidCompact: true,
+    actions: {
+      togglePlayPause: vi.fn(),
+      seekBy: vi.fn(),
+      onToggleFullscreen: vi.fn(),
+      revealControls: vi.fn(),
+      hideControls: vi.fn(),
+      syncPlayerViewport: vi.fn(),
+      openSidebarSheet: vi.fn(),
+      closeSidebarSheet: vi.fn(),
+      handlePlayerPointerEnter: vi.fn(),
+      handlePlayerPointerLeave: vi.fn(),
+      handleGesturePointerDown: vi.fn(),
+      handleGesturePointerMove: vi.fn(),
+      finishMobileGesture: vi.fn(),
+      cancelMobileGesture: vi.fn(),
+      togglePlayerLock: vi.fn(),
+      toggleFullscreenOrientation: vi.fn(),
+      toggleAspectMode: vi.fn(),
+      handleQualityChange: vi.fn(),
+      onSeekChange: vi.fn(),
+      beginSliderSeek: vi.fn(),
+      finishSliderSeek: vi.fn(),
+      clearAutoplay: vi.fn(),
+      onChangeServer: vi.fn(),
+      onChangeSourcePreference: vi.fn(),
+      jumpToEpisode: vi.fn(),
+      setIsTheaterMode: vi.fn(),
+      setIsLightsOff: vi.fn(),
+      setSidebarOpen: vi.fn(),
+    },
+  };
+}
+
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: () => true,
+}));
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => ({
+    settings: {
+      volume: 80,
+      autoplay: true,
+      resume_behavior: "auto",
+      autoplay_countdown_seconds: 8,
+      quality: "auto",
+      subtitle_lang: "vi",
+    },
+    updateVolume: vi.fn(),
+  }),
+}));
+
+vi.mock("../runtime", () => ({
+    mediaRuntime: {
+      launchNativePlayer: runtimeMock.launchNativePlayer,
+      startOfflineDownload: vi.fn(),
+      openOfflineItemExternallyById: vi.fn(),
+    },
+}));
+
+vi.mock("../services/offline-downloads", () => ({
+  canOpenOfflineItemExternally: () => false,
+  getOfflineDownloads: () => [],
+  needsOfflineRemuxRedownload: () => false,
+  onOfflineDownloadsUpdated: () => () => {},
+}));
+
+vi.mock("../services/offline-source", () => ({
+  inferOfflineSourceType: () => "hls",
+}));
+
+vi.mock("../services/text", () => ({
+  formatEpisodeLabel: (value: string) => value,
+}));
+
+vi.mock("../services/api", () => ({
+  decodeUnicode: (value: string) => value,
+}));
+
+vi.mock("../runtime/status/runtime-status", () => ({
+  useRuntimeStatus: () => ({
+    config: {
+      device: "android",
+      uiProfile: "android-compact",
+    },
+    capabilities: {
+      offlineDownload: false,
+    },
+  }),
+}));
+
+vi.mock("./player-runtime/usePlaybackRuntime", () => ({
+  usePlaybackRuntime: runtimeMock.usePlaybackRuntime,
+}));
+
+import { PlayerPage } from "./PlayerPage";
+
+describe("PlayerPage Android WebView primary playback", () => {
+  beforeEach(() => {
+    runtimeMock.launchNativePlayer.mockReset();
+    runtimeMock.usePlaybackRuntime.mockReset();
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock());
+  });
+
+  it("uses the WebView video surface for Android direct HLS playback", () => {
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8&embedUrl=https://embed.example/tap-2"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(document.querySelector("video")).toBeTruthy();
+    expect(screen.queryByText("Trình phát Android")).toBeNull();
+    expect(screen.queryByText("Đang mở trình phát Android")).toBeNull();
+    expect(screen.queryByText("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.")).toBeNull();
+    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
+    expect(runtimeMock.usePlaybackRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preferNativeDirectPlayback: false,
+      }),
+    );
+  });
+
+  it("keeps Android compact controls on top of the WebView video player", () => {
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("button", { name: "Thoát toàn màn hình" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
+    expect(screen.getByLabelText("Thanh tua video")).toBeTruthy();
+    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
+  });
+});

@@ -1,14 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getOfflineDownloads } from "../../services/offline-downloads";
 import type {
-  RuntimeNativePlayerCheckpoint,
-  RuntimeNativePlayerLaunchRequest,
-  RuntimeNativePlayerResult,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
   RuntimeOfflinePlayableItem,
 } from "./types";
-import { deleteRuntimeOfflineItem, launchRuntimeNativePlayer, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, openRuntimeOfflineItemInNativePlayer, startRuntimeOfflineDownload } from "../offline/download-manager";
+import { deleteRuntimeOfflineItem, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, startRuntimeOfflineDownload } from "../offline/download-manager";
 
 const IMMERSIVE_MODE_PLUGIN_TARGETS = [
   "plugin:immersive-mode|set_enabled",
@@ -91,21 +88,6 @@ class MediaRuntimeApi {
       throw new Error("Không tìm thấy bản tải offline.");
     }
     await openRuntimeOfflineItemExternally(item);
-  }
-
-  async openOfflineItemInNativePlayerById(downloadId: string): Promise<void> {
-    const item = getOfflineDownloads().find((entry) => entry.id === downloadId);
-    if (!item) {
-      throw new Error("Không tìm thấy bản tải offline.");
-    }
-    await openRuntimeOfflineItemInNativePlayer(item);
-  }
-
-  async launchNativePlayer(
-    request: RuntimeNativePlayerLaunchRequest,
-    options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void; replaceExisting?: boolean }
-  ): Promise<RuntimeNativePlayerResult> {
-    return launchRuntimeNativePlayer(request, options);
   }
 
   async setPlayerImmersiveMode(enabled: boolean): Promise<void> {
