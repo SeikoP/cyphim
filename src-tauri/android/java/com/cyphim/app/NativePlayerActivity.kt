@@ -867,6 +867,9 @@ class NativePlayerActivity : AppCompatActivity() {
       requestedAction = requestedAction,
       error = error,
     )
+    if (payload.sessionId.isNotBlank()) {
+      NativePlayerSessionRegistry.finalize(payload.sessionId, payload)
+    }
     setResult(
       RESULT_OK,
       Intent().putExtra(EXTRA_RESULT_PAYLOAD, payload),
