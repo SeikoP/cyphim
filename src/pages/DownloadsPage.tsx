@@ -40,11 +40,6 @@ export function DownloadsPage() {
   const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
 
   const openOfflineItem = async (item: OfflineDownloadItem) => {
-    if (isAndroid) {
-      await mediaRuntime.openOfflineItemInNativePlayerById(item.id);
-      return;
-    }
-
     const playable = await mediaRuntime.openOfflineItemById(item.id);
     const params = new URLSearchParams({
       movieSlug: item.movieSlug,
