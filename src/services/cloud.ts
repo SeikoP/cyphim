@@ -1216,8 +1216,9 @@ export async function cloudGetLatestWatchHistoryEntry(
   if (error) throw error;
   if (!data?.length) return null;
 
-  const activeRecord = (data as CloudWatchRecord[]).find((record) => !record.deleted_at);
-  return activeRecord ? mapCloudWatchRecord(activeRecord) : null;
+  const latestRecord = (data as CloudWatchRecord[])[0];
+  if (latestRecord.deleted_at) return null;
+  return mapCloudWatchRecord(latestRecord);
 }
 
 export async function startWatchHistoryRealtimeSync(userId?: string): Promise<void> {
