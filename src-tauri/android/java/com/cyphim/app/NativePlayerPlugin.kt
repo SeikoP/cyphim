@@ -29,8 +29,8 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
 
       val activeSessionId = UUID.randomUUID().toString()
       sessionId = activeSessionId
-      currentSessionId = activeSessionId
       val payload = args.toPayload(activeSessionId)
+      NativePlayerSessionRegistry.open(payload)
       NativePlayerBridge.openSession(activeSessionId, args.progressChannel)
       startActivityForResult(
         invoke,
@@ -39,9 +39,6 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
       )
     } catch (error: Exception) {
       sessionId?.let { NativePlayerBridge.closeSession(it) }
-      if (currentSessionId == sessionId) {
-        currentSessionId = null
-      }
       activeLaunch.set(false)
       Logger.error(getLogTag(), error.message ?: "Không thể mở Android native player.", error)
       invoke.reject(error.message ?: "Không thể mở Android native player.")
@@ -83,7 +80,6 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
     activeLaunch.set(false)
     val payload = NativePlayerActivity.readResultPayload(result.data)
     if (payload != null) {
-      currentSessionId = null
       NativePlayerBridge.closeSession(payload.sessionId)
       invoke.resolveObject(
         NativePlayerExternalResult(
@@ -98,21 +94,13 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
 
-    val fallbackSessionId = currentSessionId
-    currentSessionId = null
+    val fallbackSessionId = NativePlayerSessionRegistry.activeSessionId()
+    val fallbackResult = NativePlayerSessionRegistry.fallbackResult(fallbackSessionId)
     if (fallbackSessionId != null) {
-      val checkpoint = NativePlayerBridge.readLastCheckpoint(fallbackSessionId)
       NativePlayerBridge.closeSession(fallbackSessionId)
-      if (checkpoint != null) {
+      if (fallbackResult != null) {
         invoke.resolveObject(
-          NativePlayerExternalResult(
-            status = if (checkpoint.ended) "ended" else "close",
-            position = checkpoint.position,
-            duration = checkpoint.duration,
-            ended = checkpoint.ended,
-            requestedAction = null,
-            error = null,
-          ),
+          fallbackResult,
         )
         return
       }
@@ -132,6 +120,5 @@ class NativePlayerPlugin(private val activity: Activity) : Plugin(activity) {
 
   companion object {
     private val activeLaunch = AtomicBoolean(false)
-    private var currentSessionId: String? = null
   }
 }

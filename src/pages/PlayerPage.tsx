@@ -29,6 +29,7 @@ import {
   resetNativeProgressTrackingState,
   type NativeWatchSession,
 } from "./player-runtime/native-progress";
+import { resolveNativeRecoveryCheckpoint } from "./player-runtime/native-player-controller";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
 import type { EpisodeItem } from "../types/movie";
@@ -352,18 +353,10 @@ export function PlayerPage() {
   }, []);
 
   const flushNativeRecoveryCheckpoint = useCallback((): Promise<WatchProgressPersistResult | null> | null => {
-    const trackingState = nativeProgressTrackingRef.current;
-    const lastCheckpoint = trackingState.lastCheckpoint;
-    const position = Math.max(
-      lastCheckpoint?.position ?? 0,
-      trackingState.checkpointState.lastLocalPosition,
-      trackingState.checkpointState.highestResumePosition
-    );
-    const duration = Math.max(lastCheckpoint?.duration ?? 0, trackingState.lastKnownDuration);
-
-    if (position <= 0 && duration <= 0) return null;
+    const checkpoint = resolveNativeRecoveryCheckpoint(nativeProgressTrackingRef.current);
+    if (!checkpoint) return null;
     return persistNativePlaybackProgress(
-      { position, duration, ended: false, reason: "close" },
+      checkpoint,
       { force: true },
       nativeActiveWatchSessionRef.current
     );
