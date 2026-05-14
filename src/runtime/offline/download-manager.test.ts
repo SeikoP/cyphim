@@ -30,31 +30,10 @@ vi.mock("../recovery/operation-recovery", () => ({
   registerOperationRecovery: vi.fn(),
 }));
 
-import { getOfflineDownloads } from "../../services/offline-downloads";
+import { getOfflineDownloads, type OfflineDownloadItem } from "../../services/offline-downloads";
 import { invoke } from "@tauri-apps/api/core";
-import { launchRuntimeNativePlayer, startRuntimeOfflineDownload } from "./download-manager";
-import type { RuntimeNativePlayerLaunchRequest, RuntimeNativePlayerResult } from "../api/types";
-
-const nativeRequest: RuntimeNativePlayerLaunchRequest = {
-  mediaId: "movie-a__Tap 1",
-  movieSlug: "movie-a",
-  movieName: "Movie A",
-  episodeName: "Tap 1",
-  episodeSlug: "tap-1",
-  sourceKind: "hls",
-  sourceUrl: "https://cdn.example/master.m3u8",
-  title: "Movie A - Tap 1",
-  serverName: "VIP",
-};
-
-const nativeCloseResult: RuntimeNativePlayerResult = {
-  status: "close",
-  position: 30,
-  duration: 1200,
-  ended: false,
-  requestedAction: null,
-  error: null,
-};
+import { openRuntimeOfflineItemExternally, startRuntimeOfflineDownload } from "./download-manager";
+import { openPath } from "@tauri-apps/plugin-opener";
 
 describe("download manager", () => {
   beforeEach(() => {
@@ -119,27 +98,35 @@ describe("download manager", () => {
     expect(saved.progressStage).toBe("failed");
   });
 
-  it("reuses an in-flight native launch for duplicate opens by default", async () => {
-    vi.mocked(invoke).mockResolvedValue(nativeCloseResult);
+  it("opens offline media externally without routing through the Android native player plugin", async () => {
+    const item: OfflineDownloadItem = {
+      id: "movie-a_Tap 1",
+      movieSlug: "movie-a",
+      movieName: "Movie A",
+      episodeName: "Tap 1",
+      sourceUrl: "https://cdn.example/master.m3u8",
+      sourceType: "hls",
+      kind: "media",
+      status: "completed",
+      createdAt: 1,
+      updatedAt: 2,
+      progressPercent: 100,
+      progressStage: "completed",
+      progressLabel: "Đã tải xong",
+      filePath: "/storage/emulated/0/Download/CyPhim/movie-a_tap-1.mp4",
+      storageFormat: "media-file",
+      streamKind: "media",
+      playbackMode: "external-only",
+      finalMimeHint: "video/mp4",
+      containerFormat: "mp4",
+    };
 
-    const first = launchRuntimeNativePlayer(nativeRequest);
-    const second = launchRuntimeNativePlayer(nativeRequest);
+    await openRuntimeOfflineItemExternally(item);
 
-    await expect(second).resolves.toEqual(nativeCloseResult);
-    await expect(first).resolves.toEqual(nativeCloseResult);
-    expect(invoke).toHaveBeenCalledTimes(1);
-  });
-
-  it("replaces a stalled native launch when retry explicitly requests a fresh open", async () => {
-    vi.mocked(invoke)
-      .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValueOnce(nativeCloseResult);
-
-    void launchRuntimeNativePlayer(nativeRequest);
-    await expect(
-      launchRuntimeNativePlayer(nativeRequest, { replaceExisting: true })
-    ).resolves.toEqual(nativeCloseResult);
-
-    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).not.toHaveBeenCalledWith(
+      "plugin:native-player|open_external",
+      expect.anything()
+    );
+    expect(openPath).toHaveBeenCalledWith(item.filePath);
   });
 });

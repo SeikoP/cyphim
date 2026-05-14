@@ -184,6 +184,7 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Tua lùi 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xoay màn hình" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
     expect(screen.getByLabelText("Thanh tua video").className).toContain("cp-player-progress-touch-fullscreen-landscape");
     expect(screen.getByText("Phim A")).toBeTruthy();
@@ -207,6 +208,20 @@ describe("PlayerPage android inline controls", () => {
 
     expect(document.querySelector(".cp-player-mobile-overlay.is-visible")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phát" })).toBeTruthy();
+  });
+
+  it("hides transient Android recovery messages", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      playerError: "Đường truyền tạm chậm, đang thử khôi phục phát.",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText("Đường truyền tạm chậm, đang thử khôi phục phát.")).toBeNull();
   });
 
   it("uses the top-right fullscreen action in normal mode", () => {

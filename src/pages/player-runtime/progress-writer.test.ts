@@ -118,7 +118,7 @@ describe("playback progress writer", () => {
     );
   });
 
-  it("persists snapshot checkpoints from non-video runtimes such as the Android native player", async () => {
+  it("persists snapshot checkpoints from non-video runtimes", async () => {
     const controller = createResumeController();
     controller.reset(0);
 

@@ -157,7 +157,7 @@ export function PlayerOptionsPanel({
         ? "Đang tải..."
         : "Tải tập này";
   const downloadActionHint = canOpenCurrentOfflineItem
-    ? "Phát bản đã tải bằng trình phát Android."
+    ? "Phát bản đã tải trong WebView."
     : currentOfflineCompleted
       ? "Tập này đã có trong bộ nhớ máy."
       : canDownloadCurrentEpisode

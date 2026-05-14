@@ -839,7 +839,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   useEffect(() => {
     const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
     const shouldPreserveFullscreen = document.fullscreenElement === playerContainerRef.current || stateRef.current.isFullscreen;
-    const preservedOrientation = stateRef.current.fullscreenOrientationMode;
+    const preservedOrientation = isAndroidCompact ? "landscape" : stateRef.current.fullscreenOrientationMode;
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
     nextState.sidebarOpen = platformProfile.initialSidebarOpen;
     nextState.isTheaterMode = platformProfile.theaterModeDefault;

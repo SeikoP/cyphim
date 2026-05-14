@@ -105,7 +105,6 @@ export function PlayerPage() {
       finishMobileGesture,
       cancelMobileGesture,
       togglePlayerLock,
-      toggleFullscreenOrientation,
       toggleAspectMode,
       handleQualityChange,
       onSeekChange,
@@ -195,7 +194,7 @@ export function PlayerPage() {
       playerError.includes("Tín hiệu video bị gián đoạn")
     )
   );
-  const shouldShowPlayerError = Boolean(playerError && (isAndroidCompact || !isTransientPlaybackRecoveryMessage));
+  const shouldShowPlayerError = Boolean(playerError && !isTransientPlaybackRecoveryMessage);
   const isDesktopTheaterMode = !isAndroidCompact && isTheaterMode && !isFullscreen && !isDesktopLightsOff;
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;
@@ -464,7 +463,6 @@ export function PlayerPage() {
           onBack={handleAndroidBack}
           onOpenSidebarSheet={openSidebarSheet}
           onTogglePlayerLock={togglePlayerLock}
-          onToggleFullscreenOrientation={toggleFullscreenOrientation}
           onToggleAspectMode={toggleAspectMode}
           onToggleFullscreen={onToggleFullscreen}
           onSeekBy={seekBy}

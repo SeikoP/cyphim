@@ -101,6 +101,10 @@ export function useFullscreenController({
     });
   }, [getFullscreenAspectMode, setSessionState]);
 
+  const resolveTargetFullscreenOrientationMode = useCallback((): FullscreenOrientationMode => {
+    return isAndroidCompact ? "landscape" : resolveOrientationModeFromScreen();
+  }, [isAndroidCompact]);
+
   const exitPlayerFullscreen = useCallback(async (options?: { lockOrientationMode?: FullscreenOrientationMode | null }) => {
     const nextOrientationMode = options?.lockOrientationMode ?? null;
     postFullscreenExitOrientationRef.current = nextOrientationMode;
@@ -145,7 +149,7 @@ export function useFullscreenController({
     });
 
     if (!entered && !isAndroidCompact) return;
-    const nextOrientationMode = resolveOrientationModeFromScreen();
+    const nextOrientationMode = resolveTargetFullscreenOrientationMode();
 
     setSessionState({
       isPlayerLocked: false,
@@ -157,7 +161,7 @@ export function useFullscreenController({
     });
     lockOrientation(nextOrientationMode);
     syncPlayerViewport();
-  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, playerContainerRef, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport, videoRef]);
+  }, [exitPlayerFullscreen, getFullscreenAspectMode, isAndroidCompact, lockOrientation, platformProfile.allowVideoFullscreenFallback, playerContainerRef, resolveTargetFullscreenOrientationMode, setSessionState, state.isFullscreen, state.playerKind, syncPlayerViewport, videoRef]);
 
   const enterLandscapeFullscreen = useCallback(async () => {
     const targetMode: FullscreenOrientationMode = "landscape";
@@ -254,7 +258,7 @@ export function useFullscreenController({
     if (activeFullscreenElement === playerContainerRef.current) {
       pendingFullscreenReentryRef.current = false;
       fullscreenReentryAttemptRef.current = 0;
-      const nextMode = resolveOrientationModeFromScreen();
+      const nextMode = resolveTargetFullscreenOrientationMode();
       setSessionState({
         isFullscreen: true,
         fullscreenOrientationMode: nextMode,
@@ -291,7 +295,7 @@ export function useFullscreenController({
         pendingFullscreenReentryRef.current = false;
         fullscreenReentryAttemptRef.current = 0;
         if (!entered && !isAndroidCompact) return;
-        const nextMode = resolveOrientationModeFromScreen();
+        const nextMode = resolveTargetFullscreenOrientationMode();
         setSessionState({
           isFullscreen: true,
           fullscreenOrientationMode: nextMode,
@@ -315,6 +319,7 @@ export function useFullscreenController({
     playerContainerRef,
     routeEpisodeName,
     routeEpisodeSlug,
+    resolveTargetFullscreenOrientationMode,
     setSessionState,
     stateRef,
     syncPlayerViewport,
@@ -327,7 +332,7 @@ export function useFullscreenController({
       const active = fullscreenElement === playerContainerRef.current;
       const postExitOrientation = postFullscreenExitOrientationRef.current;
       const nextOrientationMode = active
-        ? preferredFullscreenOrientationRef.current ?? resolveOrientationModeFromScreen()
+        ? preferredFullscreenOrientationRef.current ?? resolveTargetFullscreenOrientationMode()
         : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
       setSessionState({
         isFullscreen: active,
@@ -351,7 +356,7 @@ export function useFullscreenController({
 
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, [getFullscreenAspectMode, lockOrientation, playerContainerRef, revealControls, setSessionState, stateRef, syncPlayerViewport, unlockOrientation]);
+  }, [getFullscreenAspectMode, lockOrientation, playerContainerRef, resolveTargetFullscreenOrientationMode, revealControls, setSessionState, stateRef, syncPlayerViewport, unlockOrientation]);
 
   useEffect(() => {
     if (!state.isFullscreen) return;
@@ -396,7 +401,7 @@ export function useFullscreenController({
 
     const handleViewportChange = () => {
       if (stateRef.current.isFullscreen) {
-        const nextMode = resolveOrientationModeFromScreen();
+        const nextMode = resolveTargetFullscreenOrientationMode();
         preferredFullscreenOrientationRef.current = stateRef.current.isAutoRotateEnabled ? nextMode : preferredFullscreenOrientationRef.current;
         applyFullscreenOrientationMode(preferredFullscreenOrientationRef.current ?? nextMode);
       }
@@ -414,13 +419,13 @@ export function useFullscreenController({
       window.removeEventListener("orientationchange", handleViewportChange);
       orientationApi?.removeEventListener?.("change", handleViewportChange);
     };
-  }, [applyFullscreenOrientationMode, isAndroidCompact, stateRef, syncPlayerViewport]);
+  }, [applyFullscreenOrientationMode, isAndroidCompact, resolveTargetFullscreenOrientationMode, stateRef, syncPlayerViewport]);
 
   useEffect(() => {
     if (!isAndroidCompact) return;
 
     if (state.isFullscreen && !wasFullscreenRef.current) {
-      const nextMode = resolveOrientationModeFromScreen();
+      const nextMode = resolveTargetFullscreenOrientationMode();
       setSessionState({
         playerAspectMode: getFullscreenAspectMode(nextMode),
         fullscreenOrientationMode: nextMode,
@@ -428,7 +433,7 @@ export function useFullscreenController({
     }
 
     wasFullscreenRef.current = state.isFullscreen;
-  }, [getFullscreenAspectMode, isAndroidCompact, setSessionState, state.isFullscreen]);
+  }, [getFullscreenAspectMode, isAndroidCompact, resolveTargetFullscreenOrientationMode, setSessionState, state.isFullscreen]);
 
   return {
     enterLandscapeFullscreen,
