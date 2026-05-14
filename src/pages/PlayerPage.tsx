@@ -89,6 +89,7 @@ export function PlayerPage() {
   const [nativeDismissedKey, setNativeDismissedKey] = useState("");
   const nativeLaunchKeyRef = useRef("");
   const nativeLaunchInFlightRef = useRef("");
+  const nativeLaunchAttemptRef = useRef(0);
   const completedResumePromptKeyRef = useRef("");
   const nativeActiveWatchSessionRef = useRef<NativeWatchSession | null>(null);
   const nativeProgressTrackingRef = useRef(createNativeProgressTrackingState());
@@ -430,6 +431,8 @@ export function PlayerPage() {
       setNativeDismissedKey("");
     }
 
+    const launchAttempt = nativeLaunchAttemptRef.current + 1;
+    nativeLaunchAttemptRef.current = launchAttempt;
     nativeLaunchKeyRef.current = androidNativeLaunchKey;
     nativeLaunchInFlightRef.current = androidNativeLaunchKey;
     const launchResumeAt = Math.max(
@@ -460,8 +463,11 @@ export function PlayerPage() {
       nextEpisode: nativeNextEpisode,
       prevEpisode: nativePrevEpisode,
     }, {
+      replaceExisting: options?.force && nativeFailedKey === androidNativeLaunchKey,
       onProgress: (checkpoint) => persistNativePlaybackProgress(checkpoint, undefined, nativeWatchSession),
     }).then(async (result) => {
+      if (launchAttempt !== nativeLaunchAttemptRef.current) return;
+
       const reconciledFinalCheckpoint = {
         position: Math.max(result.position, nativeProgressTrackingRef.current.lastCheckpoint?.position ?? 0),
         duration: Math.max(result.duration, nativeProgressTrackingRef.current.lastCheckpoint?.duration ?? 0),
@@ -508,11 +514,15 @@ export function PlayerPage() {
         setNativePlayerMessage(result.ended ? "Đã xem xong trong trình phát Android." : "Đã đóng trình phát Android.");
       }
     }).catch((error) => {
+      if (launchAttempt !== nativeLaunchAttemptRef.current) return;
+
       setNativeFailedKey(androidNativeLaunchKey);
       setNativeDismissedKey("");
       nativeLaunchKeyRef.current = "";
       setNativePlayerMessage(error instanceof Error ? error.message : "Trình phát Android chưa mở được nguồn này.");
     }).finally(() => {
+      if (launchAttempt !== nativeLaunchAttemptRef.current) return;
+
       if (nativeLaunchInFlightRef.current === androidNativeLaunchKey) {
         nativeLaunchInFlightRef.current = "";
       }
@@ -540,6 +550,7 @@ export function PlayerPage() {
     resumeResolutionStatus,
     resolvedServerName,
     routeState,
+    nativeFailedKey,
   ]);
 
   useEffect(() => {

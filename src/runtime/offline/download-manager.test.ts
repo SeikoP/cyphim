@@ -6,6 +6,9 @@ const provider = {
 };
 
 vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class MockChannel {
+    constructor(readonly onmessage: (message: unknown) => void) {}
+  },
   isTauri: vi.fn(() => true),
   invoke: vi.fn(),
 }));
@@ -28,12 +31,36 @@ vi.mock("../recovery/operation-recovery", () => ({
 }));
 
 import { getOfflineDownloads } from "../../services/offline-downloads";
-import { startRuntimeOfflineDownload } from "./download-manager";
+import { invoke } from "@tauri-apps/api/core";
+import { launchRuntimeNativePlayer, startRuntimeOfflineDownload } from "./download-manager";
+import type { RuntimeNativePlayerLaunchRequest, RuntimeNativePlayerResult } from "../api/types";
+
+const nativeRequest: RuntimeNativePlayerLaunchRequest = {
+  mediaId: "movie-a__Tap 1",
+  movieSlug: "movie-a",
+  movieName: "Movie A",
+  episodeName: "Tap 1",
+  episodeSlug: "tap-1",
+  sourceKind: "hls",
+  sourceUrl: "https://cdn.example/master.m3u8",
+  title: "Movie A - Tap 1",
+  serverName: "VIP",
+};
+
+const nativeCloseResult: RuntimeNativePlayerResult = {
+  status: "close",
+  position: 30,
+  duration: 1200,
+  ended: false,
+  requestedAction: null,
+  error: null,
+};
 
 describe("download manager", () => {
   beforeEach(() => {
     localStorage.clear();
     provider.startDownload.mockReset();
+    vi.mocked(invoke).mockReset();
   });
 
   it("stores Android native downloads as completed external media files", async () => {
@@ -90,5 +117,29 @@ describe("download manager", () => {
     expect(saved.failureStep).toBe("remuxing");
     expect(saved.errorMessage).toBe("ffmpeg remux TS sang MP4 thất bại.");
     expect(saved.progressStage).toBe("failed");
+  });
+
+  it("reuses an in-flight native launch for duplicate opens by default", async () => {
+    vi.mocked(invoke).mockResolvedValue(nativeCloseResult);
+
+    const first = launchRuntimeNativePlayer(nativeRequest);
+    const second = launchRuntimeNativePlayer(nativeRequest);
+
+    await expect(second).resolves.toEqual(nativeCloseResult);
+    await expect(first).resolves.toEqual(nativeCloseResult);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces a stalled native launch when retry explicitly requests a fresh open", async () => {
+    vi.mocked(invoke)
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(nativeCloseResult);
+
+    void launchRuntimeNativePlayer(nativeRequest);
+    await expect(
+      launchRuntimeNativePlayer(nativeRequest, { replaceExisting: true })
+    ).resolves.toEqual(nativeCloseResult);
+
+    expect(invoke).toHaveBeenCalledTimes(2);
   });
 });

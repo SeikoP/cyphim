@@ -47,7 +47,7 @@ async function getEventModule() {
 
 export async function launchRuntimeNativePlayer(
   request: RuntimeNativePlayerLaunchRequest,
-  options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void }
+  options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void; replaceExisting?: boolean }
 ): Promise<RuntimeNativePlayerResult> {
   if (!isTauri()) {
     throw new Error("Trình phát Android chỉ hoạt động trong ứng dụng Tauri Android.");
@@ -56,9 +56,13 @@ export async function launchRuntimeNativePlayer(
   const launchKey = createNativePlayerLaunchKey(request);
   if (activeNativePlayerLaunch) {
     if (activeNativePlayerLaunch.key === launchKey) {
-      return activeNativePlayerLaunch.promise;
+      if (!options?.replaceExisting) {
+        return activeNativePlayerLaunch.promise;
+      }
+      activeNativePlayerLaunch = null;
+    } else {
+      throw new Error("Trình phát Android đang mở.");
     }
-    throw new Error("Trình phát Android đang mở.");
   }
 
   const progressChannel = new Channel<RuntimeNativePlayerCheckpoint>((checkpoint) => {

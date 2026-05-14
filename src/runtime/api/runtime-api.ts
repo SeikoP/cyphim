@@ -103,7 +103,7 @@ class MediaRuntimeApi {
 
   async launchNativePlayer(
     request: RuntimeNativePlayerLaunchRequest,
-    options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void }
+    options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void; replaceExisting?: boolean }
   ): Promise<RuntimeNativePlayerResult> {
     return launchRuntimeNativePlayer(request, options);
   }
