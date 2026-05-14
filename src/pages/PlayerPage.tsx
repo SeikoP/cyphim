@@ -559,8 +559,6 @@ export function PlayerPage() {
         if (nativeLaunchInFlightRef.current !== androidNativeLaunchKey) return;
         nativeLaunchInFlightRef.current = "";
         nativeLaunchKeyRef.current = "";
-        resetNativeProgressTracking(nativeActiveWatchSessionRef.current);
-        nativeActiveWatchSessionRef.current = null;
         setNativeDismissedKey("");
         setNativeFailedKey(androidNativeLaunchKey);
         setNativePlayerBusy(false);
