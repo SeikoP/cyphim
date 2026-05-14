@@ -3,6 +3,7 @@ import type { PlaybackSourcePreference } from "../domain/media/playback-sources"
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getScopedStorageKey } from "../runtime/storage/user-scope";
 import { getContinueResumeTime, isContinueNearEnd } from "./continue-progress";
+import { watchHistoryIdentity } from "./watch-history-domain";
 
 export const FAVORITES_STORAGE_KEY = "cyphim_favorites_v1";
 export const CONTINUE_STORAGE_KEY = "cyphim_continue_v1";
@@ -56,12 +57,19 @@ export function resolveContinueEpisodeKey(episodeName: string, episodeSlug?: str
 }
 
 function isSameEpisode(
-  item: Pick<ContinueWatchingItem, "episodeName" | "episodeSlug">,
+  item: Pick<ContinueWatchingItem, "episodeName" | "episodeSlug" | "episodeKey" | "movieSlug">,
   movieSlug: string,
   episodeName: string,
-  episodeSlug?: string
+  episodeSlug?: string,
+  episodeKey?: string
 ): boolean {
-  void movieSlug;
+  const itemEpisodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+  const targetEpisodeKey = episodeKey || resolveContinueEpisodeKey(episodeName, episodeSlug);
+  if (item.movieSlug && item.movieSlug !== movieSlug) return false;
+  if ((item.episodeKey && !item.episodeSlug) || (episodeKey && !episodeSlug)) {
+    return itemEpisodeKey === targetEpisodeKey;
+  }
+
   const targetKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
   const itemKey = resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
   if (targetKey && itemKey && targetKey === itemKey) return true;
@@ -387,9 +395,12 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
   const map = new Map<string, ContinueWatchingItem>();
 
   const upsert = (item: ContinueWatchingItem) => {
-    let key = `${item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
+    let key = watchHistoryIdentity({
+      movieSlug: item.movieSlug,
+      episodeKey: item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
+    });
     for (const [existingKey, existingItem] of map.entries()) {
-      if (existingItem.movieSlug === item.movieSlug && isSameEpisode(existingItem, item.movieSlug, item.episodeName, item.episodeSlug)) {
+      if (isSameEpisode(existingItem, item.movieSlug, item.episodeName, item.episodeSlug, item.episodeKey)) {
         key = existingKey;
         break;
       }
@@ -437,7 +448,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
 
 export function upsertContinueWatching(item: ContinueWatchingItem, options?: { forceKeep?: boolean; allowProgressReset?: boolean }) {
   const existing = getContinueWatching().find(
-    (entry) => entry.movieSlug === item.movieSlug && isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug)
+    (entry) => isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug, item.episodeKey)
   );
 
   const normalizedItem: ContinueWatchingItem = {
@@ -465,7 +476,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
   };
 
   const list = getContinueWatching().filter(
-    (entry) => !(entry.movieSlug === item.movieSlug && isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug))
+    (entry) => !isSameEpisode(entry, item.movieSlug, item.episodeName, item.episodeSlug, item.episodeKey)
   );
 
   const nearEnd = isContinueNearEnd(normalizedItem);
@@ -492,12 +503,12 @@ export function findContinueWatchingItem(
   episodeSlug?: string
 ): ContinueWatchingItem | null {
   const items = getContinueWatching();
-  return items.find((item) => item.movieSlug === movieSlug && isSameEpisode(item, movieSlug, episodeName, episodeSlug)) || null;
+  return items.find((item) => isSameEpisode(item, movieSlug, episodeName, episodeSlug)) || null;
 }
 
 export function removeContinueWatching(movieSlug: string, episodeName: string, episodeSlug?: string) {
   const list = getContinueWatching().filter(
-    (entry) => !(entry.movieSlug === movieSlug && isSameEpisode(entry, movieSlug, episodeName, episodeSlug))
+    (entry) => !isSameEpisode(entry, movieSlug, episodeName, episodeSlug)
   );
   writeJson(CONTINUE_STORAGE_KEY, list);
 }

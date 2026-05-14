@@ -568,6 +568,39 @@ describe("library continue watching", () => {
     ]);
   });
 
+  it("dung episodeKey explicit de tach record khi payload thieu episodeSlug", () => {
+    const merged = mergeContinueWatching(
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "Tập đặc biệt",
+          episodeKey: "server-a-special",
+          currentTime: 120,
+          resumeTime: 120,
+          duration: 1000,
+          updatedAt: 1000,
+        },
+      ],
+      [
+        {
+          movieSlug: "phim-a",
+          movieName: "Phim A",
+          posterUrl: "",
+          episodeName: "Tập đặc biệt",
+          episodeKey: "server-b-special",
+          currentTime: 300,
+          resumeTime: 300,
+          duration: 1000,
+          updatedAt: 2000,
+        },
+      ],
+    );
+
+    expect(merged.map((item) => item.episodeKey).sort()).toEqual(["server-a-special", "server-b-special"]);
+  });
+
   it("tach biet cache lich su theo user scope khi dang nhap", () => {
     setRuntimeCloudEnabled(true);
     setActiveStorageUserId("user-1");
