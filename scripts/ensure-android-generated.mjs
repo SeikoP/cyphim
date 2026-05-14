@@ -347,26 +347,45 @@ function syncAndroidOverlay() {
   console.log("Đã đồng bộ Android source-of-truth vào generated app/src/main.");
 }
 
-function ensureMedia3Dependencies() {
+function removeLegacyNativePlayerOverlay() {
+  const stalePaths = [
+    path.join(androidMainRoot, "java", "com", "cyphim", "app", "NativePlayerActivity.kt"),
+    path.join(androidMainRoot, "java", "com", "cyphim", "app", "NativePlayerBridge.kt"),
+    path.join(androidMainRoot, "java", "com", "cyphim", "app", "NativePlayerModels.kt"),
+    path.join(androidMainRoot, "java", "com", "cyphim", "app", "NativePlayerPlugin.kt"),
+    path.join(androidMainRoot, "java", "com", "cyphim", "app", "NativePlayerSessionRegistry.kt"),
+    path.join(androidMainRoot, "res", "layout", "activity_native_player.xml"),
+  ];
+
+  let removedAny = false;
+  for (const stalePath of stalePaths) {
+    if (fs.existsSync(stalePath)) {
+      fs.rmSync(stalePath, { force: true });
+      removedAny = true;
+    }
+  }
+
+  if (removedAny) {
+    console.log("Đã xóa Android native player overlay cũ khỏi generated app.");
+  }
+}
+
+function removeLegacyMedia3Dependencies() {
   if (!fs.existsSync(androidAppGradle)) {
     return;
   }
 
   const source = fs.readFileSync(androidAppGradle, "utf8");
-  if (source.includes("androidx.media3:media3-exoplayer")) {
-    return;
+  const patched = source
+    .replace(/\r?\n\s*implementation\("androidx\.media3:media3-common:1\.5\.1"\)/g, "")
+    .replace(/\r?\n\s*implementation\("androidx\.media3:media3-exoplayer:1\.5\.1"\)/g, "")
+    .replace(/\r?\n\s*implementation\("androidx\.media3:media3-exoplayer-hls:1\.5\.1"\)/g, "")
+    .replace(/\r?\n\s*implementation\("androidx\.media3:media3-ui:1\.5\.1"\)/g, "");
+
+  if (patched !== source) {
+    fs.writeFileSync(androidAppGradle, patched);
+    console.log("Đã xóa Media3 dependencies cũ khỏi Android generated app.");
   }
-
-  const match = source.match(/dependencies\s*\{\r?\n/);
-  if (!match) {
-    throw new Error("Không tìm thấy khối dependencies trong app/build.gradle.kts để chèn Media3.");
-  }
-
-  const lineBreak = match[0].includes("\r\n") ? "\r\n" : "\n";
-  const dependencyBlock = `dependencies {${lineBreak}    implementation("androidx.media3:media3-common:1.5.1")${lineBreak}    implementation("androidx.media3:media3-exoplayer:1.5.1")${lineBreak}    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")${lineBreak}    implementation("androidx.media3:media3-ui:1.5.1")${lineBreak}`;
-
-  fs.writeFileSync(androidAppGradle, source.replace(match[0], dependencyBlock));
-  console.log("Đã thêm Media3 dependencies vào Android app build.gradle.kts.");
 }
 
 function ensureDebugVariantIsolation() {
@@ -487,9 +506,10 @@ function main() {
   patchAndroidBuildTask();
   ensureTauriGeneratedFiles();
   syncAndroidOverlay();
+  removeLegacyNativePlayerOverlay();
+  removeLegacyMedia3Dependencies();
   ensureTauriGeneratedRootFilesAreRemoved();
   ensureLegacyRootRustWebViewClientRemoved();
-  ensureMedia3Dependencies();
   ensureDebugVariantIsolation();
   removeRustWebViewClientSourceExclusion();
   ensureNativeLibExtraction();

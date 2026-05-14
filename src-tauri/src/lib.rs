@@ -2318,118 +2318,6 @@ fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NativePlayerLaunchArgs {
-    source_kind: String,
-    source_url: String,
-    title: String,
-    resume_at: f64,
-    movie_slug: String,
-    movie_name: String,
-    poster_url: Option<String>,
-    episode_name: String,
-    episode_slug: Option<String>,
-    server_name: String,
-    #[serde(default)]
-    episodes: Vec<serde_json::Value>,
-    #[serde(default)]
-    current_episode_index: i32,
-    next_episode: Option<serde_json::Value>,
-    prev_episode: Option<serde_json::Value>,
-    progress_channel: serde_json::Value,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NativeExternalOpenArgs {
-    path: String,
-    mime_type: Option<String>,
-}
-
-#[cfg(target_os = "android")]
-struct NativePlayerPlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
-
-mod native_player_commands {
-    use super::{NativeExternalOpenArgs, NativePlayerLaunchArgs};
-    use tauri::{AppHandle, Runtime};
-    #[cfg(target_os = "android")]
-    use tauri::Manager;
-
-    #[cfg(target_os = "android")]
-    #[tauri::command]
-    pub async fn launch<R: Runtime>(
-        app: AppHandle<R>,
-        args: NativePlayerLaunchArgs,
-    ) -> Result<serde_json::Value, String> {
-        let plugin = app
-            .try_state::<super::NativePlayerPlugin<R>>()
-            .ok_or_else(|| "Android native player plugin chưa sẵn sàng.".to_string())?;
-        plugin
-            .0
-            .run_mobile_plugin_async("launch", args)
-            .await
-            .map_err(|e| e.to_string())
-    }
-
-    #[cfg(not(target_os = "android"))]
-    #[tauri::command]
-    pub async fn launch<R: Runtime>(
-        _app: AppHandle<R>,
-        _args: NativePlayerLaunchArgs,
-    ) -> Result<serde_json::Value, String> {
-        Err("Android native player chỉ khả dụng trên Android.".to_string())
-    }
-
-    #[cfg(target_os = "android")]
-    #[tauri::command]
-    pub async fn open_external<R: Runtime>(
-        app: AppHandle<R>,
-        args: NativeExternalOpenArgs,
-    ) -> Result<(), String> {
-        let plugin = app
-            .try_state::<super::NativePlayerPlugin<R>>()
-            .ok_or_else(|| "Android native player plugin chưa sẵn sàng.".to_string())?;
-        plugin
-            .0
-            .run_mobile_plugin_async("openExternal", args)
-            .await
-            .map_err(|e| e.to_string())
-    }
-
-    #[cfg(not(target_os = "android"))]
-    #[tauri::command]
-    pub async fn open_external<R: Runtime>(
-        _app: AppHandle<R>,
-        _args: NativeExternalOpenArgs,
-    ) -> Result<(), String> {
-        Err("Android external opener chỉ khả dụng trên Android.".to_string())
-    }
-}
-
-fn native_player_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    tauri::plugin::Builder::new("native-player")
-        .setup(|_app, _api| {
-            #[cfg(target_os = "android")]
-            {
-                match _api.register_android_plugin("com.cyphim.app", "NativePlayerPlugin") {
-                    Ok(handle) => {
-                        _app.manage(NativePlayerPlugin(handle));
-                    }
-                    Err(error) => {
-                        eprintln!("Không đăng ký được Android native player plugin: {error}");
-                    }
-                }
-            }
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            native_player_commands::launch,
-            native_player_commands::open_external,
-        ])
-        .build()
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
@@ -2441,13 +2329,12 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .plugin(immersive_mode_plugin())
-        .plugin(native_player_plugin());
+        .plugin(tauri_plugin_opener::init());
 
     #[cfg(not(target_os = "android"))]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
 

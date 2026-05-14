@@ -10,14 +10,6 @@
         android:theme="@style/Theme.cyphim"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
-            android:name=".NativePlayerActivity"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
-            android:exported="false"
-            android:label="@string/native_player_activity_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.cyphim.NativePlayer" />
-
-        <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"

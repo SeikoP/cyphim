@@ -5,7 +5,6 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
-  launchNativePlayer: vi.fn(),
   usePlaybackRuntime: vi.fn(),
 }));
 
@@ -134,8 +133,8 @@ vi.mock("../contexts/SettingsContext", () => ({
 
 vi.mock("../runtime", () => ({
     mediaRuntime: {
-      launchNativePlayer: runtimeMock.launchNativePlayer,
       startOfflineDownload: vi.fn(),
+      openOfflineItemById: vi.fn(),
       openOfflineItemExternallyById: vi.fn(),
     },
 }));
@@ -179,7 +178,6 @@ import { PlayerPage } from "./PlayerPage";
 
 describe("PlayerPage Android WebView primary playback", () => {
   beforeEach(() => {
-    runtimeMock.launchNativePlayer.mockReset();
     runtimeMock.usePlaybackRuntime.mockReset();
     runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock());
   });
@@ -195,7 +193,6 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.queryByText("Trình phát Android")).toBeNull();
     expect(screen.queryByText("Đang mở trình phát Android")).toBeNull();
     expect(screen.queryByText("Trình phát Android đã đóng mà không trả kết quả. Bạn có thể mở lại.")).toBeNull();
-    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
     expect(runtimeMock.usePlaybackRuntime).toHaveBeenCalledWith(
       expect.objectContaining({
         preferNativeDirectPlayback: false,
@@ -215,6 +212,5 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
     expect(screen.getByLabelText("Thanh tua video")).toBeTruthy();
-    expect(runtimeMock.launchNativePlayer).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,8 @@
-import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { registerOperationFailure, registerOperationRecovery } from "../recovery/operation-recovery";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, inferOfflineDownloadKind, removeOfflineDownload, updateOfflineDownload, type OfflineDownloadItem } from "../../services/offline-downloads";
 import type {
-  RuntimeNativePlayerCheckpoint,
-  RuntimeNativePlayerLaunchRequest,
-  RuntimeNativePlayerResult,
   RuntimeDownloadProgressEvent,
   RuntimeDownloadRequest,
   RuntimeDownloadResult,
@@ -16,91 +13,11 @@ import { resolveOfflineDownloadProvider } from "./offline-provider";
 
 let eventModulePromise: Promise<typeof import("@tauri-apps/api/event")> | null = null;
 
-const NATIVE_PLAYER_LAUNCH_TARGETS = [
-  "plugin:native-player|launch",
-];
-
-const NATIVE_PLAYER_EXTERNAL_TARGETS = [
-  "plugin:native-player|open_external",
-];
-
-let activeNativePlayerLaunch: {
-  key: string;
-  promise: Promise<RuntimeNativePlayerResult>;
-} | null = null;
-
-function createNativePlayerLaunchKey(request: RuntimeNativePlayerLaunchRequest): string {
-  return [
-    request.movieSlug,
-    request.episodeSlug || request.episodeName,
-    request.sourceKind,
-    request.sourceUrl,
-  ].join("::");
-}
-
 async function getEventModule() {
   if (!eventModulePromise) {
     eventModulePromise = import("@tauri-apps/api/event");
   }
   return eventModulePromise;
-}
-
-export async function launchRuntimeNativePlayer(
-  request: RuntimeNativePlayerLaunchRequest,
-  options?: { onProgress?: (checkpoint: RuntimeNativePlayerCheckpoint) => void; replaceExisting?: boolean }
-): Promise<RuntimeNativePlayerResult> {
-  if (!isTauri()) {
-    throw new Error("Trình phát Android chỉ hoạt động trong ứng dụng Tauri Android.");
-  }
-
-  const launchKey = createNativePlayerLaunchKey(request);
-  if (activeNativePlayerLaunch) {
-    if (activeNativePlayerLaunch.key === launchKey) {
-      if (!options?.replaceExisting) {
-        return activeNativePlayerLaunch.promise;
-      }
-      activeNativePlayerLaunch = null;
-    } else {
-      throw new Error("Trình phát Android đang mở.");
-    }
-  }
-
-  const progressChannel = new Channel<RuntimeNativePlayerCheckpoint>((checkpoint) => {
-    options?.onProgress?.(checkpoint);
-  });
-  const launchPromise = invokeFirstAvailable<RuntimeNativePlayerResult>(NATIVE_PLAYER_LAUNCH_TARGETS, {
-    sourceKind: request.sourceKind,
-    sourceUrl: request.sourceUrl,
-    title: request.title,
-    resumeAt: request.resumeAt ?? 0,
-    movieSlug: request.movieSlug,
-    movieName: request.movieName,
-    posterUrl: request.posterUrl || null,
-    episodeName: request.episodeName,
-    episodeSlug: request.episodeSlug || null,
-    serverName: request.serverName || "",
-    episodes: request.episodes || [],
-    currentEpisodeIndex: request.currentEpisodeIndex ?? -1,
-    nextEpisode: request.nextEpisode || null,
-    prevEpisode: request.prevEpisode || null,
-    progressChannel,
-  }, true).then((result) => {
-    if (result.status === "error") {
-      throw new Error(result.error || "Trình phát Android không mở được nguồn video này.");
-    }
-
-    return result;
-  }).finally(() => {
-    if (activeNativePlayerLaunch?.promise === launchPromise) {
-      activeNativePlayerLaunch = null;
-    }
-  });
-
-  activeNativePlayerLaunch = {
-    key: launchKey,
-    promise: launchPromise,
-  };
-  return launchPromise;
 }
 
 function getProgressLabel(stage: RuntimeOfflineProgressStage, percent: number, fallbackMessage?: string): string {
@@ -160,32 +77,6 @@ function parseOfflineRuntimeError(raw: unknown): {
     code: code || undefined,
     step: normalizedStep,
   };
-}
-
-async function invokeFirstAvailable<T>(targets: string[], args: Record<string, unknown>, wrapArgs = false): Promise<T> {
-  let lastError: unknown = null;
-  for (const target of targets) {
-    try {
-      return await invoke<T>(target, wrapArgs ? { args } : args);
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError instanceof Error ? lastError : new Error(String(lastError || "Không gọi được Android native plugin."));
-}
-
-function getOfflineMimeType(item: OfflineDownloadItem): string {
-  if (item.finalMimeHint) {
-    return item.finalMimeHint;
-  }
-  if (item.containerFormat === "mkv") {
-    return "video/x-matroska";
-  }
-  if (item.streamKind === "mpegts") {
-    return "video/mp2t";
-  }
-  return "video/mp4";
 }
 
 export async function startRuntimeOfflineDownload(request: RuntimeDownloadRequest): Promise<RuntimeDownloadResult> {
@@ -275,37 +166,6 @@ export async function openRuntimeOfflineItem(item: OfflineDownloadItem): Promise
   };
 }
 
-export async function openRuntimeOfflineItemInNativePlayer(item: OfflineDownloadItem): Promise<RuntimeNativePlayerResult> {
-  if (!item.filePath || !isTauri()) {
-    throw new Error("Không thể mở bản tải offline.");
-  }
-
-  if (item.storageFormat === "hls-folder" || item.streamKind === "hls") {
-    throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng trình phát Android.");
-  }
-
-  const inspectedKind = await invoke<RuntimeOfflinePlayableItem["streamKind"]>("inspect_offline_media_kind", {
-    path: item.filePath,
-  }).catch(() => item.streamKind || inferOfflineDownloadKind(item));
-  const result = await launchRuntimeNativePlayer({
-    mediaId: `${item.movieSlug}__${item.episodeName}`,
-    sourceKind: inspectedKind,
-    sourceUrl: item.filePath,
-    title: `${item.movieName} - ${item.episodeName}`,
-    resumeAt: 0,
-    movieSlug: item.movieSlug,
-    movieName: item.movieName,
-    posterUrl: item.posterUrl || undefined,
-    episodeName: item.episodeName,
-    episodeSlug: undefined,
-    serverName: "Offline",
-    nextEpisode: null,
-    prevEpisode: null,
-  });
-
-  return result;
-}
-
 export async function deleteRuntimeOfflineItem(item: OfflineDownloadItem): Promise<void> {
   if (item.filePath && isTauri()) {
     await invoke("delete_offline_download", { path: item.filePath });
@@ -319,17 +179,7 @@ export async function openRuntimeOfflineItemExternally(item: OfflineDownloadItem
   }
 
   if (item.storageFormat === "hls-folder" || item.streamKind === "hls") {
-    throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng ứng dụng Android.");
-  }
-
-  try {
-    await invokeFirstAvailable<void>(NATIVE_PLAYER_EXTERNAL_TARGETS, {
-      path: item.filePath,
-      mimeType: getOfflineMimeType(item),
-    }, true);
-    return;
-  } catch {
-    // Desktop and older Android builds can still use the standard opener plugin.
+    throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng ứng dụng khác.");
   }
 
   await openPath(item.filePath);

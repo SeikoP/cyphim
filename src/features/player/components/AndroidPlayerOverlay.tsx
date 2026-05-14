@@ -9,7 +9,6 @@ import {
   IconLock,
   IconPause,
   IconPlay,
-  IconRotate,
   IconSeekBack,
   IconSeekForward,
   IconUnlock,
@@ -38,7 +37,6 @@ interface AndroidPlayerOverlayProps {
   onBack: () => void;
   onOpenSidebarSheet: () => void;
   onTogglePlayerLock: () => void;
-  onToggleFullscreenOrientation: () => void;
   onToggleAspectMode: () => void;
   onToggleFullscreen: () => void;
   onSeekBy: (seconds: number) => void;
@@ -71,7 +69,6 @@ export function AndroidPlayerOverlay({
   onBack,
   onOpenSidebarSheet,
   onTogglePlayerLock,
-  onToggleFullscreenOrientation,
   onToggleAspectMode,
   onToggleFullscreen,
   onSeekBy,
@@ -123,16 +120,6 @@ export function AndroidPlayerOverlay({
                 >
                   <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
                     {isPlayerLocked ? <IconUnlock className="cp-player-svg-icon cp-player-svg-icon--md" /> : <IconLock className="cp-player-svg-icon cp-player-svg-icon--md" />}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleFullscreenOrientation}
-                  className={`cp-player-mobile-topbutton pointer-events-auto ${isFullscreen && fullscreenOrientationMode === "landscape" ? "cp-player-mobile-topbutton--active" : ""}`}
-                  aria-label="Xoay màn hình"
-                >
-                  <span className="cp-player-mobile-topbutton__icon" aria-hidden="true">
-                    <IconRotate className="cp-player-svg-icon cp-player-svg-icon--md" />
                   </span>
                 </button>
                 <button
