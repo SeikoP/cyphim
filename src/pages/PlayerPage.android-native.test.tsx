@@ -694,6 +694,38 @@ describe("PlayerPage Android native playback", () => {
     expect((screen.getByRole("button", { name: "Mở trình phát" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("starts a fresh Android native launch when retrying after a stalled close result", async () => {
+    vi.useFakeTimers();
+    runtimeMock.launchNativePlayer
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({
+        status: "close",
+        position: 55,
+        duration: 1200,
+        ended: false,
+        requestedAction: null,
+        error: null,
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%204&episodeSlug=tap-4&serverName=VIP&m3u8Url=https://stream.example/tap-4.m3u8&embedUrl=https://embed.example/tap-4"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(1600);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở trình phát" }));
+
+    expect(runtimeMock.launchNativePlayer).toHaveBeenCalledTimes(2);
+    expect(runtimeMock.launchNativePlayer.mock.calls[1]?.[1]).toEqual(expect.objectContaining({
+      replaceExisting: true,
+    }));
+  });
+
   it("shows resume recovery actions and blocks Android auto-launch while resume is stuck", async () => {
     runtimeMock.playback = createPlaybackRuntimeMock();
     runtimeMock.playback.state.startupIssue = "resume-timeout";
