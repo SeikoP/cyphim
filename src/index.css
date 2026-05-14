@@ -4693,7 +4693,7 @@ select optgroup {
       flex-direction: column;
       gap: 0.28rem;
       padding: 1.22rem max(0.72rem, env(safe-area-inset-right)) max(0.76rem, env(safe-area-inset-bottom)) max(0.72rem, env(safe-area-inset-left));
-      background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.18) 18%, rgba(4, 6, 10, 0.78) 56%, rgba(4, 6, 10, 0.94));
+      background: linear-gradient(180deg, transparent, rgba(4, 6, 10, 0.08) 26%, rgba(4, 6, 10, 0.42) 70%, rgba(4, 6, 10, 0.58));
     }
 
   .cp-player-controls-mobile-fullscreen {
@@ -4847,7 +4847,7 @@ select optgroup {
 
   .cp-player-mobile-meta {
     position: absolute;
-    top: max(0.58rem, env(safe-area-inset-top));
+    top: max(0.24rem, env(safe-area-inset-top));
     left: max(0.62rem, env(safe-area-inset-left));
     right: max(0.62rem, env(safe-area-inset-right));
     z-index: 12;
@@ -4856,8 +4856,8 @@ select optgroup {
     align-items: center;
     gap: 0.44rem;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(7, 10, 16, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    background: rgba(7, 10, 16, 0.22);
     padding: 0.32rem;
     color: #fff;
     backdrop-filter: blur(17px);
@@ -4926,14 +4926,14 @@ select optgroup {
   }
 
   .cp-player-mobile-meta--inline {
-    top: max(calc(env(safe-area-inset-top) + 0.42rem), 0.58rem);
+    top: max(calc(env(safe-area-inset-top) + 0.08rem), 0.12rem);
     right: max(0.62rem, env(safe-area-inset-right));
     width: auto;
     max-width: none;
     gap: 0.2rem;
     padding: 0.12rem 0.2rem;
     border-radius: 0.72rem;
-    background: rgba(7, 10, 16, 0.44);
+    background: rgba(7, 10, 16, 0.18);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -4984,7 +4984,7 @@ select optgroup {
   }
 
   .cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline {
-    top: max(calc(env(safe-area-inset-top) + 0.42rem), 0.58rem);
+    top: max(calc(env(safe-area-inset-top) + 0.08rem), 0.12rem);
     left: 0.14rem;
     right: 0.14rem;
     transform: translateY(-0.35rem) scale(0.98);
@@ -4995,14 +4995,12 @@ select optgroup {
   }
 
   .cp-player-mobile-overlay--fullscreen .cp-player-mobile-meta {
-    top: max(calc(env(safe-area-inset-top) + 0.74rem), 1.08rem);
+    top: max(calc(env(safe-area-inset-top) + 0.18rem), 0.28rem);
     gap: 0.28rem;
-    border-color: rgba(255, 255, 255, 0.16);
-    background: rgba(3, 6, 12, 0.78);
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(3, 6, 12, 0.3);
     padding: 0.22rem;
-    box-shadow:
-      0 16px 34px rgba(0, 0, 0, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: none;
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
   }
@@ -5024,7 +5022,7 @@ select optgroup {
   .cp-player-mobile-overlay--fullscreen .cp-player-mobile-topbutton {
     min-width: 1.82rem;
     min-height: 1.82rem;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.02);
   }
 
   .cp-player-mobile-overlay--fullscreen .cp-player-mobile-topbutton--label {
@@ -5068,8 +5066,8 @@ select optgroup {
     align-items: center;
     justify-content: center;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    background: rgba(255, 255, 255, 0.02);
     color: #fff7ed;
     transition: background-color 0.18s ease, border-color 0.18s ease;
   }
@@ -5082,8 +5080,8 @@ select optgroup {
   }
 
   .cp-player-mobile-topbutton:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.1);
   }
 
   .cp-player-mobile-topbutton--active {
@@ -5113,25 +5111,23 @@ select optgroup {
     inset: 50% auto auto 50%;
     display: flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.44rem;
     z-index: 12;
     pointer-events: none;
-    padding: 0.16rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 0;
+    border: 0;
     border-radius: 999px;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.045)),
-      rgba(4, 7, 13, 0.38);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
-    backdrop-filter: blur(18px) saturate(1.12);
-    -webkit-backdrop-filter: blur(18px) saturate(1.12);
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .cp-player-mobile-center-button {
     min-height: 2.02rem;
     min-width: 2.02rem;
-    border-color: rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(6, 10, 18, 0.14);
     box-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -5140,16 +5136,16 @@ select optgroup {
 
   .cp-player-mobile-center-button:hover {
     transform: scale(1.03);
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.1);
     box-shadow: none;
   }
 
   .cp-player-mobile-center-button-primary {
     min-height: 2.28rem;
     min-width: 2.28rem;
-    background: rgba(255, 255, 255, 0.86);
-    border-color: rgba(255, 255, 255, 0.28);
-    color: #080b10;
+    background: rgba(6, 10, 18, 0.18);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
   }
 
   .cp-player-mobile-skip__stack {
@@ -6464,8 +6460,8 @@ select optgroup {
 }
 
 .cp-app-shell--android .cp-player-mobile-center-controls {
-  backdrop-filter: blur(14px) saturate(1.08);
-  -webkit-backdrop-filter: blur(14px) saturate(1.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .cp-app-shell--android .cp-player-mobile-center-button {
