@@ -168,7 +168,7 @@ describe("watch progress checkpoint persistence", () => {
       expect.objectContaining({
         currentTime: 240,
         resumeTime: 240,
-        sessionId: "session-test",
+        sessionId: "session-replay",
       }),
       { forceCloud: true, forceKeep: undefined, sessionId: "session-replay", allowProgressReset: true },
     );
@@ -176,6 +176,34 @@ describe("watch progress checkpoint persistence", () => {
       expect.objectContaining({
         currentTime: 240,
         resumeTime: 240,
+      }),
+      { forceKeep: undefined, allowProgressReset: true },
+    );
+  });
+
+  it("stamps replay reset checkpoints with the active writer session id", async () => {
+    const state = createWatchProgressCheckpointState();
+    const staleSessionItem = createItem(240);
+
+    await persistWatchProgressCheckpoint(staleSessionItem, state, {
+      force: true,
+      forceCloud: true,
+      now: 1000,
+      sessionId: "session-replay",
+      allowProgressReset: true,
+    });
+
+    expect(recordWatchProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentTime: 240,
+        resumeTime: 240,
+        sessionId: "session-replay",
+      }),
+      { forceCloud: true, forceKeep: undefined, sessionId: "session-replay", allowProgressReset: true },
+    );
+    expect(upsertContinueWatchingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "session-replay",
       }),
       { forceKeep: undefined, allowProgressReset: true },
     );

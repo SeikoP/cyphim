@@ -68,7 +68,8 @@ function createPersistResult(patch: Partial<WatchProgressPersistResult> = {}): W
 
 function buildMonotonicWatchItem(
   item: ContinueWatchingItem,
-  state: WatchProgressCheckpointState
+  state: WatchProgressCheckpointState,
+  options: PersistWatchProgressCheckpointOptions
 ): ContinueWatchingItem {
   const incomingResume = Math.max(item.currentTime, item.resumeTime ?? 0);
   const resumeTime = Math.max(incomingResume, state.highestResumePosition);
@@ -76,6 +77,7 @@ function buildMonotonicWatchItem(
 
   return {
     ...item,
+    sessionId: options.sessionId || item.sessionId,
     resumeTime,
     currentTime: Math.max(item.currentTime, resumeTime),
   };
@@ -150,7 +152,7 @@ export async function persistWatchProgressCheckpoint(
   options: PersistWatchProgressCheckpointOptions = {}
 ): Promise<WatchProgressPersistResult> {
   const now = options.now ?? Date.now();
-  const normalizedItem = buildMonotonicWatchItem(item, state);
+  const normalizedItem = buildMonotonicWatchItem(item, state, options);
   const currentTime = Math.max(normalizedItem.currentTime, normalizedItem.resumeTime ?? 0);
   if (!shouldSaveLocalCheckpoint(currentTime, state, options, now)) return createPersistResult();
 
