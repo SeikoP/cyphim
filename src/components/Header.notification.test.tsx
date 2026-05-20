@@ -268,7 +268,7 @@ describe("Header notifications", () => {
     fireEvent.doubleClick(titlebarRow);
 
     expect(state.windowControls.minimizeAppWindow).toHaveBeenCalledTimes(1);
-    expect(state.windowControls.toggleMaximizeAppWindow).toHaveBeenCalledTimes(2);
+    expect(state.windowControls.toggleMaximizeAppWindow).toHaveBeenCalledTimes(1);
     expect(state.windowControls.closeAppWindow).toHaveBeenCalledTimes(1);
     expect(state.windowControls.startDraggingAppWindow).not.toHaveBeenCalled();
   });

@@ -170,15 +170,15 @@ export function AndroidPlayerOverlay({
           )}
 
           <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
-            {nextEpisodeLabel && onNextEpisode && (
+            {autoplayCountdown > 0 && nextEpisodeLabel && onNextEpisode && (
               <div className="cp-player-next-episode-row">
                 <button
                   type="button"
                   onClick={onNextEpisode}
-                  className={`cp-player-next-episode-button pointer-events-auto ${autoplayCountdown > 0 ? "is-counting" : ""}`}
+                  className="cp-player-next-episode-button is-counting pointer-events-auto"
                   aria-label={`Chuyển sang ${nextEpisodeLabel}`}
                 >
-                  <span>{autoplayCountdown > 0 ? `Tập sau · ${autoplayCountdown}s` : "Tập sau"}</span>
+                  <span>{`Tập sau · ${autoplayCountdown}s`}</span>
                   <strong>{nextEpisodeLabel}</strong>
                 </button>
               </div>
