@@ -271,6 +271,29 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.queryByText("Hẹn giờ tắt")).toBeNull();
   });
 
+  it("keeps Android fullscreen active when selecting an episode from the fullscreen sheet", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isFullscreen: true,
+      sidebarOpen: true,
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 1" }));
+
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: "tap-1", name: "Tập 1" }),
+      "VIP",
+    );
+    expect(runtimeMock.value?.actions.closeSidebarSheet).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.value?.actions.onToggleFullscreen).not.toHaveBeenCalled();
+    expect(container.querySelector(".cp-player-shell-fullscreen")).toBeTruthy();
+  });
+
   it("renders a large-episode navigator inline on Android and jumps to the correct window", () => {
     const manyEpisodes = createEpisodeItems(130);
     runtimeMock.value = createPlaybackRuntimeMock({
