@@ -289,10 +289,10 @@ select optgroup {
     }
 
     .cp-desktop-titlebar .cp-btn {
-      min-height: 1.95rem;
-      min-width: 1.95rem;
-      padding: 0.28rem 0.72rem;
-      font-size: 0.74rem;
+      min-height: 1.78rem;
+      min-width: 1.78rem;
+      padding: 0.22rem 0.62rem;
+      font-size: 0.68rem;
     }
   }
 
@@ -755,9 +755,9 @@ select optgroup {
   }
 
   .cp-topbar-nav .cp-nav-pill {
-    min-height: 1.9rem;
-    padding-inline: 0.66rem;
-    font-size: 0.73rem;
+    min-height: 1.72rem;
+    padding-inline: 0.56rem;
+    font-size: 0.66rem;
   }
 
   .cp-topbar-center-tools {
@@ -771,7 +771,7 @@ select optgroup {
 
   .cp-topbar-search {
     display: none;
-    min-width: 10.5rem;
+    min-width: 9rem;
     width: 100%;
     max-width: 32rem;
     justify-content: flex-start;
@@ -782,7 +782,7 @@ select optgroup {
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.03),
       0 14px 34px -26px rgb(0 0 0 / 0.38);
-    padding: 0.12rem 0.22rem 0.12rem 0.24rem;
+    padding: 0.08rem 0.18rem 0.08rem 0.2rem;
   }
 
   .cp-topbar-search:hover {
@@ -792,8 +792,8 @@ select optgroup {
 
   .cp-topbar-search__icon {
     display: inline-flex;
-    min-height: 1.62rem;
-    min-width: 2.02rem;
+    min-height: 1.38rem;
+    min-width: 1.76rem;
     align-items: center;
     justify-content: center;
     border-radius: 999px 1.15rem 1.15rem 999px;
@@ -809,7 +809,7 @@ select optgroup {
     min-width: 0;
     overflow: hidden;
     color: #b5bfd0;
-    font-size: 0.7rem;
+    font-size: 0.64rem;
     font-weight: 600;
     text-align: left;
     text-overflow: ellipsis;
@@ -829,19 +829,24 @@ select optgroup {
     display: inline-flex;
     align-items: center;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 0.55rem;
-    background: rgba(255, 255, 255, 0.035);
+    margin-left: 0.12rem;
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    border-radius: 0.62rem;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.025)),
+      rgba(8, 11, 18, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
   }
 
   .cp-desktop-window-control {
     display: inline-flex;
-    width: 2rem;
-    height: 1.9rem;
+    width: 2.12rem;
+    height: 1.86rem;
     align-items: center;
     justify-content: center;
-    color: #d9e1ee;
-    font-size: 0.9rem;
+    color: #cbd5e1;
+    font-size: 0.86rem;
+    font-weight: 700;
     line-height: 1;
     transition:
       background-color 160ms ease,
@@ -849,13 +854,89 @@ select optgroup {
   }
 
   .cp-desktop-window-control:hover {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.085);
     color: #fff;
   }
 
   .cp-desktop-window-control--close:hover {
-    background: #e5484d;
+    background: linear-gradient(180deg, #f05257, #cf2f38);
     color: #fff;
+  }
+
+  .cp-desktop-resize-handles {
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+  }
+
+  .cp-desktop-resize-handle {
+    pointer-events: auto;
+    position: absolute;
+  }
+
+  .cp-desktop-resize-handle--north,
+  .cp-desktop-resize-handle--south {
+    right: 0.45rem;
+    left: 0.45rem;
+    height: 0.35rem;
+    cursor: ns-resize;
+  }
+
+  .cp-desktop-resize-handle--north {
+    top: 0;
+  }
+
+  .cp-desktop-resize-handle--south {
+    bottom: 0;
+  }
+
+  .cp-desktop-resize-handle--east,
+  .cp-desktop-resize-handle--west {
+    top: 0.45rem;
+    bottom: 0.45rem;
+    width: 0.35rem;
+    cursor: ew-resize;
+  }
+
+  .cp-desktop-resize-handle--east {
+    right: 0;
+  }
+
+  .cp-desktop-resize-handle--west {
+    left: 0;
+  }
+
+  .cp-desktop-resize-handle--north-east,
+  .cp-desktop-resize-handle--north-west,
+  .cp-desktop-resize-handle--south-east,
+  .cp-desktop-resize-handle--south-west {
+    width: 0.7rem;
+    height: 0.7rem;
+  }
+
+  .cp-desktop-resize-handle--north-east {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
+
+  .cp-desktop-resize-handle--north-west {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
+
+  .cp-desktop-resize-handle--south-east {
+    right: 0;
+    bottom: 0;
+    cursor: nwse-resize;
+  }
+
+  .cp-desktop-resize-handle--south-west {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
   }
 
   .cp-topbar-search .cp-kbd-chip {

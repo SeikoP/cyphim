@@ -218,7 +218,8 @@ describe("Header notifications", () => {
     expect(header.className).toContain("cp-desktop-titlebar-shell");
     expect(header.querySelector("[data-tauri-drag-region]")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mở tìm kiếm nhanh" }).textContent).toContain("Tìm kiếm");
-    expect(desktopNav.getByRole("link", { name: "Trang chủ" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Cy Phim Cinema Library" }).getAttribute("href")).toBe("/");
+    expect(desktopNav.queryByRole("link", { name: "Trang chủ" })).toBeNull();
     expect(desktopNav.getByRole("link", { name: "Khám phá" }).getAttribute("href")).toBe("/danh-sach/phim-moi-cap-nhat");
     expect(desktopNav.getByRole("link", { name: "Danh sách xem" }).getAttribute("href")).toBe("/danh-sach-xem");
     expect(desktopNav.queryByRole("link", { name: "Tải xuống" })).toBeNull();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
@@ -7,7 +8,14 @@ import { getAppChromeRouteState } from "../lib/app-chrome";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { closeAppWindow, minimizeAppWindow, toggleMaximizeAppWindow } from "../runtime/window-controls";
+import {
+  closeAppWindow,
+  minimizeAppWindow,
+  startDraggingAppWindow,
+  startResizeDraggingAppWindow,
+  toggleMaximizeAppWindow,
+  type ResizeDirection,
+} from "../runtime/window-controls";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { isCompletedEpisodeStatus } from "../services/movie-status";
 import { formatEpisodeLabel } from "../services/text";
@@ -175,6 +183,19 @@ export function Header() {
   const handleCloseWindow = useCallback(() => {
     void closeAppWindow();
   }, []);
+
+  const handleTitlebarPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    if (!isDesktopRuntime || event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("a,button,input,select,textarea,[role='button']")) return;
+    void startDraggingAppWindow();
+  }, [isDesktopRuntime]);
+
+  const startResizeDrag = useCallback((direction: ResizeDirection) => (event: PointerEvent<HTMLSpanElement>) => {
+    if (!isDesktopRuntime || event.button !== 0) return;
+    event.preventDefault();
+    void startResizeDraggingAppWindow(direction);
+  }, [isDesktopRuntime]);
 
   const navigateDesktopRoute = useCallback((path: string) => {
     setMobileNavOpen(false);
@@ -982,7 +1003,10 @@ export function Header() {
           </div>
         ) : (
           <div className="cp-desktop-titlebar mx-auto w-full max-w-7xl px-4 sm:px-8">
-            <div className="cp-desktop-titlebar__row flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4">
+            <div
+              className="cp-desktop-titlebar__row flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4"
+              onPointerDown={handleTitlebarPointerDown}
+            >
               <div className="flex items-center gap-3">
                 <Link to="/" className="cp-brand-mark">
                   <span className="cp-brand-copy">
@@ -996,9 +1020,6 @@ export function Header() {
 
               <div className="hidden min-w-0 items-center gap-4 md:flex">
                 <nav className="cp-topbar-nav min-w-0 items-center text-sm font-medium text-slate-100">
-                  <NavLink to="/" end className={navClassName}>
-                    Trang chủ
-                  </NavLink>
                   <NavLink to={defaultCatalogHref} className={navClassName}>
                     Khám phá
                   </NavLink>
@@ -1166,6 +1187,19 @@ export function Header() {
                     >
                       ×
                     </button>
+                  </div>
+                ) : null}
+
+                {isDesktopRuntime ? (
+                  <div className="cp-desktop-resize-handles" aria-hidden="true">
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north" onPointerDown={startResizeDrag("North")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--east" onPointerDown={startResizeDrag("East")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south" onPointerDown={startResizeDrag("South")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--west" onPointerDown={startResizeDrag("West")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north-east" onPointerDown={startResizeDrag("NorthEast")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north-west" onPointerDown={startResizeDrag("NorthWest")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south-east" onPointerDown={startResizeDrag("SouthEast")} />
+                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south-west" onPointerDown={startResizeDrag("SouthWest")} />
                   </div>
                 ) : null}
 
