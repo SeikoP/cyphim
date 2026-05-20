@@ -250,6 +250,29 @@ select optgroup {
     -webkit-backdrop-filter: blur(20px);
   }
 
+  .cp-desktop-titlebar-shell {
+    background:
+      linear-gradient(180deg, rgba(12, 15, 23, 0.92), rgba(8, 11, 18, 0.82)),
+      rgba(10, 13, 20, 0.86);
+    border-bottom-color: rgba(255, 255, 255, 0.075);
+    box-shadow: 0 14px 34px -30px rgba(0, 0, 0, 0.82);
+  }
+
+  .cp-desktop-titlebar {
+    padding-top: 0.42rem;
+    padding-bottom: 0.42rem;
+  }
+
+  .cp-desktop-titlebar__row {
+    min-height: 3.05rem;
+  }
+
+  .cp-desktop-titlebar__drag {
+    min-width: 1.5rem;
+    flex: 1 1 2rem;
+    align-self: stretch;
+  }
+
   .cp-surface-section {
     /* Hierarchy via spacing — no background */
   }
@@ -711,7 +734,7 @@ select optgroup {
     display: flex;
     min-width: 0;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: flex-end;
     gap: 0.8rem;
     flex: 1 1 auto;
   }
