@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Header } from "./Header";
@@ -214,11 +214,14 @@ describe("Header notifications", () => {
     );
 
     const header = screen.getByRole("banner");
+    const desktopNav = within(within(header).getByRole("navigation"));
     expect(header.className).toContain("cp-desktop-titlebar-shell");
     expect(header.querySelector("[data-tauri-drag-region]")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mở tìm kiếm nhanh" }).textContent).toContain("Tìm kiếm");
-    expect(screen.getByRole("link", { name: "Danh sách xem" }).getAttribute("href")).toBe("/danh-sach-xem");
-    expect(screen.getByRole("link", { name: "Tải xuống" }).getAttribute("href")).toBe("/tai-xuong");
+    expect(desktopNav.getByRole("link", { name: "Trang chủ" }).getAttribute("href")).toBe("/");
+    expect(desktopNav.getByRole("link", { name: "Khám phá" }).getAttribute("href")).toBe("/danh-sach/phim-moi-cap-nhat");
+    expect(desktopNav.getByRole("link", { name: "Danh sách xem" }).getAttribute("href")).toBe("/danh-sach-xem");
+    expect(desktopNav.queryByRole("link", { name: "Tải xuống" })).toBeNull();
   });
 
   it("leaves native desktop window controls to the OS titlebar", () => {

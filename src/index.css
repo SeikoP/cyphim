@@ -728,6 +728,13 @@ select optgroup {
     display: flex;
     flex: 0 0 auto;
     flex-wrap: nowrap;
+    gap: 0.35rem;
+  }
+
+  .cp-topbar-nav .cp-nav-pill {
+    min-height: 2.25rem;
+    padding-inline: 0.78rem;
+    font-size: 0.78rem;
   }
 
   .cp-topbar-center-tools {
