@@ -224,15 +224,15 @@ describe("Header notifications", () => {
     expect(desktopNav.queryByRole("link", { name: "Tải xuống" })).toBeNull();
   });
 
-  it("leaves native desktop window controls to the OS titlebar", () => {
+  it("renders custom desktop window controls in the app titlebar", () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <Header />
       </MemoryRouter>
     );
 
-    expect(screen.queryByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Đóng cửa sổ" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Đóng cửa sổ" })).toBeTruthy();
   });
 });
