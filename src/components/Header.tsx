@@ -136,8 +136,6 @@ export function Header() {
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
   const [notifications, setNotifications] = useState<AppNotificationItem[]>(getAppNotifications());
   const [downloads, setDownloads] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
-  const [continueCount, setContinueCount] = useState(getContinueWatching().length);
-  const [favoriteCount, setFavoriteCount] = useState(getFavorites().length);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>(getContinueWatching());
   const [favoriteItems, setFavoriteItems] = useState<Movie[]>(getFavorites());
   const [notificationOverlayPosition, setNotificationOverlayPosition] = useState<OverlayPosition>({
@@ -191,13 +189,6 @@ export function Header() {
     void startDraggingAppWindow();
   }, [isDesktopRuntime]);
 
-  const handleTitlebarDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDesktopRuntime || event.button !== 0) return;
-    const target = event.target as HTMLElement;
-    if (target.closest("a,button,input,select,textarea,[role='button']")) return;
-    void toggleMaximizeAppWindow();
-  }, [isDesktopRuntime]);
-
   const startResizeDrag = useCallback((direction: ResizeDirection) => (event: PointerEvent<HTMLSpanElement>) => {
     if (!isDesktopRuntime || event.button !== 0) return;
     event.preventDefault();
@@ -230,8 +221,6 @@ export function Header() {
       const nextFavoriteItems = getFavorites();
       setContinueItems(nextContinueItems);
       setFavoriteItems(nextFavoriteItems);
-      setContinueCount(nextContinueItems.length);
-      setFavoriteCount(nextFavoriteItems.length);
     };
     syncLibrary();
     return onLibraryUpdated(syncLibrary);
@@ -1013,7 +1002,6 @@ export function Header() {
             <div
               className="cp-desktop-titlebar__row flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4"
               onPointerDown={handleTitlebarPointerDown}
-              onDoubleClick={handleTitlebarDoubleClick}
             >
               <div className="flex items-center gap-3">
                 <Link to="/" className="cp-brand-mark">
@@ -1090,7 +1078,7 @@ export function Header() {
                 </div>
 
                 {user ? (
-                  <div className="relative hidden md:block">
+                  <div className="cp-account-menu-anchor relative hidden md:block">
                     <button
                       type="button"
                       onClick={() => setAccountOpen((prev) => !prev)}
@@ -1099,64 +1087,46 @@ export function Header() {
                       <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
                     </button>
                     {accountOpen && (
-                      <div className="cp-panel absolute right-0 top-[calc(100%+0.5rem)] w-72 space-y-3 p-3">
-                        <div className="grid grid-cols-3 gap-2">
-                          <article className="cp-compact-info-card p-2 text-center">
-                            <p className="text-xs font-semibold text-cinema-accentSoft">Xu hướng</p>
-                            <p className="mt-1 text-sm font-bold text-white">Top 10</p>
-                          </article>
-                          <article className="cp-compact-info-card p-2 text-center">
-                            <p className="text-xs font-semibold text-emerald-200">Xem tiếp</p>
-                            <p className="mt-1 text-sm font-bold text-white">{continueCount}</p>
-                          </article>
-                          <article className="cp-compact-info-card p-2 text-center">
-                            <p className="text-xs font-semibold text-sky-200">Yêu thích</p>
-                            <p className="mt-1 text-sm font-bold text-white">{favoriteCount}</p>
-                          </article>
-                          <article className="cp-compact-info-card p-2 text-center">
-                            <p className="text-xs font-semibold text-cinema-accentSoft">Tập mới</p>
-                            <p className="mt-1 text-sm font-bold text-white">{newEpisodeCount}</p>
-                          </article>
+                      <div className="cp-panel cp-account-menu absolute right-0 top-[calc(100%+0.5rem)]">
+                        <div className="cp-account-menu__identity">
+                          <span className="cp-account-menu__avatar" aria-hidden="true">
+                            {user.email?.trim().charAt(0).toUpperCase() || "C"}
+                          </span>
+                          <span className="min-w-0">
+                            <strong>{compactAccountLabel}</strong>
+                            <em>{user.email}</em>
+                          </span>
                         </div>
 
-                        <Link to="/xep-hang" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                          Bảng xếp hạng quốc tế
-                        </Link>
-                        <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                          Danh sách xem
-                        </Link>
-                        <Link to="/tai-khoan" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                          Account Hub
-                        </Link>
-                        {isAdminUser && (
-                          <Link to="/admin" className="cp-btn cp-btn-primary w-full justify-start text-sm">
-                            Bảng admin
+                        <div className="cp-account-menu__actions">
+                          <Link to="/xep-hang" className="cp-account-menu__item">
+                            Bảng xếp hạng quốc tế
                           </Link>
-                        )}
-                        <Link to="/tai-xuong" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                          Phim đã tải
-                        </Link>
-                        <Link to="/cai-dat" className="cp-btn cp-btn-ghost w-full justify-start text-sm">
-                          Cài đặt
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountOpen(false);
-                            setNotificationsOpen(false);
-                            setShortcutsOpen(true);
-                          }}
-                          className="cp-btn cp-btn-ghost w-full justify-start text-sm"
-                        >
-                          Phím tắt
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => signOut()}
-                          className="cp-btn cp-btn-ghost w-full justify-start text-sm"
-                        >
-                          Đăng xuất
-                        </button>
+                          <Link to="/danh-sach-xem" className="cp-account-menu__item">
+                            Danh sách xem
+                          </Link>
+                          <Link to="/tai-khoan" className="cp-account-menu__item">
+                            Account Hub
+                          </Link>
+                          {isAdminUser && (
+                            <Link to="/admin" className="cp-account-menu__item cp-account-menu__item--primary">
+                              Bảng admin
+                            </Link>
+                          )}
+                          <Link to="/tai-xuong" className="cp-account-menu__item">
+                            Phim đã tải
+                          </Link>
+                          <Link to="/cai-dat" className="cp-account-menu__item">
+                            Cài đặt
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => signOut()}
+                            className="cp-account-menu__item cp-account-menu__item--danger"
+                          >
+                            Đăng xuất
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

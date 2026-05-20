@@ -708,7 +708,7 @@ export function HomePage() {
 
       <div className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "space-y-8 px-4 py-8" : "space-y-14 px-6 py-14 sm:px-10"}`}>
         {!isAndroidCompact && (heroContinueSpotlight || heroMovieSpotlight) && (
-          <section className="cp-home-spotlight cp-reveal p-4 sm:p-5" style={{ animationDelay: "50ms" }}>
+          <section className="cp-home-spotlight cp-reveal p-3 sm:p-4" style={{ animationDelay: "50ms" }}>
             <div
               className="cp-home-spotlight-media"
               style={{ backgroundImage: `url(${spotlightPosterUrl})` }}
@@ -717,17 +717,17 @@ export function HomePage() {
             <div className="cp-home-spotlight-grid">
               <div>
                 <p className="cp-eyebrow">Tiêu điểm hôm nay</p>
-                <h2 className="cp-title-section mt-3">
+                <h2 className="cp-title-section cp-home-spotlight-title mt-2">
                   {spotlightTitle}
                 </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
+                <p className="cp-home-spotlight-copy mt-2 max-w-2xl text-sm leading-6 text-slate-300">
                   {heroContinueSpotlight
                     ? isHeroContinueCompleted
                       ? `${formatEpisodeLabel(heroContinueSpotlight.episodeName)} đã hoàn thành. Mở lại để xem từ đầu hoặc chọn tập tiếp theo trong player.`
                       : `Mở lại ngay ${formatEpisodeLabel(heroContinueSpotlight.episodeName)}, tiếp tục tại mốc ${formatTime(getContinueResumeTime(heroContinueSpotlight))}${heroContinueSpotlight.duration > 0 ? ` trên tổng ${formatTime(heroContinueSpotlight.duration)}` : ""}.`
                     : "Một phim trong thư viện cá nhân của bạn đang sẵn sàng để quay lại xem hoặc thêm vào nhịp xem mới tối nay."}
                 </p>
-                <div className="mt-5 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {heroContinueSpotlight ? (
                     <Link
                       to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin })}
@@ -744,7 +744,7 @@ export function HomePage() {
                     Lịch sử
                   </Link>
                 </div>
-                <div className="cp-home-spotlight-stats mt-5">
+                <div className="cp-home-spotlight-stats mt-3">
                   <div className="cp-home-metric-pill">
                     <span className="cp-home-metric-icon">▶</span>
                     <span>
@@ -884,7 +884,7 @@ export function HomePage() {
             </div>
           ) : trendingSpotlight ? (
             <div className={`grid gap-4 ${isAndroidCompact ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)]"}`}>
-              <article className="cp-home-spotlight group p-5 sm:p-6 text-left">
+              <article className="cp-home-spotlight group p-3 sm:p-4 text-left">
                 <div
                   className="cp-home-spotlight-media"
                   style={{ backgroundImage: `url(${trendingSpotlightBackgroundUrl})` }}
@@ -893,18 +893,18 @@ export function HomePage() {
                 <div className="cp-home-spotlight-grid">
                   <div>
                     <p className="cp-eyebrow">Top 1 khu vực {region || "toàn cầu"}</p>
-                    <h3 className="cp-title-section mt-3 max-w-2xl">{getTmdbTitle(trendingSpotlight)}</h3>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <h3 className="cp-title-section cp-home-spotlight-title mt-2 max-w-2xl">{getTmdbTitle(trendingSpotlight)}</h3>
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <span className="cp-chip">{trendingType === "tv" ? "Series" : "Phim lẻ"}</span>
                       <span className="cp-chip">★ {trendingSpotlight.vote_average.toFixed(1)}</span>
                       {trendingSpotlight.release_date && <span className="cp-chip">{trendingSpotlight.release_date.slice(0, 4)}</span>}
                     </div>
-                    <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
+                    <p className="cp-home-spotlight-copy mt-2 max-w-2xl text-sm leading-6 text-slate-300">
                       {trendingSpotlight.overview?.trim()
                         ? trendingSpotlight.overview
                         : "Tiêu đề đang có sức hút cao nhất trong danh sách xu hướng hiện tại. Mở tìm kiếm để xem thêm các lựa chọn cùng nhịp thịnh hành."}
                     </p>
-                    <div className="mt-5 flex flex-wrap gap-2">
+                    <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" onClick={openTrendingSpotlightSearch} className="cp-btn cp-btn-primary">
                         Mở tìm kiếm theo phim này
                       </button>

@@ -370,4 +370,20 @@ describe("PlayerPage android inline controls", () => {
     expect(runtimeMock.value?.actions.clearAutoplay).toHaveBeenCalledTimes(1);
     expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(nextEpisode, "VIP");
   });
+
+  it("hides the Android next episode shortcut until autoplay countdown starts", () => {
+    const nextEpisode = { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" };
+    runtimeMock.value = createPlaybackRuntimeMock({
+      autoplayCountdown: 0,
+      nextEpisode,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/tap-1.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("button", { name: "Chuyển sang Tập 2" })).toBeNull();
+  });
 });
