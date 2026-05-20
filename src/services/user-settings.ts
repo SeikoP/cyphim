@@ -53,7 +53,7 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
     subtitle_lang: 'vi',
     autoplay: true,
     resume_behavior: 'auto',
-    autoplay_countdown_seconds: 15,
+    autoplay_countdown_seconds: 5,
     theme: 'dark',
     app_tone: 'ember',
     volume: 100,
@@ -110,7 +110,7 @@ function normalizeAppTone(value: unknown): Omit<UserSettings, 'user_id'>['app_to
 
 function normalizeAutoplayCountdownSeconds(value: unknown): Omit<UserSettings, 'user_id'>['autoplay_countdown_seconds'] {
     const parsed = Number(value);
-    return AUTOPLAY_COUNTDOWN_SECONDS.has(parsed) ? parsed as Omit<UserSettings, 'user_id'>['autoplay_countdown_seconds'] : 15;
+    return AUTOPLAY_COUNTDOWN_SECONDS.has(parsed) ? parsed as Omit<UserSettings, 'user_id'>['autoplay_countdown_seconds'] : 5;
 }
 
 function normalizeHomeSpotlightSource(value: unknown): Omit<UserSettings, 'user_id'>['home_spotlight_source'] {

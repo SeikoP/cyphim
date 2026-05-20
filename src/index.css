@@ -4724,6 +4724,51 @@ select optgroup {
     padding: 1.36rem max(0.86rem, env(safe-area-inset-right)) max(0.94rem, env(safe-area-inset-bottom)) max(0.86rem, env(safe-area-inset-left));
   }
 
+  .cp-player-next-episode-row {
+    display: flex;
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .cp-player-next-episode-button {
+    display: inline-flex;
+    max-width: min(72vw, 17rem);
+    min-height: 2.15rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background:
+      linear-gradient(135deg, rgb(var(--cp-accent-rgb) / 0.28), rgb(var(--cp-accent-2-rgb) / 0.14)),
+      rgba(10, 14, 22, 0.74);
+    color: #fff8f1;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0.5rem 0.72rem;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+  }
+
+  .cp-player-next-episode-button.is-counting {
+    border-color: rgb(var(--cp-accent-rgb) / 0.42);
+    box-shadow: 0 14px 32px rgb(var(--cp-accent-rgb) / 0.2);
+  }
+
+  .cp-player-next-episode-button strong {
+    min-width: 0;
+    overflow: hidden;
+    color: #ffffff;
+    font-size: 0.74rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-player-next-episode-button span {
+    color: #fed7aa;
+    white-space: nowrap;
+  }
+
   .cp-player-mobile-overlay {
     transition: opacity 220ms ease;
     pointer-events: none;
@@ -5523,8 +5568,12 @@ select optgroup {
     display: flex;
     width: min(100%, 52rem);
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.28rem;
     padding: 0 0.1rem;
+  }
+
+  .cp-player-next-episode-row--desktop {
+    padding-right: 0.05rem;
   }
 
   .cp-player-desktop-overlay-modern__bottom--expanded .cp-player-desktop-progress-footer {

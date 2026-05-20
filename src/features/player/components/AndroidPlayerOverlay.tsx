@@ -25,6 +25,7 @@ interface AndroidPlayerOverlayProps {
   metaHint: string;
   autoplayCountdown: number;
   nextEpisodeLabel: string;
+  onNextEpisode?: () => void;
   availableServers: PlayerServer[];
   currentServer?: PlayerServer;
   showCenterTransport: boolean;
@@ -57,6 +58,7 @@ export function AndroidPlayerOverlay({
   metaHint,
   autoplayCountdown,
   nextEpisodeLabel,
+  onNextEpisode,
   availableServers,
   currentServer,
   showCenterTransport,
@@ -168,6 +170,19 @@ export function AndroidPlayerOverlay({
           )}
 
           <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
+            {nextEpisodeLabel && onNextEpisode && (
+              <div className="cp-player-next-episode-row">
+                <button
+                  type="button"
+                  onClick={onNextEpisode}
+                  className={`cp-player-next-episode-button pointer-events-auto ${autoplayCountdown > 0 ? "is-counting" : ""}`}
+                  aria-label={`Chuyển sang ${nextEpisodeLabel}`}
+                >
+                  <span>{autoplayCountdown > 0 ? `Tập sau · ${autoplayCountdown}s` : "Tập sau"}</span>
+                  <strong>{nextEpisodeLabel}</strong>
+                </button>
+              </div>
+            )}
             <div className="cp-player-mobile-time-row">
               <span className="cp-player-mobile-time cp-player-mobile-time__current">{formatDuration(playbackTime)}</span>
               <span className="cp-player-mobile-time cp-player-mobile-time__duration">{playbackDurationLabel}</span>

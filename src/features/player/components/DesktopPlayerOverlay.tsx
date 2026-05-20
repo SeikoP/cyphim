@@ -20,6 +20,7 @@ interface DesktopPlayerOverlayProps {
   metaHint: string;
   autoplayCountdown: number;
   nextEpisodeLabel: string;
+  onNextEpisode?: () => void;
   isPlaying: boolean;
   playbackTime: number;
   playbackDuration: number;
@@ -54,6 +55,7 @@ export function DesktopPlayerOverlay({
   metaHint,
   autoplayCountdown,
   nextEpisodeLabel,
+  onNextEpisode,
   isPlaying,
   playbackTime,
   playbackDuration,
@@ -204,6 +206,19 @@ export function DesktopPlayerOverlay({
 
         {!isEmbed && (
           <div className="cp-player-desktop-progress-footer">
+            {nextEpisodeLabel && onNextEpisode && (
+              <div className="cp-player-next-episode-row cp-player-next-episode-row--desktop">
+                <button
+                  type="button"
+                  onClick={onNextEpisode}
+                  className={`cp-player-next-episode-button pointer-events-auto ${autoplayCountdown > 0 ? "is-counting" : ""}`}
+                  aria-label={`Chuyển sang ${nextEpisodeLabel}`}
+                >
+                  <span>{autoplayCountdown > 0 ? `Tập sau · ${autoplayCountdown}s` : "Tập sau"}</span>
+                  <strong>{nextEpisodeLabel}</strong>
+                </button>
+              </div>
+            )}
             <div className="cp-player-mobile-time-row cp-player-mobile-time-row--desktop">
               <span className="cp-player-mobile-time cp-player-mobile-time__current">{formatDuration(playbackTime)}</span>
               <span className="cp-player-mobile-time cp-player-mobile-time__duration">{playbackDurationLabel}</span>
