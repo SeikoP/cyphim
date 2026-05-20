@@ -107,5 +107,8 @@ describe("Header android shell", () => {
     expect(screen.queryByText("Thư viện")).toBeNull();
     expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đóng cửa sổ" })).toBeNull();
   });
 });

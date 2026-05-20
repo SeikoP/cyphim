@@ -220,4 +220,16 @@ describe("Header notifications", () => {
     expect(screen.getByRole("link", { name: "Danh sách xem" }).getAttribute("href")).toBe("/danh-sach-xem");
     expect(screen.getByRole("link", { name: "Tải xuống" }).getAttribute("href")).toBe("/tai-xuong");
   });
+
+  it("renders desktop window controls in the titlebar", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Đóng cửa sổ" })).toBeTruthy();
+  });
 });
