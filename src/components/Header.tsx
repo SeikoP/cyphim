@@ -936,7 +936,7 @@ export function Header() {
 
   return (
     <>
-      <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell}`}>
+      <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell} ${!isAndroidCompact ? "cp-desktop-titlebar-shell" : ""}`}>
         {isAndroidCompact ? (
           <div className="cp-android-header-shell">
             <div className="cp-android-appbar">
@@ -967,8 +967,8 @@ export function Header() {
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-8">
-            <div className="flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-5">
+          <div className="cp-desktop-titlebar mx-auto w-full max-w-7xl px-4 sm:px-8">
+            <div className="cp-desktop-titlebar__row flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4">
               <div className="flex items-center gap-3">
                 <Link to="/" className="cp-brand-mark">
                   <span className="cp-brand-copy">
@@ -991,9 +991,16 @@ export function Header() {
                   <NavLink to="/lich-su" className={navClassName}>
                     Lịch sử xem
                   </NavLink>
+                  <NavLink to="/danh-sach-xem" className={navClassName}>
+                    Danh sách xem
+                  </NavLink>
+                  <NavLink to="/tai-xuong" className={navClassName}>
+                    Tải xuống
+                  </NavLink>
                 </nav>
 
                 <div className="cp-topbar-center-tools">
+                  <div className="cp-desktop-titlebar__drag" data-tauri-drag-region aria-hidden="true" />
                   <button
                     type="button"
                     onClick={openSearch}
@@ -1008,7 +1015,7 @@ export function Header() {
                       </svg>
                     </span>
                     <span className="cp-topbar-search__copy">
-                      Tìm phim hoặc diễn viên
+                      Tìm kiếm
                     </span>
                     <span className="cp-topbar-search__kbd">
                       <span className="cp-kbd-chip">Ctrl K</span>

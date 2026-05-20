@@ -205,4 +205,19 @@ describe("Header notifications", () => {
     const adminLink = screen.getByRole("link", { name: "Bảng admin" });
     expect(adminLink.getAttribute("href")).toBe("/admin");
   });
+
+  it("renders desktop navigation inside a compact draggable titlebar", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    const header = screen.getByRole("banner");
+    expect(header.className).toContain("cp-desktop-titlebar-shell");
+    expect(header.querySelector("[data-tauri-drag-region]")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mở tìm kiếm nhanh" }).textContent).toContain("Tìm kiếm");
+    expect(screen.getByRole("link", { name: "Danh sách xem" }).getAttribute("href")).toBe("/danh-sach-xem");
+    expect(screen.getByRole("link", { name: "Tải xuống" }).getAttribute("href")).toBe("/tai-xuong");
+  });
 });
