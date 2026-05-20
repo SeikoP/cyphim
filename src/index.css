@@ -273,6 +273,46 @@ select optgroup {
     align-self: stretch;
   }
 
+  .cp-window-controls {
+    display: inline-flex;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.75rem;
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .cp-window-control {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2rem;
+    align-items: center;
+    justify-content: center;
+    color: #d9e1ee;
+    font-size: 0.95rem;
+    line-height: 1;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .cp-window-control:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: #fff;
+  }
+
+  .cp-window-control--close:hover {
+    background: #e5484d;
+    color: #fff;
+  }
+
+  @media (min-width: 768px) {
+    .cp-window-control {
+      width: 2.4rem;
+      height: 2.05rem;
+    }
+  }
+
   .cp-surface-section {
     /* Hierarchy via spacing — no background */
   }
