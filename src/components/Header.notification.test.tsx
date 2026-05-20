@@ -74,6 +74,13 @@ const state = vi.hoisted(() => ({
     },
   ],
   authUser: { email: "user@example.com" } as { email: string; app_metadata?: Record<string, string> } | null,
+  windowControls: {
+    closeAppWindow: vi.fn(),
+    minimizeAppWindow: vi.fn(),
+    startDraggingAppWindow: vi.fn(),
+    startResizeDraggingAppWindow: vi.fn(),
+    toggleMaximizeAppWindow: vi.fn(),
+  },
 }));
 
 vi.mock("../contexts/AuthContext", () => ({
@@ -104,6 +111,14 @@ vi.mock("../runtime/status/runtime-status", () => ({
     },
     capabilities: {},
   }),
+}));
+
+vi.mock("../runtime/window-controls", () => ({
+  closeAppWindow: state.windowControls.closeAppWindow,
+  minimizeAppWindow: state.windowControls.minimizeAppWindow,
+  startDraggingAppWindow: state.windowControls.startDraggingAppWindow,
+  startResizeDraggingAppWindow: state.windowControls.startResizeDraggingAppWindow,
+  toggleMaximizeAppWindow: state.windowControls.toggleMaximizeAppWindow,
 }));
 
 vi.mock("../runtime/content/episode-tracker", () => ({
@@ -143,6 +158,7 @@ describe("Header notifications", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
     state.authUser = { email: "user@example.com" };
+    Object.values(state.windowControls).forEach((mock) => mock.mockClear());
   });
 
   it("falls back to a readable slug title and hides completed new-episode items", () => {
@@ -235,5 +251,25 @@ describe("Header notifications", () => {
     expect(screen.getByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Đóng cửa sổ" })).toBeTruthy();
+  });
+
+  it("routes desktop titlebar gestures to native window actions", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    const titlebarRow = document.querySelector(".cp-desktop-titlebar__row") as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ cửa sổ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đóng cửa sổ" }));
+    fireEvent.pointerDown(titlebarRow, { button: 0, detail: 2 });
+    fireEvent.doubleClick(titlebarRow);
+
+    expect(state.windowControls.minimizeAppWindow).toHaveBeenCalledTimes(1);
+    expect(state.windowControls.toggleMaximizeAppWindow).toHaveBeenCalledTimes(2);
+    expect(state.windowControls.closeAppWindow).toHaveBeenCalledTimes(1);
+    expect(state.windowControls.startDraggingAppWindow).not.toHaveBeenCalled();
   });
 });
