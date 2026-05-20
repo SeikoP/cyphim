@@ -981,7 +981,7 @@ export function Header() {
               </div>
 
               <div className="hidden min-w-0 items-center gap-4 md:flex">
-                <nav className="cp-topbar-nav min-w-0 items-center gap-2 text-sm font-medium text-slate-100">
+                <nav className="cp-topbar-nav min-w-0 items-center text-sm font-medium text-slate-100">
                   <NavLink to="/" end className={navClassName}>
                     Trang chủ
                   </NavLink>
@@ -993,9 +993,6 @@ export function Header() {
                   </NavLink>
                   <NavLink to="/danh-sach-xem" className={navClassName}>
                     Danh sách xem
-                  </NavLink>
-                  <NavLink to="/tai-xuong" className={navClassName}>
-                    Tải xuống
                   </NavLink>
                 </nav>
 
