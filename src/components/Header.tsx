@@ -185,10 +185,17 @@ export function Header() {
   }, []);
 
   const handleTitlebarPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
-    if (!isDesktopRuntime || event.button !== 0) return;
+    if (!isDesktopRuntime || event.button !== 0 || event.detail > 1) return;
     const target = event.target as HTMLElement;
     if (target.closest("a,button,input,select,textarea,[role='button']")) return;
     void startDraggingAppWindow();
+  }, [isDesktopRuntime]);
+
+  const handleTitlebarDoubleClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDesktopRuntime || event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("a,button,input,select,textarea,[role='button']")) return;
+    void toggleMaximizeAppWindow();
   }, [isDesktopRuntime]);
 
   const startResizeDrag = useCallback((direction: ResizeDirection) => (event: PointerEvent<HTMLSpanElement>) => {
@@ -1006,6 +1013,7 @@ export function Header() {
             <div
               className="cp-desktop-titlebar__row flex items-center justify-between gap-3 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4"
               onPointerDown={handleTitlebarPointerDown}
+              onDoubleClick={handleTitlebarDoubleClick}
             >
               <div className="flex items-center gap-3">
                 <Link to="/" className="cp-brand-mark">

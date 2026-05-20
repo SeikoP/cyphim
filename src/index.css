@@ -771,18 +771,18 @@ select optgroup {
 
   .cp-topbar-search {
     display: none;
-    min-width: 9rem;
+    min-width: 7.6rem;
     width: 100%;
-    max-width: 32rem;
+    max-width: 18rem;
     justify-content: flex-start;
-    gap: 0.5rem;
+    gap: 0.32rem;
     border-color: rgba(255, 255, 255, 0.08);
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.03));
     color: #e6ebf4;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.03),
       0 14px 34px -26px rgb(0 0 0 / 0.38);
-    padding: 0.08rem 0.18rem 0.08rem 0.2rem;
+    padding: 0.06rem 0.16rem 0.06rem 0.18rem;
   }
 
   .cp-topbar-search:hover {
@@ -792,8 +792,8 @@ select optgroup {
 
   .cp-topbar-search__icon {
     display: inline-flex;
-    min-height: 1.38rem;
-    min-width: 1.76rem;
+    min-height: 1.22rem;
+    min-width: 1.5rem;
     align-items: center;
     justify-content: center;
     border-radius: 999px 1.15rem 1.15rem 999px;
@@ -809,7 +809,7 @@ select optgroup {
     min-width: 0;
     overflow: hidden;
     color: #b5bfd0;
-    font-size: 0.64rem;
+    font-size: 0.61rem;
     font-weight: 600;
     text-align: left;
     text-overflow: ellipsis;
@@ -822,30 +822,35 @@ select optgroup {
     align-items: center;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.04);
-    padding: 0.16rem;
+    padding: 0.1rem;
   }
 
   .cp-desktop-window-controls {
     display: inline-flex;
     align-items: center;
+    gap: 0.12rem;
     overflow: hidden;
     margin-left: 0.12rem;
-    border: 1px solid rgba(255, 255, 255, 0.075);
-    border-radius: 0.62rem;
+    padding: 0.12rem;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.025)),
-      rgba(8, 11, 18, 0.32);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.022)),
+      rgba(5, 8, 14, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.045),
+      0 10px 24px -22px rgba(0, 0, 0, 0.9);
   }
 
   .cp-desktop-window-control {
     display: inline-flex;
-    width: 2.12rem;
-    height: 1.86rem;
+    width: 1.55rem;
+    height: 1.55rem;
     align-items: center;
     justify-content: center;
+    border-radius: 999px;
     color: #cbd5e1;
-    font-size: 0.86rem;
+    font-size: 0.78rem;
     font-weight: 700;
     line-height: 1;
     transition:
@@ -854,7 +859,7 @@ select optgroup {
   }
 
   .cp-desktop-window-control:hover {
-    background: rgba(255, 255, 255, 0.085);
+    background: rgba(255, 255, 255, 0.105);
     color: #fff;
   }
 
