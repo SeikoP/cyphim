@@ -25,7 +25,7 @@ describe('User Settings Service - Local Storage', () => {
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('subtitle_lang', 'vi');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay', true);
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('resume_behavior', 'auto');
-      expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay_countdown_seconds', 15);
+      expect(DEFAULT_USER_SETTINGS).toHaveProperty('autoplay_countdown_seconds', 5);
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('theme', 'dark');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('app_tone', 'ember');
       expect(DEFAULT_USER_SETTINGS).toHaveProperty('volume', 100);
@@ -391,7 +391,7 @@ describe('User Settings Service - Local Storage', () => {
 
       const settings = getLocalUserSettings();
       expect(settings.resume_behavior).toBe('auto');
-      expect(settings.autoplay_countdown_seconds).toBe(15);
+      expect(settings.autoplay_countdown_seconds).toBe(5);
       expect(settings.app_tone).toBe('ember');
       expect(settings.home_spotlight_source).toBe('continue');
       expect(settings.home_preview_density).toBe('comfortable');

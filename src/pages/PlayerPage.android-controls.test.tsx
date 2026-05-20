@@ -328,4 +328,23 @@ describe("PlayerPage android inline controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cửa sổ tập sau" }));
     expect(screen.getByText("Tập 113-130 / 130")).toBeTruthy();
   });
+
+  it("switches to the next episode immediately from the Android overlay", () => {
+    const nextEpisode = { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" };
+    runtimeMock.value = createPlaybackRuntimeMock({
+      autoplayCountdown: 5,
+      nextEpisode,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/tap-1.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Tập 2" }));
+
+    expect(runtimeMock.value?.actions.clearAutoplay).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(nextEpisode, "VIP");
+  });
 });

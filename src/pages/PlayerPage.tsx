@@ -180,7 +180,6 @@ export function PlayerPage() {
   const androidPosterUrl = routeState.posterUrl || "";
   const isDesktopLightsOff = !isAndroidCompact && isLightsOff;
   const isDesktopPlayerExpanded = !isAndroidCompact && (isFullscreen || isLightsOff || isTheaterMode);
-  const androidNextEpisodeLabel = nextEpisode ? formatEpisodeLabel(nextEpisode.name || "Tập tiếp theo") : "";
   const androidInfoChips = [
     resolvedServerName || routeState.serverName,
     currentSourceLabel,
@@ -206,6 +205,8 @@ export function PlayerPage() {
     if (!candidate || (!candidate.link_embed && !candidate.link_m3u8)) return null;
     return candidate;
   }, [currentEpisodeIndex, currentServer]);
+  const nextPlayableEpisode = nextEpisode ?? completedResumeNextEpisode;
+  const androidNextEpisodeLabel = nextPlayableEpisode ? formatEpisodeLabel(nextPlayableEpisode.name || "Tập tiếp theo") : "";
   const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > 18);
   const hasStartupRecoveryIssue = startupIssue === "resume-timeout";
 
@@ -396,6 +397,12 @@ export function PlayerPage() {
     revealControls();
   };
 
+  const handleNextEpisode = useCallback(() => {
+    if (!nextPlayableEpisode || !currentServer) return;
+    clearAutoplay();
+    jumpToEpisode(nextPlayableEpisode, currentServer.name);
+  }, [clearAutoplay, currentServer, jumpToEpisode, nextPlayableEpisode]);
+
   const renderDesktopPlayerOverlay = (options: { embed?: boolean } = {}) => {
     const isEmbed = options.embed ?? false;
     return (
@@ -408,6 +415,7 @@ export function PlayerPage() {
         metaHint={androidMetaHint}
         autoplayCountdown={autoplayCountdown}
         nextEpisodeLabel={androidNextEpisodeLabel}
+        onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
         isPlaying={isPlaying}
         playbackTime={playbackTime}
         playbackDuration={playbackDuration}
@@ -451,6 +459,7 @@ export function PlayerPage() {
           metaHint={androidMetaHint}
           autoplayCountdown={autoplayCountdown}
           nextEpisodeLabel={androidNextEpisodeLabel}
+          onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
           availableServers={availableServers}
           currentServer={currentServer}
           showCenterTransport={showAndroidCenterTransport}
