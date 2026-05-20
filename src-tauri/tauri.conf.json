@@ -16,8 +16,7 @@
         "title": "CyPhim",
         "width": 1280,
         "height": 820,
-        "resizable": true,
-        "decorations": false
+        "resizable": true
       }
     ],
     "security": {
