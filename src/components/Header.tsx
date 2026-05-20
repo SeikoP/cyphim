@@ -1175,7 +1175,7 @@ export function Header() {
                       title="Thu nhỏ"
                       onClick={handleMinimizeWindow}
                     >
-                      -
+                      <span className="cp-desktop-window-icon cp-desktop-window-icon--minimize" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -1184,7 +1184,7 @@ export function Header() {
                       title="Phóng to hoặc khôi phục"
                       onClick={handleToggleMaximizeWindow}
                     >
-                      □
+                      <span className="cp-desktop-window-icon cp-desktop-window-icon--maximize" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -1193,7 +1193,7 @@ export function Header() {
                       title="Đóng"
                       onClick={handleCloseWindow}
                     >
-                      ×
+                      <span className="cp-desktop-window-icon cp-desktop-window-icon--close" aria-hidden="true" />
                     </button>
                   </div>
                 ) : null}
