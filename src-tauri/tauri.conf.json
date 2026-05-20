@@ -14,9 +14,9 @@
     "windows": [
       {
         "title": "CyPhim",
-        "width": 1310,
+        "width": 1240,
         "height": 800,
-        "minWidth": 1310,
+        "minWidth": 1240,
         "minHeight": 800,
         "resizable": true,
         "decorations": false,
