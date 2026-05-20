@@ -7,6 +7,7 @@ import { getAppChromeRouteState } from "../lib/app-chrome";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
+import { closeAppWindow, minimizeAppWindow, toggleMaximizeAppWindow } from "../runtime/window-controls";
 import { decodeUnicode, getPosterUrl } from "../services/api";
 import { isCompletedEpisodeStatus } from "../services/movie-status";
 import { formatEpisodeLabel } from "../services/text";
@@ -117,6 +118,7 @@ export function Header() {
   const { settings } = useSettings();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
+  const isDesktopRuntime = runtimeStatus?.config.device === "desktop";
   const isAndroidGuest = runtimeStatus?.config.device === "android" && !user;
   const isAdminUser = user?.app_metadata?.role === "admin";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -161,6 +163,18 @@ export function Header() {
     setShortcutsOpen(false);
     navigate("/tim-kiem");
   }, [navigate]);
+
+  const handleMinimizeWindow = useCallback(() => {
+    void minimizeAppWindow();
+  }, []);
+
+  const handleToggleMaximizeWindow = useCallback(() => {
+    void toggleMaximizeAppWindow();
+  }, []);
+
+  const handleCloseWindow = useCallback(() => {
+    void closeAppWindow();
+  }, []);
 
   const navigateDesktopRoute = useCallback((path: string) => {
     setMobileNavOpen(false);
@@ -1122,6 +1136,38 @@ export function Header() {
                     Đăng nhập
                   </Link>
                 )}
+
+                {isDesktopRuntime ? (
+                  <div className="cp-desktop-window-controls" aria-label="Điều khiển cửa sổ">
+                    <button
+                      type="button"
+                      className="cp-desktop-window-control"
+                      aria-label="Thu nhỏ cửa sổ"
+                      title="Thu nhỏ"
+                      onClick={handleMinimizeWindow}
+                    >
+                      -
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-desktop-window-control"
+                      aria-label="Phóng to hoặc khôi phục cửa sổ"
+                      title="Phóng to hoặc khôi phục"
+                      onClick={handleToggleMaximizeWindow}
+                    >
+                      □
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-desktop-window-control cp-desktop-window-control--close"
+                      aria-label="Đóng cửa sổ"
+                      title="Đóng"
+                      onClick={handleCloseWindow}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : null}
 
                 <button
                   ref={mobileNotificationButtonRef}
