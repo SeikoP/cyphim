@@ -217,16 +217,18 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.queryByRole("link", { name: "Về trang chủ" })).toBeNull();
   });
 
-  it("uses the route poster as the desktop player page background", () => {
+  it("uses poster-derived theme colors without placing the poster image behind the player", () => {
     const { container } = render(
       <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&posterUrl=https%3A%2F%2Fimg.example%2Fposter.jpg&m3u8Url=https://stream.example/tap-2.m3u8"]}>
         <PlayerPage />
       </MemoryRouter>
     );
 
-    const page = container.querySelector(".cp-player-page--poster") as HTMLElement | null;
+    const page = container.querySelector(".cp-player-page--poster-theme") as HTMLElement | null;
     expect(page).toBeTruthy();
-    expect(page?.style.getPropertyValue("--cp-player-page-poster")).toContain("poster.jpg");
+    expect(page?.style.getPropertyValue("--cp-player-page-poster")).toBe("");
+    expect(page?.style.getPropertyValue("--cp-player-poster-accent")).toContain("hsl(");
+    expect(page?.style.getPropertyValue("--cp-player-poster-rgb")).toMatch(/\d+ \d+ \d+/);
   });
 
   it("resyncs the desktop player viewport when the app window is resized", () => {
@@ -257,6 +259,9 @@ describe("PlayerPage desktop controls", () => {
     );
 
     expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
+    expect(document.querySelector(".cp-player-options-card")).toBeTruthy();
+    expect(document.querySelector(".cp-player-options-card__header")).toBeTruthy();
+    expect(document.querySelector(".cp-player-quality-row")).toBeTruthy();
     expect(screen.queryByText("Đang phát")).toBeNull();
   });
 

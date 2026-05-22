@@ -174,7 +174,7 @@ export function PlayerOptionsPanel({
   };
 
   return (
-    <div className={`cp-soft-list ${compact ? "cp-soft-list--player-sheet" : ""}`}>
+    <div className={`cp-soft-list cp-player-options-stack ${compact ? "cp-soft-list--player-sheet" : ""}`}>
       {isAndroidCompact && (
         <div className="cp-control-slab cp-player-options-now cp-player-options-now--compact">
           <div className="cp-player-options-now__main">
@@ -226,8 +226,8 @@ export function PlayerOptionsPanel({
       )}
 
       {availableServers.length > 0 && (
-        <div className="cp-control-slab cp-player-options-panel">
-          <div className="cp-player-options-toolbar">
+        <div className="cp-control-slab cp-player-options-card cp-player-options-panel">
+          <div className="cp-player-options-card__header">
             <div className="min-w-0">
               <p className="cp-player-options-eyebrow">Chọn tập / Server / Chất lượng</p>
               {currentServer && <p className="cp-player-options-summary">{currentServer.name} · {currentServer.items.length} tập</p>}
@@ -343,7 +343,7 @@ export function PlayerOptionsPanel({
                   </select>
                 </div>
               )}
-              <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid"}>
+              <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid cp-player-options-episode-grid"}>
                 {visibleEpisodeItems.map((ep, index) => {
                   const absoluteIndex = visibleEpisodeStart + index;
                   const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
@@ -369,7 +369,7 @@ export function PlayerOptionsPanel({
             </>
           )}
           {playerKind === "hls" && qualityOptions.length > 1 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="cp-player-quality-row">
               <button
                 onClick={() => handleQualityChange(-1)}
                 className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}
@@ -388,27 +388,6 @@ export function PlayerOptionsPanel({
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {!isAndroidCompact && playerKind === "hls" && qualityOptions.length > 1 && (
-        <div className="cp-control-slab space-y-3">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Chất lượng</label>
-          <div className="flex flex-wrap gap-1.5">
-            <button onClick={() => onQualityChange(-1)} className={`cp-btn text-xs ${selectedQualityLevel === -1 ? "cp-btn-primary" : "cp-btn-ghost"}`}>
-              Tự động
-            </button>
-            {qualityOptions.map((quality, idx) => (
-              <button
-                key={idx}
-                onClick={() => onQualityChange(idx)}
-                className={`cp-btn text-xs ${selectedQualityLevel === idx ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                title={quality.bitrate ? `${Math.ceil(quality.bitrate / 1024)} Kbps` : undefined}
-              >
-                {quality.height}p
-              </button>
-            ))}
-          </div>
         </div>
       )}
 

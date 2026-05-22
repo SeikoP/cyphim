@@ -11,6 +11,7 @@ import { PlayerOptionsPanel } from "../features/player/components/PlayerOptionsP
 import { CompactPlayerOptionsSheet, DesktopPlayerOptionsSheet } from "../features/player/components/PlayerOptionsSheets";
 import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
+import { createPosterThemeFallback, samplePosterThemeFromImage, type PosterTheme } from "../features/player/poster-theme";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
 import { mediaRuntime } from "../runtime";
@@ -31,10 +32,6 @@ function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function toCssUrl(value: string): string {
-  return `url("${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`;
-}
-
 export function PlayerPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -46,6 +43,7 @@ export function PlayerPage() {
   const [embedResumeMessage, setEmbedResumeMessage] = useState("");
   const [offlineDownloads, setOfflineDownloads] = useState(() => getOfflineDownloads());
   const [completedResumeMessage, setCompletedResumeMessage] = useState("");
+  const [posterTheme, setPosterTheme] = useState<PosterTheme | null>(null);
   const completedResumePromptKeyRef = useRef("");
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
@@ -182,12 +180,18 @@ export function PlayerPage() {
   const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
   const androidMovieTitle = routeState.movieName || movieSlug || "CyPhim";
   const androidPosterUrl = routeState.posterUrl || "";
+  const fallbackPosterTheme = useMemo(() => (
+    androidPosterUrl ? createPosterThemeFallback(androidPosterUrl) : null
+  ), [androidPosterUrl]);
   const playerPageStyle = useMemo<CSSProperties | undefined>(() => {
-    if (isAndroidCompact || !androidPosterUrl) return undefined;
+    const theme = posterTheme || fallbackPosterTheme;
+    if (isAndroidCompact || !theme) return undefined;
     return {
-      ["--cp-player-page-poster" as string]: toCssUrl(androidPosterUrl),
+      ["--cp-player-poster-accent" as string]: theme.accent,
+      ["--cp-player-poster-soft" as string]: theme.soft,
+      ["--cp-player-poster-rgb" as string]: theme.rgb,
     };
-  }, [androidPosterUrl, isAndroidCompact]);
+  }, [fallbackPosterTheme, isAndroidCompact, posterTheme]);
   const isDesktopLightsOff = !isAndroidCompact && isLightsOff;
   const isDesktopPlayerExpanded = !isAndroidCompact && (isFullscreen || isLightsOff || isTheaterMode);
   const androidInfoChips = [
@@ -237,6 +241,24 @@ export function PlayerPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [isDesktopTheaterMode, playerContainerRef]);
+
+  useEffect(() => {
+    if (isAndroidCompact || !androidPosterUrl || !fallbackPosterTheme) {
+      setPosterTheme(null);
+      return;
+    }
+
+    let cancelled = false;
+    setPosterTheme(fallbackPosterTheme);
+    samplePosterThemeFromImage(androidPosterUrl).then((theme) => {
+      if (!cancelled && theme) {
+        setPosterTheme(theme);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [androidPosterUrl, fallbackPosterTheme, isAndroidCompact]);
 
   useEffect(() => {
     if (isAndroidCompact) return;
@@ -562,7 +584,7 @@ export function PlayerPage() {
 
   return (
     <section
-      className={`cp-player-page ${isAndroidCompact ? "cp-player-page--android" : "cp-player-page--desktop"} ${playerPageStyle ? "cp-player-page--poster" : ""} mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}
+      className={`cp-player-page ${isAndroidCompact ? "cp-player-page--android" : "cp-player-page--desktop"} ${playerPageStyle ? "cp-player-page--poster-theme" : ""} mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}
       style={playerPageStyle}
     >
       {!isFullscreen && !isAndroidCompact && !isLightsOff && !isTheaterMode && (
