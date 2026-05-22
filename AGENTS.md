@@ -43,6 +43,7 @@ This repo uses npm with `package-lock.json`. Do not mix package managers or add 
 - `npm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.
 - `npm run run:desktop` runs the helper PowerShell desktop workflow, including prerequisite checks and optional release binary execution.
 - `npm run run:android` is an alias for the Android PowerShell workflow.
+- `powershell -ExecutionPolicy Bypass -File .\scripts\run-desktop.ps1 -Release` smoke-runs the desktop release binary, building it first only when `src-tauri\target\release\CyPhim.exe` is missing.
 
 Check `package.json` before adding or changing commands.
 
