@@ -13,6 +13,7 @@ src-tauri/target/
 .venv/
 .offline-resolver/
 .secrets/
+.claude/
 .codex-tools/
 .playwright-mcp/
 .superpowers/
