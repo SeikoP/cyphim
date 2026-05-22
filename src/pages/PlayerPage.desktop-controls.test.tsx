@@ -188,6 +188,59 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.queryByText("+10s")).toBeNull();
   });
 
+  it("marks the desktop player layout with resize-stable workspace classes", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(container.querySelector(".cp-player-page--desktop")).toBeTruthy();
+    expect(container.querySelector(".cp-player-layout--desktop")).toBeTruthy();
+    expect(container.querySelector(".cp-player-main--desktop")).toBeTruthy();
+  });
+
+  it("keeps desktop player actions inside the player card without metadata chips or home shortcut", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const card = container.querySelector(".cp-player-desktop-header");
+    expect(card).toBeTruthy();
+    expect(card?.querySelector(".cp-player-desktop-actionbar")).toBeTruthy();
+    expect(screen.queryByText("Server: VIP")).toBeNull();
+    expect(screen.queryByText("Nguồn phát: M3U8")).toBeNull();
+    expect(screen.queryByText("Chất lượng: auto")).toBeNull();
+    expect(screen.queryByText("Tiến trình: 10%")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Về trang chủ" })).toBeNull();
+  });
+
+  it("uses the route poster as the desktop player page background", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&posterUrl=https%3A%2F%2Fimg.example%2Fposter.jpg&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const page = container.querySelector(".cp-player-page--poster") as HTMLElement | null;
+    expect(page).toBeTruthy();
+    expect(page?.style.getPropertyValue("--cp-player-page-poster")).toContain("poster.jpg");
+  });
+
+  it("resyncs the desktop player viewport when the app window is resized", () => {
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent(window, new Event("resize"));
+
+    expect(runtimeMock.value?.actions.syncPlayerViewport).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the desktop options panel focused on episode, server, and quality controls", () => {
     runtimeMock.value = createPlaybackRuntimeMock({
       sidebarOpen: true,

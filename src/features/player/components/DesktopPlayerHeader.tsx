@@ -4,10 +4,6 @@ import { formatEpisodeLabel } from "../../../services/text";
 interface DesktopPlayerHeaderProps {
   episodeName: string;
   detailHref: string;
-  resolvedServerName: string;
-  currentSourceLabel: string;
-  currentQualityLabel: string;
-  progressPercent: number;
   downloadMessage: string;
   embedResumeMessage: string;
   downloadBusy: boolean;
@@ -23,10 +19,6 @@ interface DesktopPlayerHeaderProps {
 export function DesktopPlayerHeader({
   episodeName,
   detailHref,
-  resolvedServerName,
-  currentSourceLabel,
-  currentQualityLabel,
-  progressPercent,
   downloadMessage,
   embedResumeMessage,
   downloadBusy,
@@ -40,17 +32,11 @@ export function DesktopPlayerHeader({
 }: DesktopPlayerHeaderProps) {
   return (
     <>
-      <div className="cp-detail-section cp-reveal p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+      <div className="cp-player-desktop-header cp-detail-section cp-reveal">
+        <div className="cp-player-desktop-header__row">
+          <div className="cp-player-desktop-header__copy">
             <p className="cp-eyebrow">Player</p>
             <h1 className="cp-title-page mt-2">Đang xem: {formatEpisodeLabel(episodeName)}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {resolvedServerName && <span className="cp-chip">Server: {resolvedServerName}</span>}
-            <span className="cp-chip">Nguồn phát: {currentSourceLabel}</span>
-            <span className="cp-chip">Chất lượng: {currentQualityLabel}</span>
-            <span className="cp-chip">Tiến trình: {Math.floor(progressPercent)}%</span>
           </div>
         </div>
         {downloadMessage && (
@@ -63,46 +49,42 @@ export function DesktopPlayerHeader({
             {embedResumeMessage}
           </p>
         )}
-      </div>
-
-      <div className="cp-reveal flex flex-wrap items-center gap-2 text-xs" style={{ animationDelay: "45ms" }}>
-        <Link to={detailHref} className="cp-btn cp-btn-ghost">
-          Quay lại chi tiết phim
-        </Link>
-        <Link to="/" className="cp-btn cp-btn-ghost">
-          Về trang chủ
-        </Link>
-        <button
-          type="button"
-          onClick={onDownloadCurrentEpisode}
-          disabled={!canDownloadCurrentEpisode || downloadBusy}
-          className="cp-btn cp-btn-secondary"
-        >
-          {downloadBusy ? "Đang chuẩn bị tải..." : "Tải tập đang phát"}
-        </button>
-        {canOpenCurrentOfflineItem && (
-          <button
-            type="button"
-            onClick={onOpenDownloadedEpisode}
-            disabled={downloadBusy}
-            className="cp-btn cp-btn-secondary"
-          >
-            {downloadBusy ? "Đang mở..." : "Mở file đã tải"}
-          </button>
-        )}
-        {needsCurrentOfflineRemux && (
+        <div className="cp-player-desktop-actionbar">
+          <Link to={detailHref} className="cp-btn cp-btn-ghost">
+            Quay lại chi tiết phim
+          </Link>
           <button
             type="button"
             onClick={onDownloadCurrentEpisode}
-            disabled={downloadBusy || !canDownloadCurrentEpisode}
+            disabled={!canDownloadCurrentEpisode || downloadBusy}
             className="cp-btn cp-btn-secondary"
           >
-            {downloadBusy ? "Đang tải lại..." : "Tải lại để remux"}
+            {downloadBusy ? "Đang chuẩn bị tải..." : "Tải tập đang phát"}
           </button>
-        )}
-        <button type="button" onClick={onToggleSidebar} className="cp-btn cp-btn-ghost">
-          {sidebarOpen ? "Ẩn danh sách tập" : "Mở danh sách tập"}
-        </button>
+          {canOpenCurrentOfflineItem && (
+            <button
+              type="button"
+              onClick={onOpenDownloadedEpisode}
+              disabled={downloadBusy}
+              className="cp-btn cp-btn-secondary"
+            >
+              {downloadBusy ? "Đang mở..." : "Mở file đã tải"}
+            </button>
+          )}
+          {needsCurrentOfflineRemux && (
+            <button
+              type="button"
+              onClick={onDownloadCurrentEpisode}
+              disabled={downloadBusy || !canDownloadCurrentEpisode}
+              className="cp-btn cp-btn-secondary"
+            >
+              {downloadBusy ? "Đang tải lại..." : "Tải lại để remux"}
+            </button>
+          )}
+          <button type="button" onClick={onToggleSidebar} className="cp-btn cp-btn-ghost">
+            {sidebarOpen ? "Ẩn danh sách tập" : "Mở danh sách tập"}
+          </button>
+        </div>
       </div>
     </>
   );

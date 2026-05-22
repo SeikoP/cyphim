@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AndroidEpisodeRail } from "../features/player/components/AndroidEpisodeRail";
 import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
@@ -29,6 +29,10 @@ function isVideoPlayerKind(kind: PlayerKind): boolean {
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function toCssUrl(value: string): string {
+  return `url("${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`;
 }
 
 export function PlayerPage() {
@@ -178,6 +182,12 @@ export function PlayerPage() {
   const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
   const androidMovieTitle = routeState.movieName || movieSlug || "CyPhim";
   const androidPosterUrl = routeState.posterUrl || "";
+  const playerPageStyle = useMemo<CSSProperties | undefined>(() => {
+    if (isAndroidCompact || !androidPosterUrl) return undefined;
+    return {
+      ["--cp-player-page-poster" as string]: toCssUrl(androidPosterUrl),
+    };
+  }, [androidPosterUrl, isAndroidCompact]);
   const isDesktopLightsOff = !isAndroidCompact && isLightsOff;
   const isDesktopPlayerExpanded = !isAndroidCompact && (isFullscreen || isLightsOff || isTheaterMode);
   const androidInfoChips = [
@@ -227,6 +237,14 @@ export function PlayerPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [isDesktopTheaterMode, playerContainerRef]);
+
+  useEffect(() => {
+    if (isAndroidCompact) return;
+    window.addEventListener("resize", syncPlayerViewport);
+    return () => {
+      window.removeEventListener("resize", syncPlayerViewport);
+    };
+  }, [isAndroidCompact, syncPlayerViewport]);
 
   useEffect(() => {
     setEmbedResumeHintDismissed(false);
@@ -543,15 +561,14 @@ export function PlayerPage() {
   );
 
   return (
-    <section className={`cp-player-page mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}>
+    <section
+      className={`cp-player-page ${isAndroidCompact ? "cp-player-page--android" : "cp-player-page--desktop"} ${playerPageStyle ? "cp-player-page--poster" : ""} mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}
+      style={playerPageStyle}
+    >
       {!isFullscreen && !isAndroidCompact && !isLightsOff && !isTheaterMode && (
         <DesktopPlayerHeader
           episodeName={episodeName}
           detailHref={detailHref}
-          resolvedServerName={resolvedServerName}
-          currentSourceLabel={currentSourceLabel}
-          currentQualityLabel={currentQualityLabel}
-          progressPercent={progressPercent}
           downloadMessage={downloadMessage}
           embedResumeMessage={embedResumeMessage}
           downloadBusy={downloadBusy}
@@ -630,8 +647,8 @@ export function PlayerPage() {
         />
       )}
 
-      <div className={`cp-player-layout ${isTheaterMode || isFullscreen ? "cp-player-layout-expanded" : ""}`}>
-        <div className="cp-player-main space-y-4">
+      <div className={`cp-player-layout ${isAndroidCompact ? "cp-player-layout--android" : "cp-player-layout--desktop"} ${isTheaterMode || isFullscreen ? "cp-player-layout-expanded" : ""}`}>
+        <div className={`cp-player-main ${isAndroidCompact ? "cp-player-main--android" : "cp-player-main--desktop"} space-y-4`}>
           {!isLightsOff && (
             <PlayerAutoplayBanner
               countdown={autoplayCountdown}

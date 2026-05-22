@@ -94,6 +94,7 @@ function AppShell() {
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
   const routeChrome = getAppChromeRouteState(location.pathname);
   const showBottomNav = isAndroidCompact && routeChrome.showBottomNav;
+  const showHeader = !routeChrome.hideHeader || (!isAndroidCompact && routeChrome.showDesktopTitlebar);
   const shellStyle = isAndroidCompact
     ? {
         ["--cp-android-header-offset" as string]: routeChrome.showAndroidStickySearch ? "8.15rem" : "4.85rem",
@@ -151,7 +152,7 @@ function AppShell() {
           {bootstrapWarning} Cần có đầy đủ các biến: {REQUIRED_APP_ENV_KEYS.join(", ")}
         </div>
       ) : null}
-      {!routeChrome.hideHeader && (
+      {showHeader && (
         <Suspense fallback={<div className="h-16" />}>
           <Header />
         </Suspense>
