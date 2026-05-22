@@ -199,7 +199,7 @@ Keep commits focused and descriptive. Use short imperative subjects such as `Fix
 - After completing and verifying a requested change, automatically create a focused commit for the related files.
 - Commit only files related to the requested change. Do not include unrelated or pre-existing user edits.
 - Before pushing, state the target remote and branch, and confirm the local branch is ahead of that target.
-- After committing, automatically push the current branch to its configured upstream when one exists.
+- After committing, automatically push the current branch to its configured upstream only when the committed change delivers a complete requested feature, bug fix, or new reusable component. Do not auto-push documentation-only, rule-only, exploratory, WIP, or partial changes unless explicitly instructed.
 - Never force-push, amend pushed commits, or push unrelated commits unless explicitly instructed.
 
 Pull requests should include:
