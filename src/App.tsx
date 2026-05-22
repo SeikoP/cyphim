@@ -83,7 +83,7 @@ function RouteFallback() {
   );
 }
 
-function AppShell() {
+export function AppShell() {
   const navigate = useNavigate();
   const [routeRecoveryNonce, setRouteRecoveryNonce] = useState(0);
   const [routeRecoveryMessage, setRouteRecoveryMessage] = useState<string | null>(null);
@@ -144,7 +144,7 @@ function AppShell() {
 
   return (
     <div
-      className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell"} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
+      className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell cp-app-shell--desktop"} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
       style={shellStyle}
     >
       {bootstrapWarning ? (
