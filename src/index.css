@@ -35,6 +35,7 @@
   --cp-shadow-soft: 0 18px 42px -22px rgba(0, 0, 0, 0.6);
   --cp-surface-panel-top: var(--cp-layer-1);
   --cp-surface-panel-bottom: var(--cp-layer-1);
+  --cp-desktop-content-max: min(calc(100vw - 2rem), 106rem);
   --cp-android-header-offset: 4.85rem;
   --cp-android-bottom-nav-height: 5.6rem;
 }
@@ -249,6 +250,11 @@ select optgroup {
 
 .cp-app-shell__content {
   position: relative;
+}
+
+.cp-app-shell--desktop :is(.max-w-7xl, .max-w-6xl),
+.cp-app-shell--desktop .max-w-\[1540px\] {
+  max-width: var(--cp-desktop-content-max);
 }
 
 @media (max-width: 1120px) {
