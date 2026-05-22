@@ -6,6 +6,7 @@ export type MobileFilterSheetState = "closed" | "type" | "filters" | "sort";
 
 export interface AppChromeRouteState {
   hideHeader: boolean;
+  showDesktopTitlebar: boolean;
   showBottomNav: boolean;
   showAndroidStickySearch: boolean;
   activeAndroidNav: AndroidNavDestination | null;
@@ -32,6 +33,7 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
 
   return {
     hideHeader: isPlayerRoute || isAdminRoute,
+    showDesktopTitlebar: isPlayerRoute,
     showBottomNav: !isPlayerRoute && !isAdminRoute,
     showAndroidStickySearch: false,
     activeAndroidNav: isHomeRoute

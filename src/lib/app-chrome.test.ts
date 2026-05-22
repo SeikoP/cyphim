@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { getAppChromeRouteState } from "./app-chrome";
 
 describe("app chrome route state", () => {
-  it("hides the shell for the player route", () => {
+  it("keeps the player route chrome hidden except for the desktop titlebar", () => {
     expect(getAppChromeRouteState("/player")).toEqual({
       hideHeader: true,
+      showDesktopTitlebar: true,
       showBottomNav: false,
       showAndroidStickySearch: false,
       activeAndroidNav: null,
@@ -14,6 +15,7 @@ describe("app chrome route state", () => {
   it("hides the consumer shell for the admin command route", () => {
     expect(getAppChromeRouteState("/admin")).toEqual({
       hideHeader: true,
+      showDesktopTitlebar: false,
       showBottomNav: false,
       showAndroidStickySearch: false,
       activeAndroidNav: null,
