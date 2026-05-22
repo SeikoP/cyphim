@@ -217,18 +217,19 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.queryByRole("link", { name: "Về trang chủ" })).toBeNull();
   });
 
-  it("uses poster-derived theme colors without placing the poster image behind the player", () => {
+  it("does not derive desktop theme colors from the route poster", () => {
     const { container } = render(
       <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&posterUrl=https%3A%2F%2Fimg.example%2Fposter.jpg&m3u8Url=https://stream.example/tap-2.m3u8"]}>
         <PlayerPage />
       </MemoryRouter>
     );
 
-    const page = container.querySelector(".cp-player-page--poster-theme") as HTMLElement | null;
+    const page = container.querySelector(".cp-player-page--desktop") as HTMLElement | null;
     expect(page).toBeTruthy();
     expect(page?.style.getPropertyValue("--cp-player-page-poster")).toBe("");
-    expect(page?.style.getPropertyValue("--cp-player-poster-accent")).toContain("hsl(");
-    expect(page?.style.getPropertyValue("--cp-player-poster-rgb")).toMatch(/\d+ \d+ \d+/);
+    expect(page?.style.getPropertyValue("--cp-player-poster-accent")).toBe("");
+    expect(page?.style.getPropertyValue("--cp-player-poster-rgb")).toBe("");
+    expect(container.querySelector(".cp-player-page--poster-theme")).toBeNull();
   });
 
   it("resyncs the desktop player viewport when the app window is resized", () => {
@@ -344,6 +345,8 @@ describe("PlayerPage desktop controls", () => {
   it("centers the desktop theater player without the header chrome", () => {
     runtimeMock.value = createPlaybackRuntimeMock({
       isTheaterMode: true,
+      sidebarOpen: true,
+      autoplayCountdown: 5,
     });
 
     const { container } = render(
@@ -355,6 +358,11 @@ describe("PlayerPage desktop controls", () => {
     expect(screen.queryByText("Player")).toBeNull();
     expect(screen.queryByText("Quay lại chi tiết phim")).toBeNull();
     expect(container.querySelector(".cp-player-page-theater")).toBeTruthy();
+    expect(container.querySelector(".cp-player-layout--theater-focus")).toBeTruthy();
+    expect(container.querySelector(".cp-player-main--theater-focus")).toBeTruthy();
+    expect(container.querySelector(".cp-player-sidebar")).toBeNull();
+    expect(container.querySelector(".cp-player-desktop-actionbar")).toBeNull();
+    expect(screen.queryByText(/Phát tập tiếp theo trong/)).toBeNull();
   });
 
   it("toggles lights-off from the desktop control rail", () => {
