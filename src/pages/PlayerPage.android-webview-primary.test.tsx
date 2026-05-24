@@ -215,7 +215,7 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.getByLabelText("Thanh tua video")).toBeTruthy();
   });
 
-  it("keeps Android episode switches on the embed WebView source when both sources exist", () => {
+  it("keeps Android episode switches on the current WebView source when both sources exist", () => {
     const runtime = createPlaybackRuntimeMock({ isFullscreen: false });
     runtimeMock.usePlaybackRuntime.mockReturnValue(runtime);
 
@@ -234,7 +234,7 @@ describe("PlayerPage Android WebView primary playback", () => {
         link_m3u8: "https://stream.example/2.m3u8",
       }),
       "VIP",
-      "embed",
     );
+    expect(runtime.actions.jumpToEpisode).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "embed");
   });
 });
