@@ -288,6 +288,7 @@ describe("PlayerPage android inline controls", () => {
     expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
       expect.objectContaining({ slug: "tap-1", name: "Tập 1" }),
       "VIP",
+      "embed",
     );
     expect(runtimeMock.value?.actions.closeSidebarSheet).toHaveBeenCalledTimes(1);
     expect(runtimeMock.value?.actions.onToggleFullscreen).not.toHaveBeenCalled();
@@ -322,6 +323,7 @@ describe("PlayerPage android inline controls", () => {
     expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
       expect.objectContaining({ slug: "tap-120", name: "Tập 120" }),
       "VIP",
+      "embed",
     );
   });
 
@@ -368,7 +370,7 @@ describe("PlayerPage android inline controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Tập 2" }));
 
     expect(runtimeMock.value?.actions.clearAutoplay).toHaveBeenCalledTimes(1);
-    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(nextEpisode, "VIP");
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(nextEpisode, "VIP", "embed");
   });
 
   it("hides the Android next episode shortcut until autoplay countdown starts", () => {

@@ -408,8 +408,21 @@ export function PlayerPage() {
   const handleNextEpisode = useCallback(() => {
     if (!nextPlayableEpisode || !currentServer) return;
     clearAutoplay();
+    if (isAndroidCompact && nextPlayableEpisode.link_embed) {
+      jumpToEpisode(nextPlayableEpisode, currentServer.name, "embed");
+      return;
+    }
     jumpToEpisode(nextPlayableEpisode, currentServer.name);
-  }, [clearAutoplay, currentServer, jumpToEpisode, nextPlayableEpisode]);
+  }, [clearAutoplay, currentServer, isAndroidCompact, jumpToEpisode, nextPlayableEpisode]);
+
+  const jumpToEpisodeForAndroid = useCallback((episode: typeof nextPlayableEpisode, serverName: string) => {
+    if (!episode) return;
+    if (isAndroidCompact && episode.link_embed) {
+      jumpToEpisode(episode, serverName, "embed");
+      return;
+    }
+    jumpToEpisode(episode, serverName);
+  }, [isAndroidCompact, jumpToEpisode]);
 
   const renderDesktopPlayerOverlay = (options: { embed?: boolean } = {}) => {
     const isEmbed = options.embed ?? false;
@@ -517,7 +530,7 @@ export function PlayerPage() {
         canDownloadCurrentEpisode={canDownloadCurrentEpisode}
         onChangeServer={onChangeServer}
         onChangeSourcePreference={onChangeSourcePreference}
-        onJumpToEpisode={jumpToEpisode}
+        onJumpToEpisode={isAndroidCompact ? jumpToEpisodeForAndroid : jumpToEpisode}
         onQualityChange={handleQualityChange}
         onCloseSheet={closeSidebarSheet}
         onOpenDownloadedEpisode={() => {
@@ -769,7 +782,7 @@ export function PlayerPage() {
             episodes={currentServer.items}
             shouldShowAllEpisodesEntry={shouldShowAllEpisodesEntry}
             onOpenAllEpisodes={openSidebarSheet}
-            onJumpToEpisode={jumpToEpisode}
+            onJumpToEpisode={jumpToEpisodeForAndroid}
           />
         )}
 

@@ -2225,12 +2225,36 @@ struct PlayerOrientationArgs {
     mode: String,
 }
 
+#[derive(Deserialize, Serialize)]
+struct SystemPercentArgs {
+    percent: f64,
+}
+
+#[derive(Deserialize, Serialize)]
+struct EmptyPluginArgs {}
+
+#[derive(Deserialize, Serialize)]
+struct SystemVolumePayload {
+    current: i32,
+    max: i32,
+    percent: i32,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SystemBrightnessPayload {
+    current: i32,
+    max: i32,
+    percent: i32,
+    can_write: bool,
+}
+
 #[cfg(target_os = "android")]
 struct ImmersiveModePlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
 
 mod immersive_mode_commands {
     #[cfg(target_os = "android")]
-    use super::{ImmersiveModeArgs, PlayerOrientationArgs};
+    use super::{EmptyPluginArgs, ImmersiveModeArgs, PlayerOrientationArgs, SystemBrightnessPayload, SystemPercentArgs, SystemVolumePayload};
     use tauri::{AppHandle, Runtime};
     #[cfg(target_os = "android")]
     use tauri::Manager;
@@ -2293,6 +2317,149 @@ mod immersive_mode_commands {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn get_system_media_volume<R: Runtime>(
+        app: AppHandle<R>,
+    ) -> Result<SystemVolumePayload, String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        plugin
+            .0
+            .run_mobile_plugin_async("getSystemMediaVolume", EmptyPluginArgs {})
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn get_system_media_volume<R: Runtime>(
+        _app: AppHandle<R>,
+    ) -> Result<SystemVolumePayload, String> {
+        Ok(SystemVolumePayload { current: 0, max: 0, percent: 0 })
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn set_system_media_volume<R: Runtime>(
+        app: AppHandle<R>,
+        percent: f64,
+    ) -> Result<SystemVolumePayload, String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        plugin
+            .0
+            .run_mobile_plugin_async("setSystemMediaVolume", SystemPercentArgs { percent })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn set_system_media_volume<R: Runtime>(
+        _app: AppHandle<R>,
+        _percent: f64,
+    ) -> Result<SystemVolumePayload, String> {
+        Ok(SystemVolumePayload { current: 0, max: 0, percent: 0 })
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn get_system_brightness<R: Runtime>(
+        app: AppHandle<R>,
+    ) -> Result<SystemBrightnessPayload, String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        plugin
+            .0
+            .run_mobile_plugin_async("getSystemBrightness", EmptyPluginArgs {})
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn get_system_brightness<R: Runtime>(
+        _app: AppHandle<R>,
+    ) -> Result<SystemBrightnessPayload, String> {
+        Ok(SystemBrightnessPayload { current: 0, max: 255, percent: 0, can_write: false })
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn set_system_brightness<R: Runtime>(
+        app: AppHandle<R>,
+        percent: f64,
+    ) -> Result<SystemBrightnessPayload, String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        plugin
+            .0
+            .run_mobile_plugin_async("setSystemBrightness", SystemPercentArgs { percent })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn set_system_brightness<R: Runtime>(
+        _app: AppHandle<R>,
+        _percent: f64,
+    ) -> Result<SystemBrightnessPayload, String> {
+        Ok(SystemBrightnessPayload { current: 0, max: 255, percent: 0, can_write: false })
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn can_write_system_settings<R: Runtime>(
+        app: AppHandle<R>,
+    ) -> Result<bool, String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        let payload: serde_json::Value = plugin
+            .0
+            .run_mobile_plugin_async("canWriteSystemSettings", EmptyPluginArgs {})
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(payload.get("value").and_then(|value| value.as_bool()).unwrap_or(false))
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn can_write_system_settings<R: Runtime>(
+        _app: AppHandle<R>,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    #[cfg(target_os = "android")]
+    #[tauri::command]
+    pub async fn open_write_settings_panel<R: Runtime>(
+        app: AppHandle<R>,
+    ) -> Result<(), String> {
+        let plugin = app
+            .try_state::<super::ImmersiveModePlugin<R>>()
+            .ok_or_else(|| "Android immersive mode plugin chưa sẵn sàng.".to_string())?;
+        plugin
+            .0
+            .run_mobile_plugin_async("openWriteSettingsPanel", EmptyPluginArgs {})
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[tauri::command]
+    pub async fn open_write_settings_panel<R: Runtime>(
+        _app: AppHandle<R>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -2314,6 +2481,12 @@ fn immersive_mode_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![
             immersive_mode_commands::set_enabled,
             immersive_mode_commands::set_orientation,
+            immersive_mode_commands::get_system_media_volume,
+            immersive_mode_commands::set_system_media_volume,
+            immersive_mode_commands::get_system_brightness,
+            immersive_mode_commands::set_system_brightness,
+            immersive_mode_commands::can_write_system_settings,
+            immersive_mode_commands::open_write_settings_panel,
         ])
         .build()
 }

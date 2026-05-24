@@ -2,8 +2,21 @@
 
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogPage } from "./CatalogPage";
+
+const navigateSpy = vi.hoisted(() => vi.fn());
+const apiMock = vi.hoisted(() => ({
+  searchMovies: vi.fn(),
+}));
+
+vi.mock("react-router-dom", async () => {
+  const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
+  return {
+    ...actual,
+    useNavigate: () => navigateSpy,
+  };
+});
 
 vi.mock("../components/MovieCard", () => ({
   MovieCard: ({ movie }: { movie: { name: string } }) => <div>{movie.name}</div>,
@@ -56,6 +69,7 @@ vi.mock("../services/api", () => ({
     categories: [{ slug: "hanh-dong", name: "Hành động" }],
     countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
   }),
+  searchMovies: apiMock.searchMovies,
 }));
 
 vi.mock("../services/text", () => ({
@@ -63,6 +77,12 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("CatalogPage android flow", () => {
+  beforeEach(() => {
+    navigateSpy.mockReset();
+    window.sessionStorage.clear();
+    apiMock.searchMovies.mockReset();
+  });
+
   it("keeps the Android discovery surface search-first without visible filter tags", async () => {
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
@@ -95,5 +115,59 @@ describe("CatalogPage android flow", () => {
     await waitFor(() => {
       expect(screen.queryByText("Bộ lọc lượt duyệt")).toBeNull();
     });
+  });
+
+  it("searches within Android discovery without navigating to SearchPage", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      {
+        slug: "hero-match",
+        _id: "2",
+        name: "Hero Match",
+        origin_name: "Hero Match",
+        poster_url: "poster.jpg",
+        year: 2024,
+        total_episodes: 16,
+        current_episode: "Tập 8",
+        category: [{ slug: "hanh-dong", name: "Hành động" }],
+        country: [{ slug: "han-quoc", name: "Hàn Quốc" }],
+      },
+      {
+        slug: "hero-wrong-country",
+        _id: "3",
+        name: "Hero Wrong Country",
+        origin_name: "Hero Wrong Country",
+        poster_url: "poster.jpg",
+        year: 2024,
+        total_episodes: 16,
+        category: [{ slug: "hanh-dong", name: "Hành động" }],
+        country: [{ slug: "nhat-ban", name: "Nhật Bản" }],
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+          <Route path="/tim-kiem" element={<div>Search route</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
+    });
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+      target: { value: "Hero" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Hero Match")).toBeTruthy();
+    });
+    expect(screen.queryByText("Hero Wrong Country")).toBeNull();
+    expect(apiMock.searchMovies).toHaveBeenCalledWith("Hero");
+    expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
+    expect(window.location.pathname).not.toBe("/tim-kiem");
   });
 });
