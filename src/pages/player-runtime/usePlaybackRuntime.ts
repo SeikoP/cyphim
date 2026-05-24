@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { buildPlaybackRecoveryKey } from "../../runtime/recovery/playback-recovery";
+import { mediaRuntime } from "../../runtime";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode, getMovieDetail } from "../../services/api";
@@ -627,6 +628,9 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       const nextVolume = clampNumber(gesture.startVolume + (-dy * 0.35), 0, 100);
       gesture.latestVolume = nextVolume;
       video.volume = nextVolume / 100;
+      if (isAndroidCompact) {
+        void mediaRuntime.setSystemMediaVolume(Math.round(nextVolume)).catch(() => {});
+      }
       showGestureHud({
         type: "volume",
         label: `Âm lượng ${Math.round(nextVolume)}%`,
@@ -639,13 +643,18 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     const nextBrightness = clampNumber(gesture.startBrightness + (-dy * 0.0035), 0.35, 1);
     gesture.latestBrightness = nextBrightness;
     setSessionState({ brightnessLevel: nextBrightness });
+    if (isAndroidCompact) {
+      void mediaRuntime.setSystemBrightness(Math.round(nextBrightness * 100)).catch(() => {
+        void mediaRuntime.openWriteSettingsPanel().catch(() => {});
+      });
+    }
     showGestureHud({
       type: "brightness",
       label: `Độ sáng ${Math.round(nextBrightness * 100)}%`,
       detail: "Vuốt dọc bên trái",
       side: "left",
     });
-  }, [setSessionState, showGestureHud]);
+  }, [isAndroidCompact, setSessionState, showGestureHud]);
 
   const finishMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;
@@ -718,6 +727,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     if (gesture.mode === "volume") {
       void updateVolume(Math.round(gesture.latestVolume));
+      if (isAndroidCompact) {
+        void mediaRuntime.setSystemMediaVolume(Math.round(gesture.latestVolume)).catch(() => {});
+      }
+    }
+
+    if (gesture.mode === "brightness" && isAndroidCompact) {
+      void mediaRuntime.setSystemBrightness(Math.round(gesture.latestBrightness * 100)).catch(() => {
+        void mediaRuntime.openWriteSettingsPanel().catch(() => {});
+      });
     }
 
     showGestureHud(
@@ -745,7 +763,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
             },
       true
     );
-  }, [clearPendingResume, hideControls, persistPlaybackProgress, resumeController, revealControls, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
+  }, [clearPendingResume, hideControls, isAndroidCompact, persistPlaybackProgress, resumeController, revealControls, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
 
   const cancelMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;

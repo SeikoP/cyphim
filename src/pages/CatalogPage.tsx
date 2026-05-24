@@ -5,6 +5,7 @@ import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
+import { filterAndroidDiscoverySearchResults } from "../lib/android-discovery-search";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
@@ -14,6 +15,7 @@ import {
   getCatalogMovies,
   getCategoryMovies,
   getPosterUrl,
+  searchMovies,
   getTaxonomyOptions,
   type OPhimBrowseFilters,
   type OPhimListType,
@@ -216,6 +218,24 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       setError("");
 
       try {
+        const trimmedKeyword = isAndroidCompact ? searchKeyword.trim() : "";
+        if (trimmedKeyword) {
+          const results = await searchMovies(trimmedKeyword);
+          if (cancelled) return;
+          const filtered = filterAndroidDiscoverySearchResults(results, {
+            listType,
+            sortField,
+            sortType,
+            year,
+            category,
+            country,
+            page,
+          });
+          setMovies(filtered.items);
+          setTotalPages(filtered.totalPages);
+          return;
+        }
+
         const cacheKey = getBrowseCacheKey(listType, page, appliedFilters, browseSourceKey);
         const cached = readRuntimeCache<{ items: Movie[]; totalPages: number } | null>(cacheKey, BROWSE_CACHE_TTL);
         if (cached) {
@@ -253,7 +273,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [appliedFilters, browseSourceKey, listType, loadBrowseMovies, page]);
+  }, [appliedFilters, browseSourceKey, category, country, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
@@ -913,7 +933,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   const next = searchKeyword.trim();
                   if (!next) return;
                   patchSession({ keyword: next });
-                  navigate(`/tim-kiem?keyword=${encodeURIComponent(next)}`);
+                  const params = new URLSearchParams(searchParams);
+                  params.set("page", "1");
+                  setSearchParams(params, { replace: true });
                 }}
               />
             </>

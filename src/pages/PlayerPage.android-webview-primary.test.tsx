@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
@@ -17,7 +17,7 @@ function createEpisodeItems(count: number) {
   }));
 }
 
-function createPlaybackRuntimeMock() {
+function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
   const defaultEpisodes = createEpisodeItems(2);
   return {
     state: {
@@ -63,6 +63,7 @@ function createPlaybackRuntimeMock() {
       sleepTimerRemainingSeconds: 0,
       gestureHud: null,
       seekFlash: null,
+      ...overrides,
     },
     playerContainerRef: { current: null },
     videoRef: { current: null },
@@ -212,5 +213,28 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.getByRole("button", { name: "Tua tới 10 giây" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chọn tập" })).toBeTruthy();
     expect(screen.getByLabelText("Thanh tua video")).toBeTruthy();
+  });
+
+  it("keeps Android episode switches on the embed WebView source when both sources exist", () => {
+    const runtime = createPlaybackRuntimeMock({ isFullscreen: false });
+    runtimeMock.usePlaybackRuntime.mockReturnValue(runtime);
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/1.m3u8&embedUrl=https://embed.example/1"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 2" }));
+
+    expect(runtime.actions.jumpToEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        slug: "tap-2",
+        link_embed: "https://embed.example/2",
+        link_m3u8: "https://stream.example/2.m3u8",
+      }),
+      "VIP",
+      "embed",
+    );
   });
 });
