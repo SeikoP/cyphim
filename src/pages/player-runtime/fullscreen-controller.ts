@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { MutableRefObject, RefObject } from "react";
 import { mediaRuntime } from "../../runtime";
 import { tryEnterPlayerFullscreen, type FullscreenVideoLike } from "../player-playback";
+import { shouldDelayFullscreenReentryConfirmation } from "./fullscreen-reentry-policy";
 import type { FullscreenOrientationMode, PlaybackPlatformProfile, PlaybackRuntimeState, PlayerAspectMode } from "./types";
 import { getScreenOrientationControls, isVideoPlayerKind, resolveFullscreenOrientationModeFromEnvironment } from "./utils";
 
@@ -256,8 +257,6 @@ export function useFullscreenController({
 
     const activeFullscreenElement = document.fullscreenElement;
     if (activeFullscreenElement === playerContainerRef.current) {
-      pendingFullscreenReentryRef.current = false;
-      fullscreenReentryAttemptRef.current = 0;
       const nextMode = resolveTargetFullscreenOrientationMode();
       setSessionState({
         isFullscreen: true,
@@ -267,7 +266,15 @@ export function useFullscreenController({
       });
       lockOrientation(nextMode);
       syncPlayerViewport();
-      return;
+
+      if (!shouldDelayFullscreenReentryConfirmation({
+        isAndroidCompact,
+        isTargetStillFullscreen: true,
+      })) {
+        pendingFullscreenReentryRef.current = false;
+        fullscreenReentryAttemptRef.current = 0;
+        return;
+      }
     }
 
     if (fullscreenReentryAttemptRef.current > 0) {
@@ -284,6 +291,20 @@ export function useFullscreenController({
       if (!element) {
         pendingFullscreenReentryRef.current = false;
         fullscreenReentryAttemptRef.current = 0;
+        return;
+      }
+      if (document.fullscreenElement === element) {
+        pendingFullscreenReentryRef.current = false;
+        fullscreenReentryAttemptRef.current = 0;
+        const nextMode = resolveTargetFullscreenOrientationMode();
+        setSessionState({
+          isFullscreen: true,
+          fullscreenOrientationMode: nextMode,
+          playerAspectMode: getFullscreenAspectMode(nextMode),
+          sidebarOpen: false,
+        });
+        lockOrientation(nextMode);
+        syncPlayerViewport();
         return;
       }
       void tryEnterPlayerFullscreen({
