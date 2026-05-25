@@ -15,6 +15,11 @@ import {
   type PlaybackSourcePreference,
 } from "../../domain/media/playback-sources";
 import { formatDuration, formatSignedSeconds } from "../../domain/playback/time";
+import {
+  clampSystemPercent,
+  resolveAndroidGestureStartBrightness,
+  resolveAndroidGestureStartVolume,
+} from "./android-system-gesture-controls";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
 import { useFullscreenController } from "./fullscreen-controller";
 import { usePlaybackRecoveryController } from "./playback-recovery-controller";
@@ -173,6 +178,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     moved: boolean;
     side: "left" | "right";
   } | null>(null);
+  const androidSystemControlsRef = useRef<{
+    volumePercent: number | null;
+    brightnessPercent: number | null;
+    canWriteBrightness: boolean | null;
+  }>({
+    volumePercent: null,
+    brightnessPercent: null,
+    canWriteBrightness: null,
+  });
   const lastTapRef = useRef<{ at: number; zone: TapZone; x: number; y: number } | null>(null);
   const seekConfirmRef = useRef<{ delta: number; at: number } | null>(null);
   const resumeController = useMemo(() => createResumeController(), []);
@@ -509,6 +523,56 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }, 520);
   }, [clearSeekFlashTimer, setSessionState]);
 
+  const rememberSystemVolume = useCallback((percent: number) => {
+    androidSystemControlsRef.current.volumePercent = clampSystemPercent(percent);
+  }, []);
+
+  const rememberSystemBrightness = useCallback((percent: number, canWrite?: boolean) => {
+    androidSystemControlsRef.current.brightnessPercent = clampSystemPercent(percent);
+    if (typeof canWrite === "boolean") {
+      androidSystemControlsRef.current.canWriteBrightness = canWrite;
+    }
+  }, []);
+
+  const applyAndroidSystemVolume = useCallback((percent: number) => {
+    const nextPercent = clampSystemPercent(percent);
+    return mediaRuntime.setSystemMediaVolume(nextPercent).then((result) => {
+      rememberSystemVolume(result?.percent ?? nextPercent);
+      return result;
+    });
+  }, [rememberSystemVolume]);
+
+  const applyAndroidSystemBrightness = useCallback((percent: number) => {
+    const nextPercent = clampSystemPercent(percent);
+    return mediaRuntime.setSystemBrightness(nextPercent).then((result) => {
+      rememberSystemBrightness(result?.percent ?? nextPercent, result?.canWrite);
+      return result;
+    });
+  }, [rememberSystemBrightness]);
+
+  useEffect(() => {
+    if (!(isAndroidCompact && state.isFullscreen && isVideoPlayerKind(state.playerKind))) return;
+
+    let cancelled = false;
+    mediaRuntime.getSystemMediaVolume().then((result) => {
+      if (!cancelled && typeof result?.percent === "number") {
+        rememberSystemVolume(result.percent);
+      }
+    }).catch(() => {});
+    mediaRuntime.getSystemBrightness().then((result) => {
+      if (!cancelled && typeof result?.percent === "number") {
+        rememberSystemBrightness(result.percent, result.canWrite);
+        if (result.canWrite) {
+          setSessionState({ brightnessLevel: 1 });
+        }
+      }
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAndroidCompact, rememberSystemBrightness, rememberSystemVolume, setSessionState, state.isFullscreen, state.playerKind]);
+
   const handleSeekControlPress = useCallback((deltaSeconds: number) => {
     const now = Date.now();
     const pending = seekConfirmRef.current;
@@ -564,6 +628,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
     const side = event.clientX - rect.left < rect.width / 2 ? "left" : "right";
     const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const systemControls = androidSystemControlsRef.current;
     mobileGestureRef.current = {
       active: true,
       pointerId: event.pointerId,
@@ -572,11 +637,31 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       startX: event.clientX,
       startY: event.clientY,
       startTime: currentTime,
-      startVolume: settings.volume,
-      startBrightness: current.brightnessLevel,
+      startVolume: isAndroidCompact
+        ? resolveAndroidGestureStartVolume({
+          appVolumePercent: settings.volume,
+          systemVolumePercent: systemControls.volumePercent,
+        })
+        : settings.volume,
+      startBrightness: isAndroidCompact
+        ? resolveAndroidGestureStartBrightness({
+          appBrightnessLevel: current.brightnessLevel,
+          systemBrightnessPercent: systemControls.brightnessPercent,
+        })
+        : current.brightnessLevel,
       latestPreviewTime: currentTime,
-      latestVolume: settings.volume,
-      latestBrightness: current.brightnessLevel,
+      latestVolume: isAndroidCompact
+        ? resolveAndroidGestureStartVolume({
+          appVolumePercent: settings.volume,
+          systemVolumePercent: systemControls.volumePercent,
+        })
+        : settings.volume,
+      latestBrightness: isAndroidCompact
+        ? resolveAndroidGestureStartBrightness({
+          appBrightnessLevel: current.brightnessLevel,
+          systemBrightnessPercent: systemControls.brightnessPercent,
+        })
+        : current.brightnessLevel,
       moved: false,
       side,
     };
@@ -627,9 +712,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (gesture.mode === "volume") {
       const nextVolume = clampNumber(gesture.startVolume + (-dy * 0.35), 0, 100);
       gesture.latestVolume = nextVolume;
-      video.volume = nextVolume / 100;
       if (isAndroidCompact) {
-        void mediaRuntime.setSystemMediaVolume(Math.round(nextVolume)).catch(() => {});
+        void applyAndroidSystemVolume(Math.round(nextVolume)).then((result) => {
+          if (typeof result?.percent === "number") {
+            gesture.latestVolume = result.percent;
+          }
+        }).catch(() => {});
+      } else {
+        video.volume = nextVolume / 100;
       }
       showGestureHud({
         type: "volume",
@@ -640,13 +730,20 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       return;
     }
 
-    const nextBrightness = clampNumber(gesture.startBrightness + (-dy * 0.0035), 0.35, 1);
+    const nextBrightness = clampNumber(gesture.startBrightness + (-dy * 0.0035), 0.01, 1);
     gesture.latestBrightness = nextBrightness;
-    setSessionState({ brightnessLevel: nextBrightness });
     if (isAndroidCompact) {
-      void mediaRuntime.setSystemBrightness(Math.round(nextBrightness * 100)).catch(() => {
+      void applyAndroidSystemBrightness(Math.round(nextBrightness * 100)).then((result) => {
+        if (typeof result?.percent === "number") {
+          gesture.latestBrightness = clampSystemPercent(result.percent) / 100;
+        }
+        setSessionState({ brightnessLevel: 1 });
+      }).catch(() => {
+        setSessionState({ brightnessLevel: nextBrightness });
         void mediaRuntime.openWriteSettingsPanel().catch(() => {});
       });
+    } else {
+      setSessionState({ brightnessLevel: nextBrightness });
     }
     showGestureHud({
       type: "brightness",
@@ -654,7 +751,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       detail: "Vuốt dọc bên trái",
       side: "left",
     });
-  }, [isAndroidCompact, setSessionState, showGestureHud]);
+  }, [applyAndroidSystemBrightness, applyAndroidSystemVolume, isAndroidCompact, setSessionState, showGestureHud]);
 
   const finishMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;
@@ -726,14 +823,17 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
 
     if (gesture.mode === "volume") {
-      void updateVolume(Math.round(gesture.latestVolume));
       if (isAndroidCompact) {
-        void mediaRuntime.setSystemMediaVolume(Math.round(gesture.latestVolume)).catch(() => {});
+        void applyAndroidSystemVolume(Math.round(gesture.latestVolume)).catch(() => {});
+      } else {
+        void updateVolume(Math.round(gesture.latestVolume));
       }
     }
 
     if (gesture.mode === "brightness" && isAndroidCompact) {
-      void mediaRuntime.setSystemBrightness(Math.round(gesture.latestBrightness * 100)).catch(() => {
+      void applyAndroidSystemBrightness(Math.round(gesture.latestBrightness * 100)).then(() => {
+        setSessionState({ brightnessLevel: 1 });
+      }).catch(() => {
         void mediaRuntime.openWriteSettingsPanel().catch(() => {});
       });
     }
@@ -752,18 +852,18 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
           ? {
               type: "volume",
               label: `Âm lượng ${Math.round(gesture.latestVolume)}%`,
-              detail: "Đã cập nhật",
+              detail: isAndroidCompact ? "Đã cập nhật hệ thống" : "Đã cập nhật",
               side: "right",
             }
           : {
               type: "brightness",
               label: `Độ sáng ${Math.round(gesture.latestBrightness * 100)}%`,
-              detail: "Chỉ áp dụng trong app",
+              detail: isAndroidCompact ? "Đã cập nhật hệ thống" : "Chỉ áp dụng trong app",
               side: "left",
             },
       true
     );
-  }, [clearPendingResume, hideControls, isAndroidCompact, persistPlaybackProgress, resumeController, revealControls, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
+  }, [applyAndroidSystemBrightness, applyAndroidSystemVolume, clearPendingResume, hideControls, isAndroidCompact, persistPlaybackProgress, resumeController, revealControls, seekBy, setSessionState, showGestureHud, showSeekFlash, syncVisualState, updateVolume]);
 
   const cancelMobileGesture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = mobileGestureRef.current;

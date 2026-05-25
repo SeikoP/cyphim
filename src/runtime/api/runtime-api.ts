@@ -34,13 +34,6 @@ export interface RuntimeSystemBrightness {
   canWrite: boolean;
 }
 
-async function invokeAndroidPlugin<T>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
-  if (typeof window === "undefined" || !isTauri()) {
-    return undefined;
-  }
-  return invoke<T>(command, args);
-}
-
 async function invokeFirstAndroidPluginTarget<T>(commands: string[], args?: Record<string, unknown>): Promise<T | undefined> {
   if (typeof window === "undefined" || !isTauri()) {
     return undefined;
