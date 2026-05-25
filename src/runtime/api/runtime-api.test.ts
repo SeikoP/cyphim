@@ -52,4 +52,20 @@ describe("mediaRuntime Android system controls", () => {
     expect(tauriMock.invoke).toHaveBeenNthCalledWith(5, "plugin:immersive-mode|canWriteSystemSettings");
     expect(tauriMock.invoke).toHaveBeenNthCalledWith(6, "plugin:immersive-mode|openWriteSettingsPanel");
   });
+
+  it("falls back to Rust Android system control commands when plugin targets are unavailable", async () => {
+    tauriMock.invoke
+      .mockRejectedValueOnce(new Error("plugin command missing"))
+      .mockRejectedValueOnce(new Error("snake plugin command missing"))
+      .mockResolvedValueOnce({ current: 9, max: 15, percent: 60 })
+      .mockRejectedValueOnce(new Error("plugin command missing"))
+      .mockRejectedValueOnce(new Error("snake plugin command missing"))
+      .mockResolvedValueOnce({ current: 153, max: 255, percent: 60, canWrite: true });
+
+    await expect(mediaRuntime.setSystemMediaVolume(60)).resolves.toEqual({ current: 9, max: 15, percent: 60 });
+    await expect(mediaRuntime.setSystemBrightness(60)).resolves.toEqual({ current: 153, max: 255, percent: 60, canWrite: true });
+
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(3, "set_system_media_volume", { percent: 60 });
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(6, "set_system_brightness", { percent: 60 });
+  });
 });
