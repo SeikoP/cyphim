@@ -132,6 +132,7 @@ class MediaRuntimeApi {
     return invokeFirstAndroidPluginTarget<RuntimeSystemVolume>([
       "plugin:immersive-mode|getSystemMediaVolume",
       "plugin:immersive-mode|get_system_media_volume",
+      "get_system_media_volume",
     ]);
   }
 
@@ -139,6 +140,7 @@ class MediaRuntimeApi {
     return invokeFirstAndroidPluginTarget<RuntimeSystemVolume>([
       "plugin:immersive-mode|setSystemMediaVolume",
       "plugin:immersive-mode|set_system_media_volume",
+      "set_system_media_volume",
     ], { percent });
   }
 
@@ -146,6 +148,7 @@ class MediaRuntimeApi {
     return invokeFirstAndroidPluginTarget<RuntimeSystemBrightness>([
       "plugin:immersive-mode|getSystemBrightness",
       "plugin:immersive-mode|get_system_brightness",
+      "get_system_brightness",
     ]);
   }
 
@@ -153,6 +156,7 @@ class MediaRuntimeApi {
     return invokeFirstAndroidPluginTarget<RuntimeSystemBrightness>([
       "plugin:immersive-mode|setSystemBrightness",
       "plugin:immersive-mode|set_system_brightness",
+      "set_system_brightness",
     ], { percent });
   }
 
@@ -160,6 +164,7 @@ class MediaRuntimeApi {
     const result = await invokeFirstAndroidPluginTarget<boolean | { value?: boolean }>([
       "plugin:immersive-mode|canWriteSystemSettings",
       "plugin:immersive-mode|can_write_system_settings",
+      "can_write_system_settings",
     ]);
     return typeof result === "object" ? Boolean(result?.value) : result;
   }
@@ -168,6 +173,7 @@ class MediaRuntimeApi {
     await invokeFirstAndroidPluginTarget<void>([
       "plugin:immersive-mode|openWriteSettingsPanel",
       "plugin:immersive-mode|open_write_settings_panel",
+      "open_write_settings_panel",
     ]);
   }
 }
