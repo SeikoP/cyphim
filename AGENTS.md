@@ -17,6 +17,7 @@ Keep reusable UI and utilities close to the feature they support when practical.
 This repo uses npm with `package-lock.json`. Do not mix package managers or add another lockfile.
 
 - `npm install` installs dependencies.
+- `npm run tauri -- <args>` runs the Tauri CLI through the repo wrapper, which also prepares Rust/Android toolchain environment for raw Tauri subcommands.
 - `npm run dev` starts Tauri desktop development.
 - `npm run desktop:dev` is an alias for Tauri desktop development.
 - `npm run vite:dev` starts only the Vite frontend server on port `1420`.
@@ -30,8 +31,8 @@ This repo uses npm with `package-lock.json`. Do not mix package managers or add 
 - `npm run android:prepare` ensures the generated Android project exists and syncs overlays/icons.
 - `npm run android:init` force-regenerates the Android project, then reapplies repo patches and icon sync.
 - `npm run android:dev` runs the Android development workflow.
-- `npm run android:fast` refreshes Vite and `adb reverse` for an already-running Android dev APK without rebuilding, reinstalling, or launching the app.
-- `npm run android:logs` streams `adb logcat` from the selected Android device.
+- `npm run android:fast` ensures a reusable Vite dev server is ready, refreshes and verifies `adb reverse` for ports `1420` and `1421`, and reuses an already-running Android dev APK session without rebuilding, reinstalling, or launching the app.
+- `npm run android:logs -- <logcat args...>` streams `adb logcat` from the selected Android device and forwards any extra logcat arguments after `--`.
 - `npm run android:build` builds Android through Tauri.
 - `npm run android:build:release` builds release APK targets.
 - `npm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
@@ -52,8 +53,10 @@ For Android changes, prefer editing the durable source:
 
 - Put custom Android source/resources in `src-tauri/android/` when they should be copied into the generated app.
 - Update `scripts/ensure-android-generated.mjs` when generation needs to patch Gradle or generated project files.
+- Prefer `npm run tauri -- <args>` over invoking `tauri` directly so the repo wrapper can inject the expected Cargo PATH and Android NDK linker environment.
 - Run `npm run android:prepare` after Android generation changes and verify the generated output. This script is also responsible for reapplying generated-project patches such as buildSrc wrapper fixes, Media3 dependencies, debug `applicationIdSuffix`, native-lib extraction, and launcher icon sync.
 - `npm run android:prepare` also restores the debug Android variant to install as `com.cyphim.app.dev`, so adb/package checks should target the `.dev` package for debug sessions.
+- `npm run android:dev` uses an adb proxy wrapper so Tauri launch requests that still target `com.cyphim.app/.MainActivity` are redirected to the installed debug package `com.cyphim.app.dev/com.cyphim.app.MainActivity`.
 - Run `npm run android:init` instead of editing `src-tauri/gen/android/` manually when the generated Android project needs to be recreated from scratch.
 - Use `npm run android:icons:sync` when launcher assets under `src-tauri/icons/android/` change and you only need to resync generated Android resources without a full regenerate.
 - Use `npm run android:signing:setup` after `npm run android:init` when release signing or Android version env wiring must be restored in the generated Gradle project.
@@ -61,6 +64,7 @@ For Android changes, prefer editing the durable source:
 - Use `powershell -ExecutionPolicy Bypass -File .\scripts\create-android-keystore.ps1 -Password "<password>"` to create the local Android release keystore plus the matching `.base64.txt` payload for CI secrets.
 - Vite hot reload only applies to the React WebView bundle. Native Android changes in Kotlin, XML layouts, drawables, manifests, Gradle files, or Tauri plugins require syncing overlays and reinstalling the debug app before they are visible on a USB device or emulator.
 - Use `npm run android:fast` after `npm run android:dev` has already started the debug APK and only React/WebView files changed; it reuses or starts Vite and refreshes `adb reverse` for ports `1420` and `1421` without launching the app. If the app is no longer running, use `npm run android:dev` again so Tauri starts the Android dev runtime correctly.
+- The Vite readiness helper probes both `/` and `/@vite/client`; during Android flows it also requires HMR on port `1421`, and it may spawn `npm run vite:dev` in the background when no reusable dev server is ready.
 - For native Android UI verification on a connected device, run `npm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `npm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
 - `npm run android:dev` is USB-only fail-fast: it requires exactly one ready device unless `ANDROID_SERIAL` is set, sets `adb reverse` for ports `1420` and `1421`, reuses or respawns the Vite dev server as needed, and mirrors session logs into `.tmp/logs/android-dev*.log` plus `.tmp/logs/android-dev.latest.log`.
 - Use `npm run android:logs` in a separate terminal for runtime `adb logcat` output while `npm run android:dev` is running.
@@ -220,7 +224,7 @@ Use `rg` / `rg --files` for searches when available. Prefer `apply_patch` for ma
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **cyphim** (5955 symbols, 11981 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **cyphim** (5882 symbols, 11539 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
