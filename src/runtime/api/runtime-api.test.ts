@@ -56,16 +56,34 @@ describe("mediaRuntime Android system controls", () => {
   it("falls back to Rust Android system control commands when plugin targets are unavailable", async () => {
     tauriMock.invoke
       .mockRejectedValueOnce(new Error("plugin command missing"))
+      .mockRejectedValueOnce(new Error("camel plugin command missing"))
       .mockRejectedValueOnce(new Error("snake plugin command missing"))
+      .mockRejectedValueOnce(new Error("camel snake plugin command missing"))
       .mockResolvedValueOnce({ current: 9, max: 15, percent: 60 })
       .mockRejectedValueOnce(new Error("plugin command missing"))
+      .mockRejectedValueOnce(new Error("camel plugin command missing"))
       .mockRejectedValueOnce(new Error("snake plugin command missing"))
+      .mockRejectedValueOnce(new Error("camel snake plugin command missing"))
       .mockResolvedValueOnce({ current: 153, max: 255, percent: 60, canWrite: true });
 
     await expect(mediaRuntime.setSystemMediaVolume(60)).resolves.toEqual({ current: 9, max: 15, percent: 60 });
     await expect(mediaRuntime.setSystemBrightness(60)).resolves.toEqual({ current: 153, max: 255, percent: 60, canWrite: true });
 
-    expect(tauriMock.invoke).toHaveBeenNthCalledWith(3, "set_system_media_volume", { percent: 60 });
-    expect(tauriMock.invoke).toHaveBeenNthCalledWith(6, "set_system_brightness", { percent: 60 });
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(5, "set_system_media_volume", { percent: 60 });
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(10, "set_system_brightness", { percent: 60 });
+  });
+
+  it("tries camelized Android plugin targets for system controls", async () => {
+    tauriMock.invoke
+      .mockRejectedValueOnce(new Error("hyphen plugin command missing"))
+      .mockResolvedValueOnce({ current: 6, max: 15, percent: 40 })
+      .mockRejectedValueOnce(new Error("hyphen plugin command missing"))
+      .mockResolvedValueOnce({ current: 102, max: 255, percent: 40, canWrite: true });
+
+    await expect(mediaRuntime.setSystemMediaVolume(40)).resolves.toEqual({ current: 6, max: 15, percent: 40 });
+    await expect(mediaRuntime.setSystemBrightness(40)).resolves.toEqual({ current: 102, max: 255, percent: 40, canWrite: true });
+
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(2, "plugin:immersiveMode|setSystemMediaVolume", { percent: 40 });
+    expect(tauriMock.invoke).toHaveBeenNthCalledWith(4, "plugin:immersiveMode|setSystemBrightness", { percent: 40 });
   });
 });
