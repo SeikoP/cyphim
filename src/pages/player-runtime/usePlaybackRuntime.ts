@@ -21,6 +21,7 @@ import {
   resolveAndroidGestureStartVolume,
 } from "./android-system-gesture-controls";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
+import { buildPlaybackSwitchSessionPatch } from "./episode-switch-state";
 import { useFullscreenController } from "./fullscreen-controller";
 import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
@@ -1171,14 +1172,13 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
 
     setSearchParams(next, { replace: true });
-    setSessionState({
-      controlsVisible: !shouldKeepFullscreen,
-      sidebarOpen: false,
-      isCompactControlMenuOpen: false,
-      startupIssue: null,
-      playerError: null,
-    });
-  }, [clearPendingResume, routeState, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
+    setSessionState(buildPlaybackSwitchSessionPatch({
+      shouldKeepFullscreen,
+      fullscreenOrientationMode: stateRef.current.fullscreenOrientationMode,
+      fullscreenAspectModeLandscape: platformProfile.fullscreenAspectModeLandscape,
+      fullscreenAspectModePortrait: platformProfile.fullscreenAspectModePortrait,
+    }));
+  }, [clearPendingResume, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, routeState, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
 
   const {
     handlePlaybackFailure,
@@ -1329,14 +1329,13 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
 
     setSearchParams(next, { replace: true });
-    setSessionState({
-      controlsVisible: !shouldKeepFullscreen,
-      sidebarOpen: false,
-      isCompactControlMenuOpen: false,
-      startupIssue: null,
-      playerError: null,
-    });
-  }, [clearPendingResume, currentServer, routeState.episodeName, routeState.episodeSlug, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
+    setSessionState(buildPlaybackSwitchSessionPatch({
+      shouldKeepFullscreen,
+      fullscreenOrientationMode: stateRef.current.fullscreenOrientationMode,
+      fullscreenAspectModeLandscape: platformProfile.fullscreenAspectModeLandscape,
+      fullscreenAspectModePortrait: platformProfile.fullscreenAspectModePortrait,
+    }));
+  }, [clearPendingResume, currentServer, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, routeState.episodeName, routeState.episodeSlug, scheduleFullscreenReentry, searchParams, setSearchParams, setSessionState]);
 
   useEffect(() => {
     if (!isVideoPlayerKind(state.playerKind)) return;
