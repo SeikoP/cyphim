@@ -6000,7 +6000,7 @@ select optgroup {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    max-width: min(52rem, 100%);
+    max-width: none;
     gap: 0.3rem;
     margin-top: auto;
     width: 100%;
@@ -6022,7 +6022,8 @@ select optgroup {
 
   .cp-player-desktop-progress-footer {
     display: flex;
-    width: min(100%, 52rem);
+    width: 100%;
+    max-width: none;
     flex-direction: column;
     gap: 0.28rem;
     padding: 0 0.1rem;
