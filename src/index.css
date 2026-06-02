@@ -1863,6 +1863,100 @@ select optgroup {
     color: #fff;
   }
 
+  .cp-android-server-chips {
+    display: grid;
+    grid-auto-columns: minmax(6.2rem, 1fr);
+    grid-auto-flow: column;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+    overflow-x: auto;
+    padding-bottom: 0.12rem;
+    scrollbar-width: none;
+  }
+
+  .cp-android-server-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cp-android-server-chip {
+    display: grid;
+    min-height: 2.72rem;
+    min-width: 0;
+    align-content: center;
+    gap: 0.1rem;
+    border-radius: 0.78rem;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.045);
+    padding: 0.44rem 0.68rem;
+    color: #e5edf8;
+    text-align: left;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .cp-android-server-chip span,
+  .cp-android-server-chip small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cp-android-server-chip span {
+    font-size: 0.78rem;
+    font-weight: 820;
+    line-height: 1.1;
+  }
+
+  .cp-android-server-chip small {
+    color: #94a3b8;
+    font-size: 0.64rem;
+    font-weight: 720;
+  }
+
+  .cp-android-server-chip.is-active {
+    border-color: rgb(var(--cp-accent-rgb) / 0.44);
+    background:
+      linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.22), rgb(var(--cp-accent-2-rgb) / 0.12));
+    color: #fffbea;
+  }
+
+  .cp-android-server-chip.is-active small {
+    color: #fed7aa;
+  }
+
+  .cp-android-episode-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.85rem, 1fr));
+    gap: 0.42rem;
+  }
+
+  .cp-android-episode-card {
+    display: inline-flex;
+    min-height: 2.36rem;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.74rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.045);
+    padding: 0.42rem 0.36rem;
+    color: #f2f7ff;
+    font-size: 0.7rem;
+    font-weight: 780;
+    line-height: 1.1;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .cp-android-episode-card:hover {
+    border-color: rgb(var(--cp-accent-rgb) / 0.3);
+    background: rgb(var(--cp-accent-rgb) / 0.13);
+    color: #fffbea;
+  }
+
   .cp-android-discovery-hero {
     overflow: hidden;
     border-radius: 1.2rem;

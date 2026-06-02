@@ -158,7 +158,11 @@ describe("MovieDetailPage android compact", () => {
     });
 
     expect(screen.getByText("Danh sách tập")).toBeTruthy();
-    expect(screen.getByText("Chọn server: VIP")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "VIP 2 tập" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Backup 1 tập" })).toBeTruthy();
+    expect(screen.queryByText("Chọn server: VIP")).toBeNull();
+    expect(document.querySelector(".cp-android-episode-grid")).toBeTruthy();
+    expect(document.querySelector("#danh-sach-tap .cp-soft-row")).toBeNull();
     expect(screen.getByRole("button", { name: "Tập" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Lưu" })).toBeTruthy();
     expect(screen.queryByText("Tải offline")).toBeNull();
