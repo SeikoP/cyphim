@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidThumbActionBar } from "../components/AndroidThumbActionBar";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
@@ -34,11 +33,9 @@ import { recordView } from "../services/trending";
 import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
+import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
 
 const EPISODES_PER_GROUP = 24;
-const ANDROID_EPISODE_WINDOW_SIZE = 60;
-const ANDROID_LARGE_EPISODE_RANGE_SIZE = 100;
-const ANDROID_LARGE_EPISODE_THRESHOLD = 180;
 const RELATED_MOVIES_LIMIT = 8;
 const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
 const RELATED_FALLBACK_CATEGORY_SLUGS = ["hanh-dong", "tam-ly", "tinh-cam", "hoat-hinh"];
@@ -172,7 +169,6 @@ export function MovieDetailPage() {
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
-  const [androidServerSheetOpen, setAndroidServerSheetOpen] = useState(false);
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(0);
   const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState("");
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
@@ -731,37 +727,6 @@ export function MovieDetailPage() {
   };
 
   if (isAndroidCompact) {
-    const androidServer = servers.find((server) => server.name === selectedAndroidServerName) || servers[0] || null;
-    const androidEpisodes = androidServer?.items.filter((episode) => episode.link_embed || episode.link_m3u8) || [];
-    const androidEpisodeCount = androidEpisodes.length;
-    const useLargeEpisodeNavigator = androidEpisodeCount >= ANDROID_LARGE_EPISODE_THRESHOLD;
-    const androidWindowSize = useLargeEpisodeNavigator ? ANDROID_EPISODE_WINDOW_SIZE : Math.max(ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeCount || ANDROID_EPISODE_WINDOW_SIZE);
-    const clampedWindowStart = Math.min(
-      Math.max(0, androidEpisodeWindowStart),
-      Math.max(0, androidEpisodeCount - androidWindowSize)
-    );
-    const visibleAndroidEpisodes = androidEpisodes.slice(clampedWindowStart, clampedWindowStart + androidWindowSize);
-    const activeEpisodeWindow = {
-      start: clampedWindowStart,
-      end: Math.min(androidEpisodeCount, clampedWindowStart + androidWindowSize),
-    };
-    const androidEpisodeRanges = useLargeEpisodeNavigator
-      ? Array.from({ length: Math.ceil(androidEpisodeCount / ANDROID_LARGE_EPISODE_RANGE_SIZE) }, (_, index) => {
-          const start = index * ANDROID_LARGE_EPISODE_RANGE_SIZE;
-          return {
-            start,
-            end: Math.min(androidEpisodeCount, start + ANDROID_LARGE_EPISODE_RANGE_SIZE),
-          };
-        })
-      : [];
-    const jumpToAndroidEpisode = (targetEpisodeNumber: number) => {
-      const clampedTarget = Math.min(androidEpisodeCount, Math.max(1, targetEpisodeNumber));
-      const targetIndex = clampedTarget - 1;
-      const nextWindowStart = Math.floor(targetIndex / androidWindowSize) * androidWindowSize;
-      setAndroidEpisodeWindowStart(nextWindowStart);
-      setAndroidEpisodeJumpInput(String(clampedTarget));
-    };
-
     return (
       <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
         <div className="cp-reveal" style={{ animationDelay: "10ms" }}>
@@ -847,111 +812,18 @@ export function MovieDetailPage() {
           </button>
         </AndroidThumbActionBar>
 
-        <div id="danh-sach-tap" className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="cp-eyebrow">Phát ngay</p>
-              <h2 id="danh-sach-tap-title" className="cp-title-section mt-1">Danh sách tập</h2>
-            </div>
-            <span className="cp-chip">{totalPlayableEpisodes} tập</span>
-          </div>
-
-          {servers.length > 1 && (
-            <div className="mt-4">
-              <button
-                type="button"
-                onClick={() => setAndroidServerSheetOpen(true)}
-                className="cp-android-sheet-option"
-                aria-haspopup="dialog"
-              >
-                <span>
-                Chọn server: {androidServer?.name || "Mặc định"}
-                </span>
-                <span>Đổi</span>
-              </button>
-            </div>
-          )}
-
-          {downloadMessage && (
-            <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
-              {downloadMessage}
-            </p>
-          )}
-
-          {useLargeEpisodeNavigator && (
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="min-w-0 flex-1">
-                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={androidEpisodeCount}
-                    value={androidEpisodeJumpInput}
-                    onChange={(event) => setAndroidEpisodeJumpInput(event.target.value)}
-                    className="cp-input h-11 w-full"
-                    placeholder={`1 - ${androidEpisodeCount}`}
-                    aria-label="Nhảy tới tập"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const parsed = Number(androidEpisodeJumpInput);
-                    if (!Number.isFinite(parsed) || parsed <= 0) return;
-                    jumpToAndroidEpisode(parsed);
-                  }}
-                  className="cp-btn cp-btn-primary min-h-11 px-4 text-sm"
-                >
-                  Đi tới
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] text-slate-400">
-                Đang xem cửa sổ tập {activeEpisodeWindow.start + 1}-{activeEpisodeWindow.end} trong tổng {androidEpisodeCount} tập.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {androidEpisodeRanges.map((range) => {
-                  const active = activeEpisodeWindow.start >= range.start && activeEpisodeWindow.start < range.end;
-                  return (
-                    <button
-                      key={`${range.start}-${range.end}`}
-                      type="button"
-                      onClick={() => setAndroidEpisodeWindowStart(range.start)}
-                      className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-                    >
-                      {range.start + 1}-{range.end}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="mt-4 space-y-2">
-            {androidEpisodes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-                Chưa có tập khả dụng trên server này.
-              </div>
-            ) : (
-              visibleAndroidEpisodes.map((episode, index) => {
-                const absoluteIndex = activeEpisodeWindow.start + index;
-                return (
-                <Link
-                  key={`${androidServer?.name}-${episode.slug || episode.name || absoluteIndex}`}
-                  to={buildEpisodePlayerHref(androidServer?.name || "", episode)}
-                  className="cp-soft-row flex items-center justify-between gap-3 p-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-white">{formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`)}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">{androidServer?.name || "Mặc định"} · Tập #{absoluteIndex + 1}</p>
-                  </div>
-                  <span className="cp-btn cp-btn-primary px-3 py-2 text-xs">Phát</span>
-                </Link>
-                );
-              })
-            )}
-          </div>
-        </div>
+        <AndroidEpisodeSelector
+          servers={servers}
+          selectedServerName={selectedAndroidServerName}
+          totalPlayableEpisodes={totalPlayableEpisodes}
+          downloadMessage={downloadMessage}
+          windowStart={androidEpisodeWindowStart}
+          jumpInput={androidEpisodeJumpInput}
+          onSelectServer={setSelectedAndroidServerName}
+          onWindowStartChange={setAndroidEpisodeWindowStart}
+          onJumpInputChange={setAndroidEpisodeJumpInput}
+          buildEpisodePlayerHref={buildEpisodePlayerHref}
+        />
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
           <div className="flex items-center justify-between gap-3">
@@ -980,31 +852,6 @@ export function MovieDetailPage() {
           )}
         </div>
 
-        {androidServerSheetOpen && (
-          <AndroidBottomSheet
-            eyebrow="Android playback"
-            title="Chọn server phát"
-            ariaLabel="Chọn server phát"
-            onClose={() => setAndroidServerSheetOpen(false)}
-          >
-            <div className="space-y-2">
-              {servers.map((server) => (
-                <button
-                  key={server.name}
-                  type="button"
-                  onClick={() => {
-                    setSelectedAndroidServerName(server.name);
-                    setAndroidServerSheetOpen(false);
-                  }}
-                  className={`cp-android-sheet-option ${androidServer?.name === server.name ? "is-active" : ""}`}
-                >
-                  <span>{server.name}</span>
-                  <span>{server.items.length} tập</span>
-                </button>
-              ))}
-            </div>
-          </AndroidBottomSheet>
-        )}
       </section>
     );
   }
