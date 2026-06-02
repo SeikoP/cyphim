@@ -2254,7 +2254,8 @@ struct ImmersiveModePlugin<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
 
 mod immersive_mode_commands {
     #[cfg(target_os = "android")]
-    use super::{EmptyPluginArgs, ImmersiveModeArgs, PlayerOrientationArgs, SystemBrightnessPayload, SystemPercentArgs, SystemVolumePayload};
+    use super::{EmptyPluginArgs, ImmersiveModeArgs, PlayerOrientationArgs, SystemPercentArgs};
+    use super::{SystemBrightnessPayload, SystemVolumePayload};
     use tauri::{AppHandle, Runtime};
     #[cfg(target_os = "android")]
     use tauri::Manager;
