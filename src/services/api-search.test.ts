@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchMovies } from "./api";
+import { getCatalogMovies, getMovieDetail, getNewMovies, searchMovies } from "./api";
 
 function createJsonResponse(payload: unknown): Response {
   return {
@@ -22,6 +22,28 @@ function createOphimPayload(items: Array<Record<string, unknown>>) {
       },
     },
   };
+}
+
+function createPhimApiListPayload(items: Array<Record<string, unknown>>) {
+  return {
+    status: true,
+    items,
+    pagination: {
+      totalItems: items.length,
+      totalItemsPerPage: 24,
+      currentPage: 1,
+    },
+  };
+}
+
+function createRejectedResponse(status = 503): Response {
+  return {
+    ok: false,
+    status,
+    statusText: "Service Unavailable",
+    text: async () => JSON.stringify({ status: false }),
+    json: async () => ({ status: false }),
+  } as Response;
 }
 
 describe("movie search", () => {
@@ -205,5 +227,105 @@ describe("movie search", () => {
     expect(results[0]?.searchMatchKind).toBe("actor");
     expect(results[0]?.searchMatchedPerson).toBe("tony leung");
     expect(results[0]?.actor).toContain("tony leung");
+  });
+
+  it("uses PhimAPI for latest movies when OPhim is unavailable", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "ophim1.com") return createRejectedResponse();
+      if (url.hostname === "phimapi.com" && url.pathname === "/danh-sach/phim-moi-cap-nhat") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "doi-cai-thao",
+          name: "Đời Cải Thảo",
+          origin_name: "Cabbage Your Life",
+          thumb_url: "https://img.example/thumb.jpg",
+          poster_url: "https://img.example/poster.jpg",
+          episode_current: "Tập 1",
+          lang: "Vietsub",
+          quality: "FHD",
+          year: 2026,
+        }]));
+      }
+      return createRejectedResponse(404);
+    });
+
+    const result = await getNewMovies(1);
+    const [movie] = result.items ?? [];
+
+    expect(movie?.slug).toBe("doi-cai-thao");
+    expect(movie?.name).toBe("Đời Cải Thảo");
+  });
+
+  it("uses PhimAPI detail episodes with direct m3u8 links when OPhim is unavailable", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "ophim1.com") return createRejectedResponse();
+      if (url.hostname === "phimapi.com" && url.pathname === "/phim/doi-cai-thao") {
+        return createJsonResponse({
+          status: true,
+          movie: {
+            slug: "doi-cai-thao",
+            name: "Đời Cải Thảo",
+            origin_name: "Cabbage Your Life",
+            thumb_url: "https://img.example/thumb.jpg",
+            poster_url: "https://img.example/poster.jpg",
+            year: 2026,
+          },
+          episodes: [{
+            server_name: "Vietsub",
+            server_data: [{
+              name: "Tập 01",
+              slug: "tap-01",
+              link_embed: "https://player.phimapi.com/player/?url=https://cdn.example/index.m3u8",
+              link_m3u8: "https://cdn.example/index.m3u8",
+            }],
+          }],
+        });
+      }
+      return createRejectedResponse(404);
+    });
+
+    const result = await getMovieDetail("doi-cai-thao");
+    const [server] = result.episodes;
+    const [episode] = server?.items ?? [];
+
+    expect(result.movie.slug).toBe("doi-cai-thao");
+    expect(episode?.link_m3u8).toBe("https://cdn.example/index.m3u8");
+  });
+
+  it("uses PhimAPI search and catalog endpoints when OPhim is unavailable", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "ophim1.com") return createRejectedResponse();
+      if (url.hostname === "phimapi.com" && url.pathname === "/v1/api/tim-kiem") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "doi-cai-thao",
+          name: "Đời Cải Thảo",
+          origin_name: "Cabbage Your Life",
+          thumb_url: "",
+          poster_url: "",
+          year: 2026,
+        }]));
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/v1/api/danh-sach/phim-bo") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "phim-bo-phimapi",
+          name: "Phim Bộ PhimAPI",
+          origin_name: "PhimAPI Series",
+          thumb_url: "",
+          poster_url: "",
+          year: 2026,
+        }]));
+      }
+      return createRejectedResponse(404);
+    });
+
+    const [searchResult, catalogResult] = await Promise.all([
+      searchMovies("doi cai thao"),
+      getCatalogMovies("phim-bo", 1),
+    ]);
+
+    expect(searchResult[0]?.slug).toBe("doi-cai-thao");
+    expect(catalogResult.items?.[0]?.slug).toBe("phim-bo-phimapi");
   });
 });
