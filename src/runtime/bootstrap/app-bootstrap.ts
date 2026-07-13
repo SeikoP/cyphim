@@ -7,9 +7,12 @@ import { runStorageMigrations } from "../storage/storage-migrations";
 
 const STALE_CACHE_PREFIXES = [
   "tmdb_trending_v1",
+  "home_trending_v1",
   "tmdb_trending_section_v2_",
   "tmdb_ranking_v1_",
   "tmdb_ranking_v2_",
+  "tmdb_ranking_v3_",
+  "tmdb_ranking_v4_",
 ];
 
 export interface BootstrapDiagnostics {

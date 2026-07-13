@@ -378,7 +378,11 @@ export function PlayerPage() {
       return true;
     }
     if (isFullscreen) {
+      void mediaRuntime.setPlayerOrientation("portrait").catch(() => {});
       onToggleFullscreen();
+      window.setTimeout(() => {
+        void mediaRuntime.setPlayerOrientation("portrait").catch(() => {});
+      }, 300);
       return true;
     }
     if (routeState.origin?.href) {

@@ -8,6 +8,8 @@ const runtimeMock = vi.hoisted(() => ({
   value: null as null | ReturnType<typeof createPlaybackRuntimeMock>,
 }));
 
+const setPlayerOrientationSpy = vi.hoisted(() => vi.fn());
+
 function createEpisodeItems(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     name: `Tập ${index + 1}`,
@@ -130,6 +132,7 @@ vi.mock("../runtime", () => ({
   mediaRuntime: {
     startOfflineDownload: vi.fn(),
     openOfflineItemExternallyById: vi.fn(),
+    setPlayerOrientation: (...args: unknown[]) => setPlayerOrientationSpy(...args),
   },
 }));
 
@@ -169,6 +172,8 @@ import { PlayerPage } from "./PlayerPage";
 describe("PlayerPage android inline controls", () => {
   beforeEach(() => {
     runtimeMock.value = createPlaybackRuntimeMock();
+    setPlayerOrientationSpy.mockReset();
+    setPlayerOrientationSpy.mockResolvedValue(undefined);
   });
 
   it("renders the simplified transport overlay and keeps secondary actions out of the chrome", () => {
@@ -292,6 +297,24 @@ describe("PlayerPage android inline controls", () => {
     expect(runtimeMock.value?.actions.closeSidebarSheet).toHaveBeenCalledTimes(1);
     expect(runtimeMock.value?.actions.onToggleFullscreen).not.toHaveBeenCalled();
     expect(container.querySelector(".cp-player-shell-fullscreen")).toBeTruthy();
+  });
+
+  it("locks Android back exits from fullscreen back to portrait", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isFullscreen: true,
+      fullscreenOrientationMode: "landscape",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(window.__CP_HANDLE_ANDROID_BACK__?.()).toBe(true);
+
+    expect(setPlayerOrientationSpy).toHaveBeenCalledWith("portrait");
+    expect(runtimeMock.value?.actions.onToggleFullscreen).toHaveBeenCalledTimes(1);
   });
 
   it("renders a large-episode navigator inline on Android and jumps to the correct window", () => {

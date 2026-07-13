@@ -2,8 +2,19 @@
 
 import { MemoryRouter } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "./HomePage";
+
+const cacheMocks = vi.hoisted(() => ({
+  readRuntimeCache: vi.fn(),
+  writeRuntimeCache: vi.fn(),
+}));
+
+const apiMocks = vi.hoisted(() => ({
+  getTmdbTrending: vi.fn(),
+  getMovieGallery: vi.fn(),
+  getMovieDetail: vi.fn(),
+}));
 
 vi.mock("../contexts/SettingsContext", () => ({
   useSettings: () => ({
@@ -34,8 +45,8 @@ vi.mock("../runtime/content/episode-tracker", () => ({
 }));
 
 vi.mock("../runtime/cache/runtime-cache", () => ({
-  readRuntimeCache: () => null,
-  writeRuntimeCache: vi.fn(),
+  readRuntimeCache: (...args: unknown[]) => cacheMocks.readRuntimeCache(...args),
+  writeRuntimeCache: (...args: unknown[]) => cacheMocks.writeRuntimeCache(...args),
 }));
 
 vi.mock("../services/cloud", () => ({
@@ -73,19 +84,12 @@ vi.mock("../services/personalization", () => ({
 
 vi.mock("../services/api", () => ({
   decodeUnicode: (value: string) => value,
-  getMovieGallery: vi.fn(),
+  getMovieGallery: (...args: unknown[]) => apiMocks.getMovieGallery(...args),
   getPosterUrl: () => "poster.jpg",
   getTmdbPosterUrl: () => "tmdb-poster.jpg",
   getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
-  getTmdbTrending: vi.fn().mockResolvedValue([
-    { id: 1, title: "Trending One", media_type: "tv", poster_path: "/one.jpg", release_date: "2024-01-01" },
-    { id: 2, title: "Trending Two", media_type: "movie", poster_path: "/two.jpg", release_date: "2023-01-01" },
-    { id: 3, title: "Trending Three", media_type: "movie", poster_path: "/three.jpg", release_date: "2023-01-01" },
-    { id: 4, title: "Trending Four", media_type: "tv", poster_path: "/four.jpg", release_date: "2023-01-01" },
-    { id: 5, title: "Trending Five", media_type: "movie", poster_path: "/five.jpg", release_date: "2023-01-01" },
-    { id: 6, title: "Trending Six", media_type: "tv", poster_path: "/six.jpg", release_date: "2023-01-01" },
-  ]),
-  getMovieDetail: vi.fn(),
+  getTmdbTrending: (...args: unknown[]) => apiMocks.getTmdbTrending(...args),
+  getMovieDetail: (...args: unknown[]) => apiMocks.getMovieDetail(...args),
   TMDB_REGIONS: [
     { code: "", label: "Quốc tế" },
     { code: "VN", label: "Việt Nam" },
@@ -98,6 +102,22 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("HomePage android compact", () => {
+  beforeEach(() => {
+    cacheMocks.readRuntimeCache.mockReset();
+    cacheMocks.writeRuntimeCache.mockReset();
+    apiMocks.getMovieGallery.mockReset();
+    apiMocks.getMovieDetail.mockReset();
+    apiMocks.getTmdbTrending.mockReset();
+    apiMocks.getTmdbTrending.mockResolvedValue([
+      { id: 1, title: "Trending One", media_type: "tv", poster_path: "/one.jpg", release_date: "2024-01-01" },
+      { id: 2, title: "Trending Two", media_type: "movie", poster_path: "/two.jpg", release_date: "2023-01-01" },
+      { id: 3, title: "Trending Three", media_type: "movie", poster_path: "/three.jpg", release_date: "2023-01-01" },
+      { id: 4, title: "Trending Four", media_type: "tv", poster_path: "/four.jpg", release_date: "2023-01-01" },
+      { id: 5, title: "Trending Five", media_type: "movie", poster_path: "/five.jpg", release_date: "2023-01-01" },
+      { id: 6, title: "Trending Six", media_type: "tv", poster_path: "/six.jpg", release_date: "2023-01-01" },
+    ]);
+  });
+
   it("renders the reduced launch hub without desktop-heavy sections", async () => {
     render(
       <MemoryRouter>
@@ -124,5 +144,33 @@ describe("HomePage android compact", () => {
     expect(screen.queryByRole("link", { name: "Tải xuống" })).toBeNull();
     expect(screen.queryByText("Xu hướng quốc tế")).toBeNull();
     expect(screen.queryByText("Yêu thích")).toBeNull();
+  });
+
+  it("refreshes home trending from TMDB even when cached data is available", async () => {
+    cacheMocks.readRuntimeCache.mockReturnValue([
+      { id: 99, title: "Cached Ranking", media_type: "tv", poster_path: "/cached.jpg", release_date: "2022-01-01" },
+    ]);
+    apiMocks.getTmdbTrending.mockResolvedValue([
+      { id: 7, title: "Fresh Ranking", media_type: "tv", poster_path: "/fresh.jpg", release_date: "2026-01-01" },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Cached Ranking")).toBeTruthy();
+
+    await waitFor(() => {
+      expect(apiMocks.getTmdbTrending).toHaveBeenCalledWith("tv", "week", "");
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Fresh Ranking")).toBeTruthy();
+    });
+    expect(cacheMocks.writeRuntimeCache).toHaveBeenCalledWith(
+      "home_trending_v2_tv_global",
+      expect.arrayContaining([expect.objectContaining({ title: "Fresh Ranking" })])
+    );
   });
 });

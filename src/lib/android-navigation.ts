@@ -43,6 +43,7 @@ export function getLocationHref(location: Pick<Location, "pathname" | "search" |
 export function inferAndroidOriginKind(pathname: string): AndroidNavigationOriginKind {
   if (pathname === "/") return "home";
   if (pathname.startsWith("/tim-kiem")) return "search";
+  if (pathname.startsWith("/danh-sach-xem")) return "watchlist";
   if (pathname.startsWith("/danh-sach")) return "catalog";
   if (pathname.startsWith("/phim/")) return "detail";
   if (pathname.startsWith("/tai-xuong")) return "downloads";
@@ -51,7 +52,6 @@ export function inferAndroidOriginKind(pathname: string): AndroidNavigationOrigi
   if (pathname.startsWith("/the-loai/") || pathname.startsWith("/quoc-gia/")) return "category";
   if (pathname.startsWith("/xep-hang")) return "ranking";
   if (pathname.startsWith("/lich-su")) return "history";
-  if (pathname.startsWith("/danh-sach-xem")) return "watchlist";
   if (pathname.startsWith("/cai-dat")) return "settings";
   return "auth";
 }
@@ -103,21 +103,35 @@ export function readAndroidOriginFromSearchParams(
 
 export function hasBrowserHistoryEntry(): boolean {
   if (typeof window === "undefined") return false;
-  const historyState = window.history.state as { idx?: unknown } | null;
+  const history = window.history;
+  if (!history) return false;
+  const historyState = history.state as { idx?: unknown } | null;
   if (typeof historyState?.idx === "number") {
     return historyState.idx > 0;
   }
-  return window.history.length > 1;
+  return history.length > 1;
+}
+
+function toHref(value: To): string {
+  if (typeof value === "string") return value;
+  return `${value.pathname ?? ""}${value.search ?? ""}${value.hash ?? ""}`;
 }
 
 export function navigateBackWithFallback(
   navigate: NavigateFunction,
   fallbackTo: To,
-  options?: { replace?: boolean }
+  options?: {
+    replace?: boolean;
+    currentHref?: string;
+    returnUnhandledWhenFallbackMatchesCurrent?: boolean;
+  }
 ): boolean {
   if (hasBrowserHistoryEntry()) {
     navigate(-1);
     return true;
+  }
+  if (options?.returnUnhandledWhenFallbackMatchesCurrent && options.currentHref === toHref(fallbackTo)) {
+    return false;
   }
   navigate(fallbackTo, { replace: options?.replace ?? true });
   return true;

@@ -97,6 +97,8 @@ describe("CatalogPage android flow", () => {
     });
     expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
     expect(screen.getByText("Phim trong lượt duyệt")).toBeTruthy();
+    expect(document.querySelector(".cp-android-discovery-poster-grid")).toBeTruthy();
+    expect(document.querySelector(".cp-android-discovery-result-list")).toBeNull();
     expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Loại:/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
@@ -165,7 +167,7 @@ describe("CatalogPage android flow", () => {
     await waitFor(() => {
       expect(screen.getByText("Hero Match")).toBeTruthy();
     });
-    expect(screen.queryByText("Hero Wrong Country")).toBeNull();
+    expect(screen.getByText("Hero Wrong Country")).toBeTruthy();
     expect(apiMock.searchMovies).toHaveBeenCalledWith("Hero");
     expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
     expect(window.location.pathname).not.toBe("/tim-kiem");

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   appendAndroidOriginToSearchParams,
   createAndroidNavigationOrigin,
+  getLocationHref,
   navigateBackWithFallback,
   useAndroidBackHandler,
 } from "../lib/android-navigation";
@@ -21,13 +22,19 @@ import { formatEpisodeLabel } from "../services/text";
 
 export function DownloadsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const runtimeStatus = useRuntimeStatus();
   const [items, setItems] = useState<OfflineDownloadItem[]>(getOfflineDownloads());
   const [busyId, setBusyId] = useState("");
   const isAndroid = runtimeStatus?.config.device === "android";
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
-  useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, "/tai-xuong"));
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, "/tai-xuong", {
+      currentHref: getLocationHref(location),
+      returnUnhandledWhenFallbackMatchesCurrent: true,
+    })
+  );
 
   useEffect(() => {
     const sync = () => setItems(getOfflineDownloads());

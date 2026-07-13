@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
-import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import { filterAndroidDiscoverySearchResults } from "../lib/android-discovery-search";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
@@ -87,27 +87,20 @@ interface CatalogPageProps {
   };
 }
 
-function AndroidCatalogMovieRow({ movie }: { movie: Movie }) {
+function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
-  const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
-  const country = movie.country?.[0]?.name || "";
-  const category = movie.category?.[0]?.name || "";
-  const typeLabel = getAndroidMovieTypeLabel(movie);
-  const meta = [episode || year, country || category].filter(Boolean).join(" · ");
+  const badge = episode || year || getAndroidMovieTypeLabel(movie);
 
   return (
-    <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-result group">
-      <div className="cp-android-discovery-result__poster">
+    <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-poster-card group">
+      <div className="cp-android-discovery-poster-card__media">
         <img src={getPosterUrl(movie)} alt={title} loading="lazy" decoding="async" />
-      </div>
-      <span className="cp-android-discovery-result__type">{typeLabel}</span>
-      <div className="cp-android-discovery-result__body">
+        <div className="cp-android-discovery-poster-card__shade" />
+        {badge && <span className="cp-android-discovery-poster-card__badge">{badge}</span>}
         <h3>{title}</h3>
-        <p>{meta || origin || "Mở phim"}</p>
       </div>
-      <span className="cp-android-discovery-result__open">Mở</span>
     </Link>
   );
 }
@@ -117,6 +110,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const { slug = "phim-moi-cap-nhat" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -230,6 +224,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             category,
             country,
             page,
+            ignoreBrowseFilters: true,
           });
           setMovies(filtered.items);
           setTotalPages(filtered.totalPages);
@@ -590,7 +585,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const isForcedCategory = Boolean(forcedCategory);
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
-  useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, browseRootHref));
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, browseRootHref, {
+      currentHref: getLocationHref(location),
+      returnUnhandledWhenFallbackMatchesCurrent: true,
+    })
+  );
 
   return (
     <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>
@@ -1054,9 +1054,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 )}
               </div>
               {isAndroidCompact ? (
-                <div className="cp-android-discovery-result-list">
+                <div className="cp-android-discovery-poster-grid">
                   {movies.slice(0, androidVisibleCount).map((movie) => (
-                    <AndroidCatalogMovieRow key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
+                    <AndroidCatalogMoviePoster key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
                   ))}
                 </div>
               ) : (

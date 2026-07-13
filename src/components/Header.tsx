@@ -782,13 +782,12 @@ export function Header() {
       ),
     },
     {
-      id: "account" as const,
-      href: user ? "/tai-khoan" : "/auth",
-      label: "Tài khoản",
+      id: "favorites" as const,
+      href: "/danh-sach-xem",
+      label: "Yêu thích",
       icon: (
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-          <circle cx="12" cy="8" r="3.2" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M5.5 19a6.5 6.5 0 0 1 13 0" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25s-7.25-4.4-7.25-10.1A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7.25 2.15c0 5.7-7.25 10.1-7.25 10.1z" />
         </svg>
       ),
     },
