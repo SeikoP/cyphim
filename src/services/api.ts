@@ -376,8 +376,17 @@ export async function getCatalogMovies(
 ): Promise<PaginatedResponse<Movie>> {
   const params = appendBrowseFilters(new URLSearchParams({ page: String(page) }), filters);
   const path = `/v1/api/danh-sach/${listType}?${params.toString()}`;
-  const payload = await requestPreferredMovieSource<Record<string, unknown>>(path, path);
-  return parseOphimList(payload, page);
+  try {
+    const payload = await requestOphim<Record<string, unknown>>(path);
+    return parseOphimList(payload, page);
+  } catch (ophimError) {
+    try {
+      const payload = await requestPhimApi<Record<string, unknown>>(path);
+      return parseOphimList(payload, page);
+    } catch {
+      throw ophimError;
+    }
+  }
 }
 
 export async function getHomeLatestMovies(): Promise<Movie[]> {
