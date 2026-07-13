@@ -86,7 +86,7 @@ vi.mock("../services/api", () => ({
   decodeUnicode: (value: string) => value,
   getMovieGallery: (...args: unknown[]) => apiMocks.getMovieGallery(...args),
   getPosterUrl: () => "poster.jpg",
-  getTmdbPosterUrl: () => "tmdb-poster.jpg",
+  getTmdbPosterUrl: (path: string) => `tmdb-poster:${path}`,
   getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
   getTmdbTrending: (...args: unknown[]) => apiMocks.getTmdbTrending(...args),
   getMovieDetail: (...args: unknown[]) => apiMocks.getMovieDetail(...args),
@@ -150,9 +150,10 @@ describe("HomePage android compact", () => {
     cacheMocks.readRuntimeCache.mockReturnValue([
       { id: 99, title: "Cached Ranking", media_type: "tv", poster_path: "/cached.jpg", release_date: "2022-01-01" },
     ]);
-    apiMocks.getTmdbTrending.mockResolvedValue([
-      { id: 7, title: "Fresh Ranking", media_type: "tv", poster_path: "/fresh.jpg", release_date: "2026-01-01" },
-    ]);
+    let resolveTrending: (items: unknown[]) => void = () => {};
+    apiMocks.getTmdbTrending.mockReturnValue(new Promise((resolve) => {
+      resolveTrending = resolve;
+    }));
 
     render(
       <MemoryRouter>
@@ -165,6 +166,9 @@ describe("HomePage android compact", () => {
     await waitFor(() => {
       expect(apiMocks.getTmdbTrending).toHaveBeenCalledWith("tv", "week", "");
     });
+    resolveTrending([
+      { id: 7, title: "Fresh Ranking", media_type: "tv", poster_path: "/fresh.jpg", release_date: "2026-01-01" },
+    ]);
     await waitFor(() => {
       expect(screen.getByText("Fresh Ranking")).toBeTruthy();
     });
@@ -172,5 +176,20 @@ describe("HomePage android compact", () => {
       "home_trending_v2_tv_global",
       expect.arrayContaining([expect.objectContaining({ title: "Fresh Ranking" })])
     );
+  });
+
+  it("uses TMDB backdrops as Android thumbnails when a trending item has no poster", async () => {
+    apiMocks.getTmdbTrending.mockResolvedValue([
+      { id: 8, title: "Backdrop Only", media_type: "movie", poster_path: null, backdrop_path: "/wide.jpg", release_date: "2026-01-01" },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    const image = await screen.findByAltText("Backdrop Only");
+    expect(image.getAttribute("src")).toBe("https://image.tmdb.org/t/p/w300/wide.jpg");
   });
 });

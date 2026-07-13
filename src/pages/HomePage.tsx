@@ -75,6 +75,11 @@ function getMovieDisplayYear(movie: Movie): string {
   return extractMovieYear(movie) || "Đang cập nhật năm";
 }
 
+function getTrendingThumbnailUrl(movie: TmdbMovie): string {
+  if (movie.poster_path) return getTmdbPosterUrl(movie.poster_path, "w300");
+  return movie.backdrop_path ? `https://image.tmdb.org/t/p/w300${movie.backdrop_path}` : "";
+}
+
 export function HomePage() {
   useEpisodeTrackerSnapshot();
   const runtimeStatus = useRuntimeStatus();
@@ -323,7 +328,7 @@ export function HomePage() {
       ...trendingRows.map((movie) => ({
         key: `trending-${movie.id}`,
         title: getTmdbTitle(movie),
-        image: movie.poster_path ? getTmdbPosterUrl(movie.poster_path, "w500") : "",
+        image: getTrendingThumbnailUrl(movie),
       })),
     ];
 
@@ -528,9 +533,9 @@ export function HomePage() {
                   className="cp-soft-row flex w-full items-center gap-3 p-3 text-left"
                 >
                   <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
-                    {movie.poster_path ? (
+                    {getTrendingThumbnailUrl(movie) ? (
                       <img
-                        src={getTmdbPosterUrl(movie.poster_path, "w300")}
+                        src={getTrendingThumbnailUrl(movie)}
                         alt={getTmdbTitle(movie)}
                         loading="lazy"
                         className="h-full w-full object-cover"

@@ -65,6 +65,14 @@ struct NativeDownloadResult {
     container_format: Option<String>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeTmdbResponse {
+    status: u16,
+    status_text: String,
+    body: serde_json::Value,
+}
+
 struct RemuxedMediaFile {
     path: PathBuf,
     mime_hint: &'static str,
@@ -2213,6 +2221,41 @@ async fn inspect_offline_media_kind(app: tauri::AppHandle, path: String) -> Resu
     Ok("media".to_string())
 }
 
+#[tauri::command]
+async fn tmdb_native_request(path: String, token: String) -> Result<NativeTmdbResponse, String> {
+    let trimmed_path = path.trim();
+    if !trimmed_path.starts_with('/') || trimmed_path.starts_with("//") {
+        return Err("TMDB path không hợp lệ.".to_string());
+    }
+
+    let url = format!("https://api.themoviedb.org/3{trimmed_path}");
+    let client = reqwest::Client::builder()
+        .user_agent("CyPhim/0.2 Android TMDB fallback")
+        .build()
+        .map_err(|e| format!("Không thể tạo TMDB native client: {e}"))?;
+
+    let response = client
+        .get(url)
+        .bearer_auth(token.trim())
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("Không thể kết nối TMDB native: {e}"))?;
+
+    let status = response.status();
+    let status_text = status.canonical_reason().unwrap_or("Unknown").to_string();
+    let body = response
+        .json::<serde_json::Value>()
+        .await
+        .unwrap_or_else(|_| serde_json::json!({}));
+
+    Ok(NativeTmdbResponse {
+        status: status.as_u16(),
+        status_text,
+        body,
+    })
+}
+
 #[cfg(target_os = "android")]
 #[derive(Deserialize, Serialize)]
 struct ImmersiveModeArgs {
@@ -2517,7 +2560,8 @@ pub fn run() {
             download_video_offline,
             delete_offline_download,
             resolve_offline_playback_path,
-            inspect_offline_media_kind
+            inspect_offline_media_kind,
+            tmdb_native_request
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
