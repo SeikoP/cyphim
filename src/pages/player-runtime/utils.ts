@@ -26,6 +26,7 @@ export interface PlaybackRouteState {
   sourcePreference: PlaybackSourcePreference;
   resumeAt: number;
   movieSlug: string;
+  canonicalMovieKey: string;
   movieName: string;
   posterUrl: string;
   thumbUrl: string;
@@ -50,6 +51,7 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     sourcePreference: searchParams.get("sourcePreference") === "embed" ? "embed" : "direct",
     resumeAt: Number(searchParams.get("resumeAt") || "0"),
     movieSlug: searchParams.get("movieSlug") || "unknown",
+    canonicalMovieKey: searchParams.get("canonicalMovieKey") || "",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
     posterUrl: searchParams.get("posterUrl") || "",
     thumbUrl: searchParams.get("thumbUrl") || "",

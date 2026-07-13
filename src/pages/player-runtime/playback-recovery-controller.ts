@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { MutableRefObject } from "react";
+import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import { registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
 import type { EpisodeItem } from "../../types/movie";
 import type { PlaybackRuntimeState } from "./types";
@@ -43,36 +44,54 @@ export function usePlaybackRecoveryController({
     setSessionState({ playerError: `Lỗi phát video: ${reason}`, phase: "failed" });
   }, [recoveryKey, setSessionState]);
 
-  const findAlternativeHlsEpisode = useCallback((): { episode: EpisodeItem; serverName: string } | null => {
+  const findAlternativePlaybackEpisode = useCallback((): {
+    episode: EpisodeItem;
+    serverName: string;
+    sourcePreference?: "direct" | "embed";
+  } | null => {
     if (!state.availableServers.length) return null;
 
+    const requestedEpisodeKey = normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug);
+    const candidates: Array<{ episode: EpisodeItem; serverName: string; sourcePreference: "direct" | "embed" }> = [];
     for (const server of state.availableServers) {
       if (server.name === state.resolvedServerName) continue;
-      const matchedEpisode = server.items.find((episode) => {
-        if (!episode.link_m3u8) return false;
-        if (routeState.episodeSlug && episode.slug) return episode.slug === routeState.episodeSlug;
-        return episode.name === routeState.episodeName;
-      });
-      if (matchedEpisode) {
-        return { episode: matchedEpisode, serverName: server.name };
+      for (const episode of server.items) {
+        const episodeKey = episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug);
+        const matchesEpisode = (
+          (routeState.episodeSlug && episode.slug === routeState.episodeSlug) ||
+          (requestedEpisodeKey && episodeKey === requestedEpisodeKey) ||
+          episode.name === routeState.episodeName
+        );
+        if (!matchesEpisode) continue;
+
+        if (episode.link_m3u8) {
+          candidates.push({ episode, serverName: server.name, sourcePreference: "direct" });
+        } else if (episode.link_embed) {
+          candidates.push({ episode, serverName: server.name, sourcePreference: "embed" });
+        }
       }
     }
 
-    return null;
+    return candidates.find((candidate) => candidate.sourcePreference === "direct") || candidates[0] || null;
   }, [routeState.episodeName, routeState.episodeSlug, state.availableServers, state.resolvedServerName]);
 
   const switchToAlternativeHls = useCallback((reason: string): boolean => {
     const currentKey = `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${state.resolvedServerName || "unknown"}`;
     if (switchedServerKeysRef.current.has(currentKey)) return false;
 
-    const alternative = findAlternativeHlsEpisode();
+    const alternative = findAlternativePlaybackEpisode();
     if (!alternative) {
       setSessionState({ playerError: reason, phase: "failed" });
       return false;
     }
 
     switchedServerKeysRef.current.add(currentKey);
-    setSessionState({ playerError: `${reason} Đang chuyển sang server M3U8 khác.`, phase: "recovering" });
+    setSessionState({
+      playerError: alternative.sourcePreference === "embed"
+        ? `${reason} Đang chuyển sang nguồn embed khác.`
+        : `${reason} Đang chuyển sang server M3U8 khác.`,
+      phase: "recovering",
+    });
     const resumeAt = Math.max(
       routeState.resumeAt || 0,
       state.effectiveResumeAt || 0,
@@ -81,12 +100,12 @@ export function usePlaybackRecoveryController({
     jumpToEpisode(
       alternative.episode,
       alternative.serverName,
-      undefined,
+      alternative.sourcePreference === "embed" ? "embed" : undefined,
       resumeAt > 0 ? { resumeAt, forceResume: true } : undefined
     );
     return true;
   }, [
-    findAlternativeHlsEpisode,
+    findAlternativePlaybackEpisode,
     jumpToEpisode,
     routeState.episodeName,
     routeState.episodeSlug,

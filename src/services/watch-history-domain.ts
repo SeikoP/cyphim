@@ -2,6 +2,7 @@ export type WatchHistorySyncPolicy = "cloud-authoritative" | "local-first";
 
 export interface WatchHistoryRecord {
   movieSlug: string;
+  canonicalMovieKey?: string;
   episodeKey: string;
   episodeName: string;
   currentTime: number;
@@ -18,6 +19,7 @@ export interface WatchHistoryRecord {
 
 export interface WatchHistoryEvent {
   movieSlug: string;
+  canonicalMovieKey?: string;
   episodeKey: string;
   episodeName: string;
   currentTime: number;
@@ -62,12 +64,12 @@ export interface WatchHistorySnapshotReadResult {
 
 const NEAR_END_SECONDS = 15;
 
-export function watchHistoryIdentity(item: Pick<WatchHistoryRecord, "movieSlug" | "episodeKey">): string {
-  return `${item.movieSlug}::${item.episodeKey}`;
+export function watchHistoryIdentity(item: Pick<WatchHistoryRecord, "movieSlug" | "episodeKey" | "canonicalMovieKey">): string {
+  return `${item.canonicalMovieKey || item.movieSlug}::${item.episodeKey}`;
 }
 
-function hasDurableIdentity(item: Pick<WatchHistoryRecord, "movieSlug" | "episodeKey">): boolean {
-  return Boolean(item.movieSlug.trim() && item.episodeKey.trim());
+function hasDurableIdentity(item: Pick<WatchHistoryRecord, "movieSlug" | "episodeKey" | "canonicalMovieKey">): boolean {
+  return Boolean((item.canonicalMovieKey || item.movieSlug).trim() && item.episodeKey.trim());
 }
 
 function safeNumber(value: unknown, fallback = 0): number {
@@ -139,6 +141,7 @@ function coercePersistedRecord(value: unknown): WatchHistoryRecord | null {
   });
   return normalizeRecord({
     movieSlug,
+    canonicalMovieKey: typeof raw.canonicalMovieKey === "string" && raw.canonicalMovieKey.trim() ? raw.canonicalMovieKey.trim() : undefined,
     episodeKey,
     episodeName,
     currentTime: normalized.currentTime,
@@ -200,6 +203,7 @@ export function applyWatchHistoryEvent(
   const normalized = normalizeWatchProgress(nextEvent);
   const nextRecord: WatchHistoryRecord = {
     movieSlug: nextEvent.movieSlug,
+    canonicalMovieKey: nextEvent.canonicalMovieKey,
     episodeKey: nextEvent.episodeKey,
     episodeName: nextEvent.episodeName,
     sessionId: nextEvent.sessionId,

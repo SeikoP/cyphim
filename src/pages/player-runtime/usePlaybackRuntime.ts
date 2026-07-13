@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { buildPlaybackRecoveryKey } from "../../runtime/recovery/playback-recovery";
+import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import { mediaRuntime } from "../../runtime";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
@@ -9,6 +10,7 @@ import { findContinueWatchingItem, type ContinueWatchingItem } from "../../servi
 import { getContinueResumeTime } from "../../services/continue-progress";
 import {
   normalizeAvailableServers,
+  findEpisodeInServer,
   pickEpisodeForServer,
   resolveEpisodeSourcePreference,
   resolveServerSelection,
@@ -458,6 +460,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     return {
       movieSlug: routeState.movieSlug,
+      canonicalMovieKey: routeState.canonicalMovieKey || undefined,
       movieName: decodeUnicode(routeState.movieName || routeState.movieSlug),
       posterUrl: routeState.posterUrl,
       thumbUrl: routeState.thumbUrl,
@@ -467,6 +470,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       episodeCurrent: routeState.episodeCurrent,
       episodeName: routeState.episodeName,
       episodeSlug: routeState.episodeSlug,
+      episodeKey: normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug),
       embedUrl: state.resolvedEmbedUrl || "",
       m3u8Url: state.resolvedM3u8Url || "",
       mediaUrl: state.resolvedMediaUrl || "",
@@ -1016,7 +1020,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     };
 
     async function resolveLatestResume() {
-      const localItem = findContinueWatchingItem(routeState.movieSlug, routeState.episodeName, routeState.episodeSlug);
+      const localItem = findContinueWatchingItem(
+        routeState.movieSlug,
+        routeState.episodeName,
+        routeState.episodeSlug,
+        routeState.canonicalMovieKey || undefined
+      );
       const localLatestItem = resumeController.resolveNewestProgress(resumeSeed, localItem, null);
       if (localLatestItem) {
         ready = true;
@@ -1296,10 +1305,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
   const onChangeSourcePreference = useCallback((nextPreference: PlaybackSourcePreference) => {
     if (!currentServer) return;
-    const currentEpisode = currentServer.items.find((episode) => (
-      (routeState.episodeSlug && episode.slug ? episode.slug === routeState.episodeSlug : false) ||
-      episode.name === routeState.episodeName
-    ));
+    const currentEpisode = findEpisodeInServer(currentServer, routeState.episodeName, routeState.episodeSlug);
     if (!currentEpisode) return;
 
     const targetSourcePreference = resolveEpisodeSourcePreference(currentEpisode, nextPreference);
@@ -1344,7 +1350,12 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     const handleVideoEnd = () => {
       if (!settings.autoplay) return;
-      const currentIndex = currentServer.items.findIndex((episode) => episode.name === routeState.episodeName || episode.slug === routeState.episodeSlug);
+      const routeEpisodeKey = normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug);
+      const currentIndex = currentServer.items.findIndex((episode) => (
+        episode.name === routeState.episodeName ||
+        episode.slug === routeState.episodeSlug ||
+        (routeEpisodeKey && (episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug)) === routeEpisodeKey)
+      ));
       const nextEpisode = currentIndex >= 0 ? currentServer.items[currentIndex + 1] : null;
       if (!nextEpisode || (!nextEpisode.link_embed && !nextEpisode.link_m3u8)) return;
       setSessionState({ nextEpisode, autoplayCountdown: autoplayCountdownSeconds });

@@ -123,6 +123,32 @@ describe("watch-history domain identity", () => {
 
     expect(next.map(watchHistoryIdentity).sort()).toEqual(["movie-a::ep-1", "movie-b::ep-1"]);
   });
+
+  it("uses canonicalMovieKey before source-specific movieSlug when available", () => {
+    const next = applyWatchHistoryEvent(
+      [base({
+        movieSlug: "ophim-thien-huong",
+        canonicalMovieKey: "tmdb:1234",
+        episodeKey: "tap-1",
+        currentTime: 120,
+        resumeTime: 120,
+      })],
+      event({
+        movieSlug: "phimapi-thien-huong",
+        canonicalMovieKey: "tmdb:1234",
+        episodeKey: "tap-1",
+        currentTime: 240,
+        occurredAt: 2_000,
+      })
+    );
+
+    expect(next).toHaveLength(1);
+    expect(watchHistoryIdentity(next[0])).toBe("tmdb:1234::tap-1");
+    expect(next[0]).toEqual(expect.objectContaining({
+      movieSlug: "phimapi-thien-huong",
+      resumeTime: 240,
+    }));
+  });
 });
 
 describe("watch-history progress normalization and resume", () => {

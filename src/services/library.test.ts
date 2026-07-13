@@ -601,6 +601,91 @@ describe("library continue watching", () => {
     expect(merged.map((item) => item.episodeKey).sort()).toEqual(["server-a-special", "server-b-special"]);
   });
 
+  it("gom progress cung tap khi doi provider co episodeSlug khac nhung episodeKey giong nhau", () => {
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      episodeKey: "tap-1",
+      m3u8Url: "https://phimapi.example/e1.m3u8",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1000,
+      updatedAt: 1000,
+    });
+
+    upsertContinueWatching({
+      movieSlug: "phim-a",
+      movieName: "Phim A",
+      posterUrl: "",
+      episodeName: "1",
+      episodeSlug: "tap-01",
+      episodeKey: "tap-1",
+      m3u8Url: "https://ophim.example/e1.m3u8",
+      currentTime: 220,
+      resumeTime: 220,
+      duration: 1000,
+      updatedAt: 2000,
+    });
+
+    const items = getContinueWatching();
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toEqual(expect.objectContaining({
+      episodeKey: "tap-1",
+      episodeSlug: "tap-01",
+      m3u8Url: "https://ophim.example/e1.m3u8",
+      resumeTime: 220,
+    }));
+    expect(findContinueWatchingItem("phim-a", "Tập 1", "tap-1")?.resumeTime).toBe(220);
+    expect(findContinueWatchingItem("phim-a", "1", "tap-01")?.resumeTime).toBe(220);
+  });
+
+  it("gom progress cung phim khi doi provider co movieSlug khac nhung canonicalMovieKey giong nhau", () => {
+    const merged = mergeContinueWatching(
+      [
+        {
+          movieSlug: "ophim-thien-huong",
+          canonicalMovieKey: "tmdb:1234",
+          movieName: "Thiên Hương",
+          posterUrl: "",
+          episodeName: "Tập 1",
+          episodeSlug: "tap-1",
+          episodeKey: "tap-1",
+          currentTime: 120,
+          resumeTime: 120,
+          duration: 1000,
+          updatedAt: 1000,
+        },
+      ],
+      [
+        {
+          movieSlug: "phimapi-thien-huong",
+          canonicalMovieKey: "tmdb:1234",
+          movieName: "Thiên Hương",
+          posterUrl: "",
+          episodeName: "1",
+          episodeSlug: "tap-01",
+          episodeKey: "tap-1",
+          currentTime: 240,
+          resumeTime: 240,
+          duration: 1000,
+          updatedAt: 2000,
+        },
+      ]
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toEqual(expect.objectContaining({
+      movieSlug: "phimapi-thien-huong",
+      canonicalMovieKey: "tmdb:1234",
+      episodeKey: "tap-1",
+      resumeTime: 240,
+    }));
+  });
+
   it("tach biet cache lich su theo user scope khi dang nhap", () => {
     setRuntimeCloudEnabled(true);
     setActiveStorageUserId("user-1");

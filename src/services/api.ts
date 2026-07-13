@@ -1,4 +1,5 @@
 import { getOptionalEnv } from "../lib/env";
+import { resolveCanonicalMovieKey } from "../lib/movie-identity";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { CyphimRuntimeError } from "../runtime/core/errors";
 import type { Movie, MovieDetail, MovieSourceId, PaginatedResponse } from "../types/movie";
@@ -236,28 +237,45 @@ function parseOphimList(payload: Record<string, unknown>, page: number): Paginat
   const totalPages = perPage > 0 ? Math.ceil(totalItems / perPage) : page;
   const currentPage = p?.currentPage ?? page;
 
-  const movies: Movie[] = rawItems.map((item) => ({
-    slug: String(item.slug ?? ""),
-    name: decodeUnicode(String(item.name ?? "")),
-    origin_name: String(item.origin_name ?? ""),
-    thumb_url: ophimImageUrl(String(item.thumb_url ?? "")),
-    poster_url: ophimImageUrl(String(item.poster_url ?? "")),
-    year: item.year ? Number(item.year) : undefined,
-    quality: String(item.quality ?? ""),
-    lang: String(item.lang ?? ""),
-    time: String(item.time ?? ""),
-    episode_current: String(item.episode_current ?? ""),
-    category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
-    country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
-    tmdb: parseExternalScore(item.tmdb),
-    imdb: parseExternalScore(item.imdb)
-      ? {
-          id: parseExternalScore(item.imdb)?.id,
-          vote_average: parseExternalScore(item.imdb)?.vote_average,
-          vote_count: parseExternalScore(item.imdb)?.vote_count,
-        }
-      : undefined,
-  }));
+  const movies: Movie[] = rawItems.map((item) => {
+    const tmdb = parseExternalScore(item.tmdb);
+    const imdb = parseExternalScore(item.imdb);
+    const year = item.year ? Number(item.year) : undefined;
+    const slug = String(item.slug ?? "");
+    const name = decodeUnicode(String(item.name ?? ""));
+    const originName = String(item.origin_name ?? "");
+
+    return {
+      slug,
+      canonicalMovieKey: resolveCanonicalMovieKey({
+        tmdbId: tmdb?.id,
+        imdbId: imdb?.id,
+        originName,
+        name,
+        year,
+        slug,
+      }) || undefined,
+      name,
+      origin_name: originName,
+      thumb_url: ophimImageUrl(String(item.thumb_url ?? "")),
+      poster_url: ophimImageUrl(String(item.poster_url ?? "")),
+      year,
+      quality: String(item.quality ?? ""),
+      lang: String(item.lang ?? ""),
+      time: String(item.time ?? ""),
+      episode_current: String(item.episode_current ?? ""),
+      category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
+      country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
+      tmdb,
+      imdb: imdb
+        ? {
+            id: imdb.id,
+            vote_average: imdb.vote_average,
+            vote_count: imdb.vote_count,
+          }
+        : undefined,
+    };
+  });
 
   return { items: movies, pagination: { currentPage, totalPages } };
 }
@@ -275,16 +293,27 @@ function parseOphimDetail(payload: Record<string, unknown>, sourceId?: MovieSour
   );
   const parsedTmdb = parseExternalScore(raw.tmdb);
   const parsedImdb = parseExternalScore(raw.imdb);
+  const name = decodeUnicode(String(raw.name ?? ""));
+  const originName = String(raw.origin_name ?? "");
+  const year = raw.year ? Number(raw.year) : undefined;
 
   return {
     movie: {
       slug,
-      name: decodeUnicode(String(raw.name ?? "")),
-      origin_name: String(raw.origin_name ?? ""),
+      canonicalMovieKey: resolveCanonicalMovieKey({
+        tmdbId: parsedTmdb?.id,
+        imdbId: parsedImdb?.id,
+        originName,
+        name,
+        year,
+        slug,
+      }) || undefined,
+      name,
+      origin_name: originName,
       content: normalizeDescription(String((raw.content ?? raw.description) ?? "")),
       thumb_url: ophimImageUrl(String(raw.thumb_url ?? "")),
       poster_url: ophimImageUrl(String(raw.poster_url ?? "")),
-      year: raw.year ? Number(raw.year) : undefined,
+      year,
       quality: String(raw.quality ?? ""),
       lang: String(raw.lang ?? ""),
       time: String(raw.time ?? ""),
@@ -399,9 +428,14 @@ function scoreMovieSourceMatch(target: Movie, candidate: Movie): number {
   const candidateTmdbId = candidate.tmdb?.id ? String(candidate.tmdb.id) : "";
   const targetImdbId = target.imdb?.id ? String(target.imdb.id) : "";
   const candidateImdbId = candidate.imdb?.id ? String(candidate.imdb.id) : "";
+  const tmdbMatches = Boolean(targetTmdbId && candidateTmdbId && targetTmdbId === candidateTmdbId);
+  const imdbMatches = Boolean(targetImdbId && candidateImdbId && targetImdbId === candidateImdbId);
+  const externalIdMatches = tmdbMatches || imdbMatches;
 
-  if (targetTmdbId && candidateTmdbId && targetTmdbId === candidateTmdbId) score += 100;
-  if (targetImdbId && candidateImdbId && targetImdbId === candidateImdbId) score += 100;
+  if (targetTmdbId && candidateTmdbId && targetTmdbId !== candidateTmdbId) return 0;
+  if (targetImdbId && candidateImdbId && targetImdbId !== candidateImdbId) return 0;
+  if (tmdbMatches) score += 100;
+  if (imdbMatches) score += 100;
 
   const targetOrigin = normalizeText(decodeUnicode(target.origin_name || target.original_name || ""));
   const candidateOrigin = normalizeText(decodeUnicode(candidate.origin_name || candidate.original_name || ""));
@@ -415,6 +449,7 @@ function scoreMovieSourceMatch(target: Movie, candidate: Movie): number {
 
   if (target.year && candidate.year) {
     const yearDistance = Math.abs(target.year - candidate.year);
+    if (yearDistance > 2 && !externalIdMatches) return 0;
     if (yearDistance === 0) score += 15;
     else if (yearDistance <= 1) score += 8;
     else if (yearDistance > 2) score -= 30;

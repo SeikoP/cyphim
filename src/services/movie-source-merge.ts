@@ -1,25 +1,12 @@
 import type { EpisodeItem, MovieDetail, MovieSourceId } from "../types/movie";
+import { normalizeEpisodeKey } from "../lib/episode-identity";
 
 const SOURCE_PRIORITY: Record<MovieSourceId, number> = {
   phimapi: 0,
   ophim: 1,
 };
 
-export function normalizeEpisodeKey(name?: string, slug?: string): string {
-  const raw = `${slug || ""} ${name || ""}`.trim();
-  const episodeNumber = raw.match(/\d+/)?.[0];
-  if (episodeNumber) return `tap-${Number(episodeNumber)}`;
-
-  return raw
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .replace(/[^a-z0-9\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
+export { normalizeEpisodeKey };
 
 function episodeSortValue(episode: EpisodeItem): number {
   const key = episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug);
@@ -38,6 +25,23 @@ function isBetterEpisodeSource(candidate: EpisodeItem, current: EpisodeItem): bo
   return getEpisodeSourcePriority(candidate) < getEpisodeSourcePriority(current);
 }
 
+function normalizeEpisodeItem(episode: EpisodeItem): EpisodeItem {
+  return {
+    ...episode,
+    episodeKey: episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug),
+  };
+}
+
+function normalizeEpisodeServer(server: MovieDetail["episodes"][number]): MovieDetail["episodes"][number] {
+  if (Array.isArray(server.items)) {
+    return { ...server, items: server.items.map(normalizeEpisodeItem) };
+  }
+  if (Array.isArray(server.server_data)) {
+    return { ...server, server_data: server.server_data.map(normalizeEpisodeItem) };
+  }
+  return server;
+}
+
 export function mergeMovieSourceDetails(details: MovieDetail[]): MovieDetail {
   const validDetails = details.filter((detail) => detail.movie.slug);
   const [primary] = validDetails;
@@ -46,6 +50,7 @@ export function mergeMovieSourceDetails(details: MovieDetail[]): MovieDetail {
   }
 
   const sourceRefs = { ...(primary.movie.sourceRefs ?? {}) };
+  const canonicalMovieKey = validDetails.find((detail) => detail.movie.canonicalMovieKey)?.movie.canonicalMovieKey;
   for (const detail of validDetails) {
     if (detail.movie.source) {
       sourceRefs[detail.movie.source] = { slug: detail.movie.slug };
@@ -60,8 +65,10 @@ export function mergeMovieSourceDetails(details: MovieDetail[]): MovieDetail {
       ...primary,
       movie: {
         ...primary.movie,
+        canonicalMovieKey: primary.movie.canonicalMovieKey || canonicalMovieKey,
         sourceRefs,
       },
+      episodes: primary.episodes.map(normalizeEpisodeServer),
     };
   }
 
@@ -108,6 +115,7 @@ export function mergeMovieSourceDetails(details: MovieDetail[]): MovieDetail {
   return {
     movie: {
       ...primary.movie,
+      canonicalMovieKey: primary.movie.canonicalMovieKey || canonicalMovieKey,
       sourceRefs,
     },
     episodes: [

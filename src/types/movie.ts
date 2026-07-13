@@ -3,6 +3,7 @@ export type MovieSourceId = "phimapi" | "ophim";
 export interface Movie {
   _id?: string;
   slug: string;
+  canonicalMovieKey?: string;
   name: string;
   origin_name?: string;
   original_name?: string;

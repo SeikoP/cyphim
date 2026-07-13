@@ -400,4 +400,63 @@ describe("movie search", () => {
     expect(autoServer?.items?.map((episode) => episode.episodeKey)).toEqual(["tap-1", "tap-10", "tap-12"]);
     expect(autoServer?.items?.find((episode) => episode.episodeKey === "tap-12")?.source).toBe("phimapi");
   });
+
+  it("does not merge a source candidate with matching title but conflicting year", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "phimapi.com" && url.pathname === "/phim/ophim-remake") {
+        return createRejectedResponse(404);
+      }
+      if (url.hostname === "ophim1.com" && url.pathname === "/v1/api/phim/ophim-remake") {
+        return createJsonResponse({
+          data: {
+            item: {
+              slug: "ophim-remake",
+              name: "Bản Tình Ca",
+              origin_name: "Love Song",
+              year: 2026,
+              episodes: [{
+                server_name: "Vietsub",
+                server_data: [
+                  { name: "Tập 1", slug: "tap-1", link_m3u8: "https://ophim.example/e1.m3u8" },
+                ],
+              }],
+            },
+          },
+        });
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/v1/api/tim-kiem") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "phimapi-old-love-song",
+          name: "Bản Tình Ca",
+          origin_name: "Love Song",
+          year: 2019,
+        }]));
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/phim/phimapi-old-love-song") {
+        return createJsonResponse({
+          status: true,
+          movie: {
+            slug: "phimapi-old-love-song",
+            name: "Bản Tình Ca",
+            origin_name: "Love Song",
+            year: 2019,
+          },
+          episodes: [{
+            server_name: "Vietsub",
+            server_data: [
+              { name: "1", slug: "tap-1", link_m3u8: "https://phimapi.example/old-e1.m3u8" },
+            ],
+          }],
+        });
+      }
+      return createRejectedResponse(404);
+    });
+
+    const result = await getMovieDetail("ophim-remake");
+
+    expect(result.movie.sourceRefs?.ophim?.slug).toBe("ophim-remake");
+    expect(result.movie.sourceRefs?.phimapi).toBeUndefined();
+    expect(result.episodes.map((server) => server.server_name)).toEqual(["OPhim · Vietsub"]);
+  });
 });
