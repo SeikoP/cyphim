@@ -123,7 +123,7 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
           <img
             src={poster}
             alt={title}
-            loading="lazy"
+            loading="eager"
             decoding="async"
             data-poster-index="0"
             onError={(event) => handleMoviePosterError(event, posterCandidates)}
@@ -685,7 +685,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                             src={poster}
                             alt={spotlightTitle}
                             className="h-full w-full object-cover"
-                            loading="lazy"
+                            loading="eager"
                             data-poster-index="0"
                             onError={(event) => handleMoviePosterError(event, posterCandidates)}
                           />
@@ -715,7 +715,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                           <img
                             src={poster}
                             alt={spotlightTitle}
-                            loading="lazy"
+                            loading="eager"
                             data-poster-index="0"
                             onError={(event) => handleMoviePosterError(event, posterCandidates)}
                           />
@@ -1134,7 +1134,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                               src={poster}
                               alt={title}
                               className="cp-catalog-film__poster"
-                              loading="lazy"
+                              loading="eager"
                               decoding="async"
                               data-poster-index="0"
                               onError={(event) => handleMoviePosterError(event, posterCandidates)}
