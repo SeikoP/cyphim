@@ -7,7 +7,11 @@ import { CatalogPage } from "./CatalogPage";
 
 const navigateSpy = vi.hoisted(() => vi.fn());
 const apiMock = vi.hoisted(() => ({
+  getCatalogMovies: vi.fn(),
   searchMovies: vi.fn(),
+}));
+const runtimeState = vi.hoisted(() => ({
+  uiProfile: "android-compact",
 }));
 
 vi.mock("react-router-dom", async () => {
@@ -37,7 +41,7 @@ vi.mock("../contexts/SettingsContext", () => ({
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
     config: {
-      uiProfile: "android-compact",
+      uiProfile: runtimeState.uiProfile,
       device: "android",
     },
   }),
@@ -50,21 +54,8 @@ vi.mock("../runtime/cache/runtime-cache", () => ({
 
 vi.mock("../services/api", () => ({
   decodeUnicode: (value: string) => value,
-  getPosterUrl: () => "poster.jpg",
-  getCatalogMovies: vi.fn().mockResolvedValue({
-    items: [
-      {
-        slug: "movie-1",
-        _id: "1",
-        name: "Movie One",
-        origin_name: "Movie One",
-        poster_url: "poster.jpg",
-        current_episode: "Tập 3",
-        country: [{ name: "Hàn Quốc", slug: "han-quoc" }],
-      },
-    ],
-    pagination: { totalPages: 3 },
-  }),
+  getPosterUrl: (movie: { poster_url?: string; thumb_url?: string }) => movie.poster_url || movie.thumb_url || "",
+  getCatalogMovies: (...args: unknown[]) => apiMock.getCatalogMovies(...args),
   getTaxonomyOptions: vi.fn().mockResolvedValue({
     categories: [{ slug: "hanh-dong", name: "Hành động" }],
     countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
@@ -79,7 +70,23 @@ vi.mock("../services/text", () => ({
 describe("CatalogPage android flow", () => {
   beforeEach(() => {
     navigateSpy.mockReset();
+    runtimeState.uiProfile = "android-compact";
     window.sessionStorage.clear();
+    apiMock.getCatalogMovies.mockReset();
+    apiMock.getCatalogMovies.mockResolvedValue({
+      items: [
+        {
+          slug: "movie-1",
+          _id: "1",
+          name: "Movie One",
+          origin_name: "Movie One",
+          poster_url: "poster.jpg",
+          current_episode: "Tập 3",
+          country: [{ name: "Hàn Quốc", slug: "han-quoc" }],
+        },
+      ],
+      pagination: { totalPages: 3 },
+    });
     apiMock.searchMovies.mockReset();
   });
 
@@ -171,5 +178,72 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMovies).toHaveBeenCalledWith("Hero");
     expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
     expect(window.location.pathname).not.toBe("/tim-kiem");
+  });
+
+  it("falls back to thumb_url when an Android discovery poster fails to load", async () => {
+    apiMock.getCatalogMovies.mockResolvedValue({
+      items: [
+        {
+          slug: "broken-poster",
+          _id: "4",
+          name: "Broken Poster",
+          origin_name: "Broken Poster",
+          poster_url: "https://cdn.example/broken.jpg",
+          thumb_url: "https://cdn.example/thumb.jpg",
+          current_episode: "Tập 1",
+        },
+      ],
+      pagination: { totalPages: 1 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const image = await screen.findByAltText("Broken Poster") as HTMLImageElement;
+    expect(image.src).toBe("https://cdn.example/broken.jpg");
+
+    fireEvent.error(image);
+
+    expect(image.src).toBe("https://cdn.example/thumb.jpg");
+  });
+
+  it("falls back to thumb_url when a desktop discovery poster fails to load", async () => {
+    runtimeState.uiProfile = "default";
+    apiMock.getCatalogMovies.mockResolvedValue({
+      items: [
+        {
+          slug: "desktop-broken-poster",
+          _id: "5",
+          name: "Desktop Broken Poster",
+          origin_name: "Desktop Broken Poster",
+          poster_url: "https://cdn.example/desktop-broken.jpg",
+          thumb_url: "https://cdn.example/desktop-thumb.jpg",
+          current_episode: "Full",
+        },
+      ],
+      pagination: { totalPages: 1 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Kho phim của lượt duyệt này");
+    const image = document.querySelector(".cp-catalog-film__poster") as HTMLImageElement;
+    expect(image).toBeTruthy();
+    expect(image.src).toBe("https://cdn.example/desktop-broken.jpg");
+
+    fireEvent.error(image);
+
+    expect(image.src).toBe("https://cdn.example/desktop-thumb.jpg");
   });
 });
