@@ -1,3 +1,5 @@
+export type MovieSourceId = "phimapi" | "ophim";
+
 export interface Movie {
   _id?: string;
   slug: string;
@@ -37,6 +39,9 @@ export interface Movie {
     vote_average?: number;
     vote_count?: number;
   };
+  source?: MovieSourceId;
+  sourceLabel?: string;
+  sourceRefs?: Partial<Record<MovieSourceId, { slug: string }>>;
   searchMatchKind?: "title" | "actor" | "keyword";
   searchMatchedPerson?: string;
 }
@@ -49,6 +54,11 @@ export interface EpisodeItem {
   embed?: string;
   m3u8?: string;
   link_m3u8?: string;
+  source?: MovieSourceId;
+  sourceLabel?: string;
+  sourceSlug?: string;
+  sourceServerName?: string;
+  episodeKey?: string;
 }
 
 export interface MovieDetail {
@@ -57,6 +67,10 @@ export interface MovieDetail {
     server_name?: string;
     server_data?: EpisodeItem[];
     items?: EpisodeItem[];
+    source?: MovieSourceId;
+    sourceLabel?: string;
+    sourceServerName?: string;
+    isAutoMerged?: boolean;
   }>;
 }
 

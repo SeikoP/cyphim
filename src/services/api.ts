@@ -1,8 +1,9 @@
 import { getOptionalEnv } from "../lib/env";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { CyphimRuntimeError } from "../runtime/core/errors";
-import type { Movie, MovieDetail, PaginatedResponse } from "../types/movie";
+import type { Movie, MovieDetail, MovieSourceId, PaginatedResponse } from "../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
+import { mergeMovieSourceDetails, normalizeEpisodeKey } from "./movie-source-merge";
 import { decodeUnicode, normalizeDescription } from "./text";
 
 export { decodeUnicode } from "./text";
@@ -13,6 +14,11 @@ const OPHIM_BASE_CANDIDATES = Array.from(new Set([OPHIM_BASE, "https://ophim1.co
 const OPHIM_CDN = "https://img.ophim.live/uploads/movies/";
 const PHIMAPI_BASE = (getOptionalEnv("VITE_PHIMAPI_BASE_URL") || "https://phimapi.com").replace(/\/+$/, "");
 const PHIMAPI_BASE_CANDIDATES = Array.from(new Set([PHIMAPI_BASE, "https://phimapi.com"]));
+
+const MOVIE_SOURCE_LABELS: Record<MovieSourceId, string> = {
+  phimapi: "PhimAPI",
+  ophim: "OPhim",
+};
 
 export interface TaxonomyOption {
   name: string;
@@ -182,21 +188,35 @@ function normalizeStringList(value: unknown): string[] {
   return [];
 }
 
-function normalizeEpisodes(rawEpisodes: unknown): MovieDetail["episodes"] {
+function normalizeEpisodes(
+  rawEpisodes: unknown,
+  source?: { id: MovieSourceId; label: string; movieSlug: string }
+): MovieDetail["episodes"] {
   if (!Array.isArray(rawEpisodes)) return [];
 
   return rawEpisodes.map((server) => {
     const s = server as { server_name?: string; items?: unknown[]; server_data?: unknown[] };
     const items = Array.isArray(s.server_data) ? s.server_data : Array.isArray(s.items) ? s.items : [];
+    const sourceServerName = s.server_name;
     return {
-      server_name: s.server_name,
+      server_name: source ? `${source.label} · ${sourceServerName || "Server"}` : sourceServerName,
+      source: source?.id,
+      sourceLabel: source?.label,
+      sourceServerName,
       items: items.map((item) => {
         const episode = item as { name?: string; slug?: string; embed?: string; m3u8?: string; link_embed?: string; link_m3u8?: string };
+        const name = episode.name || "Tập";
+        const slug = episode.slug;
         return {
-          name: episode.name || "Tập",
-          slug: episode.slug,
+          name,
+          slug,
           link_embed: episode.link_embed || episode.embed,
-          link_m3u8: episode.link_m3u8 || episode.m3u8 || ""
+          link_m3u8: episode.link_m3u8 || episode.m3u8 || "",
+          source: source?.id,
+          sourceLabel: source?.label,
+          sourceSlug: source?.movieSlug,
+          sourceServerName,
+          episodeKey: normalizeEpisodeKey(name, slug),
         };
       })
     };
@@ -242,18 +262,23 @@ function parseOphimList(payload: Record<string, unknown>, page: number): Paginat
   return { items: movies, pagination: { currentPage, totalPages } };
 }
 
-function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
+function parseOphimDetail(payload: Record<string, unknown>, sourceId?: MovieSourceId): MovieDetail {
   const data = (payload.data || payload) as Record<string, unknown>;
   const raw = ((data.item || data.movie) ?? {}) as Record<string, unknown>;
   const category = Array.isArray(raw.category) ? (raw.category as Movie["category"]) : [];
   const country = Array.isArray(raw.country) ? (raw.country as Movie["country"]) : [];
-  const episodes = normalizeEpisodes(raw.episodes ?? data.episodes ?? payload.episodes);
+  const slug = String(raw.slug ?? "");
+  const sourceLabel = sourceId ? MOVIE_SOURCE_LABELS[sourceId] : undefined;
+  const episodes = normalizeEpisodes(
+    raw.episodes ?? data.episodes ?? payload.episodes,
+    sourceId && sourceLabel ? { id: sourceId, label: sourceLabel, movieSlug: slug } : undefined
+  );
   const parsedTmdb = parseExternalScore(raw.tmdb);
   const parsedImdb = parseExternalScore(raw.imdb);
 
   return {
     movie: {
-      slug: String(raw.slug ?? ""),
+      slug,
       name: decodeUnicode(String(raw.name ?? "")),
       origin_name: String(raw.origin_name ?? ""),
       content: normalizeDescription(String((raw.content ?? raw.description) ?? "")),
@@ -276,6 +301,9 @@ function parseOphimDetail(payload: Record<string, unknown>): MovieDetail {
             vote_count: parsedImdb.vote_count,
           }
         : undefined,
+      source: sourceId,
+      sourceLabel,
+      sourceRefs: sourceId && slug ? { [sourceId]: { slug } } : undefined,
     },
     episodes,
   };
@@ -345,17 +373,133 @@ export async function getHomeLatestMovies(): Promise<Movie[]> {
   }));
 }
 
-export async function getMovieDetail(slug: string): Promise<MovieDetail> {
+async function getPhimApiDetail(slug: string): Promise<MovieDetail | null> {
   try {
-    const phimApiPayload = await requestPhimApi<Record<string, unknown>>(`/phim/${slug}`);
-    const phimApiDetail = parseOphimDetail(phimApiPayload);
-    if (phimApiDetail.movie.slug) return phimApiDetail;
+    const payload = await requestPhimApi<Record<string, unknown>>(`/phim/${slug}`);
+    const detail = parseOphimDetail(payload, "phimapi");
+    return detail.movie.slug ? detail : null;
   } catch {
-    // Fall back to OPhim below.
+    return null;
+  }
+}
+
+async function getOphimDetail(slug: string): Promise<MovieDetail | null> {
+  try {
+    const payload = await requestOphim<Record<string, unknown>>(`/v1/api/phim/${slug}`);
+    const detail = parseOphimDetail(payload, "ophim");
+    return detail.movie.slug ? detail : null;
+  } catch {
+    return null;
+  }
+}
+
+function scoreMovieSourceMatch(target: Movie, candidate: Movie): number {
+  let score = 0;
+  const targetTmdbId = target.tmdb?.id ? String(target.tmdb.id) : "";
+  const candidateTmdbId = candidate.tmdb?.id ? String(candidate.tmdb.id) : "";
+  const targetImdbId = target.imdb?.id ? String(target.imdb.id) : "";
+  const candidateImdbId = candidate.imdb?.id ? String(candidate.imdb.id) : "";
+
+  if (targetTmdbId && candidateTmdbId && targetTmdbId === candidateTmdbId) score += 100;
+  if (targetImdbId && candidateImdbId && targetImdbId === candidateImdbId) score += 100;
+
+  const targetOrigin = normalizeText(decodeUnicode(target.origin_name || target.original_name || ""));
+  const candidateOrigin = normalizeText(decodeUnicode(candidate.origin_name || candidate.original_name || ""));
+  const targetName = normalizeText(decodeUnicode(target.name || ""));
+  const candidateName = normalizeText(decodeUnicode(candidate.name || ""));
+
+  if (targetOrigin && candidateOrigin && targetOrigin === candidateOrigin) score += 60;
+  if (targetName && candidateName && targetName === candidateName) score += 45;
+  if (targetOrigin && candidateName && targetOrigin === candidateName) score += 35;
+  if (targetName && candidateOrigin && targetName === candidateOrigin) score += 35;
+
+  if (target.year && candidate.year) {
+    const yearDistance = Math.abs(target.year - candidate.year);
+    if (yearDistance === 0) score += 15;
+    else if (yearDistance <= 1) score += 8;
+    else if (yearDistance > 2) score -= 30;
   }
 
-  const ophimPayload = await requestOphim<Record<string, unknown>>(`/v1/api/phim/${slug}`);
-  return parseOphimDetail(ophimPayload);
+  return score;
+}
+
+async function findPhimApiCounterpart(target: Movie): Promise<MovieDetail | null> {
+  const queries = Array.from(new Set([
+    target.origin_name,
+    target.original_name,
+    target.name,
+  ]
+    .map((value) => decodeUnicode(value || "").trim())
+    .filter((value) => value.length >= 2)));
+
+  for (const query of queries.slice(0, 3)) {
+    try {
+      const encoded = encodeURIComponent(query);
+      const payload = await requestPhimApi<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`);
+      const candidates = parseOphimList(payload, 1).items ?? [];
+      const best = candidates
+        .map((movie) => ({ movie, score: scoreMovieSourceMatch(target, movie) }))
+        .sort((left, right) => right.score - left.score)[0];
+
+      if (best && best.score >= 70) {
+        const detail = await getPhimApiDetail(best.movie.slug);
+        if (detail && scoreMovieSourceMatch(target, detail.movie) >= 70) return detail;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
+async function findOphimCounterpart(target: Movie): Promise<MovieDetail | null> {
+  const queries = Array.from(new Set([
+    target.origin_name,
+    target.original_name,
+    target.name,
+  ]
+    .map((value) => decodeUnicode(value || "").trim())
+    .filter((value) => value.length >= 2)));
+
+  for (const query of queries.slice(0, 3)) {
+    try {
+      const encoded = encodeURIComponent(query);
+      const payload = await requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`);
+      const candidates = parseOphimList(payload, 1).items ?? [];
+      const best = candidates
+        .map((movie) => ({ movie, score: scoreMovieSourceMatch(target, movie) }))
+        .sort((left, right) => right.score - left.score)[0];
+
+      if (best && best.score >= 70) {
+        const detail = await getOphimDetail(best.movie.slug);
+        if (detail && scoreMovieSourceMatch(target, detail.movie) >= 70) return detail;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
+export async function getMovieDetail(slug: string): Promise<MovieDetail> {
+  const [phimApiDetail, ophimDetail] = await Promise.all([
+    getPhimApiDetail(slug),
+    getOphimDetail(slug),
+  ]);
+
+  const primaryDetail = phimApiDetail || ophimDetail;
+  if (!primaryDetail) {
+    const payload = await requestPreferredMovieSource<Record<string, unknown>>(`/phim/${slug}`, `/v1/api/phim/${slug}`);
+    return parseOphimDetail(payload);
+  }
+
+  const counterpart = primaryDetail.movie.source === "phimapi"
+    ? ophimDetail || await findOphimCounterpart(primaryDetail.movie)
+    : phimApiDetail || await findPhimApiCounterpart(primaryDetail.movie);
+
+  return mergeMovieSourceDetails(counterpart ? [primaryDetail, counterpart] : [primaryDetail]);
 }
 
 export async function searchMovies(keyword: string): Promise<Movie[]> {

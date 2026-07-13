@@ -328,4 +328,76 @@ describe("movie search", () => {
     expect(searchResult[0]?.slug).toBe("doi-cai-thao");
     expect(catalogResult.items?.[0]?.slug).toBe("phim-bo-phimapi");
   });
+
+  it("merges PhimAPI and OPhim detail when the same movie has different source slugs and newer episodes", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "phimapi.com" && url.pathname === "/phim/ophim-thien-huong") {
+        return createRejectedResponse(404);
+      }
+      if (url.hostname === "ophim1.com" && url.pathname === "/v1/api/phim/ophim-thien-huong") {
+        return createJsonResponse({
+          data: {
+            item: {
+              slug: "ophim-thien-huong",
+              name: "Thiên Hương",
+              origin_name: "The Eternal Fragrance",
+              year: 2026,
+              tmdb: { id: 1234, type: "tv" },
+              episodes: [{
+                server_name: "Vietsub",
+                server_data: [
+                  { name: "Tập 1", slug: "tap-1", link_m3u8: "https://ophim.example/e1.m3u8" },
+                  { name: "Tập 10", slug: "tap-10", link_m3u8: "https://ophim.example/e10.m3u8" },
+                ],
+              }],
+            },
+          },
+        });
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/v1/api/tim-kiem") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "phimapi-thien-huong",
+          name: "Thiên Hương",
+          origin_name: "The Eternal Fragrance",
+          year: 2026,
+          tmdb: { id: 1234, type: "tv" },
+        }]));
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/phim/phimapi-thien-huong") {
+        return createJsonResponse({
+          status: true,
+          movie: {
+            slug: "phimapi-thien-huong",
+            name: "Thiên Hương",
+            origin_name: "The Eternal Fragrance",
+            year: 2026,
+            tmdb: { id: 1234, type: "tv" },
+          },
+          episodes: [{
+            server_name: "Vietsub",
+            server_data: [
+              { name: "1", slug: "tap-1", link_m3u8: "https://phimapi.example/e1.m3u8" },
+              { name: "12", slug: "tap-12", link_m3u8: "https://phimapi.example/e12.m3u8" },
+            ],
+          }],
+        });
+      }
+      return createRejectedResponse(404);
+    });
+
+    const result = await getMovieDetail("ophim-thien-huong");
+    const [autoServer] = result.episodes;
+
+    expect(result.movie.slug).toBe("ophim-thien-huong");
+    expect(result.movie.sourceRefs?.ophim?.slug).toBe("ophim-thien-huong");
+    expect(result.movie.sourceRefs?.phimapi?.slug).toBe("phimapi-thien-huong");
+    expect(result.episodes.map((server) => server.server_name)).toEqual([
+      "Tự động · Ưu tiên nguồn tốt nhất",
+      "PhimAPI · Vietsub",
+      "OPhim · Vietsub",
+    ]);
+    expect(autoServer?.items?.map((episode) => episode.episodeKey)).toEqual(["tap-1", "tap-10", "tap-12"]);
+    expect(autoServer?.items?.find((episode) => episode.episodeKey === "tap-12")?.source).toBe("phimapi");
+  });
 });
