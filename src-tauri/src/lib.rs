@@ -2244,9 +2244,8 @@ async fn tmdb_native_request(path: String, token: String) -> Result<NativeTmdbRe
 
     let status = response.status();
     let status_text = status.canonical_reason().unwrap_or("Unknown").to_string();
-    let body = response
-        .json::<serde_json::Value>()
-        .await
+    let body_text = response.text().await.unwrap_or_default();
+    let body = serde_json::from_str::<serde_json::Value>(&body_text)
         .unwrap_or_else(|_| serde_json::json!({}));
 
     Ok(NativeTmdbResponse {
