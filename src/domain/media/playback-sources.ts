@@ -47,6 +47,22 @@ export function resolveEpisodeSourcePreference(
   return null;
 }
 
+function normalizeEpisodeKey(name?: string, slug?: string): string {
+  const raw = `${slug || ""} ${name || ""}`.trim();
+  const episodeNumber = raw.match(/\d+/)?.[0];
+  if (episodeNumber) return `tap-${Number(episodeNumber)}`;
+
+  return decodeUnicode(raw)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}
+
 export function normalizeAvailableServers(detail: Pick<MovieDetail, "episodes"> | null | undefined): PlayerServer[] {
   if (!detail) return [];
 
@@ -73,9 +89,12 @@ export function findEpisodeInServer(
   options?: { requirePlayable?: boolean }
 ): EpisodeItem | undefined {
   const requirePlayable = options?.requirePlayable ?? false;
+  const requestedEpisodeKey = normalizeEpisodeKey(episodeName, episodeSlug);
   const matchesEpisode = (episode: EpisodeItem) => {
     if (requirePlayable && !isPlayableEpisode(episode)) return false;
-    if (episodeSlug && episode.slug) return episode.slug === episodeSlug;
+    const currentEpisodeKey = episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug);
+    if (episodeSlug && episode.slug === episodeSlug) return true;
+    if (requestedEpisodeKey && currentEpisodeKey === requestedEpisodeKey) return true;
     return episode.name === episodeName;
   };
 

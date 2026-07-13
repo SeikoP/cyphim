@@ -77,6 +77,34 @@ describe("media playback source normalization", () => {
     expect(picked?.slug).toBe("tap-1");
   });
 
+  it("matches episodes by normalized episode key when source slugs use different formats", () => {
+    const servers = normalizeAvailableServers({
+      episodes: [
+        {
+          server_name: "PhimAPI · Vietsub",
+          items: [
+            { name: "1", slug: "tap-1", episodeKey: "tap-1", link_m3u8: "https://phimapi.example/e1.m3u8" },
+          ],
+        },
+        {
+          server_name: "OPhim · Vietsub",
+          items: [
+            { name: "Tập 01", slug: "tap-01", episodeKey: "tap-1", link_m3u8: "https://ophim.example/e1.m3u8" },
+          ],
+        },
+      ],
+    });
+
+    const { selectedEpisode } = resolveServerSelection(servers, {
+      preferredServerName: "OPhim · Vietsub",
+      episodeName: "1",
+      episodeSlug: "tap-1",
+      requirePlayable: true,
+    });
+
+    expect(selectedEpisode?.link_m3u8).toBe("https://ophim.example/e1.m3u8");
+  });
+
   it("treats embed and m3u8 episodes as playable", () => {
     expect(isPlayableEpisode({ name: "Tập 1", link_embed: "https://embed.example" })).toBe(true);
     expect(isPlayableEpisode({ name: "Tập 2", link_m3u8: "https://stream.example/video.m3u8" })).toBe(true);
