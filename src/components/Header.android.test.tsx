@@ -101,9 +101,10 @@ describe("Header android shell", () => {
     expect(screen.getByText("Trang chủ")).toBeTruthy();
     expect(screen.getByText("Khám phá")).toBeTruthy();
     expect(screen.getByText("Tải xuống")).toBeTruthy();
-    expect(screen.getAllByText("Tài khoản").length).toBeGreaterThan(0);
+    expect(screen.getByText("Yêu thích")).toBeTruthy();
     expect(screen.getByText("user")).toBeTruthy();
     expect(screen.getByText("Cloud chính")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Yêu thích/i }).getAttribute("href")).toBe("/danh-sach-xem");
     expect(screen.queryByText("Thư viện")).toBeNull();
     expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();

@@ -29,7 +29,7 @@ import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
 
-const TRENDING_CACHE_PREFIX = "home_trending_v1";
+const TRENDING_CACHE_PREFIX = "home_trending_v2";
 const TRENDING_CACHE_TTL = 30 * 60 * 1000;
 const SEARCH_SHORTCUTS = HOME_QUICK_LINKS.slice(0, 3);
 
@@ -145,7 +145,6 @@ export function HomePage() {
     if (cached) {
       setTrending(cached);
       setIsTrendingLoading(false);
-      return;
     }
 
     try {
@@ -154,7 +153,9 @@ export function HomePage() {
       setTrending(normalized);
       writeTrendingCache(cacheKey, normalized);
     } catch (error) {
-      setTrending([]);
+      if (!cached) {
+        setTrending([]);
+      }
       setTrendingError(error instanceof Error ? error.message : "Không thể tải danh sách phim xu hướng");
     } finally {
       setIsTrendingLoading(false);

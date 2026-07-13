@@ -1042,6 +1042,7 @@ export function getPosterUrl(movie: Movie): string {
 // ─── TMDB Trending ────────────────────────────────────────────────────────────
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
+const TMDB_DEV_PROXY_PREFIX = "/__cyphim_tmdb";
 
 export interface TmdbMovie {
   id: number;
@@ -1058,6 +1059,18 @@ export interface TmdbMovie {
   popularity: number;
   release_date?: string;
   first_air_date?: string;
+}
+
+export class TmdbPartialRankingError extends Error {
+  partialResults: TmdbMovie[];
+  failedMediaTypes: Array<"movie" | "tv">;
+
+  constructor(partialResults: TmdbMovie[], failedMediaTypes: Array<"movie" | "tv">) {
+    super("Dữ liệu bảng xếp hạng chưa đầy đủ.");
+    this.name = "TmdbPartialRankingError";
+    this.partialResults = partialResults;
+    this.failedMediaTypes = failedMediaTypes;
+  }
 }
 
 interface TmdbPersonSearchResult {
@@ -1116,23 +1129,67 @@ async function tmdbRequest<T>(path: string): Promise<T> {
     });
   }
 
-  const response = await fetch(`${TMDB_BASE}${path}`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
+  const requestHeaders = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/json",
+  };
+  const fetchTmdb = async (url: string) => {
+    const response = await fetch(url, {
+      headers: requestHeaders,
+    });
+
+    if (!response.ok) {
+      throw new CyphimRuntimeError({
+        kind: "api",
+        code: "tmdb-http",
+        message: `TMDB API lỗi ${response.status}: ${response.statusText}`,
+        context: { status: response.status, path },
+      });
+    }
+
+    return response.json() as Promise<T>;
+  };
+
+  try {
+    return await fetchTmdb(`${TMDB_BASE}${path}`);
+  } catch (error) {
+    const proxyPath = getTmdbDevProxyPath(path);
+    if (!proxyPath || error instanceof CyphimRuntimeError) {
+      throw error instanceof CyphimRuntimeError ? error : createTmdbNetworkError(path, error);
+    }
+
+    try {
+      return await fetchTmdb(proxyPath);
+    } catch (proxyError) {
+      throw proxyError instanceof CyphimRuntimeError ? proxyError : createTmdbNetworkError(path, proxyError);
+    }
+  }
+}
+
+function createTmdbNetworkError(path: string, error: unknown): CyphimRuntimeError {
+  return new CyphimRuntimeError({
+    kind: "api",
+    code: "tmdb-network",
+    message: "Không kết nối được TMDB. Kiểm tra DNS/mạng hoặc thử làm mới bảng xếp hạng.",
+    recoverable: true,
+    context: {
+      path,
+      reason: error instanceof Error ? error.message : String(error),
     },
   });
+}
 
-  if (!response.ok) {
-    throw new CyphimRuntimeError({
-      kind: "api",
-      code: "tmdb-http",
-      message: `TMDB API lỗi ${response.status}: ${response.statusText}`,
-      context: { status: response.status, path },
-    });
-  }
+function getTmdbDevProxyPath(path: string): string | null {
+  const locationLike = typeof window !== "undefined"
+    ? window.location
+    : typeof globalThis.location !== "undefined"
+      ? globalThis.location
+      : null;
+  const hostname = locationLike?.hostname;
+  const isLocalDevHost = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "tauri.localhost";
+  if (!isLocalDevHost) return null;
 
-  return response.json() as Promise<T>;
+  return `${TMDB_DEV_PROXY_PREFIX}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 export interface TmdbRegion {
@@ -1218,7 +1275,7 @@ export async function getTmdbTrending(
 ): Promise<TmdbMovie[]> {
   // Khi có lọc quốc gia hoặc năm: dùng /discover
   if (region || year) {
-    return getTmdbByDiscover({
+    return await getTmdbByDiscover({
       ...DEFAULT_TMDB_RANKING_FILTERS,
       mediaType,
       timeWindow,
@@ -1240,10 +1297,10 @@ export async function getTmdbRanking(filters: TmdbRankingFilters = {}): Promise<
   };
 
   if (!usesTmdbDiscover(normalized)) {
-    return getTmdbTrending(normalized.mediaType, normalized.timeWindow);
+    return await getTmdbTrending(normalized.mediaType, normalized.timeWindow);
   }
 
-  return getTmdbByDiscover(normalized);
+  return await getTmdbByDiscover(normalized);
 }
 
 /**
@@ -1338,12 +1395,24 @@ async function getTmdbByDiscover(filters: Required<TmdbRankingFilters>): Promise
   const tvShows = tvRes.status === "fulfilled"
     ? (tvRes.value.results ?? []).map((m) => ({ ...m, media_type: "tv" as const }))
     : [];
+  if (moviesRes.status === "rejected" && tvRes.status === "rejected") {
+    throw moviesRes.reason instanceof Error ? moviesRes.reason : tvRes.reason;
+  }
 
-  return sortMergedTmdbRanking([...movies, ...tvShows], sortBy);
+  const merged = sortMergedTmdbRanking([...movies, ...tvShows], sortBy);
+  const failedMediaTypes: Array<"movie" | "tv"> = [];
+  if (moviesRes.status === "rejected") failedMediaTypes.push("movie");
+  if (tvRes.status === "rejected") failedMediaTypes.push("tv");
+  if (failedMediaTypes.length > 0) {
+    throw new TmdbPartialRankingError(merged, failedMediaTypes);
+  }
+
+  return merged;
 }
 
 export function getTmdbPosterUrl(posterPath: string | null, size: "w300" | "w500" | "original" = "w300"): string {
   if (!posterPath) return "";
+  if (posterPath.startsWith("http://") || posterPath.startsWith("https://")) return posterPath;
   return `https://image.tmdb.org/t/p/${size}${posterPath}`;
 }
 

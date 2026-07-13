@@ -63,16 +63,15 @@ class MainActivity : TauriActivity() {
   private val webViewBackCallback = object : OnBackPressedCallback(true) {
     override fun handleOnBackPressed() {
       val webView = appWebView
-      if (webView?.canGoBack() == true) {
-        webView.goBack()
-        return
-      }
-
       if (webView != null) {
         webView.evaluateJavascript(
           "(function(){try{return window.__CP_HANDLE_ANDROID_BACK__ ? (window.__CP_HANDLE_ANDROID_BACK__() ? 'handled' : 'unhandled') : 'unhandled';}catch(_){return 'unhandled';}})();"
         ) { result ->
           if (result?.trim('"') == "handled") {
+            return@evaluateJavascript
+          }
+          if (webView.canGoBack()) {
+            webView.goBack()
             return@evaluateJavascript
           }
           this.isEnabled = false

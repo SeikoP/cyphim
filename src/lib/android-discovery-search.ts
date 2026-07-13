@@ -11,6 +11,7 @@ export interface AndroidDiscoverySearchFilters {
   category: string;
   country: string;
   page: number;
+  ignoreBrowseFilters?: boolean;
 }
 
 export interface AndroidDiscoverySearchResult {
@@ -49,12 +50,14 @@ export function filterAndroidDiscoverySearchResults(
   movies: Movie[],
   filters: AndroidDiscoverySearchFilters
 ): AndroidDiscoverySearchResult {
-  const filtered = movies
-    .filter((movie) => matchesListType(movie, filters.listType))
-    .filter((movie) => !filters.year || String(movie.year || "") === filters.year)
-    .filter((movie) => hasTaxonomySlug(movie.category, filters.category))
-    .filter((movie) => hasTaxonomySlug(movie.country, filters.country))
-    .sort((left, right) => compareMovies(left, right, filters.sortField, filters.sortType));
+  const source = filters.ignoreBrowseFilters
+    ? movies
+    : movies
+        .filter((movie) => matchesListType(movie, filters.listType))
+        .filter((movie) => !filters.year || String(movie.year || "") === filters.year)
+        .filter((movie) => hasTaxonomySlug(movie.category, filters.category))
+        .filter((movie) => hasTaxonomySlug(movie.country, filters.country));
+  const filtered = source.sort((left, right) => compareMovies(left, right, filters.sortField, filters.sortType));
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ANDROID_DISCOVERY_SEARCH_PAGE_SIZE));
   const page = Math.max(1, Math.min(filters.page, totalPages));

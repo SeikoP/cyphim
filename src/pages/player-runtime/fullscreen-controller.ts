@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject, RefObject } from "react";
 import { mediaRuntime } from "../../runtime";
 import { tryEnterPlayerFullscreen, type FullscreenVideoLike } from "../player-playback";
@@ -53,6 +53,7 @@ export function useFullscreenController({
   const pendingFullscreenReentryRef = useRef(false);
   const fullscreenReentryAttemptRef = useRef(0);
   const fullscreenReentryClearTimerRef = useRef<number | null>(null);
+  const [fullscreenReentryRequestId, setFullscreenReentryRequestId] = useState(0);
 
   const clearPendingFullscreenReentry = useCallback(() => {
     pendingFullscreenReentryRef.current = false;
@@ -264,6 +265,7 @@ export function useFullscreenController({
   const scheduleFullscreenReentry = useCallback(() => {
     pendingFullscreenReentryRef.current = true;
     fullscreenReentryAttemptRef.current = 0;
+    setFullscreenReentryRequestId((current) => current + 1);
     if (fullscreenReentryClearTimerRef.current !== null) {
       window.clearTimeout(fullscreenReentryClearTimerRef.current);
     }
@@ -368,6 +370,7 @@ export function useFullscreenController({
     };
   }, [
     getFullscreenAspectMode,
+    fullscreenReentryRequestId,
     isAndroidCompact,
     clearPendingFullscreenReentry,
     lockOrientation,

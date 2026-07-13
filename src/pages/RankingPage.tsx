@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
-import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   getTmdbPosterUrl,
   getTmdbRanking,
   getTmdbTitle,
+  TmdbPartialRankingError,
   TMDB_GENRES,
   TMDB_REGIONS,
   TMDB_YEARS,
@@ -59,7 +60,7 @@ const DEFAULT_TIME_WINDOW: TmdbTimeWindow = "week";
 const DEFAULT_SORT_BY: TmdbRankingSort = "popularity.desc";
 const DEFAULT_RATING: TmdbRatingThreshold = 0;
 const DEFAULT_VOTE_COUNT: TmdbVoteCountThreshold = 0;
-const CACHE_PREFIX = "tmdb_ranking_v4_";
+const CACHE_PREFIX = "tmdb_ranking_v5_";
 const CACHE_TTL = 30 * 60 * 1000;
 
 function cacheKey(filters: {
@@ -115,8 +116,11 @@ export function RankingPage() {
   const [moviesByType, setMoviesByType] = useState<Record<TmdbMediaType, TmdbMovie[]>>({ all: [], movie: [], tv: [] });
   const [loadingTypes, setLoadingTypes] = useState<Set<TmdbMediaType>>(new Set<TmdbMediaType>(["all", "movie", "tv"]));
   const [error, setError] = useState<string | null>(null);
+  const [partialWarning, setPartialWarning] = useState<string | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [translatedOverviews, setTranslatedOverviews] = useState<Record<number, string>>({});
   const navigate = useNavigate();
+  const location = useLocation();
   const { session, patchSession } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: "ranking",
     rankingMediaType: "all",
@@ -147,7 +151,12 @@ export function RankingPage() {
     voteCount
   );
 
-  useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, "/xep-hang"));
+  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+    navigateBackWithFallback(navigate, "/xep-hang", {
+      currentHref: getLocationHref(location),
+      returnUnhandledWhenFallbackMatchesCurrent: true,
+    })
+  );
 
   const patchRankingFilter = (patch: Partial<{
     mediaType: TmdbMediaType;
@@ -196,16 +205,22 @@ export function RankingPage() {
     });
   };
 
+  const refreshRanking = () => {
+    setTranslatedOverviews({});
+    setRefreshNonce((value) => value + 1);
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoadingTypes(new Set<TmdbMediaType>(["all", "movie", "tv"]));
     setMoviesByType({ all: [], movie: [], tv: [] });
     setError(null);
+    setPartialWarning(null);
 
     async function loadTab(mediaType: TmdbMediaType) {
       const filters = { mediaType, timeWindow, region, year, sortBy, genreId, rating, voteCount };
       const key = cacheKey(filters);
-      const cached = loadCache(key);
+      const cached = refreshNonce === 0 ? loadCache(key) : null;
       if (cached) {
         if (!cancelled) {
           setMoviesByType((prev) => ({ ...prev, [mediaType]: cached }));
@@ -221,7 +236,14 @@ export function RankingPage() {
           setMoviesByType((prev) => ({ ...prev, [mediaType]: items }));
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Không tải được dữ liệu");
+        if (!cancelled) {
+          if (err instanceof TmdbPartialRankingError) {
+            setPartialWarning(err.message);
+            setMoviesByType((prev) => ({ ...prev, [mediaType]: err.partialResults }));
+          } else {
+            setError(err instanceof Error ? err.message : "Không tải được dữ liệu");
+          }
+        }
       } finally {
         if (!cancelled) setLoadingTypes((prev) => { const next = new Set(prev); next.delete(mediaType); return next; });
       }
@@ -231,7 +253,7 @@ export function RankingPage() {
     types.forEach((t) => loadTab(t));
 
     return () => { cancelled = true; };
-  }, [genreId, rating, region, sortBy, timeWindow, voteCount, year]);
+  }, [genreId, rating, refreshNonce, region, sortBy, timeWindow, voteCount, year]);
 
   function handleSearch(movie: TmdbMovie) {
     navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`);
@@ -463,7 +485,21 @@ export function RankingPage() {
       </div>
 
       {error && (
-        <p className="cp-error mb-6 cp-reveal" style={{ animationDelay: "70ms" }}>{error}</p>
+        <div className="cp-reveal mb-6 flex flex-wrap items-center gap-3" style={{ animationDelay: "70ms" }}>
+          <p className="cp-error">{error}</p>
+          <button type="button" onClick={refreshRanking} className="cp-btn cp-btn-ghost text-xs">
+            Làm mới bảng xếp hạng
+          </button>
+        </div>
+      )}
+
+      {!error && partialWarning && (
+        <div className="cp-reveal mb-6 flex flex-wrap items-center gap-3" style={{ animationDelay: "70ms" }}>
+          <p className="cp-error">{partialWarning}</p>
+          <button type="button" onClick={refreshRanking} className="cp-btn cp-btn-ghost text-xs">
+            Làm mới bảng xếp hạng
+          </button>
+        </div>
       )}
 
       {isLoading ? (

@@ -10,6 +10,18 @@ const state = vi.hoisted(() => ({
 }));
 
 const getTmdbRankingSpy = vi.hoisted(() => vi.fn());
+const TmdbPartialRankingErrorMock = vi.hoisted(() =>
+  class TmdbPartialRankingError extends Error {
+    partialResults: unknown[];
+    failedMediaTypes: string[];
+
+    constructor(partialResults: unknown[], failedMediaTypes: string[]) {
+      super("Dữ liệu bảng xếp hạng chưa đầy đủ.");
+      this.partialResults = partialResults;
+      this.failedMediaTypes = failedMediaTypes;
+    }
+  }
+);
 
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
@@ -23,6 +35,7 @@ vi.mock("../services/api", () => ({
   getTmdbPosterUrl: (path: string) => `https://image.tmdb.org/t/p/w300${path}`,
   getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
   getTmdbRanking: (...args: unknown[]) => getTmdbRankingSpy(...args),
+  TmdbPartialRankingError: TmdbPartialRankingErrorMock,
   TMDB_GENRES: [
     { id: "", label: "Tất cả" },
     { id: "action", label: "Hành động", movieId: 28, tvId: 10759 },
@@ -117,6 +130,93 @@ describe("RankingPage android compact", () => {
         voteCount: 500,
       }));
     });
+  });
+
+  it("lets native Android handle back on the ranking root when there is no in-app history", async () => {
+    render(
+      <MemoryRouter initialEntries={["/xep-hang"]}>
+        <Routes>
+          <Route path="/xep-hang" element={<RankingPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Trending One")).toBeTruthy();
+    });
+
+    expect(window.__CP_HANDLE_ANDROID_BACK__?.()).toBe(false);
+  });
+
+  it("lets Android users refresh the ranking after a transient fetch failure", async () => {
+    getTmdbRankingSpy
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValue([
+        { id: 3, title: "Recovered Trending", media_type: "movie", poster_path: "/three.jpg", vote_average: 8.4, vote_count: 900, popularity: 110, release_date: "2026-02-01", overview: "Recovered overview" },
+      ]);
+
+    render(
+      <MemoryRouter initialEntries={["/xep-hang"]}>
+        <Routes>
+          <Route path="/xep-hang" element={<RankingPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Failed to fetch")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Làm mới bảng xếp hạng" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Recovered Trending")).toBeTruthy();
+    });
+  });
+
+  it("shows partial all-ranking data with a warning and does not cache it as complete", async () => {
+    getTmdbRankingSpy
+      .mockRejectedValueOnce(new TmdbPartialRankingErrorMock([
+        { id: 4, title: "Partial Movie", media_type: "movie", poster_path: "/partial.jpg", vote_average: 7.9, vote_count: 300, popularity: 75, release_date: "2026-03-01", overview: "Partial overview" },
+      ], ["tv"]))
+      .mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={["/xep-hang"]}>
+        <Routes>
+          <Route path="/xep-hang" element={<RankingPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Partial Movie")).toBeTruthy();
+    });
+    expect(screen.getByText(/chưa đầy đủ/i)).toBeTruthy();
+    expect(localStorage.getItem("tmdb_ranking_v5_all_week_global_all-years_popularity.desc_all-genres_all-ratings_all-votes")).toBeNull();
+  });
+
+  it("ignores stale ranking cache from the removed primary-source fallback", async () => {
+    localStorage.setItem("tmdb_ranking_v4_all_week_global_all-years_popularity.desc_all-genres_all-ratings_all-votes", JSON.stringify({
+      updatedAt: Date.now(),
+      items: [
+        { id: 99, title: "Stale OPhim Ranking", media_type: "movie", poster_path: "https://img.ophim.live/uploads/movies/stale.jpg", vote_average: 0, vote_count: 0, popularity: 1, overview: "" },
+      ],
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/xep-hang"]}>
+        <Routes>
+          <Route path="/xep-hang" element={<RankingPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(getTmdbRankingSpy).toHaveBeenCalled();
+    });
+    expect(screen.queryByText("Stale OPhim Ranking")).toBeNull();
+    expect(screen.getByText("Trending One")).toBeTruthy();
   });
 
   it("keeps the desktop ranking hero and inline filters", async () => {

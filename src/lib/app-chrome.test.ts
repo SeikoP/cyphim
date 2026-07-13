@@ -39,6 +39,8 @@ describe("app chrome route state", () => {
     expect(getAppChromeRouteState("/tu-khoa/one-piece").activeAndroidNav).toBe("discover");
     expect(getAppChromeRouteState("/xep-hang").activeAndroidNav).toBe("discover");
     expect(getAppChromeRouteState("/tai-xuong").activeAndroidNav).toBe("downloads");
-    expect(getAppChromeRouteState("/tai-khoan").activeAndroidNav).toBe("account");
+    expect(getAppChromeRouteState("/danh-sach-xem").activeAndroidNav).toBe("favorites");
+    expect(getAppChromeRouteState("/tai-khoan").activeAndroidNav).toBeNull();
+    expect(getAppChromeRouteState("/auth").activeAndroidNav).toBeNull();
   });
 });
