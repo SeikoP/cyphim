@@ -293,7 +293,7 @@ describe("movie search", () => {
     expect(episode?.link_m3u8).toBe("https://cdn.example/index.m3u8");
   });
 
-  it("uses PhimAPI search and catalog endpoints when OPhim is unavailable", async () => {
+  it("uses PhimAPI search and catalog fallback when OPhim is unavailable", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
       if (url.hostname === "ophim1.com") return createRejectedResponse();
@@ -327,6 +327,39 @@ describe("movie search", () => {
 
     expect(searchResult[0]?.slug).toBe("doi-cai-thao");
     expect(catalogResult.items?.[0]?.slug).toBe("phim-bo-phimapi");
+  });
+
+  it("prefers OPhim catalog results so OPhim handles catalog images", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.hostname === "ophim1.com" && url.pathname === "/v1/api/danh-sach/phim-bo") {
+        return createJsonResponse(createOphimPayload([{
+          slug: "chu-tich-tap-su",
+          name: "Chủ Tịch Tập Sự",
+          origin_name: "Intern Chairman",
+          thumb_url: "chu-tich-tap-su-thumb.jpg",
+          poster_url: "chu-tich-tap-su-poster.jpg",
+          year: 2026,
+        }]));
+      }
+      if (url.hostname === "phimapi.com" && url.pathname === "/v1/api/danh-sach/phim-bo") {
+        return createJsonResponse(createPhimApiListPayload([{
+          slug: "doi-cai-thao",
+          name: "Đời Cải Thảo",
+          origin_name: "Cabbage Your Life",
+          thumb_url: "upload/vod/20260401-1/3da5e28a5385bce1bb889122860fad8d.jpg",
+          poster_url: "upload/vod/20260401-1/2ce035e2b1c5494938e002300f9b939f.jpg",
+          year: 2026,
+        }]));
+      }
+      return createRejectedResponse(404);
+    });
+
+    const result = await getCatalogMovies("phim-bo", 1, { country: "han-quoc" });
+
+    expect(result.items?.[0]?.slug).toBe("chu-tich-tap-su");
+    expect(result.items?.[0]?.poster_url).toBe("https://img.ophim.live/uploads/movies/chu-tich-tap-su-poster.jpg");
+    expect(fetchSpy).not.toHaveBeenCalledWith(expect.stringContaining("phimapi.com/v1/api/danh-sach/phim-bo"), expect.anything());
   });
 
   it("merges PhimAPI and OPhim detail when the same movie has different source slugs and newer episodes", async () => {
