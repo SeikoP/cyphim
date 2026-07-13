@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.ActivityInfo
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -62,22 +63,7 @@ class MainActivity : TauriActivity() {
   }
   private val webViewBackCallback = object : OnBackPressedCallback(true) {
     override fun handleOnBackPressed() {
-      val webView = appWebView
-      if (webView != null) {
-        webView.evaluateJavascript(
-          "(function(){try{return window.__CP_HANDLE_ANDROID_BACK__ ? (window.__CP_HANDLE_ANDROID_BACK__() ? 'handled' : 'unhandled') : 'unhandled';}catch(_){return 'unhandled';}})();"
-        ) { result ->
-          if (result?.trim('"') == "handled") {
-            return@evaluateJavascript
-          }
-          if (webView.canGoBack()) {
-            webView.goBack()
-            return@evaluateJavascript
-          }
-          this.isEnabled = false
-          onBackPressedDispatcher.onBackPressed()
-          this.isEnabled = true
-        }
+      if (dispatchBackToWebView()) {
         return
       }
 
@@ -92,6 +78,13 @@ class MainActivity : TauriActivity() {
     onBackPressedDispatcher.addCallback(this, webViewBackCallback)
     observeSystemBars()
     window.decorView.post { applyPlayerImmersiveMode() }
+  }
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+    if (keyCode == KeyEvent.KEYCODE_BACK && dispatchBackToWebView()) {
+      return true
+    }
+    return super.onKeyUp(keyCode, event)
   }
 
   override fun onResume() {
@@ -133,6 +126,25 @@ class MainActivity : TauriActivity() {
 
   private fun applyPlayerImmersiveMode() {
     applyPlayerImmersiveSystemBars(this, shouldHideSystemBars())
+  }
+
+  private fun dispatchBackToWebView(): Boolean {
+    val webView = appWebView ?: return false
+    webView.evaluateJavascript(
+      "(function(){try{return window.__CP_HANDLE_ANDROID_BACK__ ? (window.__CP_HANDLE_ANDROID_BACK__() ? 'handled' : 'unhandled') : 'unhandled';}catch(_){return 'unhandled';}})();"
+    ) { result ->
+      if (result?.trim('"') == "handled") {
+        return@evaluateJavascript
+      }
+      if (webView.canGoBack()) {
+        webView.goBack()
+        return@evaluateJavascript
+      }
+      webViewBackCallback.isEnabled = false
+      onBackPressedDispatcher.onBackPressed()
+      webViewBackCallback.isEnabled = true
+    }
+    return true
   }
 
   private fun shouldHideSystemBars(): Boolean {

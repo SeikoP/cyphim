@@ -6,6 +6,7 @@ import type { Movie, MovieDetail, MovieSourceId, PaginatedResponse } from "../ty
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "./fuzzySearch";
 import { mergeMovieSourceDetails, normalizeEpisodeKey } from "./movie-source-merge";
 import { decodeUnicode, normalizeDescription } from "./text";
+import { requestTmdb as tmdbRequest } from "./tmdb-client";
 
 export { decodeUnicode } from "./text";
 
@@ -1041,9 +1042,6 @@ export function getPosterUrl(movie: Movie): string {
 
 // ─── TMDB Trending ────────────────────────────────────────────────────────────
 
-const TMDB_BASE = "https://api.themoviedb.org/3";
-const TMDB_DEV_PROXY_PREFIX = "/__cyphim_tmdb";
-
 export interface TmdbMovie {
   id: number;
   title?: string;
@@ -1115,81 +1113,6 @@ export interface TmdbRankingFilters {
   genreId?: string;
   rating?: TmdbRatingThreshold;
   voteCount?: TmdbVoteCountThreshold;
-}
-
-async function tmdbRequest<T>(path: string): Promise<T> {
-  const token = import.meta.env.VITE_TMDB_TOKEN as string | undefined;
-  if (!token) {
-    throw new CyphimRuntimeError({
-      kind: "config",
-      code: "tmdb-token-missing",
-      message: "Thiếu VITE_TMDB_TOKEN trong .env",
-      recoverable: true,
-      context: { service: "tmdb" },
-    });
-  }
-
-  const requestHeaders = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/json",
-  };
-  const fetchTmdb = async (url: string) => {
-    const response = await fetch(url, {
-      headers: requestHeaders,
-    });
-
-    if (!response.ok) {
-      throw new CyphimRuntimeError({
-        kind: "api",
-        code: "tmdb-http",
-        message: `TMDB API lỗi ${response.status}: ${response.statusText}`,
-        context: { status: response.status, path },
-      });
-    }
-
-    return response.json() as Promise<T>;
-  };
-
-  try {
-    return await fetchTmdb(`${TMDB_BASE}${path}`);
-  } catch (error) {
-    const proxyPath = getTmdbDevProxyPath(path);
-    if (!proxyPath || error instanceof CyphimRuntimeError) {
-      throw error instanceof CyphimRuntimeError ? error : createTmdbNetworkError(path, error);
-    }
-
-    try {
-      return await fetchTmdb(proxyPath);
-    } catch (proxyError) {
-      throw proxyError instanceof CyphimRuntimeError ? proxyError : createTmdbNetworkError(path, proxyError);
-    }
-  }
-}
-
-function createTmdbNetworkError(path: string, error: unknown): CyphimRuntimeError {
-  return new CyphimRuntimeError({
-    kind: "api",
-    code: "tmdb-network",
-    message: "Không kết nối được TMDB. Kiểm tra DNS/mạng hoặc thử làm mới bảng xếp hạng.",
-    recoverable: true,
-    context: {
-      path,
-      reason: error instanceof Error ? error.message : String(error),
-    },
-  });
-}
-
-function getTmdbDevProxyPath(path: string): string | null {
-  const locationLike = typeof window !== "undefined"
-    ? window.location
-    : typeof globalThis.location !== "undefined"
-      ? globalThis.location
-      : null;
-  const hostname = locationLike?.hostname;
-  const isLocalDevHost = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "tauri.localhost";
-  if (!isLocalDevHost) return null;
-
-  return `${TMDB_DEV_PROXY_PREFIX}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 export interface TmdbRegion {
