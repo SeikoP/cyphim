@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
@@ -76,6 +76,27 @@ function getAndroidMovieTypeLabel(movie: Movie): string {
   return "Phim bộ";
 }
 
+function getMoviePosterCandidates(movie: Movie): string[] {
+  return Array.from(new Set(
+    [movie.poster_url, movie.thumb_url, getPosterUrl(movie)]
+      .map((url) => String(url || "").trim())
+      .filter(Boolean)
+  ));
+}
+
+function handleMoviePosterError(event: SyntheticEvent<HTMLImageElement>, candidates: string[]) {
+  const image = event.currentTarget;
+  const currentIndex = Number(image.dataset.posterIndex || "0");
+  const nextIndex = currentIndex + 1;
+  const nextUrl = candidates[nextIndex];
+  if (nextUrl) {
+    image.dataset.posterIndex = String(nextIndex);
+    image.src = nextUrl;
+    return;
+  }
+  image.style.visibility = "hidden";
+}
+
 interface CatalogPageProps {
   androidDiscoveryPreset?: {
     title?: string;
@@ -92,11 +113,24 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
   const badge = episode || year || getAndroidMovieTypeLabel(movie);
+  const posterCandidates = getMoviePosterCandidates(movie);
+  const poster = posterCandidates[0] || "";
 
   return (
     <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-poster-card group">
       <div className="cp-android-discovery-poster-card__media">
-        <img src={getPosterUrl(movie)} alt={title} loading="lazy" decoding="async" />
+        {poster ? (
+          <img
+            src={poster}
+            alt={title}
+            loading="lazy"
+            decoding="async"
+            data-poster-index="0"
+            onError={(event) => handleMoviePosterError(event, posterCandidates)}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center px-2 text-center text-[10px] text-slate-500">Không có ảnh</div>
+        )}
         <div className="cp-android-discovery-poster-card__shade" />
         {badge && <span className="cp-android-discovery-poster-card__badge">{badge}</span>}
         <h3>{title}</h3>
@@ -643,12 +677,22 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-3 transition hover:border-white/20"
                   >
                     <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl">
-                      <img
-                        src={getPosterUrl(spotlightMovie)}
-                        alt={spotlightTitle}
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
+                      {(() => {
+                        const posterCandidates = getMoviePosterCandidates(spotlightMovie);
+                        const poster = posterCandidates[0] || "";
+                        return poster ? (
+                          <img
+                            src={poster}
+                            alt={spotlightTitle}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                            data-poster-index="0"
+                            onError={(event) => handleMoviePosterError(event, posterCandidates)}
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center bg-white/[0.04] text-[10px] text-slate-500">Không có ảnh</div>
+                        );
+                      })()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <span className="cp-home-favorite-badge">Spotlight</span>
@@ -662,13 +706,23 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   </Link>
                 ) : (
                   <article className="cp-home-favorite-hero cp-catalog-favorite-hero group">
-                    <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getPosterUrl(spotlightMovie)})` }} aria-hidden="true" />
+                    <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getMoviePosterCandidates(spotlightMovie)[0] || ""})` }} aria-hidden="true" />
                     <div className="cp-home-favorite-hero__poster">
-                      <img
-                        src={getPosterUrl(spotlightMovie)}
-                        alt={spotlightTitle}
-                        loading="lazy"
-                      />
+                      {(() => {
+                        const posterCandidates = getMoviePosterCandidates(spotlightMovie);
+                        const poster = posterCandidates[0] || "";
+                        return poster ? (
+                          <img
+                            src={poster}
+                            alt={spotlightTitle}
+                            loading="lazy"
+                            data-poster-index="0"
+                            onError={(event) => handleMoviePosterError(event, posterCandidates)}
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center bg-white/[0.04] text-xs text-slate-500">Không có ảnh</div>
+                        );
+                      })()}
                     </div>
                     <div className="cp-home-favorite-hero__body cp-catalog-favorite-hero__body">
                       <span className="cp-home-favorite-badge">Spotlight của lượt duyệt</span>
@@ -1065,6 +1119,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     const title = decodeUnicode(movie.name || movie.origin_name || movie.slug);
                     const origin = decodeUnicode(movie.origin_name || movie.original_name || "");
                     const episode = movie.current_episode || movie.episode_current || "";
+                    const posterCandidates = getMoviePosterCandidates(movie);
+                    const poster = posterCandidates[0] || "";
 
                     return (
                       <Link
@@ -1073,13 +1129,19 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                         className="cp-catalog-film group"
                       >
                         <div className="cp-catalog-film__poster-wrap">
-                          <img
-                            src={getPosterUrl(movie)}
-                            alt={title}
-                            className="cp-catalog-film__poster"
-                            loading="lazy"
-                            decoding="async"
-                          />
+                          {poster ? (
+                            <img
+                              src={poster}
+                              alt={title}
+                              className="cp-catalog-film__poster"
+                              loading="lazy"
+                              decoding="async"
+                              data-poster-index="0"
+                              onError={(event) => handleMoviePosterError(event, posterCandidates)}
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center bg-white/[0.04] text-xs text-slate-500">Không có ảnh</div>
+                          )}
                           <div className="cp-catalog-film__shade" />
                           <div className="cp-catalog-film__badges">
                             {episode && <span className="cp-chip">{formatEpisodeLabel(episode)}</span>}
