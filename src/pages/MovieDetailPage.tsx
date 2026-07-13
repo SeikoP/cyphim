@@ -538,6 +538,7 @@ export function MovieDetailPage() {
       embedUrl: episode.link_embed || "",
       m3u8Url: episode.link_m3u8 || "",
       movieSlug: movie.slug,
+      canonicalMovieKey: movie.canonicalMovieKey || "",
       episodeName: episode.name,
       episodeSlug: episode.slug || "",
       movieName: movie.name || movie.origin_name || movie.original_name || slug,

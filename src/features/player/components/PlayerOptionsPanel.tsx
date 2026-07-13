@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { normalizeEpisodeKey } from "../../../lib/episode-identity";
 import { formatEpisodeLabel } from "../../../services/text";
 import {
   hasDirectPlaybackSource,
@@ -79,10 +80,21 @@ export function PlayerOptionsPanel({
   onOpenDownloadedEpisode,
   onDownloadCurrentEpisode,
 }: PlayerOptionsPanelProps) {
+  const currentRouteEpisodeKey = useMemo(
+    () => normalizeEpisodeKey(episodeName, episodeSlug),
+    [episodeName, episodeSlug]
+  );
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;
-    return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
-  }, [currentServer, episodeName, episodeSlug]);
+    return currentServer.items.findIndex((ep) => {
+      const episodeKey = ep.episodeKey || normalizeEpisodeKey(ep.name, ep.slug);
+      return (
+        (ep.slug && ep.slug === episodeSlug) ||
+        (currentRouteEpisodeKey && episodeKey === currentRouteEpisodeKey) ||
+        ep.name === episodeName
+      );
+    });
+  }, [currentRouteEpisodeKey, currentServer, episodeName, episodeSlug]);
   const [episodePageIndex, setEpisodePageIndex] = useState(() => getEpisodePageIndex(currentEpisodeIndex));
   const totalEpisodes = currentServer?.items.length ?? 0;
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(() => (
@@ -108,6 +120,7 @@ export function PlayerOptionsPanel({
     return options;
   }, [currentEpisode]);
   const selectedSourcePreference: PlaybackSourcePreference = playerKind === "embed" ? "embed" : "direct";
+  const currentProviderLabel = currentEpisode?.sourceLabel || currentServer?.name.split("·")[0]?.trim() || "";
   const visibleEpisodeStart = shouldUseAndroidWindowing
     ? clampEpisodeWindowStart(totalEpisodes, ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeWindowStart)
     : shouldPageEpisodes
@@ -231,6 +244,7 @@ export function PlayerOptionsPanel({
             <div className="min-w-0">
               <p className="cp-player-options-eyebrow">Chọn tập / Server / Chất lượng</p>
               {currentServer && <p className="cp-player-options-summary">{currentServer.name} · {currentServer.items.length} tập</p>}
+              {currentProviderLabel && <p className="cp-player-options-summary">Đang phát từ {currentProviderLabel}</p>}
             </div>
             <div className="cp-player-options-controls">
               <label className="cp-player-options-field">
@@ -346,7 +360,12 @@ export function PlayerOptionsPanel({
               <div className={compact ? "cp-episode-grid cp-episode-grid-compact" : "cp-episode-grid cp-player-options-episode-grid"}>
                 {visibleEpisodeItems.map((ep, index) => {
                   const absoluteIndex = visibleEpisodeStart + index;
-                  const active = (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName;
+                  const epKey = ep.episodeKey || normalizeEpisodeKey(ep.name, ep.slug);
+                  const active = (
+                    (ep.slug && ep.slug === episodeSlug) ||
+                    (currentRouteEpisodeKey && epKey === currentRouteEpisodeKey) ||
+                    ep.name === episodeName
+                  );
                   const canPlay = ep.link_embed || ep.link_m3u8;
                   const label = formatEpisodeLabel(ep.name || `Tập ${absoluteIndex + 1}`);
                   return canPlay ? (

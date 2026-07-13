@@ -44,6 +44,9 @@ export function createResumePlayerSearchParams(
     resumeAt: String(isCompleted ? 0 : resumeTime),
   });
 
+  if (item.canonicalMovieKey) {
+    params.set("canonicalMovieKey", item.canonicalMovieKey);
+  }
   if (item.thumbUrl) {
     params.set("thumbUrl", item.thumbUrl);
   }
@@ -75,6 +78,7 @@ export function createResumePlayerSearchParams(
 
 export interface EpisodePlayerRouteInput {
   movieSlug: string;
+  canonicalMovieKey?: string;
   movieName: string;
   posterUrl: string;
   thumbUrl?: string;
@@ -102,6 +106,9 @@ export function createEpisodePlayerSearchParams(input: EpisodePlayerRouteInput):
 
   if (input.thumbUrl) {
     params.set("thumbUrl", input.thumbUrl);
+  }
+  if (input.canonicalMovieKey) {
+    params.set("canonicalMovieKey", input.canonicalMovieKey);
   }
   if (input.originName) {
     params.set("originName", input.originName);

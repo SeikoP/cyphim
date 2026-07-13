@@ -1,4 +1,5 @@
 import { decodeUnicode } from "../../services/text";
+import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import type { EpisodeItem, MovieDetail } from "../../types/movie";
 
 export interface PlayerServer {
@@ -45,22 +46,6 @@ export function resolveEpisodeSourcePreference(
   }
 
   return null;
-}
-
-function normalizeEpisodeKey(name?: string, slug?: string): string {
-  const raw = `${slug || ""} ${name || ""}`.trim();
-  const episodeNumber = raw.match(/\d+/)?.[0];
-  if (episodeNumber) return `tap-${Number(episodeNumber)}`;
-
-  return decodeUnicode(raw)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .replace(/[^a-z0-9\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
 }
 
 export function normalizeAvailableServers(detail: Pick<MovieDetail, "episodes"> | null | undefined): PlayerServer[] {

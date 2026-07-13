@@ -29,6 +29,7 @@ function createRouteState(overrides: Partial<PlaybackRouteState> = {}): Playback
     sourcePreference: "direct",
     resumeAt: 180,
     movieSlug: "phim-a",
+    canonicalMovieKey: "",
     movieName: "Phim A",
     posterUrl: "",
     thumbUrl: "",
@@ -114,6 +115,78 @@ describe("playback recovery controller", () => {
       alternativeEpisode,
       "VIP 2",
       undefined,
+      { resumeAt: 245, forceResume: true }
+    );
+  });
+
+  it("falls back to a same-episode source when source slugs differ by provider", () => {
+    const sourceSpecificEpisode = {
+      name: "1",
+      slug: "tap-01",
+      episodeKey: "tap-1",
+      link_m3u8: "https://stream.example/provider-b-e1.m3u8",
+      link_embed: "https://embed.example/provider-b-e1",
+    };
+    const availableServers: PlayerServer[] = [
+      {
+        name: "PhimAPI · Vietsub",
+        items: [{ ...currentEpisode, name: "Tập 1", slug: "tap-1", episodeKey: "tap-1" }],
+      },
+      { name: "OPhim · Vietsub", items: [sourceSpecificEpisode] },
+    ];
+    const jumpToEpisode = vi.fn();
+    const setSessionState = vi.fn();
+
+    const { result } = renderHook(() => usePlaybackRecoveryController({
+      recoveryKey: "phim-a::tap-1::PhimAPI · Vietsub",
+      routeState: createRouteState({
+        episodeName: "Tập 1",
+        episodeSlug: "tap-1",
+        serverName: "PhimAPI · Vietsub",
+      }),
+      state: createRuntimeState(availableServers, { resolvedServerName: "PhimAPI · Vietsub" }),
+      switchedServerKeysRef: { current: new Set<string>() },
+      setSessionState,
+      jumpToEpisode,
+    }));
+
+    expect(result.current.switchToAlternativeHls("Nguồn M3U8 lỗi")).toBe(true);
+    expect(jumpToEpisode).toHaveBeenCalledWith(
+      sourceSpecificEpisode,
+      "OPhim · Vietsub",
+      undefined,
+      { resumeAt: 245, forceResume: true }
+    );
+  });
+
+  it("falls back to an embed-only source for the same episode when no alternate M3U8 exists", () => {
+    const embedOnlyEpisode = {
+      name: "Tập 4",
+      slug: "tap-4",
+      episodeKey: "tap-4",
+      link_embed: "https://embed.example/provider-b-e4",
+    };
+    const availableServers: PlayerServer[] = [
+      { name: "PhimAPI · Vietsub", items: [currentEpisode] },
+      { name: "OPhim · Vietsub", items: [embedOnlyEpisode] },
+    ];
+    const jumpToEpisode = vi.fn();
+    const setSessionState = vi.fn();
+
+    const { result } = renderHook(() => usePlaybackRecoveryController({
+      recoveryKey: "phim-a::tap-4::PhimAPI · Vietsub",
+      routeState: createRouteState({ serverName: "PhimAPI · Vietsub" }),
+      state: createRuntimeState(availableServers, { resolvedServerName: "PhimAPI · Vietsub" }),
+      switchedServerKeysRef: { current: new Set<string>() },
+      setSessionState,
+      jumpToEpisode,
+    }));
+
+    expect(result.current.switchToAlternativeHls("Nguồn M3U8 lỗi")).toBe(true);
+    expect(jumpToEpisode).toHaveBeenCalledWith(
+      embedOnlyEpisode,
+      "OPhim · Vietsub",
+      "embed",
       { resumeAt: 245, forceResume: true }
     );
   });

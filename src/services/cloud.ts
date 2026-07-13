@@ -120,6 +120,7 @@ type FavoritePendingOp =
 
 interface ActiveWatchProgressSession {
   movieSlug: string;
+  canonicalMovieKey?: string;
   episodeKey: string;
   sessionId: string;
   updatedAt: number;
@@ -222,8 +223,8 @@ export function createWatchProgressSessionId(): string {
   return createStableId("session");
 }
 
-function getWatchHistoryOpKey(item: Pick<ContinueWatchingItem, "movieSlug" | "episodeName" | "episodeSlug" | "episodeKey">): string {
-  return `${item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
+function getWatchHistoryOpKey(item: Pick<ContinueWatchingItem, "movieSlug" | "canonicalMovieKey" | "episodeName" | "episodeSlug" | "episodeKey">): string {
+  return `${item.canonicalMovieKey || item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
 }
 
 function getNextProgressVersion(sessionId: string): number {
@@ -260,6 +261,7 @@ function markActiveWatchProgressSession(item: ContinueWatchingItem): void {
   if (!item.sessionId) return;
   activeWatchProgressSession = {
     movieSlug: item.movieSlug,
+    canonicalMovieKey: item.canonicalMovieKey,
     episodeKey: item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
     sessionId: item.sessionId,
     updatedAt: Date.now(),
@@ -280,13 +282,13 @@ function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): Continu
   }
 
   const activeLocalItem = getContinueWatching().find((item) => (
-    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.canonicalMovieKey || item.movieSlug) === (activeWatchProgressSession?.canonicalMovieKey || activeWatchProgressSession?.movieSlug) &&
     (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey
   ));
   if (!activeLocalItem) return cloudItems;
 
   const activeCloudItems = cloudItems.filter((item) => (
-    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.canonicalMovieKey || item.movieSlug) === (activeWatchProgressSession?.canonicalMovieKey || activeWatchProgressSession?.movieSlug) &&
     (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey
   ));
   const betterCloudItem = activeCloudItems.find((item) => (
@@ -299,7 +301,7 @@ function protectActiveWatchProgress(cloudItems: ContinueWatchingItem[]): Continu
   }
 
   const filteredCloudItems = cloudItems.filter((item) => !(
-    item.movieSlug === activeWatchProgressSession?.movieSlug &&
+    (item.canonicalMovieKey || item.movieSlug) === (activeWatchProgressSession?.canonicalMovieKey || activeWatchProgressSession?.movieSlug) &&
     (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === activeWatchProgressSession?.episodeKey &&
     item.sessionId !== activeWatchProgressSession?.sessionId
   ));
