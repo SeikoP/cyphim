@@ -10,6 +10,11 @@ const apiMock = vi.hoisted(() => ({
   getCatalogMovies: vi.fn(),
   searchMovies: vi.fn(),
 }));
+const cacheMock = vi.hoisted(() => ({
+  values: new Map<string, unknown>(),
+  readRuntimeCache: vi.fn((key: string) => cacheMock.values.get(key) ?? null),
+  writeRuntimeCache: vi.fn((key: string, value: unknown) => cacheMock.values.set(key, value)),
+}));
 const runtimeState = vi.hoisted(() => ({
   uiProfile: "android-compact",
 }));
@@ -48,8 +53,8 @@ vi.mock("../runtime/status/runtime-status", () => ({
 }));
 
 vi.mock("../runtime/cache/runtime-cache", () => ({
-  readRuntimeCache: () => null,
-  writeRuntimeCache: vi.fn(),
+  readRuntimeCache: (key: string) => cacheMock.readRuntimeCache(key),
+  writeRuntimeCache: (key: string, value: unknown) => cacheMock.writeRuntimeCache(key, value),
 }));
 
 vi.mock("../services/api", () => ({
@@ -72,6 +77,9 @@ describe("CatalogPage android flow", () => {
     navigateSpy.mockReset();
     runtimeState.uiProfile = "android-compact";
     window.sessionStorage.clear();
+    cacheMock.values.clear();
+    cacheMock.readRuntimeCache.mockClear();
+    cacheMock.writeRuntimeCache.mockClear();
     apiMock.getCatalogMovies.mockReset();
     apiMock.getCatalogMovies.mockResolvedValue({
       items: [
@@ -88,6 +96,56 @@ describe("CatalogPage android flow", () => {
       pagination: { totalPages: 3 },
     });
     apiMock.searchMovies.mockReset();
+  });
+
+  it("hydrates cached Android posters on the first render without a loading skeleton", () => {
+    cacheMock.values.set(
+      "ophim_discovery_v2_catalog_phim-moi-cap-nhat_1_modified.time_desc_all_all_all_browse",
+      {
+        items: [{ slug: "cached-movie", _id: "cached", name: "Cached Movie", poster_url: "cached.jpg" }],
+        totalPages: 1,
+      }
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByAltText("Cached Movie")).toBeTruthy();
+    expect(document.querySelector(".cp-loading-skeleton")).toBeNull();
+    expect(apiMock.getCatalogMovies).not.toHaveBeenCalled();
+  });
+
+  it("reuses a cached Android keyword search after remounting discovery", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      { slug: "cached-hero", _id: "hero", name: "Cached Hero", poster_url: "hero.jpg" },
+    ]);
+
+    const renderCatalog = () => render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const firstRender = renderCatalog();
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+      target: { value: "Hero" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+    expect(await screen.findByText("Cached Hero")).toBeTruthy();
+    expect(apiMock.searchMovies).toHaveBeenCalledTimes(1);
+
+    firstRender.unmount();
+    renderCatalog();
+
+    expect(screen.getByAltText("Cached Hero")).toBeTruthy();
+    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledTimes(1));
   });
 
   it("keeps the Android discovery surface search-first without visible filter tags", async () => {

@@ -146,6 +146,22 @@ describe("HomePage android compact", () => {
     expect(screen.queryByText("Yêu thích")).toBeNull();
   });
 
+  it("places search above a divider and the personal schedule in the same card", async () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    const search = screen.getByRole("textbox", { name: "Tìm phim" });
+    const divider = screen.getByTestId("android-home-search-schedule-divider");
+    const schedule = await screen.findByText("Lịch chiếu của bạn");
+
+    expect(search.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(divider.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.closest(".cp-detail-section")).toBe(schedule.closest(".cp-detail-section"));
+  });
+
   it("refreshes home trending from TMDB even when cached data is available", async () => {
     cacheMocks.readRuntimeCache.mockReturnValue([
       { id: 99, title: "Cached Ranking", media_type: "tv", poster_path: "/cached.jpg", release_date: "2022-01-01" },
