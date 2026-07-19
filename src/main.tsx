@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./features/android-design-system/android-design-system.css";
 import type { BootstrapSnapshot } from "./runtime/bootstrap/app-bootstrap";
 import { getRequiredEnvSummary, initializeAppBootstrap } from "./runtime/bootstrap/app-bootstrap";
 

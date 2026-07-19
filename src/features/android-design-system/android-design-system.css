@@ -1,0 +1,170 @@
+.cp-app-shell--android.cp-app-shell--android-design {
+  --cp-android-type-caption: 0.625rem;
+  --cp-android-type-chip: 0.6875rem;
+  --cp-android-type-button: 0.75rem;
+  --cp-android-type-body: 0.8125rem;
+  --cp-android-type-section: 0.9375rem;
+  --cp-android-type-page: 1.0625rem;
+  --cp-android-selected-rgb: 34 197 94;
+  --cp-android-control-height: 44px;
+  --cp-android-control-radius: 9999px;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.text-sm) {
+  font-size: var(--cp-android-type-body);
+  line-height: 1.25rem;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.text-xs) {
+  font-size: var(--cp-android-type-chip);
+  line-height: 1rem;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.cp-eyebrow, .cp-stat-label) {
+  overflow: hidden;
+  font-size: var(--cp-android-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.cp-title-page) {
+  font-size: var(--cp-android-type-page);
+  line-height: 1.35;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.cp-title-section) {
+  overflow: hidden;
+  font-size: var(--cp-android-type-section);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(
+    .cp-btn,
+    .cp-nav-pill,
+    .cp-android-pill,
+    .cp-detail-description-toggle,
+    .cp-home-favorite-card__primary,
+    .cp-home-favorite-card__remove
+  ) {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--cp-android-control-height);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--cp-android-control-radius);
+  padding-inline: 0.875rem;
+  font-size: var(--cp-android-type-button);
+  font-weight: 650;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.cp-btn-primary, .cp-android-pill--primary) {
+  border-color: rgb(var(--cp-accent-rgb) / 0.72);
+  background: rgb(var(--cp-accent-rgb));
+  color: #190806;
+  box-shadow: none;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-btn-secondary, .cp-btn-ghost, .cp-nav-pill, .cp-android-pill--secondary, .cp-android-pill--ghost) {
+  border-color: var(--cp-border-strong);
+  background: rgb(255 255 255 / 0.055);
+  color: var(--cp-text);
+  box-shadow: none;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design :where(.cp-btn-danger, .cp-android-pill--danger) {
+  border-color: rgb(248 113 113 / 0.45);
+  background: rgb(127 29 29 / 0.58);
+  color: #fee2e2;
+  box-shadow: none;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(
+    [role="tab"][aria-selected="true"],
+    .cp-chip-active,
+    .cp-android-chip[aria-pressed="true"],
+    .cp-source-single[aria-pressed="true"],
+    .cp-source-switch button[aria-pressed="true"]
+  ) {
+  border-color: rgb(var(--cp-android-selected-rgb) / 0.62);
+  background: rgb(var(--cp-android-selected-rgb) / 0.2);
+  color: #dcfce7;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-source-switch-indicator {
+  background: rgb(var(--cp-android-selected-rgb));
+  box-shadow: none;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-chip, .cp-imdb-badge, .cp-home-favorite-badge, .cp-android-chip, .cp-android-badge) {
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--cp-android-control-radius);
+  font-size: var(--cp-android-type-chip);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(button.cp-chip, a.cp-chip, button.cp-android-chip, a.cp-android-chip) {
+  min-height: var(--cp-android-control-height);
+  padding-inline: 0.75rem;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-input, .cp-select, .cp-android-search-field) {
+  min-height: var(--cp-android-control-height);
+  border-radius: var(--cp-android-control-radius);
+  font-size: var(--cp-android-type-body);
+  line-height: 1.2;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-android-chip-row, .cp-search-suggestions, [role="tablist"], .cp-android-horizontal-controls) {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-android-chip-row, .cp-search-suggestions, [role="tablist"], .cp-android-horizontal-controls)
+  > * {
+  flex: 0 0 auto;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-btn, .cp-nav-pill, .cp-android-pill, .cp-android-chip, .cp-source-switch button):focus-visible {
+  outline: 2px solid rgb(var(--cp-accent-rgb));
+  outline-offset: 2px;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-btn, .cp-nav-pill, .cp-android-pill, .cp-android-chip, .cp-source-switch button):disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-btn, .cp-nav-pill, .cp-android-pill, .cp-android-chip, .cp-source-switch button):active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-app-shell--android.cp-app-shell--android-design
+    :where(.cp-btn, .cp-nav-pill, .cp-android-pill, .cp-android-chip, .cp-source-switch-indicator) {
+    transition: none;
+  }
+}
