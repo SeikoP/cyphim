@@ -27,8 +27,13 @@ import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 
-const BROWSE_CACHE_PREFIX = "ophim_browse_v1_";
+const DISCOVERY_CACHE_PREFIX = "ophim_discovery_v2_";
 const BROWSE_CACHE_TTL = 20 * 60 * 1000;
+
+interface CatalogSnapshot {
+  items: Movie[];
+  totalPages: number;
+}
 
 const LIST_TYPE_LABELS: Record<OPhimListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -47,8 +52,16 @@ function isValidListType(value: string): value is OPhimListType {
   return value in LIST_TYPE_LABELS;
 }
 
-function getBrowseCacheKey(listType: OPhimListType, page: number, filters: OPhimBrowseFilters, sourceKey = "catalog"): string {
-  return `${BROWSE_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}`;
+function getDiscoveryCacheKey(
+  listType: OPhimListType,
+  page: number,
+  filters: OPhimBrowseFilters,
+  sourceKey = "catalog",
+  keyword = ""
+): string {
+  const searchKey = keyword.trim().toLocaleLowerCase("vi-VN");
+  const contentKey = searchKey ? `search:${encodeURIComponent(searchKey)}` : "browse";
+  return `${DISCOVERY_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}_${contentKey}`;
 }
 
 function getMovieDisplayYear(movie: Movie): string {
@@ -145,12 +158,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
-  const [totalPages, setTotalPages] = useState(1);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
   const warmedQuickBrowseKeysRef = useRef(new Set<string>());
@@ -195,6 +205,14 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
       ? `country:${forcedCountry}`
       : "catalog";
+  const discoveryCacheKey = getDiscoveryCacheKey(listType, page, appliedFilters, browseSourceKey, searchKeyword);
+  const initialSnapshot = useMemo(
+    () => readRuntimeCache<CatalogSnapshot | null>(discoveryCacheKey, BROWSE_CACHE_TTL),
+    [discoveryCacheKey]
+  );
+  const [movies, setMovies] = useState<Movie[]>(() => initialSnapshot?.items ?? []);
+  const [loading, setLoading] = useState(() => !initialSnapshot);
+  const [totalPages, setTotalPages] = useState(() => initialSnapshot?.totalPages ?? 1);
   const loadBrowseMovies = useCallback(() => {
     if (browseSourceKey.startsWith("category:")) {
       return getCategoryMovies("the-loai", forcedCategory, page, {
@@ -242,10 +260,18 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     let cancelled = false;
 
     async function loadCatalog() {
-      setLoading(true);
       setError("");
 
       try {
+        const cached = readRuntimeCache<CatalogSnapshot | null>(discoveryCacheKey, BROWSE_CACHE_TTL);
+        if (cached) {
+          setMovies(cached.items);
+          setTotalPages(cached.totalPages);
+          setLoading(false);
+          return;
+        }
+
+        setLoading(true);
         const trimmedKeyword = isAndroidCompact ? searchKeyword.trim() : "";
         if (trimmedKeyword) {
           const results = await searchMovies(trimmedKeyword);
@@ -262,17 +288,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           });
           setMovies(filtered.items);
           setTotalPages(filtered.totalPages);
-          return;
-        }
-
-        const cacheKey = getBrowseCacheKey(listType, page, appliedFilters, browseSourceKey);
-        const cached = readRuntimeCache<{ items: Movie[]; totalPages: number } | null>(cacheKey, BROWSE_CACHE_TTL);
-        if (cached) {
-          if (!cancelled) {
-            setMovies(cached.items);
-            setTotalPages(cached.totalPages);
-            setLoading(false);
-          }
+          writeRuntimeCache(discoveryCacheKey, filtered);
           return;
         }
 
@@ -282,7 +298,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         const resolvedTotalPages = payload.pagination?.totalPages ?? page;
         setMovies(items);
         setTotalPages(resolvedTotalPages);
-        writeRuntimeCache(cacheKey, {
+        writeRuntimeCache(discoveryCacheKey, {
           items,
           totalPages: resolvedTotalPages,
         });
@@ -302,7 +318,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [appliedFilters, browseSourceKey, category, country, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
+  }, [category, country, discoveryCacheKey, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
@@ -472,7 +488,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       category: preset.category || "",
       country: preset.country || "",
     };
-    const cacheKey = getBrowseCacheKey(preset.listType, 1, filters);
+    const cacheKey = getDiscoveryCacheKey(preset.listType, 1, filters);
     if (warmedQuickBrowseKeysRef.current.has(cacheKey) || readRuntimeCache(cacheKey, BROWSE_CACHE_TTL)) {
       warmedQuickBrowseKeysRef.current.add(cacheKey);
       return;

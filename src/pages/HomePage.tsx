@@ -487,7 +487,6 @@ export function HomePage() {
         </div>
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
-          <PersonalScheduleSection entries={scheduleEntries} loading={isScheduleLoading} error={scheduleError} />
           <p className="cp-eyebrow">Tìm nhanh</p>
           <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
           <form onSubmit={onSearch} className="mt-4">
@@ -512,6 +511,13 @@ export function HomePage() {
               </Link>
             ))}
           </div>
+
+          <div
+            data-testid="android-home-search-schedule-divider"
+            className="my-5 border-t border-white/10"
+            aria-hidden="true"
+          />
+          <PersonalScheduleSection entries={scheduleEntries} loading={isScheduleLoading} error={scheduleError} />
         </div>
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
