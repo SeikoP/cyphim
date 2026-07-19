@@ -667,6 +667,19 @@ function mapCloudFavoriteRecord(record: CloudFavoriteRecord): Movie {
   };
 }
 
+function hydrateCloudFavoriteIdentityFromLocal(cloudItems: Movie[], localItems: Movie[]): Movie[] {
+  const localBySlug = new Map(localItems.map((movie) => [movie.slug, movie]));
+  return cloudItems.map((cloudItem) => {
+    const localItem = localBySlug.get(cloudItem.slug);
+    if (!localItem) return cloudItem;
+    return {
+      ...cloudItem,
+      tmdb: localItem.tmdb,
+      canonicalMovieKey: localItem.canonicalMovieKey,
+    };
+  });
+}
+
 function selectAuthoritativeLocalWatchUpserts(
   localItems: ContinueWatchingItem[],
   cloudItems: ContinueWatchingItem[]
@@ -1481,7 +1494,10 @@ export async function syncFavoritesWithCloud(options: DomainSyncOptions = {}): P
       throw new Error("Không thể đồng bộ toàn bộ mục yêu thích lên cloud.");
     }
 
-    const cloudItems = await cloudGetFavorites({ userId });
+    const cloudItems = hydrateCloudFavoriteIdentityFromLocal(
+      await cloudGetFavorites({ userId }),
+      getFavorites(),
+    );
     setFavorites(cloudItems);
     completeCloudSyncDomain("favorites", {
       pendingCount: 0,
