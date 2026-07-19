@@ -5,6 +5,7 @@ import { SettingsProvider } from "./contexts/SettingsContext";
 import { RouteRecoveryBoundary } from "./components/RouteRecoveryBoundary";
 import { RouteRecoveryPanel } from "./components/RouteRecoveryPanel";
 import { AppUpdatePrompt } from "./components/AppUpdatePrompt";
+import { isAndroidDesignSystemRoute } from "./features/android-design-system/android-design-scope";
 import { REQUIRED_APP_ENV_KEYS } from "./lib/env";
 import { importWithRetry } from "./lib/lazy-with-retry";
 import { getAppChromeRouteState } from "./lib/app-chrome";
@@ -95,6 +96,7 @@ export function AppShell() {
   const routeChrome = getAppChromeRouteState(location.pathname);
   const showBottomNav = isAndroidCompact && routeChrome.showBottomNav;
   const showHeader = !routeChrome.hideHeader || (!isAndroidCompact && routeChrome.showDesktopTitlebar);
+  const useAndroidDesignSystem = isAndroidCompact && isAndroidDesignSystemRoute(location.pathname);
   const shellStyle = isAndroidCompact
     ? {
         ["--cp-android-header-offset" as string]: routeChrome.showAndroidStickySearch ? "8.15rem" : "4.85rem",
@@ -144,7 +146,7 @@ export function AppShell() {
 
   return (
     <div
-      className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell cp-app-shell--desktop"} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
+      className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell cp-app-shell--desktop"} ${useAndroidDesignSystem ? "cp-app-shell--android-design" : ""} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
       style={shellStyle}
     >
       {bootstrapWarning ? (

@@ -50,6 +50,7 @@ describe("AppShell layout", () => {
     const shell = container.querySelector(".cp-app-shell");
     expect(shell?.className).toContain("cp-app-shell--desktop");
     expect(shell?.className).not.toContain("cp-app-shell--android");
+    expect(shell?.className).not.toContain("cp-app-shell--android-design");
   });
 
   it("keeps Android compact sessions on the Android shell rules", () => {
@@ -63,6 +64,21 @@ describe("AppShell layout", () => {
 
     const shell = container.querySelector(".cp-app-shell");
     expect(shell?.className).toContain("cp-app-shell--android");
+    expect(shell?.className).toContain("cp-app-shell--android-design");
     expect(shell?.className).not.toContain("cp-app-shell--desktop");
+  });
+
+  it("keeps the Android player outside the design-system scope", () => {
+    runtimeProfile.uiProfile = "android-compact";
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/player"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    const shell = container.querySelector(".cp-app-shell");
+    expect(shell?.className).toContain("cp-app-shell--android");
+    expect(shell?.className).not.toContain("cp-app-shell--android-design");
   });
 });
