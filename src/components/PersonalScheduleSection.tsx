@@ -22,7 +22,6 @@ export function PersonalScheduleSection({ entries, loading, error }: PersonalSch
         <div>
           <p className="cp-eyebrow">Theo dõi cá nhân</p>
           <h2 className="cp-title-section mt-1">Lịch chiếu của bạn</h2>
-          <p className="mt-1 text-xs text-slate-500">Ngày phát sóng dự kiến từ TMDB cho phim trong lịch sử xem và yêu thích.</p>
         </div>
         {entries.length > 0 && <span className="cp-chip">{entries.length} tập sắp tới</span>}
       </div>
