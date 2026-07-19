@@ -130,6 +130,54 @@
   line-height: 1.2;
 }
 
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-control-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-chip {
+  border: 1px solid var(--cp-border-strong);
+  background: rgb(255 255 255 / 0.055);
+  color: var(--cp-text);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-badge {
+  display: inline-flex;
+  min-height: 1.375rem;
+  align-items: center;
+  border: 1px solid var(--cp-border);
+  background: rgb(255 255 255 / 0.045);
+  padding-inline: 0.5rem;
+  color: var(--cp-muted);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-badge--success {
+  border-color: rgb(var(--cp-android-selected-rgb) / 0.42);
+  background: rgb(var(--cp-android-selected-rgb) / 0.14);
+  color: #bbf7d0;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-badge--warning {
+  border-color: rgb(251 191 36 / 0.38);
+  background: rgb(251 191 36 / 0.12);
+  color: #fde68a;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-badge--danger {
+  border-color: rgb(248 113 113 / 0.4);
+  background: rgb(127 29 29 / 0.34);
+  color: #fecaca;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-segmented {
+  gap: 0.25rem;
+  border-radius: var(--cp-android-control-radius);
+  background: rgb(0 0 0 / 0.24);
+  padding: 0.2rem;
+}
+
 .cp-app-shell--android.cp-app-shell--android-design
   :where(.cp-android-chip-row, .cp-search-suggestions, [role="tablist"], .cp-android-horizontal-controls) {
   display: flex;
