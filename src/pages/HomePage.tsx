@@ -1067,12 +1067,7 @@ export function HomePage() {
                   return (
                     <article key={movie.slug} className="cp-reveal group cp-home-favorite-card" style={{ animationDelay: `${120 + index * 40}ms` }}>
                       <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__surface">
-                        <div
-                          className="cp-home-favorite-card__backdrop"
-                          style={{ backgroundImage: `url(${getPosterUrl(movie)})` }}
-                          aria-hidden="true"
-                        />
-                        <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="cp-home-favorite-card__poster-image transition duration-500 group-hover:scale-[1.02] group-hover:brightness-110" />
+                        <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04] group-hover:brightness-110" />
                         <div className="cp-home-favorite-card__poster-overlay" aria-hidden="true" />
                         <span className="cp-home-favorite-card__badge">♥ Đã lưu</span>
                         {primaryCategory && <span className="cp-home-favorite-card__tag">{primaryCategory}</span>}

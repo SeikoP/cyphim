@@ -3536,21 +3536,10 @@ select optgroup {
     background: #111827;
   }
 
-  .cp-home-favorite-card__backdrop {
-    position: absolute;
-    inset: 0;
-    background-position: center;
-    background-size: cover;
-    filter: blur(10px) saturate(0.82);
-    opacity: 0.58;
-    transform: scale(1.08);
-  }
-
-  .cp-home-favorite-card__poster-image {
-    position: relative;
+  .cp-home-favorite-card__surface img {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
   }
 
   .cp-home-favorite-card__poster-overlay {
@@ -7107,7 +7096,6 @@ select optgroup {
     .cp-home-favorites-layout {
       grid-template-columns: minmax(0, 1.2fr) minmax(21rem, 0.8fr);
       align-items: stretch;
-      height: 23rem;
     }
 
     .cp-home-favorite-hero {
@@ -7116,50 +7104,16 @@ select optgroup {
       min-height: 0;
     }
 
-    .cp-home-favorite-hero__backdrop {
-      filter: blur(8px) saturate(0.82);
-      opacity: 0.64;
-      transform: scale(1.06);
-    }
-
-    .cp-home-favorite-hero__poster {
-      position: absolute;
-      z-index: 1;
-      top: 1rem;
-      right: 1rem;
-      bottom: 1rem;
-      display: block;
-      width: min(28%, 11rem);
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 1.1rem;
-      background: rgba(5, 7, 11, 0.62);
-      pointer-events: none;
-    }
-
-    .cp-home-favorite-hero__poster img {
-      width: 100%;
-      height: 100%;
-      min-height: 0;
-      object-fit: contain;
-    }
-
     .cp-home-favorite-hero__body {
-      max-width: calc(100% - 12.5rem);
+      max-width: min(100%, 38rem);
       padding: 1.7rem 1.7rem 2rem;
       transform: translateY(-8%);
     }
 
     .cp-home-favorite-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      height: 100%;
-      min-height: 0;
       align-content: start;
-      grid-auto-rows: minmax(0, 1fr);
-    }
-
-    .cp-home-favorite-card {
-      min-height: 0;
+      grid-auto-rows: 1fr;
     }
 
   }
