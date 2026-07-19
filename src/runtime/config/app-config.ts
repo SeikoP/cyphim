@@ -1,4 +1,5 @@
 import { getMissingEnvKeys, getOptionalEnv, REQUIRED_APP_ENV_KEYS } from "../../lib/env";
+import { DEFAULT_TMDB_PROXY_URL } from "./tmdb-proxy";
 
 export type AppRuntimeMode = "tauri" | "web";
 export type AppRuntimeDevice = "desktop" | "android" | "ios" | "web";
@@ -53,7 +54,7 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     requiredEnvKeys: REQUIRED_APP_ENV_KEYS,
     missingEnvKeys,
     cloudEnabled: missingEnvKeys.length === 0,
-    tmdbEnabled: Boolean(getOptionalEnv("VITE_TMDB_TOKEN")),
+    tmdbEnabled: Boolean(getOptionalEnv("VITE_TMDB_TOKEN") || getOptionalEnv("VITE_TMDB_PROXY_URL") || DEFAULT_TMDB_PROXY_URL),
     ophimBaseUrl: (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, ""),
     offlineDownloadProvider,
     deferredServices: device === "android",

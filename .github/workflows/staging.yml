@@ -19,6 +19,7 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_TMDB_PROXY_URL: ${{ vars.VITE_TMDB_PROXY_URL }}
 
     steps:
       - name: Checkout
@@ -46,6 +47,7 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
+      VITE_TMDB_PROXY_URL: ${{ vars.VITE_TMDB_PROXY_URL }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
