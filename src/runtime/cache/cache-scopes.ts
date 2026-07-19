@@ -12,6 +12,7 @@ const CACHE_SCOPE_PREFIXES: Record<Exclude<RuntimeCacheScope, "all">, string[]> 
     "tmdb_ranking_v1_",
     "tmdb_ranking_v2_",
     "tmdb_image_gallery_v1_",
+    "tmdb_personal_schedule_v1_",
   ],
   ophim: [
     "taxonomy_options_v2",

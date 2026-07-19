@@ -91,6 +91,12 @@ export const STORAGE_POLICY: StoragePolicyEntry[] = [
     ttlMs: 24 * 60 * 60 * 1000,
   },
   {
+    key: "tmdb_personal_schedule_v1_",
+    scope: "cache-with-ttl",
+    description: "Cache lịch tập sắp phát của thư viện cá nhân từ TMDB.",
+    ttlMs: 6 * 60 * 60 * 1000,
+  },
+  {
     key: "taxonomy_options_v2",
     scope: "cache-with-ttl",
     description: "Cache taxonomy OPhim để giảm gọi API filter.",
