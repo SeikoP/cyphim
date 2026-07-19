@@ -2,9 +2,16 @@
 
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MovieDetailPage } from "./MovieDetailPage";
 import { getMovieDetail } from "../services/api";
+
+const runtimeConfig = vi.hoisted(() => ({
+  uiProfile: "android-compact",
+  device: "android",
+  androidExternalDownloadSupported: true,
+  androidRequiresExternalPlayback: true,
+}));
 
 vi.mock("../components/LoadingSkeleton", () => ({
   LoadingSkeleton: () => <div>Loading</div>,
@@ -35,10 +42,7 @@ vi.mock("../runtime/content/episode-tracker", () => ({
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
     config: {
-      uiProfile: "android-compact",
-      device: "android",
-      androidExternalDownloadSupported: true,
-      androidRequiresExternalPlayback: true,
+      ...runtimeConfig,
     },
     capabilities: {
       offlineDownload: true,
@@ -122,16 +126,22 @@ vi.mock("../services/api", () => ({
     },
     episodes: [
       {
-        server_name: "VIP",
+        server_name: "Tự động · Ưu tiên nguồn tốt nhất",
         items: [
           { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" },
           { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" },
         ],
       },
       {
-        server_name: "Backup",
+        server_name: "PhimAPI · Vietsub",
         items: [
           { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1b", link_m3u8: "https://stream.example/1b.m3u8" },
+        ],
+      },
+      {
+        server_name: "PhimAPI · Thuyết Minh",
+        items: [
+          { name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1c", link_m3u8: "https://stream.example/1c.m3u8" },
         ],
       },
     ],
@@ -144,6 +154,11 @@ vi.mock("../services/api", () => ({
 }));
 
 describe("MovieDetailPage android compact", () => {
+  afterEach(() => {
+    runtimeConfig.uiProfile = "android-compact";
+    runtimeConfig.device = "android";
+  });
+
   it("prioritizes watching and hides batch download controls from the main surface", async () => {
     render(
       <MemoryRouter initialEntries={["/phim/movie-1"]}>
@@ -158,13 +173,17 @@ describe("MovieDetailPage android compact", () => {
     });
 
     expect(screen.getByText("Danh sách tập")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "VIP 2 tập" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Backup 1 tập" })).toBeTruthy();
-    expect(screen.queryByText("Chọn server: VIP")).toBeNull();
+    expect(screen.getByRole("button", { name: "PhimAPI · Vietsub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "PhimAPI · Thuyết Minh" })).toBeTruthy();
+    expect(screen.queryByText(/Tự động/)).toBeNull();
+    expect(screen.getByText("1 tập")).toBeTruthy();
     expect(document.querySelector(".cp-android-episode-grid")).toBeTruthy();
     expect(document.querySelector("#danh-sach-tap .cp-soft-row")).toBeNull();
-    expect(screen.getByRole("button", { name: "Tập" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Lưu" })).toBeTruthy();
+    const watchNowLink = screen.getByRole("link", { name: "Xem ngay" });
+    expect(screen.getAllByRole("link", { name: "Xem ngay" })).toHaveLength(1);
+    expect(watchNowLink.classList.contains("cp-btn-primary")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Tập" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
     expect(screen.queryByText("Tải offline")).toBeNull();
     expect(screen.queryByText("Chọn tất cả tập có thể tải")).toBeNull();
   });
@@ -214,5 +233,27 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.getByText("Đang xem cửa sổ tập 1-60 trong tổng 1205 tập.")).toBeTruthy();
     expect(screen.getByText("Tập 60")).toBeTruthy();
     expect(screen.queryByText("Tập 61")).toBeNull();
+  });
+
+  it("groups desktop language variants and hides the automatic source", async () => {
+    runtimeConfig.uiProfile = "desktop";
+    runtimeConfig.device = "desktop";
+
+    render(
+      <MemoryRouter initialEntries={["/phim/movie-1"]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Movie One" })).toBeTruthy();
+    });
+
+    expect(screen.queryByText(/Tự động/)).toBeNull();
+    expect(screen.getByRole("button", { name: "PhimAPI · Vietsub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "PhimAPI · Thuyết Minh" })).toBeTruthy();
+    expect(screen.getByText("Tổng số tập khả dụng: 1")).toBeTruthy();
   });
 });

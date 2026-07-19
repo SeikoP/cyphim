@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { AndroidThumbActionBar } from "../components/AndroidThumbActionBar";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
@@ -34,6 +33,8 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { SourceServerSelector } from "./movie-detail/SourceServerSelector";
+import { choosePreferredSourceServerName } from "./movie-detail/source-server-groups";
 
 const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
@@ -169,6 +170,7 @@ export function MovieDetailPage() {
   const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
+  const [selectedDesktopServerName, setSelectedDesktopServerName] = useState("");
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(0);
   const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState("");
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
@@ -339,9 +341,13 @@ export function MovieDetailPage() {
   );
 
   const selectedEpisodeSet = useMemo(() => new Set(selectedEpisodeKeys), [selectedEpisodeKeys]);
+  const activeSourceServerName = choosePreferredSourceServerName(
+    servers,
+    isAndroidCompact ? selectedAndroidServerName : selectedDesktopServerName
+  );
   const totalPlayableEpisodes = useMemo(
-    () => servers.reduce((total, server) => total + server.items.filter(isPlayableEpisode).length, 0),
-    [servers]
+    () => servers.find((server) => server.name === activeSourceServerName)?.items.filter(isPlayableEpisode).length || 0,
+    [activeSourceServerName, servers]
   );
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
@@ -475,12 +481,12 @@ export function MovieDetailPage() {
       setAndroidEpisodeJumpInput("");
       return;
     }
-    setSelectedAndroidServerName((current) => {
-      if (current && servers.some((server) => server.name === current)) {
-        return current;
-      }
-      return servers[0]?.name || "";
-    });
+    setSelectedAndroidServerName((current) => choosePreferredSourceServerName(servers, current));
+  }, [isAndroidCompact, servers]);
+
+  useEffect(() => {
+    if (isAndroidCompact) return;
+    setSelectedDesktopServerName((current) => choosePreferredSourceServerName(servers, current));
   }, [isAndroidCompact, servers]);
 
   useEffect(() => {
@@ -558,7 +564,12 @@ export function MovieDetailPage() {
   };
 
   const firstPlayableEpisodeTarget = (() => {
-    for (const server of servers) {
+    const preferredServerName = choosePreferredSourceServerName(servers, selectedAndroidServerName);
+    const preferredServers = [
+      ...servers.filter((server) => server.name === preferredServerName),
+      ...servers.filter((server) => server.name !== preferredServerName),
+    ];
+    for (const server of preferredServers) {
       const episode = server.items.find(isPlayableEpisode);
       if (episode) {
         return {
@@ -768,7 +779,7 @@ export function MovieDetailPage() {
             {firstPlayableEpisodeTarget ? (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-detail-btn-primary min-h-12 justify-center text-sm"
+                className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
               >
                 Xem ngay
               </Link>
@@ -784,34 +795,6 @@ export function MovieDetailPage() {
             </button>
           </div>
         </div>
-
-        <AndroidThumbActionBar labelledBy="danh-sach-tap-title">
-          {firstPlayableEpisodeTarget ? (
-              <Link
-                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-detail-btn-primary justify-center"
-              >
-                Xem ngay
-              </Link>
-          ) : (
-            <span className="cp-btn cp-btn-ghost justify-center opacity-60">Chưa có</span>
-          )}
-          <button
-            type="button"
-            onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="cp-btn cp-detail-btn-outline justify-center"
-          >
-            Tập
-          </button>
-          <button
-            type="button"
-            aria-pressed={favorite}
-            onClick={() => onToggleFavorite()}
-            className="cp-btn cp-detail-btn-ghost justify-center"
-          >
-            {favorite ? "Đã lưu" : "Lưu"}
-          </button>
-        </AndroidThumbActionBar>
 
         <AndroidEpisodeSelector
           servers={servers}
@@ -1171,8 +1154,16 @@ export function MovieDetailPage() {
 
         {servers.length === 0 && <p className="text-sm text-slate-400">Chưa có tập phim</p>}
 
-        <div className="space-y-4">
-          {servers.map((server, serverIndex) => (
+        {servers.length > 0 && (
+          <SourceServerSelector
+            servers={servers}
+            selectedServerName={selectedDesktopServerName}
+            onSelectServer={setSelectedDesktopServerName}
+          />
+        )}
+
+        <div className="mt-4 space-y-4">
+          {servers.filter((server) => server.name === selectedDesktopServerName).map((server, serverIndex) => (
             <div key={`${server.name}-${serverIndex}`} className="rounded-[1.3rem] border border-white/10 bg-white/[0.03] p-3">
               {(() => {
                 const episodeGroups = chunkEpisodes(server.items, EPISODES_PER_GROUP);
