@@ -26,14 +26,24 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain("flex-wrap: nowrap");
   });
 
-  it("separates coral actions from green selected state and covers interaction states", () => {
+  it("uses the CyPhim coral action recipe and keeps green for selected state", () => {
     const css = readFileSync(cssPath, "utf8");
 
-    expect(css).toContain("background: rgb(var(--cp-accent-rgb))");
+    expect(css).toContain("linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16)");
+    expect(css).toContain("color: #fff4e8");
     expect(css).toContain("--cp-android-selected-rgb: 34 197 94");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(":disabled");
     expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("locks discovery and the Home open action to the Android pill contract", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain(".cp-android-discovery-search .cp-btn-primary");
+    expect(css).toContain(".cp-android-primary-list-item > .cp-btn-primary");
+    expect(css).toContain("border-radius: var(--cp-android-control-radius)");
+    expect(css).toContain("min-height: var(--cp-android-control-height)");
   });
 
   it("never emits unscoped base button or chip selectors", () => {
