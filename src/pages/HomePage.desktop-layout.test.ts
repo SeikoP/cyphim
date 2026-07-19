@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 const repoRoot = process.cwd();
 
 describe("HomePage desktop layout", () => {
-  it("keeps the favorites section narrower than the expanded desktop shell", () => {
+  it("matches sibling width and spotlight height for desktop favorites", () => {
     const homePageSource = readFileSync(join(repoRoot, "src/pages/HomePage.tsx"), "utf8");
     const stylesheet = readFileSync(join(repoRoot, "src/index.css"), "utf8");
 
-    expect(homePageSource).toContain('className="cp-reveal cp-home-favorites-section"');
-    expect(stylesheet).toMatch(
-      /\.cp-app-shell--desktop \.cp-home-favorites-section\s*\{[^}]*max-width:\s*75rem;[^}]*margin-inline:\s*auto;/s,
-    );
+    expect(homePageSource).not.toContain("cp-home-favorites-section");
+    expect(stylesheet).not.toContain(".cp-app-shell--desktop .cp-home-favorites-section");
+    expect(stylesheet).toMatch(/\.cp-home-favorites-layout\s*\{[^}]*height:\s*21\.5rem;/s);
+    expect(stylesheet).toMatch(/\.cp-home-favorite-card\s*\{[^}]*min-height:\s*0;/s);
   });
 });
