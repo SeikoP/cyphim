@@ -52,4 +52,12 @@ describe("Android design system CSS contract", () => {
     expect(sharedIndex).toBeGreaterThanOrEqual(0);
     expect(androidIndex).toBeGreaterThan(sharedIndex);
   });
+
+  it("styles the typed primitive hooks inside the Android scope", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain(".cp-android-control-label");
+    expect(css).toContain(".cp-android-segmented");
+    expect(css).toContain(".cp-android-badge--success");
+  });
 });
