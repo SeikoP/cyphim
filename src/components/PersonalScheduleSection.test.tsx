@@ -14,11 +14,15 @@ describe("PersonalScheduleSection", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Lịch chiếu của bạn" })).toBeTruthy();
+    expect(screen.queryByText(/Ngày phát sóng dự kiến/)).toBeNull();
     expect(screen.getByText("Chưa có tập sắp phát trong phim bạn đang theo dõi.")).toBeTruthy();
   });
 
   it("shows the next episode date for a personal TV series", () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, "0"))
+      .join("-");
     render(
       <MemoryRouter>
         <PersonalScheduleSection
