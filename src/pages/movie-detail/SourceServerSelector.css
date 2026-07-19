@@ -1,0 +1,90 @@
+.cp-source-selector {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+
+.cp-source-group,
+.cp-source-single {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0.82rem;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.cp-source-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.38rem 0.42rem 0.38rem 0.72rem;
+}
+
+.cp-source-single {
+  width: 100%;
+  padding: 0.62rem 0.72rem;
+  color: #e5edf8;
+  font-size: 0.76rem;
+  font-weight: 780;
+  text-align: left;
+}
+
+.cp-source-single[aria-pressed="true"] {
+  border-color: rgb(var(--cp-accent-rgb) / 0.42);
+  background: rgb(var(--cp-accent-rgb) / 0.16);
+  color: #ffffff;
+}
+
+.cp-source-provider {
+  overflow: hidden;
+  color: #e5edf8;
+  font-size: 0.76rem;
+  font-weight: 820;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-source-switch {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(var(--cp-source-count), minmax(0, 1fr));
+  max-width: 18rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.16rem;
+  isolation: isolate;
+}
+
+.cp-source-switch-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 0.16rem;
+  bottom: 0.16rem;
+  left: 0.16rem;
+  width: calc((100% - 0.32rem) / var(--cp-source-count));
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgb(var(--cp-accent-rgb)), rgb(var(--cp-accent-2-rgb)));
+  box-shadow: 0 5px 14px rgb(var(--cp-accent-rgb) / 0.22);
+  transform: translateX(calc(var(--cp-source-index) * 100%));
+  transition: transform 180ms ease;
+}
+
+.cp-source-switch button {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  padding: 0.36rem 0.55rem;
+  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 790;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.cp-source-switch button[aria-pressed="true"] {
+  color: #ffffff;
+}

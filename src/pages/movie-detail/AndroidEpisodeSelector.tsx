@@ -3,6 +3,8 @@ import type { PlayerServer } from "../../domain/media/playback-sources";
 import { isPlayableEpisode } from "../../domain/media/playback-sources";
 import { formatEpisodeLabel } from "../../services/text";
 import type { EpisodeItem } from "../../types/movie";
+import { SourceServerSelector } from "./SourceServerSelector";
+import { choosePreferredSourceServerName } from "./source-server-groups";
 
 const ANDROID_EPISODE_WINDOW_SIZE = 60;
 const ANDROID_LARGE_EPISODE_RANGE_SIZE = 100;
@@ -44,35 +46,6 @@ function getEpisodeWindow(totalEpisodes: number, windowStart: number): EpisodeWi
     : Math.max(ANDROID_EPISODE_WINDOW_SIZE, totalEpisodes || ANDROID_EPISODE_WINDOW_SIZE);
   const start = Math.min(Math.max(0, windowStart), Math.max(0, totalEpisodes - size));
   return { start, end: Math.min(totalEpisodes, start + size), size };
-}
-
-function AndroidServerChips({
-  servers,
-  selectedServerName,
-  onSelectServer,
-}: Pick<AndroidEpisodeSelectorProps, "servers" | "selectedServerName" | "onSelectServer">) {
-  if (servers.length <= 1) return null;
-
-  return (
-    <div className="cp-android-server-chips" aria-label="Chọn server phát">
-      {servers.map((server) => {
-        const active = server.name === selectedServerName;
-        const playableCount = server.items.filter(isPlayableEpisode).length;
-        return (
-          <button
-            key={server.name}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelectServer(server.name)}
-            className={`cp-android-server-chip ${active ? "is-active" : ""}`}
-          >
-            <span>{server.name}</span>
-            <small>{playableCount} tập</small>
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function AndroidLargeEpisodeNavigator({
@@ -190,7 +163,8 @@ export function AndroidEpisodeSelector({
   onJumpInputChange,
   buildEpisodePlayerHref,
 }: AndroidEpisodeSelectorProps) {
-  const selectedServer = servers.find((server) => server.name === selectedServerName) || servers[0] || null;
+  const resolvedServerName = choosePreferredSourceServerName(servers, selectedServerName);
+  const selectedServer = servers.find((server) => server.name === resolvedServerName) || null;
   const episodes = selectedServer?.items.filter(isPlayableEpisode) || [];
   const activeWindow = getEpisodeWindow(episodes.length, windowStart);
 
@@ -204,7 +178,7 @@ export function AndroidEpisodeSelector({
         <span className="cp-chip">{totalPlayableEpisodes} tập</span>
       </div>
 
-      <AndroidServerChips servers={servers} selectedServerName={selectedServer?.name || ""} onSelectServer={onSelectServer} />
+      <SourceServerSelector servers={servers} selectedServerName={selectedServer?.name || ""} onSelectServer={onSelectServer} />
 
       {downloadMessage && (
         <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
