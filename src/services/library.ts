@@ -296,7 +296,9 @@ export function toggleFavorite(movie: Movie): boolean {
     episode_current: movie.episode_current,
     total_episodes: movie.total_episodes,
     category: movie.category,
-    country: movie.country
+    country: movie.country,
+    tmdb: movie.tmdb,
+    canonicalMovieKey: movie.canonicalMovieKey,
   };
 
   writeJson(FAVORITES_STORAGE_KEY, [minimal, ...favorites].slice(0, 80));

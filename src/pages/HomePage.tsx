@@ -25,6 +25,8 @@ import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted 
 import { getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
+import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
+import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -101,6 +103,11 @@ export function HomePage() {
   ]);
   const [favorites, setFavorites] = useState<Movie[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>([]);
+  const [scheduleFavorites, setScheduleFavorites] = useState<Movie[]>([]);
+  const [scheduleContinueItems, setScheduleContinueItems] = useState<ContinueWatchingItem[]>([]);
+  const [scheduleEntries, setScheduleEntries] = useState<PersonalScheduleEntry[]>([]);
+  const [isScheduleLoading, setIsScheduleLoading] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [trendingType, setTrendingType] = useState<TrendingType>("tv");
   const [region, setRegion] = useState("");
@@ -119,8 +126,12 @@ export function HomePage() {
   );
 
   const loadLibrary = useCallback(() => {
-    setFavorites(getFavorites().slice(0, homePreviewLimit));
-    setContinueItems(getLatestContinueWatchingByMovie().slice(0, homePreviewLimit));
+    const nextFavorites = getFavorites();
+    const nextContinueItems = getLatestContinueWatchingByMovie();
+    setFavorites(nextFavorites.slice(0, homePreviewLimit));
+    setContinueItems(nextContinueItems.slice(0, homePreviewLimit));
+    setScheduleFavorites(nextFavorites);
+    setScheduleContinueItems(nextContinueItems);
   }, [homePreviewLimit]);
 
   const handleFavoriteToggle = useCallback((movie: Movie) => {
@@ -197,7 +208,7 @@ export function HomePage() {
 
   useEffect(() => {
     const missingMetadata = favorites
-      .filter((movie) => movie.slug && !extractMovieYear(movie))
+      .filter((movie) => movie.slug && (!extractMovieYear(movie) || !movie.tmdb?.id))
       .filter((movie) => !favoriteHydrationRef.current.has(movie.slug))
       .slice(0, 6);
 
@@ -262,6 +273,28 @@ export function HomePage() {
       // Không chặn render nếu lỗi promise ngoài ý muốn
     });
   }, [secondarySectionsReady, trendingType, region]);
+
+  useEffect(() => {
+    if (!runtimeStatus?.config.tmdbEnabled) return;
+
+    let cancelled = false;
+    setIsScheduleLoading(true);
+    setScheduleError("");
+    getPersonalSchedule(scheduleFavorites, scheduleContinueItems)
+      .then((entries) => {
+        if (!cancelled) setScheduleEntries(entries);
+      })
+      .catch((error) => {
+        if (!cancelled) setScheduleError(error instanceof Error ? error.message : "Không thể tải lịch chiếu.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsScheduleLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [runtimeStatus?.config.tmdbEnabled, scheduleContinueItems, scheduleFavorites]);
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -454,6 +487,7 @@ export function HomePage() {
         </div>
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+          <PersonalScheduleSection entries={scheduleEntries} loading={isScheduleLoading} error={scheduleError} />
           <p className="cp-eyebrow">Tìm nhanh</p>
           <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
           <form onSubmit={onSearch} className="mt-4">
@@ -847,6 +881,8 @@ export function HomePage() {
             </div>
           </section>
         )}
+
+        <PersonalScheduleSection entries={scheduleEntries} loading={isScheduleLoading} error={scheduleError} />
 
         <section id="xu-huong-quoc-te" className="cp-reveal" style={{ animationDelay: "60ms" }}>
           <div className="cp-section-header">
