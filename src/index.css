@@ -3389,11 +3389,6 @@ select optgroup {
     gap: 1rem;
   }
 
-  .cp-app-shell--desktop .cp-home-favorites-section {
-    max-width: 75rem;
-    margin-inline: auto;
-  }
-
   .cp-home-favorite-hero {
     position: relative;
     display: flex;
@@ -7101,6 +7096,7 @@ select optgroup {
     .cp-home-favorites-layout {
       grid-template-columns: minmax(0, 1.2fr) minmax(21rem, 0.8fr);
       align-items: stretch;
+      height: 21.5rem;
     }
 
     .cp-home-favorite-hero {
@@ -7120,6 +7116,11 @@ select optgroup {
       align-content: start;
       grid-auto-rows: 1fr;
     }
+
+    .cp-home-favorite-card {
+      min-height: 0;
+    }
+
   }
 
   @media (min-width: 768px) {
