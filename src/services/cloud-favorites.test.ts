@@ -295,4 +295,33 @@ describe("cloud favorites sync", () => {
       }),
     ]);
   });
+
+  it("preserves local TMDB identity when cloud refreshes favorite metadata", async () => {
+    setLocalFavorites([
+      {
+        slug: "agent-kim",
+        name: "Agent Kim",
+        tmdb: { id: 296206, type: "tv" },
+        canonicalMovieKey: "tmdb:296206",
+      },
+    ]);
+    setCloudFavorites([
+      {
+        movie_slug: "agent-kim",
+        movie_name: "Agent Kim",
+        poster_url: "poster-cloud.jpg",
+        updated_at: "2026-07-19T10:00:00.000Z",
+      },
+    ]);
+
+    await syncFavoritesWithCloud();
+
+    expect(setFavoritesSpy).toHaveBeenCalledWith([
+      expect.objectContaining({
+        slug: "agent-kim",
+        tmdb: { id: 296206, type: "tv" },
+        canonicalMovieKey: "tmdb:296206",
+      }),
+    ]);
+  });
 });
