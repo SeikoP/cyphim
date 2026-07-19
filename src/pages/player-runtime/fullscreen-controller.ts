@@ -121,7 +121,7 @@ export function useFullscreenController({
   }, [isAndroidCompact]);
 
   const exitPlayerFullscreen = useCallback(async (options?: { lockOrientationMode?: FullscreenOrientationMode | null }) => {
-    const nextOrientationMode = options?.lockOrientationMode ?? null;
+    const nextOrientationMode = options?.lockOrientationMode ?? (isAndroidCompact ? "portrait" : null);
     postFullscreenExitOrientationRef.current = nextOrientationMode;
     clearPendingFullscreenReentry();
 
@@ -143,7 +143,7 @@ export function useFullscreenController({
       unlockOrientation();
     }
     syncPlayerViewport();
-  }, [clearPendingFullscreenReentry, lockOrientation, setSessionState, syncPlayerViewport, unlockOrientation]);
+  }, [clearPendingFullscreenReentry, isAndroidCompact, lockOrientation, setSessionState, syncPlayerViewport, unlockOrientation]);
 
   const requestFullscreen = useCallback(async () => {
     const element = playerContainerRef.current;
@@ -389,7 +389,7 @@ export function useFullscreenController({
     const onFullscreenChange = () => {
       const fullscreenElement = document.fullscreenElement;
       const active = fullscreenElement === playerContainerRef.current;
-      const postExitOrientation = postFullscreenExitOrientationRef.current;
+      const postExitOrientation = postFullscreenExitOrientationRef.current ?? (isAndroidCompact ? "portrait" : null);
       const nextOrientationMode = active
         ? preferredFullscreenOrientationRef.current ?? resolveTargetFullscreenOrientationMode()
         : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
@@ -466,6 +466,18 @@ export function useFullscreenController({
       document.body.style.touchAction = previousTouchAction;
     };
   }, [state.isFullscreen, syncPlayerViewport]);
+
+  useEffect(() => {
+    if (!isAndroidCompact) return;
+
+    const handleNativeFullscreenBack = () => {
+      if (!stateRef.current.isFullscreen) return;
+      void exitPlayerFullscreen({ lockOrientationMode: "portrait" });
+    };
+
+    window.addEventListener("cp:android-fullscreen-back", handleNativeFullscreenBack);
+    return () => window.removeEventListener("cp:android-fullscreen-back", handleNativeFullscreenBack);
+  }, [exitPlayerFullscreen, isAndroidCompact, stateRef]);
 
   useEffect(() => {
     if (!isAndroidCompact) {

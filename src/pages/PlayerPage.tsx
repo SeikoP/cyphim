@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AndroidEpisodeRail } from "../features/player/components/AndroidEpisodeRail";
 import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
@@ -92,6 +91,7 @@ export function PlayerPage() {
     actions: {
       togglePlayPause,
       seekBy,
+      exitPlayerFullscreen,
       onToggleFullscreen,
       revealControls,
       hideControls,
@@ -207,7 +207,6 @@ export function PlayerPage() {
   }, [currentEpisodeIndex, currentServer]);
   const nextPlayableEpisode = nextEpisode ?? completedResumeNextEpisode;
   const androidNextEpisodeLabel = nextPlayableEpisode ? formatEpisodeLabel(nextPlayableEpisode.name || "Tập tiếp theo") : "";
-  const shouldShowAllEpisodesEntry = Boolean(currentServer && currentServer.items.length > 18);
   const hasStartupRecoveryIssue = startupIssue === "resume-timeout";
 
   useEffect(() => {
@@ -378,11 +377,7 @@ export function PlayerPage() {
       return true;
     }
     if (isFullscreen) {
-      void mediaRuntime.setPlayerOrientation("portrait").catch(() => {});
-      onToggleFullscreen();
-      window.setTimeout(() => {
-        void mediaRuntime.setPlayerOrientation("portrait").catch(() => {});
-      }, 300);
+      void exitPlayerFullscreen({ lockOrientationMode: "portrait" });
       return true;
     }
     if (routeState.origin?.href) {
@@ -764,17 +759,22 @@ export function PlayerPage() {
         )}
 
         {isAndroidCompact && !isFullscreen && currentServer && currentServer.items.length > 0 && (
-          <AndroidEpisodeRail
-            serverName={currentServer.name}
-            totalEpisodes={currentServer.items.length}
-            currentEpisodeIndex={currentEpisodeIndex}
-            currentEpisodeName={episodeName}
-            currentEpisodeSlug={episodeSlug}
-            episodes={currentServer.items}
-            shouldShowAllEpisodesEntry={shouldShowAllEpisodesEntry}
-            onOpenAllEpisodes={openSidebarSheet}
-            onJumpToEpisode={jumpToEpisode}
-          />
+          <section className="cp-detail-section cp-reveal flex items-center justify-between gap-3 p-4" style={{ animationDelay: "50ms" }}>
+            <div className="min-w-0">
+              <p className="cp-eyebrow">Chọn tập</p>
+              <p className="mt-1 truncate text-xs text-slate-400">
+                {currentServer.name} · {currentServer.items.length} tập
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openSidebarSheet}
+              className="cp-btn cp-btn-ghost shrink-0"
+              aria-label="Mở chi tiết tập"
+            >
+              Chi tiết
+            </button>
+          </section>
         )}
 
         {isAndroidCompact && sidebarOpen && !isFullscreen && renderCompactSidebarSheet()}
