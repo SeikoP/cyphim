@@ -995,7 +995,7 @@ export function HomePage() {
         </section>
 
         {/* ── YÊU THÍCH ────────────────────────────────────────── */}
-        <section className="cp-reveal" style={{ animationDelay: "100ms" }}>
+        <section className="cp-reveal cp-home-favorites-section" style={{ animationDelay: "100ms" }}>
           <div className="cp-section-header">
             <div>
               <p className="cp-eyebrow">Thư viện cá nhân</p>
