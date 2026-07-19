@@ -134,4 +134,54 @@ describe("useFullscreenController", () => {
       allowVideoFallback: true,
     });
   });
+
+  it("locks Android back to portrait whenever fullscreen exits", async () => {
+    const state = createRuntimeState();
+    const stateRef = { current: state };
+
+    const { result } = renderHook(() => useFullscreenController({
+      playerContainerRef: { current: document.createElement("div") },
+      videoRef: { current: document.createElement("video") },
+      state,
+      stateRef,
+      isAndroidCompact: true,
+      platformProfile: createPlatformProfile(),
+      setSessionState: vi.fn(),
+      syncPlayerViewport: vi.fn(),
+      revealControls: vi.fn(),
+      routeEpisodeName: "Tập 1",
+      routeEpisodeSlug: "tap-1",
+    }));
+
+    await act(async () => {
+      await result.current.exitPlayerFullscreen();
+    });
+
+    expect(runtimeMock.mediaRuntime.setPlayerOrientation).toHaveBeenCalledWith("portrait");
+  });
+
+  it("handles the native Android fullscreen-back event without using browser history", async () => {
+    const state = createRuntimeState();
+    const stateRef = { current: state };
+
+    renderHook(() => useFullscreenController({
+      playerContainerRef: { current: document.createElement("div") },
+      videoRef: { current: document.createElement("video") },
+      state,
+      stateRef,
+      isAndroidCompact: true,
+      platformProfile: createPlatformProfile(),
+      setSessionState: vi.fn(),
+      syncPlayerViewport: vi.fn(),
+      revealControls: vi.fn(),
+      routeEpisodeName: "Tập 1",
+      routeEpisodeSlug: "tap-1",
+    }));
+
+    await act(async () => {
+      window.dispatchEvent(new Event("cp:android-fullscreen-back"));
+    });
+
+    expect(runtimeMock.mediaRuntime.setPlayerOrientation).toHaveBeenCalledWith("portrait");
+  });
 });

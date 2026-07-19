@@ -216,7 +216,7 @@ describe("PlayerPage Android WebView primary playback", () => {
   });
 
   it("keeps Android episode switches on the current WebView source when both sources exist", () => {
-    const runtime = createPlaybackRuntimeMock({ isFullscreen: false });
+    const runtime = createPlaybackRuntimeMock({ isFullscreen: false, sidebarOpen: true });
     runtimeMock.usePlaybackRuntime.mockReturnValue(runtime);
 
     render(

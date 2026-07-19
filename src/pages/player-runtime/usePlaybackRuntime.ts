@@ -1607,6 +1607,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     actions: {
       togglePlayPause,
       seekBy,
+      exitPlayerFullscreen,
       onToggleFullscreen,
       revealControls,
       hideControls,

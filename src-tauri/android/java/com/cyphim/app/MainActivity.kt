@@ -57,13 +57,19 @@ class MainActivity : TauriActivity() {
   private val keepAppImmersiveModeEnabled = true
   private var isPlayerImmersiveModeEnabled = false
   private var playerOrientationMode: String = "auto"
+  private var consumeFullscreenBackKeyUp = false
+  private var suppressNextBackDispatch = false
   private var appWebView: WebView? = null
   private val reapplyImmersiveModeRunnable = Runnable {
     applyPlayerImmersiveMode()
   }
   private val webViewBackCallback = object : OnBackPressedCallback(true) {
     override fun handleOnBackPressed() {
-      if (dispatchBackToWebView()) {
+      if (suppressNextBackDispatch) {
+        suppressNextBackDispatch = false
+        return
+      }
+      if (handleFullscreenBack() || dispatchBackToWebView()) {
         return
       }
 
@@ -80,11 +86,27 @@ class MainActivity : TauriActivity() {
     window.decorView.post { applyPlayerImmersiveMode() }
   }
 
-  override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-    if (keyCode == KeyEvent.KEYCODE_BACK && dispatchBackToWebView()) {
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.keyCode != KeyEvent.KEYCODE_BACK) {
+      return super.dispatchKeyEvent(event)
+    }
+
+    if (event.action == KeyEvent.ACTION_DOWN) {
+      if (consumeFullscreenBackKeyUp) return true
+      suppressNextBackDispatch = false
+      if (event.repeatCount == 0 && handleFullscreenBack()) {
+        consumeFullscreenBackKeyUp = true
+        suppressNextBackDispatch = true
+        return true
+      }
+    }
+
+    if (event.action == KeyEvent.ACTION_UP && consumeFullscreenBackKeyUp) {
+      consumeFullscreenBackKeyUp = false
       return true
     }
-    return super.onKeyUp(keyCode, event)
+
+    return super.dispatchKeyEvent(event)
   }
 
   override fun onResume() {
@@ -126,6 +148,18 @@ class MainActivity : TauriActivity() {
 
   private fun applyPlayerImmersiveMode() {
     applyPlayerImmersiveSystemBars(this, shouldHideSystemBars())
+  }
+
+  private fun handleFullscreenBack(): Boolean {
+    val webView = appWebView ?: return false
+    if (!isPlayerImmersiveModeEnabled && playerOrientationMode != "landscape") return false
+
+    isPlayerImmersiveModeEnabled = false
+    setPlayerOrientationMode("portrait")
+    webView.evaluateJavascript(
+      "(function(){try{window.dispatchEvent(new Event('cp:android-fullscreen-back'));return 'handled';}catch(_){return 'handled';}})();"
+    ) { }
+    return true
   }
 
   private fun dispatchBackToWebView(): Boolean {

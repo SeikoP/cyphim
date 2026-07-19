@@ -82,6 +82,7 @@ function createPlaybackRuntimeMock(overrides?: Record<string, unknown>) {
       togglePlayPause: vi.fn(),
       seekBy: vi.fn(),
       onToggleFullscreen: vi.fn(),
+      exitPlayerFullscreen: vi.fn(),
       revealControls: vi.fn(),
       hideControls: vi.fn(),
       syncPlayerViewport: vi.fn(),
@@ -245,10 +246,13 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
     expect(document.querySelector(".cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline")).toBeTruthy();
     expect(document.querySelector(".cp-player-stage--android")).toBeTruthy();
-    expect(screen.getByText("Chọn Tập")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Phát Tập 1" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mở chi tiết tập" })).toBeTruthy();
+    expect(screen.queryByText("Chọn Tập")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Phát Tập 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở chi tiết tập" }));
+    expect(runtimeMock.value?.actions.openSidebarSheet).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Toàn màn hình" }));
     expect(runtimeMock.value?.actions.onToggleFullscreen).toHaveBeenCalledTimes(1);
@@ -313,11 +317,12 @@ describe("PlayerPage android inline controls", () => {
 
     expect(window.__CP_HANDLE_ANDROID_BACK__?.()).toBe(true);
 
-    expect(setPlayerOrientationSpy).toHaveBeenCalledWith("portrait");
-    expect(runtimeMock.value?.actions.onToggleFullscreen).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.value?.actions.exitPlayerFullscreen).toHaveBeenCalledWith({ lockOrientationMode: "portrait" });
+    expect(setPlayerOrientationSpy).not.toHaveBeenCalled();
+    expect(runtimeMock.value?.actions.onToggleFullscreen).not.toHaveBeenCalled();
   });
 
-  it("renders a large-episode navigator inline on Android and jumps to the correct window", () => {
+  it("replaces the inline Android episode rail with the compact episode selector", () => {
     const manyEpisodes = createEpisodeItems(130);
     runtimeMock.value = createPlaybackRuntimeMock({
       isFullscreen: false,
@@ -331,21 +336,9 @@ describe("PlayerPage android inline controls", () => {
       </MemoryRouter>
     );
 
-    expect(screen.queryByLabelText("Nhảy tới tập")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Đi tới" })).toBeNull();
-    expect(document.querySelector(".cp-android-episode-jump-card--compact")).toBeTruthy();
-    expect(screen.getByText("Tập 46-63 / 130")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "101-130" }));
-
-    expect(screen.getByText("Tập 101-118 / 130")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cửa sổ tập sau" }));
-    expect(screen.getByText("Tập 113-130 / 130")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 120" }));
-    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledWith(
-      expect.objectContaining({ slug: "tap-120", name: "Tập 120" }),
-      "VIP",
-    );
+    expect(screen.getByRole("button", { name: "Mở chi tiết tập" })).toBeTruthy();
+    expect(document.querySelector(".cp-android-episode-jump-card--compact")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Phát Tập 55" })).toBeNull();
   });
 
   it("uses the same large-episode navigator inside the Android options sheet", () => {
