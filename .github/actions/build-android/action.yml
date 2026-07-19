@@ -69,7 +69,10 @@ runs:
         set -euo pipefail
         test -n "${VITE_SUPABASE_URL:-}" || { echo "Missing environment var VITE_SUPABASE_URL"; exit 1; }
         test -n "${VITE_SUPABASE_ANON_KEY:-}" || { echo "Missing environment var VITE_SUPABASE_ANON_KEY"; exit 1; }
-        test -n "${VITE_TMDB_TOKEN:-}" || { echo "Missing environment var VITE_TMDB_TOKEN"; exit 1; }
+        if [ -z "${VITE_TMDB_TOKEN:-}" ] && [ -z "${VITE_TMDB_PROXY_URL:-}" ]; then
+          echo "Missing environment var VITE_TMDB_TOKEN or VITE_TMDB_PROXY_URL"
+          exit 1
+        fi
         test -n "${ANDROID_KEY_ALIAS:-}" || { echo "Missing environment secret ANDROID_KEY_ALIAS"; exit 1; }
         test -n "${ANDROID_KEY_PASSWORD:-}" || { echo "Missing environment secret ANDROID_KEY_PASSWORD"; exit 1; }
         test -n "${ANDROID_KEYSTORE_BASE64:-}" || { echo "Missing environment secret ANDROID_KEYSTORE_BASE64"; exit 1; }

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getOptionalEnv } from "../lib/env";
 import { CyphimRuntimeError } from "../runtime/core/errors";
+import { DEFAULT_TMDB_PROXY_URL } from "../runtime/config/tmdb-proxy";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_DEV_PROXY_PREFIX = "/__cyphim_tmdb";
@@ -13,23 +14,20 @@ interface NativeTmdbResponse {
 
 export async function requestTmdb<T>(path: string): Promise<T> {
   const token = getOptionalEnv("VITE_TMDB_TOKEN");
-  if (!token) {
+  const workerProxyUrl = getTmdbWorkerProxyUrl(path);
+  if (!token && !workerProxyUrl) {
     throw new CyphimRuntimeError({
       kind: "config",
       code: "tmdb-token-missing",
-      message: "Thiếu VITE_TMDB_TOKEN trong .env",
+      message: "Thiếu VITE_TMDB_TOKEN hoặc VITE_TMDB_PROXY_URL trong .env",
       recoverable: true,
       context: { service: "tmdb" },
     });
   }
 
-  const requestHeaders = {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/json",
-  };
-  const fetchTmdb = async (url: string) => {
+  const fetchTmdb = async (url: string, headers: HeadersInit) => {
     const response = await fetch(url, {
-      headers: requestHeaders,
+      headers,
     });
 
     if (!response.ok) {
@@ -39,28 +37,71 @@ export async function requestTmdb<T>(path: string): Promise<T> {
     return response.json() as Promise<T>;
   };
 
-  try {
-    return await fetchTmdb(`${TMDB_BASE}${path}`);
-  } catch (error) {
-    if (error instanceof CyphimRuntimeError) {
-      throw error;
-    }
+  let fallbackError: unknown;
+  if (token) {
+    const requestHeaders = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    };
 
-    const proxyPath = getTmdbDevProxyPath(path);
-    if (proxyPath) {
-      try {
-        return await fetchTmdb(proxyPath);
-      } catch (proxyError) {
-        throw proxyError instanceof CyphimRuntimeError ? proxyError : createTmdbNetworkError(path, proxyError);
+    try {
+      return await fetchTmdb(`${TMDB_BASE}${path}`, requestHeaders);
+    } catch (error) {
+      if (error instanceof CyphimRuntimeError) {
+        throw error;
+      }
+      fallbackError = error;
+
+      const proxyPath = getTmdbDevProxyPath(path);
+      if (proxyPath) {
+        try {
+          return await fetchTmdb(proxyPath, requestHeaders);
+        } catch (proxyError) {
+          if (proxyError instanceof CyphimRuntimeError && proxyError.code === "tmdb-http") {
+            throw proxyError;
+          }
+          fallbackError = proxyError;
+        }
       }
     }
+  }
 
+  if (workerProxyUrl) {
+    try {
+      return await fetchTmdb(workerProxyUrl, { Accept: "application/json" });
+    } catch (proxyError) {
+      if (proxyError instanceof CyphimRuntimeError && proxyError.code === "tmdb-http") {
+        throw proxyError;
+      }
+      fallbackError = proxyError;
+    }
+  }
+
+  if (token) {
     try {
       return await requestTmdbNative<T>(path, token);
     } catch (nativeError) {
-      throw nativeError instanceof CyphimRuntimeError ? nativeError : createTmdbNetworkError(path, nativeError || error);
+      throw nativeError instanceof CyphimRuntimeError ? nativeError : createTmdbNetworkError(path, nativeError || fallbackError);
     }
   }
+
+  throw createTmdbNetworkError(path, fallbackError);
+}
+
+export async function requestTmdbSchedule<T>(ids: number[]): Promise<T> {
+  const origin = getTmdbScheduleWorkerOrigin();
+
+  const params = new URLSearchParams({
+    ids: ids.join(","),
+    language: "vi-VN",
+  });
+  const response = await fetch(`${origin}/schedule?${params.toString()}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw createTmdbHttpError("/schedule", response.status, response.statusText);
+  }
+  return response.json() as Promise<T>;
 }
 
 async function requestTmdbNative<T>(path: string, token: string): Promise<T> {
@@ -111,4 +152,19 @@ function getTmdbDevProxyPath(path: string): string | null {
   if (!isLocalDevHost) return null;
 
   return `${TMDB_DEV_PROXY_PREFIX}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+function getTmdbWorkerProxyUrl(path: string): string | null {
+  const origin = getTmdbWorkerOrigin();
+  if (!origin) return null;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${origin}/3${normalizedPath}`;
+}
+
+function getTmdbWorkerOrigin(): string | null {
+  return getOptionalEnv("VITE_TMDB_PROXY_URL")?.trim().replace(/\/+$/, "") || null;
+}
+
+function getTmdbScheduleWorkerOrigin(): string {
+  return getTmdbWorkerOrigin() || DEFAULT_TMDB_PROXY_URL;
 }

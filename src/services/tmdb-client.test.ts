@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => tauriMocks.invoke(...args),
 }));
 
-import { requestTmdb } from "./tmdb-client";
+import { requestTmdb, requestTmdbSchedule } from "./tmdb-client";
 
 describe("requestTmdb", () => {
   afterEach(() => {
@@ -35,6 +35,74 @@ describe("requestTmdb", () => {
       path: "/trending/movie/day?language=vi-VN",
       token: "token",
     });
+  });
+
+  it("uses the configured Worker proxy before the native fallback", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "bundle-token");
+    vi.stubEnv("VITE_TMDB_PROXY_URL", "https://tmdb-proxy.example/");
+    vi.stubGlobal("window", { location: new URL("tauri://localhost/xep-hang") });
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("TMDB blocked"))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ results: [{ id: 1 }] }),
+      } as Response);
+
+    await expect(requestTmdb<{ results: Array<{ id: number }> }>("/trending/all/week?language=vi-VN"))
+      .resolves.toEqual({ results: [{ id: 1 }] });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      "https://tmdb-proxy.example/3/trending/all/week?language=vi-VN",
+      { headers: { Accept: "application/json" } },
+    );
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("uses the Worker proxy without a TMDB token in the app", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "");
+    vi.stubEnv("VITE_TMDB_PROXY_URL", "https://tmdb-proxy.example");
+    vi.stubGlobal("window", { location: new URL("tauri://localhost/xep-hang") });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [{ id: 1 }] }),
+    } as Response);
+
+    await expect(requestTmdb<{ results: Array<{ id: number }> }>("/trending/all/week"))
+      .resolves.toEqual({ results: [{ id: 1 }] });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://tmdb-proxy.example/3/trending/all/week",
+      { headers: { Accept: "application/json" } },
+    );
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("sends personal schedule requests to the Worker batch endpoint", async () => {
+    vi.stubEnv("VITE_TMDB_PROXY_URL", "https://tmdb-proxy.example/");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [] }),
+    } as Response);
+
+    await expect(requestTmdbSchedule([296206, 42])).resolves.toEqual({ results: [] });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://tmdb-proxy.example/schedule?ids=296206%2C42&language=vi-VN",
+      { headers: { Accept: "application/json" } },
+    );
+  });
+
+  it("uses the deployed Worker as the schedule fallback when no build variable exists", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [] }),
+    } as Response);
+
+    await expect(requestTmdbSchedule([296206])).resolves.toEqual({ results: [] });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://cyphim-tmdb-proxy.cyphim-app.workers.dev/schedule?ids=296206&language=vi-VN",
+      { headers: { Accept: "application/json" } },
+    );
   });
 
   it("keeps TMDB auth errors as HTTP errors instead of hiding a bad token behind native fallback", async () => {
