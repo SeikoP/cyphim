@@ -13,5 +13,8 @@ describe("HomePage desktop layout", () => {
     expect(stylesheet).not.toContain(".cp-app-shell--desktop .cp-home-favorites-section");
     expect(stylesheet).toMatch(/\.cp-home-favorites-layout\s*\{[^}]*height:\s*21\.5rem;/s);
     expect(stylesheet).toMatch(/\.cp-home-favorite-card\s*\{[^}]*min-height:\s*0;/s);
+    expect(stylesheet).toMatch(
+      /\.cp-home-favorite-grid\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*0;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s,
+    );
   });
 });
