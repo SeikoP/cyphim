@@ -66,10 +66,24 @@
 }
 
 .cp-app-shell--android.cp-app-shell--android-design :where(.cp-btn-primary, .cp-android-pill--primary) {
-  border-color: rgb(var(--cp-accent-rgb) / 0.72);
-  background: rgb(var(--cp-accent-rgb));
-  color: #190806;
-  box-shadow: none;
+  border-color: rgb(var(--cp-accent-rgb) / 0.28);
+  background:
+    linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16), rgb(var(--cp-accent-rgb) / 0.075)),
+    rgb(255 255 255 / 0.055);
+  color: #fff4e8;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 14px 28px -24px rgb(0 0 0 / 0.92);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-search .cp-btn-primary,
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-primary-list-item > .cp-btn-primary {
+  min-height: var(--cp-android-control-height);
+  border-radius: var(--cp-android-control-radius);
+  padding-inline: 0.875rem;
+  font-size: var(--cp-android-type-button);
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .cp-app-shell--android.cp-app-shell--android-design
