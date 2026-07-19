@@ -3389,6 +3389,11 @@ select optgroup {
     gap: 1rem;
   }
 
+  .cp-app-shell--desktop .cp-home-favorites-section {
+    max-width: 75rem;
+    margin-inline: auto;
+  }
+
   .cp-home-favorite-hero {
     position: relative;
     display: flex;
