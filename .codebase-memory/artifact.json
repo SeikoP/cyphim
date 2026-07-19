@@ -1,11 +1,11 @@
 {
     "schema_version": 2,
-    "commit": "a5e849c8de5629267f57e00bfb59e72821fd3c67",
-    "indexed_at": "2026-07-13T11:51:19Z",
+    "commit": "c07ed20be444f19420e46fa38c0f0f55cebd7392",
+    "indexed_at": "2026-07-19T14:16:20Z",
     "project": "cyphim",
-    "nodes": 4587,
-    "edges": 11112,
-    "original_size": 8192000,
-    "compressed_size": 1955799,
-    "compression_level": 9
+    "nodes": 4764,
+    "edges": 11430,
+    "original_size": 11272192,
+    "compressed_size": 2561112,
+    "compression_level": 3
 }
