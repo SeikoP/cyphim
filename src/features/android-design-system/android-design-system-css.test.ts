@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const cssPath = join(process.cwd(), "src/features/android-design-system/android-design-system.css");
+const sharedCssPath = join(process.cwd(), "src/index.css");
 
 describe("Android design system CSS contract", () => {
   it("defines the compact type and pill geometry tokens", () => {
@@ -71,18 +72,16 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
   });
 
-  it("defines the scoped Cinematic Spectrum visual language", () => {
+  it("keeps the original restrained Android color palette", () => {
     const css = readFileSync(cssPath, "utf8");
+    const sharedCss = readFileSync(sharedCssPath, "utf8");
 
-    expect(css).toContain("--cp-android-spectrum-coral-rgb: 255 112 67");
-    expect(css).toContain("--cp-android-spectrum-magenta-rgb: 236 72 153");
-    expect(css).toContain("--cp-android-spectrum-cyan-rgb: 34 211 238");
-    expect(css).toContain("--cp-android-surface-gradient:");
-    expect(css).toContain("--cp-android-border-spectrum:");
-    expect(css).toContain("--cp-android-shadow-spectrum:");
-    expect(css).toMatch(/:where\(\s*\.cp-panel,\s*\.cp-detail-section,\s*\.cp-editorial-card,/);
-    expect(css).toContain("linear-gradient(135deg");
-    expect(css).toContain("radial-gradient(circle at 12% 0%");
+    expect(`${css}\n${sharedCss}`).not.toContain("--cp-android-spectrum-");
+    expect(css).not.toContain("radial-gradient(circle at 12% 0%");
+    expect(css).toContain("border-color: rgb(var(--cp-accent-rgb) / 0.28)");
+    expect(css).toContain("background: rgb(255 255 255 / 0.055)");
+    expect(sharedCss).toContain(".cp-android-browse-control");
+    expect(sharedCss).toContain("rgba(12, 15, 23, 0.84)");
   });
 
   it("locks discovery and the Home open action to the Android pill contract", () => {
