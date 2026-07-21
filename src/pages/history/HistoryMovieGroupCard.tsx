@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { decodeUnicode } from "../../services/api";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../../services/continue-progress";
 import type { ContinueWatchingItem } from "../../services/library";
@@ -63,6 +64,13 @@ export function HistoryMovieGroupCard({
       className={`cp-history-movie-card cp-reveal ${isAndroidCompact ? "cp-history-movie-card--android" : ""}`}
       style={{ animationDelay: `${70 + index * 45}ms` }}
     >
+      {isAndroidCompact && (
+        <Link
+          to={`/phim/${group.movieSlug}`}
+          className="cp-history-movie-card__detail-link"
+          aria-label={`Mở chi tiết phim ${decodeUnicode(group.movieName)}`}
+        />
+      )}
       <div className="cp-history-movie-card__body">
         <HistoryPoster
           src={posterUrl}

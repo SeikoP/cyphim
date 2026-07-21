@@ -4360,6 +4360,7 @@ select optgroup {
   }
 
   .cp-history-movie-card--android {
+    position: relative;
     border-radius: 1.05rem;
     background:
       linear-gradient(180deg, rgba(16, 21, 31, 0.88), rgba(7, 10, 17, 0.96)),
@@ -4367,10 +4368,25 @@ select optgroup {
     box-shadow: 0 14px 28px -24px rgba(0, 0, 0, 0.86);
   }
 
+  .cp-history-movie-card--android .cp-history-movie-card__detail-link {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  .cp-history-movie-card--android .cp-history-movie-card__detail-link:focus-visible {
+    outline: 2px solid var(--cp-accent, #f7b267);
+    outline-offset: -3px;
+  }
+
   .cp-history-movie-card--android .cp-history-movie-card__body {
+    position: relative;
+    z-index: 2;
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 0.78rem;
     padding: 0.78rem;
+    pointer-events: none;
   }
 
   .cp-history-movie-card--android .cp-history-movie-card__poster {
@@ -4414,6 +4430,7 @@ select optgroup {
     border-radius: 0.72rem;
     padding: 0.38rem 0.42rem;
     font-size: 0.64rem;
+    pointer-events: auto;
   }
 
   .cp-history-movie-card--android .cp-history-movie-card__progress-head {
@@ -4422,7 +4439,10 @@ select optgroup {
   }
 
   .cp-history-movie-card--android .cp-history-movie-card__episodes {
+    position: relative;
+    z-index: 2;
     padding: 0.72rem;
+    pointer-events: auto;
   }
 
   .cp-history-movie-card--android .cp-history-episode-panel {
