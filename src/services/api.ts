@@ -727,7 +727,16 @@ async function getOphimMovieDetailMovie(slug: string): Promise<Movie | null> {
 
 async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
   const aliasResults = await Promise.allSettled(
-    aliases.slice(0, 8).map((alias) => searchOphimByVariants(alias, generateSearchVariants(alias).slice(0, 2)))
+    aliases.slice(0, 8).map(async (alias) => {
+      const encoded = encodeURIComponent(alias);
+      const [preferredResults, ophimResult] = await Promise.all([
+        searchOphimByVariants(alias, generateSearchVariants(alias).slice(0, 2)),
+        requestOphim<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`)
+          .then((payload) => parseOphimList(payload, 1).items ?? [])
+          .catch(() => []),
+      ]);
+      return mergeSearchResults([...preferredResults, ...ophimResult]);
+    })
   );
   const candidates = mergeSearchResults(aliasResults.flatMap((result) => result.status === "fulfilled" ? result.value : []));
   const detailResults = await Promise.allSettled(

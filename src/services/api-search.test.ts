@@ -132,6 +132,9 @@ describe("movie search", () => {
           ]));
         }
         if (query === "Stephen Chow") {
+          if (url.hostname === "phimapi.com") {
+            return createJsonResponse(createOphimPayload([]));
+          }
           return createJsonResponse(createOphimPayload([{
             slug: "vua-hai-kich",
             name: "Vua Hài Kịch",
