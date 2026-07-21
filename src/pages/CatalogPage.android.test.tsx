@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogPage } from "./CatalogPage";
@@ -18,6 +18,11 @@ const cacheMock = vi.hoisted(() => ({
 const runtimeState = vi.hoisted(() => ({
   uiProfile: "android-compact",
 }));
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output aria-label="Current location">{`${location.pathname}${location.search}`}</output>;
+}
 
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
@@ -126,7 +131,7 @@ describe("CatalogPage android flow", () => {
     ]);
 
     const renderCatalog = () => render(
-      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat?keyword=Hero"]}>
         <Routes>
           <Route path="/danh-sach/:slug" element={<CatalogPage />} />
         </Routes>
@@ -134,10 +139,6 @@ describe("CatalogPage android flow", () => {
     );
 
     const firstRender = renderCatalog();
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
-      target: { value: "Hero" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
     expect(await screen.findByText("Cached Hero")).toBeTruthy();
     expect(apiMock.searchMovies).toHaveBeenCalledTimes(1);
 
@@ -244,6 +245,71 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMovies).toHaveBeenCalledWith("Hero");
     expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
     expect(window.location.pathname).not.toBe("/tim-kiem");
+  });
+
+  it("reuses the complete Android search result when moving to the next page", async () => {
+    apiMock.searchMovies.mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({
+      slug: `stephen-chow-${index + 1}`,
+      _id: String(index + 1),
+      name: `Stephen Chow ${index + 1}`,
+      poster_url: "poster.jpg",
+      year: 2024 - index,
+    })));
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+      target: { value: "Stephen Chow" },
+    });
+    expect(apiMock.searchMovies).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+
+    expect(await screen.findByText("Stephen Chow 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+
+    expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
+    expect(apiMock.searchMovies).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears Android search and unlocked URL filters permanently", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      { slug: "hero", _id: "hero", name: "Hero", poster_url: "poster.jpg" },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc&page=2"]}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+      target: { value: "Hero" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+    expect(await screen.findByText("Hero")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Bộ lọc/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Xóa lọc" }));
+
+    await waitFor(() => {
+      expect((screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
+      expect(screen.getByLabelText("Current location").textContent).toBe("/danh-sach/phim-bo?page=1");
+    });
+    await new Promise((resolve) => window.setTimeout(resolve, 80));
+    expect((screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+    expect((screen.getByLabelText("Lọc theo năm phát hành") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Lọc theo thể loại") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Lọc theo quốc gia") as HTMLSelectElement).value).toBe("");
   });
 
   it("falls back to thumb_url when an Android discovery poster fails to load", async () => {

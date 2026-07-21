@@ -45,19 +45,18 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("KeywordPage android flow", () => {
-  it("renders inside the unified discovery shell", async () => {
+  it("redirects keyword entries into the Android discovery route", async () => {
     render(
       <MemoryRouter initialEntries={["/tu-khoa/one-piece"]}>
         <Routes>
           <Route path="/tu-khoa/:keyword" element={<KeywordPage />} />
+          <Route path="/danh-sach/:slug" element={<div>Android discovery route</div>} />
         </Routes>
       </MemoryRouter>
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "one-piece" })).toBeTruthy();
+      expect(screen.getByText("Android discovery route")).toBeTruthy();
     });
-    expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
-    expect(screen.getByText(/cùng chung shell khám phá Android/i)).toBeTruthy();
   });
 });
