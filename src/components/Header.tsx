@@ -988,7 +988,7 @@ export function Header() {
                     <span>{compactAccountLabel}</span>
                     {user ? (
                       <span className={`text-[10px] ${runtimeStatus?.config.cloudEnabled ? "text-emerald-300" : "text-amber-300"}`}>
-                        {runtimeStatus?.config.cloudEnabled ? "Cloud chính" : "Cache máy"}
+                        {runtimeStatus?.config.cloudEnabled ? "Đã đồng bộ" : "Cache máy"}
                       </span>
                     ) : null}
                   </span>

@@ -74,58 +74,85 @@ export function HistoryMovieGroupCard({
           <div className="cp-history-movie-card__top">
             <div className="min-w-0">
               <p className="cp-history-movie-card__title">{decodeUnicode(group.movieName)}</p>
-              <p className="cp-history-movie-card__date">Cập nhật {formatHistoryDate(group.latestUpdatedAt)}</p>
+              {!isAndroidCompact && (
+                <p className="cp-history-movie-card__date">Cập nhật {formatHistoryDate(group.latestUpdatedAt)}</p>
+              )}
             </div>
-            <HistoryActionBar
-              latestItem={latestItem}
-              movieSlug={group.movieSlug}
-              completed={latestCompleted}
-              className="cp-history-movie-card__actions"
-              onRemoveMovie={onRemoveMovie}
-            />
+            {!isAndroidCompact && (
+              <HistoryActionBar
+                latestItem={latestItem}
+                movieSlug={group.movieSlug}
+                completed={latestCompleted}
+                className="cp-history-movie-card__actions"
+                onRemoveMovie={onRemoveMovie}
+              />
+            )}
           </div>
 
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            aria-label={`${decodeUnicode(group.movieName)} - mở lịch sử tập đã xem`}
-            onClick={onToggleExpanded}
-            className="cp-history-movie-card__summary"
-          >
-            <div className="cp-history-movie-card__chips">
-              <span className="cp-chip border-cinema-accentSoft/35 bg-cinema-accent/10 text-[var(--cp-text-strong)]">
+          {isAndroidCompact ? (
+            <div className="cp-history-movie-card__android-summary">
+              <p className="cp-history-movie-card__latest-episode">
                 {formatEpisodeLabel(latestItem.episodeName)}
-              </span>
-              {hasNewEpisode && latestKnownEpisode && (
-                <span className="cp-chip border-amber-400/35 bg-amber-500/10 text-amber-200">
-                  Tập mới: {formatEpisodeLabel(latestKnownEpisode)}
+              </p>
+              <div className="cp-history-movie-card__progress-head">
+                <span>{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatHistoryTime(resumeTime)}`}</span>
+                <strong>{progressLabel}</strong>
+                <span>{durationLabel}</span>
+              </div>
+              <div className="cp-history-progress-track h-1 w-full rounded-full">
+                <div className="cp-history-progress-fill h-1 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
+              </div>
+              <HistoryActionBar
+                latestItem={latestItem}
+                movieSlug={group.movieSlug}
+                completed={latestCompleted}
+                isAndroidCompact
+                isExpanded={isExpanded}
+                onToggleDetails={onToggleExpanded}
+                onRemoveMovie={onRemoveMovie}
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-label={`${decodeUnicode(group.movieName)} - mở lịch sử tập đã xem`}
+              onClick={onToggleExpanded}
+              className="cp-history-movie-card__summary"
+            >
+              <div className="cp-history-movie-card__chips">
+                <span className="cp-chip border-cinema-accentSoft/35 bg-cinema-accent/10 text-[var(--cp-text-strong)]">
+                  {formatEpisodeLabel(latestItem.episodeName)}
                 </span>
-              )}
-              {latestItem.progressSource && (
-                <span className="cp-chip">{formatHistoryProgressSource(latestItem.progressSource)}</span>
-              )}
-            </div>
+                {hasNewEpisode && latestKnownEpisode && (
+                  <span className="cp-chip border-amber-400/35 bg-amber-500/10 text-amber-200">
+                    Tập mới: {formatEpisodeLabel(latestKnownEpisode)}
+                  </span>
+                )}
+                {latestItem.progressSource && (
+                  <span className="cp-chip">{formatHistoryProgressSource(latestItem.progressSource)}</span>
+                )}
+              </div>
 
-            <div className="cp-history-movie-card__progress-head">
-              <span>{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatHistoryTime(resumeTime)}`}</span>
-              <strong>{progressLabel}</strong>
-              <span>{durationLabel}</span>
-            </div>
-            <div className="cp-history-progress-track h-1 w-full rounded-full">
-              <div className="cp-history-progress-fill h-1 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
-            </div>
+              <div className="cp-history-movie-card__progress-head">
+                <span>{latestCompleted ? "Hoàn thành" : `Dừng ở ${formatHistoryTime(resumeTime)}`}</span>
+                <strong>{progressLabel}</strong>
+                <span>{durationLabel}</span>
+              </div>
+              <div className="cp-history-progress-track h-1 w-full rounded-full">
+                <div className="cp-history-progress-fill h-1 rounded-full" style={{ width: `${latestProgress ?? 0}%` }} />
+              </div>
 
-            <div className="cp-history-movie-card__episode-strip">
-              {group.items.slice(0, isAndroidCompact ? 3 : 4).map((item) => (
-                <span key={`${group.movieSlug}-${item.episodeName}`} className="cp-chip">
-                  {formatEpisodeLabel(item.episodeName)}
-                </span>
-              ))}
-              {group.items.length > (isAndroidCompact ? 3 : 4) && (
-                <span className="cp-chip">+{group.items.length - (isAndroidCompact ? 3 : 4)} tập</span>
-              )}
-            </div>
-          </button>
+              <div className="cp-history-movie-card__episode-strip">
+                {group.items.slice(0, 4).map((item) => (
+                  <span key={`${group.movieSlug}-${item.episodeName}`} className="cp-chip">
+                    {formatEpisodeLabel(item.episodeName)}
+                  </span>
+                ))}
+                {group.items.length > 4 && <span className="cp-chip">+{group.items.length - 4} tập</span>}
+              </div>
+            </button>
+          )}
         </div>
       </div>
 
