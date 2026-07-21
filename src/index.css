@@ -216,6 +216,13 @@ select optgroup {
     color: var(--cp-muted);
   }
 
+  .cp-subtitle:not(.cp-movie-origin-title),
+  .cp-helper-text,
+  .cp-section-header p:not(.cp-eyebrow),
+  .cp-notification-panel-head .line-clamp-2 {
+    display: none;
+  }
+
   @media (min-width: 640px) {
     .cp-title-hero {
       font-size: 4rem;

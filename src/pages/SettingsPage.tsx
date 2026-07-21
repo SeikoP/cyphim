@@ -1095,7 +1095,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white">{activeTabMeta.label}</h2>
-            <p className="mt-1 text-sm text-slate-400">{activeTabMeta.desc}</p>
+            <p className="cp-helper-text mt-1 text-sm text-slate-400">{activeTabMeta.desc}</p>
           </div>
           {!loading && (
             <div className="flex flex-wrap gap-2">

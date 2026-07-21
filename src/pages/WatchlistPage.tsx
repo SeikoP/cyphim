@@ -473,7 +473,7 @@ export function WatchlistPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h1 className="cp-title-page">Danh sách xem</h1>
-              <p className="mt-1 line-clamp-1 text-sm text-slate-400">
+              <p className="cp-helper-text mt-1 line-clamp-1 text-sm text-slate-400">
                 Mở nhanh phim đang chờ, tập mới và list đang dùng.
               </p>
             </div>

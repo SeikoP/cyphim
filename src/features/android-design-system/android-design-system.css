@@ -1,11 +1,12 @@
 .cp-app-shell--android.cp-app-shell--android-design {
   --cp-android-type-caption: 0.625rem;
   --cp-android-type-chip: 0.6875rem;
-  --cp-android-type-button: 0.75rem;
+  --cp-android-type-button: 0.6875rem;
   --cp-android-type-body: 0.8125rem;
   --cp-android-type-section: 0.9375rem;
   --cp-android-type-page: 1.0625rem;
   --cp-android-selected-rgb: 34 197 94;
+  --cp-android-button-height: 40px;
   --cp-android-control-height: 48px;
   --cp-android-control-radius: 9999px;
   --cp-android-touch-gap: 8px;
@@ -46,7 +47,7 @@
 
 .cp-app-shell--android.cp-app-shell--android-design
   :where(.cp-android-appbar-button, .cp-android-account-button) {
-  min-height: var(--cp-android-control-height);
+  min-height: var(--cp-android-button-height);
   touch-action: manipulation;
   transition-duration: var(--cp-android-feedback-duration);
 }
@@ -102,7 +103,7 @@
 
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-episode-card {
   width: 100%;
-  min-height: var(--cp-android-control-height);
+  min-height: var(--cp-android-button-height);
   touch-action: manipulation;
   transition-duration: var(--cp-android-feedback-duration);
 }
@@ -124,12 +125,12 @@
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
-  min-height: var(--cp-android-control-height);
+  min-height: var(--cp-android-button-height);
   align-items: center;
   justify-content: center;
   overflow: hidden;
   border-radius: var(--cp-android-control-radius);
-  padding-inline: 0.875rem;
+  padding-inline: 0.7rem;
   font-size: var(--cp-android-type-button);
   font-weight: 650;
   line-height: 1;
@@ -140,7 +141,7 @@
 }
 
 .cp-app-shell--android.cp-app-shell--android-design :where(.cp-btn-primary, .cp-android-pill--primary) {
-  min-width: 4.5rem;
+  min-width: 4rem;
   border-color: rgb(var(--cp-accent-rgb) / 0.28);
   background:
     linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16), rgb(var(--cp-accent-rgb) / 0.075)),
@@ -153,10 +154,10 @@
 
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-search .cp-btn-primary,
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-primary-list-item > .cp-btn-primary {
-  min-width: 4.5rem;
-  min-height: var(--cp-android-control-height);
+  min-width: 4rem;
+  min-height: var(--cp-android-button-height);
   border-radius: var(--cp-android-control-radius);
-  padding-inline: 0.875rem;
+  padding-inline: 0.7rem;
   font-size: var(--cp-android-type-button);
   line-height: 1;
   white-space: nowrap;
@@ -208,8 +209,16 @@
 
 .cp-app-shell--android.cp-app-shell--android-design
   :where(button.cp-chip, a.cp-chip, button.cp-android-chip, a.cp-android-chip) {
-  min-height: var(--cp-android-control-height);
-  padding-inline: 0.75rem;
+  min-height: var(--cp-android-button-height);
+  padding-inline: 0.65rem;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-android-page-button, .cp-android-filter-option, .cp-android-discovery-lane-chip) {
+  min-height: var(--cp-android-button-height);
+  padding-block: 0.45rem;
+  padding-inline: 0.65rem;
+  font-size: var(--cp-android-type-button);
 }
 
 .cp-app-shell--android.cp-app-shell--android-design
