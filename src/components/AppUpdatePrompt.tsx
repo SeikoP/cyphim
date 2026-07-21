@@ -19,7 +19,14 @@ function formatUpdateDate(value: string): string {
 }
 
 function getPrimaryActionLabel(state: AppUpdateState): string {
-  if (state.platform === "android") return "Tải APK";
+  if (state.platform === "android") {
+    if (state.phase === "downloading") return `Đang tải ${state.downloadProgress}%`;
+    if (state.phase === "verifying") return "Đang xác minh...";
+    if (state.phase === "installing") return "Đang cài...";
+    if (state.phase === "permission-required") return "Cho phép cài đặt";
+    if (state.phase === "ready") return "Cài bản mới";
+    return "Đang chuẩn bị...";
+  }
   if (state.phase === "downloading") return `Đang tải ${state.downloadProgress}%`;
   if (state.phase === "installing") return "Đang cài...";
   return "Cài bản mới";
@@ -31,12 +38,16 @@ export function AppUpdatePrompt() {
   const shouldShow =
     updateState.phase === "available" ||
     updateState.phase === "downloading" ||
+    updateState.phase === "verifying" ||
+    updateState.phase === "ready" ||
     updateState.phase === "installing" ||
+    updateState.phase === "permission-required" ||
     updateState.phase === "installed";
   const latestVersion = updateState.latestVersion || "";
   const isDismissed = Boolean(latestVersion && dismissedVersion === latestVersion);
   const releaseDate = useMemo(() => formatUpdateDate(updateState.releaseDate), [updateState.releaseDate]);
-  const busy = updateState.phase === "downloading" || updateState.phase === "installing";
+  const busy = ["downloading", "verifying", "installing"].includes(updateState.phase)
+    || (updateState.platform === "android" && updateState.phase === "available");
 
   if (!shouldShow || isDismissed) return null;
 
@@ -76,7 +87,9 @@ export function AppUpdatePrompt() {
 
       <p className="mt-2 text-sm text-slate-300">
         {updateState.platform === "android"
-          ? "Tải APK mới từ trang phát hành public rồi cài trực tiếp trên thiết bị."
+          ? updateState.phase === "permission-required"
+            ? "APK đã tải và xác minh. Cho phép CyPhim cài ứng dụng để tiếp tục."
+            : "CyPhim tự tải và xác minh APK; bạn chỉ cần xác nhận cài đặt khi Android yêu cầu."
           : "App sẽ tải gói cập nhật đã ký và cài đặt bằng Tauri updater."}
       </p>
 
@@ -92,7 +105,7 @@ export function AppUpdatePrompt() {
         {releaseDate && <span className="cp-chip">{releaseDate}</span>}
       </div>
 
-      {busy && (
+      {["downloading", "verifying"].includes(updateState.phase) && (
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
           <div
             className="h-full rounded-full bg-sky-400 transition-[width]"

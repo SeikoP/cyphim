@@ -2,14 +2,27 @@ import packageInfo from "../../../package.json";
 import { isTauri } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import type { AppRuntimeConfig } from "../config/app-config";
-import { isNewerAppVersion, normalizeAndroidUpdateManifest } from "./app-update-version";
+import {
+  isNewerAppVersion,
+  normalizeAndroidUpdateManifest,
+  type AndroidUpdateManifest,
+} from "./app-update-version";
+import { androidUpdateClient } from "./android-update-client";
+import {
+  autoDownloadAndroidUpdate,
+  requestAndroidUpdateInstall,
+} from "./android-update-orchestrator";
+import type { AndroidDownloadStatus, AndroidNativeManifest } from "./android-update-types";
 
 export type AppUpdatePhase =
   | "idle"
   | "checking"
   | "available"
   | "downloading"
+  | "verifying"
+  | "ready"
   | "installing"
+  | "permission-required"
   | "installed"
   | "up-to-date"
   | "unsupported"
@@ -26,6 +39,7 @@ export interface AppUpdateState {
   releaseUrl: string;
   apkUrl: string;
   sha256: string;
+  downloadId: string;
   downloadProgress: number;
   errorMessage: string;
   lastCheckedAt: number | null;
@@ -34,11 +48,13 @@ type UpdateListener = () => void;
 type DesktopUpdate = Awaited<ReturnType<typeof import("@tauri-apps/plugin-updater")["check"]>>;
 
 const LAST_CHECKED_KEY = "cyphim_app_update_last_checked_v1";
-const ANDROID_MANIFEST_URL = import.meta.env.VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL || "";
+const ANDROID_MANIFEST_URL = import.meta.env.VITE_CYPHIM_ANDROID_UPDATE_MANIFEST_URL
+  || "https://github.com/SeikoP/Cyphim-releases/releases/latest/download/android-latest.json";
 const RELEASE_PAGE_URL = import.meta.env.VITE_CYPHIM_RELEASE_PAGE_URL || "";
 const BUNDLED_APP_VERSION = typeof packageInfo.version === "string" ? packageInfo.version : null;
 const listeners = new Set<UpdateListener>();
 let pendingDesktopUpdate: DesktopUpdate = null;
+let currentAndroidDownloadId = "";
 let updateCheckStarted = false;
 
 let currentState: AppUpdateState = {
@@ -51,6 +67,7 @@ let currentState: AppUpdateState = {
   releaseUrl: RELEASE_PAGE_URL,
   apkUrl: "",
   sha256: "",
+  downloadId: "",
   downloadProgress: 0,
   errorMessage: "",
   lastCheckedAt: readLastCheckedAt(),
@@ -160,23 +177,48 @@ async function checkDesktopUpdate(): Promise<void> {
   });
 }
 
+function toNativeManifest(manifest: AndroidUpdateManifest): AndroidNativeManifest {
+  if (!manifest.apkUrl || !manifest.sha256) {
+    throw new Error("Android update manifest thiếu APK URL hoặc SHA-256.");
+  }
+  return {
+    version: manifest.version,
+    notes: manifest.notes || "",
+    pubDate: manifest.pubDate || "",
+    releaseUrl: manifest.releaseUrl || RELEASE_PAGE_URL,
+    apkUrl: manifest.apkUrl,
+    sha256: manifest.sha256,
+  };
+}
+
+function applyAndroidDownloadStatus(status: AndroidDownloadStatus): void {
+  currentAndroidDownloadId = status.id;
+  const progress = status.totalBytes > 0
+    ? Math.min(100, Math.round((status.downloadedBytes / status.totalBytes) * 100))
+    : 0;
+  setUpdateState({
+    phase: status.phase,
+    downloadId: status.id,
+    downloadProgress: progress,
+    errorMessage: status.errorMessage,
+  });
+}
+
+async function downloadAndroidUpdate(manifest: AndroidNativeManifest): Promise<void> {
+  const result = await autoDownloadAndroidUpdate(manifest, applyAndroidDownloadStatus);
+  currentAndroidDownloadId = result.downloadId;
+  setUpdateState({
+    phase: result.autoInstallStarted ? "installing" : "ready",
+    downloadId: result.downloadId,
+    downloadProgress: 100,
+  });
+}
+
 async function checkAndroidUpdate(): Promise<void> {
   const currentVersion = await getCurrentAppVersion();
-  if (!ANDROID_MANIFEST_URL) {
-    setUpdateState({
-      phase: "unsupported",
-      currentVersion,
-      errorMessage: "Chưa cấu hình Android update manifest.",
-    });
-    return;
-  }
-
-  const response = await fetch(ANDROID_MANIFEST_URL, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`Không tải được Android update manifest: HTTP ${response.status}`);
-  }
-
-  const manifest = normalizeAndroidUpdateManifest(await response.json());
+  const manifest = normalizeAndroidUpdateManifest(
+    await androidUpdateClient.fetchManifest(ANDROID_MANIFEST_URL),
+  );
   const checkedAt = markCheckedAt();
   if (!manifest) {
     throw new Error("Android update manifest không hợp lệ.");
@@ -192,10 +234,14 @@ async function checkAndroidUpdate(): Promise<void> {
     releaseUrl: manifest.releaseUrl || RELEASE_PAGE_URL,
     apkUrl: manifest.apkUrl || "",
     sha256: manifest.sha256 || "",
+    downloadId: "",
     downloadProgress: 0,
     errorMessage: "",
     lastCheckedAt: checkedAt,
   });
+  if (hasUpdate) {
+    await downloadAndroidUpdate(toNativeManifest(manifest));
+  }
 }
 
 export async function checkForAppUpdate(config: AppRuntimeConfig): Promise<void> {
@@ -293,6 +339,25 @@ export async function installAvailableDesktopUpdate(): Promise<void> {
 }
 
 export async function openAndroidUpdateDownload(): Promise<void> {
+  const downloadId = currentAndroidDownloadId || currentState.downloadId;
+  if (downloadId) {
+    try {
+      const phase = await requestAndroidUpdateInstall(downloadId);
+      setUpdateState({
+        phase,
+        errorMessage: phase === "permission-required"
+          ? "Hãy cho phép CyPhim cài ứng dụng rồi quay lại nhấn Cài bản mới."
+          : "",
+      });
+    } catch (error) {
+      setUpdateState({
+        phase: "error",
+        errorMessage: error instanceof Error ? error.message : "Không cài được bản cập nhật Android.",
+      });
+    }
+    return;
+  }
+
   const targetUrl = currentState.apkUrl || currentState.releaseUrl;
   if (!targetUrl) {
     setUpdateState({

@@ -22,7 +22,10 @@ function getStatusLabel(phase: string): string {
   if (phase === "checking") return "Đang kiểm tra";
   if (phase === "available") return "Có bản mới";
   if (phase === "downloading") return "Đang tải";
+  if (phase === "verifying") return "Đang xác minh";
+  if (phase === "ready") return "Sẵn sàng cài";
   if (phase === "installing") return "Đang cài";
+  if (phase === "permission-required") return "Cần quyền cài đặt";
   if (phase === "installed") return "Đã cài";
   if (phase === "up-to-date") return "Đang mới nhất";
   if (phase === "unsupported") return "Chưa hỗ trợ";
@@ -33,11 +36,14 @@ function getStatusLabel(phase: string): string {
 export function AppVersionSection() {
   const updateState = useAppUpdateStatus();
   const runtimeStatus = useRuntimeStatus();
-  const hasUpdate = updateState.phase === "available";
+  const hasUpdate = ["available", "downloading", "verifying", "ready", "permission-required"]
+    .includes(updateState.phase);
   const isChecking = updateState.phase === "checking";
-  const busy = isChecking || updateState.phase === "downloading" || updateState.phase === "installing";
+  const busy = isChecking || ["downloading", "verifying", "installing"].includes(updateState.phase);
   const isAndroidDevice = runtimeStatus?.config.device === "android";
   const hasAndroidDownloadLink = isAndroidDevice && Boolean(updateState.apkUrl || updateState.releaseUrl);
+  const canInstallAndroid = updateState.platform === "android"
+    && ["ready", "permission-required"].includes(updateState.phase);
 
   const handleUpdateAction = () => {
     if (updateState.platform === "android") {
@@ -58,7 +64,7 @@ export function AppVersionSection() {
         <div>
           <p className="text-sm font-semibold text-white">Phiên bản ứng dụng</p>
           <p className="mt-1 text-sm text-slate-400">
-            Kiểm tra tự động khi mở app. Android tải APK từ release public, desktop dùng Tauri updater.
+            Android tự kiểm tra, tải và xác minh APK; desktop dùng Tauri updater.
           </p>
         </div>
         <span className={`cp-chip ${hasUpdate ? "cp-chip-active" : "cp-chip-soft"}`}>
@@ -69,6 +75,9 @@ export function AppVersionSection() {
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
         <span className="cp-chip">Hiện tại {updateState.currentVersion || "unknown"}</span>
         {updateState.latestVersion && <span className="cp-chip cp-chip-active">Mới {updateState.latestVersion}</span>}
+        {updateState.phase === "downloading" && (
+          <span className="cp-chip">Đã tải {updateState.downloadProgress}%</span>
+        )}
         <span className="cp-chip">Lần kiểm tra {formatLastChecked(updateState.lastCheckedAt)}</span>
       </div>
 
@@ -85,7 +94,7 @@ export function AppVersionSection() {
         >
           {isChecking ? "Đang kiểm tra..." : "Kiểm tra phiên bản"}
         </button>
-        {(hasUpdate || (updateState.platform !== "android" && busy)) && (
+        {(canInstallAndroid || (updateState.platform !== "android" && (hasUpdate || busy))) && (
           <button
             type="button"
             onClick={handleUpdateAction}
@@ -93,7 +102,7 @@ export function AppVersionSection() {
             className="cp-btn cp-btn-primary text-sm"
           >
             {updateState.platform === "android"
-              ? "Tải APK mới"
+              ? updateState.phase === "permission-required" ? "Cho phép cài đặt" : "Cài bản mới"
               : busy
                 ? `Đang xử lý ${updateState.downloadProgress}%`
                 : "Cài bản mới"}
@@ -105,7 +114,7 @@ export function AppVersionSection() {
             onClick={() => void openAppUpdateReleasePage()}
             className="cp-btn cp-btn-ghost text-sm"
           >
-            {updateState.apkUrl ? "Mở link tải" : "Mở release"}
+            Mở release
           </button>
         )}
       </div>
