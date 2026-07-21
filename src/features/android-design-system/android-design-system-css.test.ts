@@ -12,7 +12,7 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain(".cp-app-shell--android.cp-app-shell--android-design");
     expect(css).toContain("--cp-android-type-caption: 0.625rem");
     expect(css).toContain("--cp-android-type-chip: 0.6875rem");
-    expect(css).toContain("--cp-android-type-button: 0.75rem");
+    expect(css).toContain("--cp-android-type-button: 0.6875rem");
     expect(css).toContain("--cp-android-type-body: 0.8125rem");
     expect(css).toContain("--cp-android-control-height: 48px");
     expect(css).toContain("--cp-android-control-radius: 9999px");
@@ -65,7 +65,7 @@ describe("Android design system CSS contract", () => {
 
     expect(css).toContain("linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16)");
     expect(css).toContain("color: #fff4e8");
-    expect(primaryRule).toContain("min-width: 4.5rem");
+    expect(primaryRule).toContain("min-width: 4rem");
     expect(css).toContain("--cp-android-selected-rgb: 34 197 94");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(":disabled");
@@ -84,21 +84,41 @@ describe("Android design system CSS contract", () => {
     expect(sharedCss).toContain("rgba(12, 15, 23, 0.84)");
   });
 
+  it("removes shared helper copy and compacts only Android buttons", () => {
+    const css = readFileSync(cssPath, "utf8");
+    const sharedCss = readFileSync(sharedCssPath, "utf8");
+    const accountSource = readFileSync(join(process.cwd(), "src/pages/AccountHubPage.tsx"), "utf8");
+    const settingsSource = readFileSync(join(process.cwd(), "src/pages/SettingsPage.tsx"), "utf8");
+    const watchlistSource = readFileSync(join(process.cwd(), "src/pages/WatchlistPage.tsx"), "utf8");
+    const movieDetailSource = readFileSync(join(process.cwd(), "src/pages/MovieDetailPage.tsx"), "utf8");
+
+    expect(sharedCss).toContain(".cp-helper-text");
+    expect(sharedCss).toContain(".cp-subtitle:not(.cp-movie-origin-title)");
+    expect(sharedCss).toContain("display: none");
+    expect(css).toContain("--cp-android-button-height: 40px");
+    expect(css).toContain("--cp-android-type-button: 0.6875rem");
+    expect(sharedCss).toContain("min-height: 2.75rem");
+    expect(accountSource).toContain("cp-subtitle");
+    expect(settingsSource).toContain("cp-helper-text");
+    expect(watchlistSource).toContain("cp-helper-text");
+    expect(movieDetailSource).toContain("cp-movie-origin-title");
+  });
+
   it("locks discovery and the Home open action to the Android pill contract", () => {
     const css = readFileSync(cssPath, "utf8");
 
     expect(css).toContain(".cp-android-discovery-search .cp-btn-primary");
     expect(css).toContain(".cp-android-primary-list-item > .cp-btn-primary");
     expect(css).toContain("border-radius: var(--cp-android-control-radius)");
-    expect(css).toContain("min-height: var(--cp-android-control-height)");
-    expect(css).toContain("min-width: 4.5rem");
+    expect(css).toContain("min-height: var(--cp-android-button-height)");
+    expect(css).toContain("min-width: 4rem");
   });
 
   it("keeps episode targets comfortable for one-handed Android use", () => {
     const css = readFileSync(cssPath, "utf8");
 
     expect(css).toContain(".cp-android-episode-card");
-    expect(css).toContain("min-height: var(--cp-android-control-height)");
+    expect(css).toContain("min-height: var(--cp-android-button-height)");
     expect(css).toContain("overscroll-behavior-inline: contain");
   });
 

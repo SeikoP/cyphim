@@ -914,7 +914,7 @@ export function MovieDetailPage() {
             </div>
           </div>
 
-          {originTitle && <p className="cp-subtitle mt-1">{originTitle}</p>}
+          {originTitle && <p className="cp-subtitle cp-movie-origin-title mt-1">{originTitle}</p>}
 
           <div className="mt-3 flex flex-wrap gap-2">
             {movie.year && <span className="cp-chip">Năm {movie.year}</span>}
@@ -1320,7 +1320,7 @@ export function MovieDetailPage() {
         <div className="cp-section-header">
           <div>
             <h2 className="cp-title-section">Có thể bạn cũng thích</h2>
-            <p className="mt-1 text-xs text-slate-500">Gợi ý được chấm điểm từ thể loại, quốc gia, năm phát hành và độ gần tên phim.</p>
+            <p className="cp-helper-text mt-1 text-xs text-slate-500">Gợi ý được chấm điểm từ thể loại, quốc gia, năm phát hành và độ gần tên phim.</p>
           </div>
         </div>
 
@@ -1339,7 +1339,7 @@ export function MovieDetailPage() {
         ) : (
           <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] px-4 py-6 text-center">
             <p className="text-sm font-medium text-white">Chưa lấy được gợi ý phù hợp.</p>
-            <p className="mt-1 text-xs text-slate-400">Tôi sẽ tiếp tục fallback theo phim mới cập nhật ở lượt mở tiếp theo nếu nguồn hiện tại quá ít dữ liệu.</p>
+            <p className="cp-helper-text mt-1 text-xs text-slate-400">Tôi sẽ tiếp tục fallback theo phim mới cập nhật ở lượt mở tiếp theo nếu nguồn hiện tại quá ít dữ liệu.</p>
           </div>
         )}
       </div>
