@@ -374,6 +374,7 @@ export function PlayerOptionsPanel({
                       type="button"
                       onClick={() => handleJumpToEpisode(ep, currentServer.name)}
                       aria-label={`Phát ${label}`}
+                      aria-current={active ? "true" : undefined}
                       className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
                     >
                       {label}

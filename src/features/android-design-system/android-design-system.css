@@ -6,8 +6,12 @@
   --cp-android-type-section: 0.9375rem;
   --cp-android-type-page: 1.0625rem;
   --cp-android-selected-rgb: 34 197 94;
-  --cp-android-control-height: 44px;
+  --cp-android-control-height: 48px;
   --cp-android-control-radius: 9999px;
+  --cp-android-touch-gap: 8px;
+  --cp-android-feedback-duration: 100ms;
+  --cp-android-safe-top: env(safe-area-inset-top, 0px);
+  --cp-android-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .cp-app-shell--android.cp-app-shell--android-design :where(.text-sm) {
@@ -41,6 +45,74 @@
 }
 
 .cp-app-shell--android.cp-app-shell--android-design
+  :where(.cp-android-appbar-button, .cp-android-account-button) {
+  min-height: var(--cp-android-control-height);
+  touch-action: manipulation;
+  transition-duration: var(--cp-android-feedback-duration);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-account-button {
+  max-width: min(46vw, 10.5rem);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-account-badge {
+  flex: 0 0 auto;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-account-button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-account-button > span:last-child > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-bottom-nav {
+  gap: var(--cp-android-touch-gap);
+  padding-bottom: calc(0.8rem + var(--cp-android-safe-bottom));
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-bottom-nav__item {
+  min-height: var(--cp-android-control-height);
+  touch-action: manipulation;
+  transition-duration: var(--cp-android-feedback-duration);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-bottom-nav__item:focus-visible {
+  outline: 2px solid rgb(var(--cp-accent-rgb));
+  outline-offset: -2px;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-bottom-nav__item:active {
+  transform: scale(0.98);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-episode-grid {
+  gap: var(--cp-android-touch-gap);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-episode-grid > li {
+  min-width: 0;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-episode-card {
+  width: 100%;
+  min-height: var(--cp-android-control-height);
+  touch-action: manipulation;
+  transition-duration: var(--cp-android-feedback-duration);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-episode-card:focus-visible {
+  outline: 2px solid rgb(var(--cp-accent-rgb));
+  outline-offset: 2px;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design
   :where(
     .cp-btn,
     .cp-nav-pill,
@@ -61,7 +133,9 @@
   font-size: var(--cp-android-type-button);
   font-weight: 650;
   line-height: 1;
+  touch-action: manipulation;
   text-overflow: ellipsis;
+  transition-duration: var(--cp-android-feedback-duration);
   white-space: nowrap;
 }
 
@@ -78,6 +152,7 @@
 
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-search .cp-btn-primary,
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-primary-list-item > .cp-btn-primary {
+  min-width: 4.5rem;
   min-height: var(--cp-android-control-height);
   border-radius: var(--cp-android-control-radius);
   padding-inline: 0.875rem;
@@ -226,7 +301,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cp-app-shell--android.cp-app-shell--android-design
-    :where(.cp-btn, .cp-nav-pill, .cp-android-pill, .cp-android-chip, .cp-source-switch-indicator) {
+    :where(
+      .cp-btn,
+      .cp-nav-pill,
+      .cp-android-pill,
+      .cp-android-chip,
+      .cp-source-switch-indicator,
+      .cp-android-appbar-button,
+      .cp-android-account-button,
+      .cp-android-bottom-nav__item,
+      .cp-android-episode-card
+    ) {
     transition: none;
   }
 }

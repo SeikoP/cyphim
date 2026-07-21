@@ -134,20 +134,21 @@ function AndroidEpisodeGrid({
   }
 
   return (
-    <div className="cp-android-episode-grid">
+    <ul className="cp-android-episode-grid" aria-label="Các tập khả dụng">
       {visibleEpisodes.map((episode, index) => {
         const absoluteIndex = activeWindow.start + index;
         return (
-          <Link
-            key={`${serverName}-${episode.slug || episode.name || absoluteIndex}`}
-            to={buildEpisodePlayerHref(serverName, episode)}
-            className="cp-android-episode-card"
-          >
-            {formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`)}
-          </Link>
+          <li key={`${serverName}-${episode.slug || episode.name || absoluteIndex}`}>
+            <Link
+              to={buildEpisodePlayerHref(serverName, episode)}
+              className="cp-android-episode-card"
+            >
+              {formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`)}
+            </Link>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
@@ -169,7 +170,13 @@ export function AndroidEpisodeSelector({
   const activeWindow = getEpisodeWindow(episodes.length, windowStart);
 
   return (
-    <div id="danh-sach-tap" className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
+    <div
+      id="danh-sach-tap"
+      role="region"
+      aria-labelledby="danh-sach-tap-title"
+      className="cp-detail-section cp-reveal p-4"
+      style={{ animationDelay: "40ms" }}
+    >
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="cp-eyebrow">Phát ngay</p>

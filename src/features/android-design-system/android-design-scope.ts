@@ -3,6 +3,10 @@ const ANDROID_DESIGN_SYSTEM_ROUTES = new Set([
   "/tim-kiem",
   "/tai-khoan",
   "/cai-dat",
+  "/lich-su",
+  "/danh-sach-xem",
+  "/tai-xuong",
+  "/auth",
   "/xep-hang",
 ]);
 
