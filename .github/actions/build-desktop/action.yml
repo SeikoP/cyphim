@@ -88,7 +88,7 @@ runs:
         if ($env:GITHUB_STEP_SUMMARY) {
           Add-Content $env:GITHUB_STEP_SUMMARY "## Desktop build"
           Add-Content $env:GITHUB_STEP_SUMMARY ""
-          Add-Content $env:GITHUB_STEP_SUMMARY "- Rust cache hit: `${{ steps.rust-cache.outputs.cache-hit }}`"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- Rust cache hit: ${{ steps.rust-cache.outputs.cache-hit }}"
           Get-ChildItem $artifactDir | ForEach-Object {
             Add-Content $env:GITHUB_STEP_SUMMARY "- $($_.Name)"
           }

@@ -15,6 +15,7 @@ describe("release workflow", () => {
     expect(action).toContain('toolchain: "1.97.1"');
     expect(action).toContain("id: rust-cache");
     expect(action).toContain("--bundles nsis");
+    expect(action).not.toContain('Rust cache hit: `');
     expect(action).not.toContain("bundle/msi");
     expect(action).not.toContain("*.msi");
   });
