@@ -140,6 +140,7 @@
 }
 
 .cp-app-shell--android.cp-app-shell--android-design :where(.cp-btn-primary, .cp-android-pill--primary) {
+  min-width: 4.5rem;
   border-color: rgb(var(--cp-accent-rgb) / 0.28);
   background:
     linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16), rgb(var(--cp-accent-rgb) / 0.075)),
