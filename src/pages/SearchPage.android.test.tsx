@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SearchPage } from "./SearchPage";
 
@@ -67,7 +67,7 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("SearchPage android flow", () => {
-  it("submits the keyword through navigate with name-only Android search", async () => {
+  it("redirects Android search entries into the discovery flow", async () => {
     navigateSpy.mockReset();
 
     render(
@@ -76,19 +76,9 @@ describe("SearchPage android flow", () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getAllByText("One Piece").length).toBeGreaterThan(0);
-    });
-
-    expect(screen.queryByRole("button", { name: /Loại:/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
-    expect(screen.getAllByText("One Piece").length).toBeGreaterThan(0);
-
-    const input = screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" });
-    fireEvent.change(input, { target: { value: "Detective Conan" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
-
-    expect(navigateSpy).toHaveBeenCalledWith("/tim-kiem?keyword=Detective%20Conan");
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
+      "/danh-sach/phim-moi-cap-nhat?keyword=One+Piece",
+      { replace: true }
+    ));
   });
 });

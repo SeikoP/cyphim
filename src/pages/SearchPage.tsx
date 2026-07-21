@@ -87,6 +87,13 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     settings.catalog_default_sort_field,
     settings.catalog_default_sort_type,
   ]);
+  const androidCatalogSearchHref = useMemo(() => {
+    const [pathname, search = ""] = defaultCatalogHref.split("?");
+    const next = new URLSearchParams(search);
+    if (keyword.trim()) next.set("keyword", keyword.trim());
+    const query = next.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  }, [defaultCatalogHref, keyword]);
   const androidOrigin = useMemo(
     () => createAndroidNavigationOrigin("search", getLocationHref(location)),
     [location]
@@ -112,7 +119,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
 
     async function load() {
       const effectiveKeyword = keyword.trim();
-      if (!effectiveKeyword) {
+      if (isAndroidCompact || !effectiveKeyword) {
         setMovies([]);
         return;
       }
@@ -130,7 +137,12 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [keyword]);
+  }, [isAndroidCompact, keyword]);
+
+  useEffect(() => {
+    if (!isAndroidCompact) return;
+    navigate(androidCatalogSearchHref, { replace: true });
+  }, [androidCatalogSearchHref, isAndroidCompact, navigate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,6 +232,8 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const androidSummary = androidDiscoveryPreset?.summary || "Chỉ nhập tên phim để mở nhanh. Bộ lọc sâu nằm ở luồng Khám phá.";
 
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, defaultCatalogHref));
+
+  if (isAndroidCompact) return null;
 
   return (
     <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>

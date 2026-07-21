@@ -607,7 +607,8 @@ function mergeSearchResults(movies: Movie[]): Movie[] {
   const merged: Movie[] = [];
   const seen = new Map<string, number>();
   for (const movie of movies) {
-    const key = movie.slug || movie._id || `${movie.name}-${movie.origin_name}`;
+    const tmdbId = movie.tmdb?.id ? String(movie.tmdb.id) : "";
+    const key = tmdbId ? `tmdb:${tmdbId}` : movie.slug || movie._id || `${movie.name}-${movie.origin_name}`;
     if (!key) continue;
     const existingIndex = seen.get(key);
     if (existingIndex !== undefined) {
@@ -645,32 +646,37 @@ function getTmdbCreditYear(credit: TmdbMovie | TmdbPersonCredit): number | undef
   return year ? Number(year) : undefined;
 }
 
+interface PersonCreditTitleRef {
+  title: string;
+  alternateTitle?: string;
+  year?: number;
+  tmdbId?: number;
+}
+
 function pickPersonCreditTitleRefs(input: {
   person: TmdbPersonSearchResult;
   credits: TmdbPersonCredit[];
-}): Array<{ title: string; year?: number }> {
+}): PersonCreditTitleRef[] {
   const credits = [
     ...(input.person.known_for ?? []),
     ...input.credits,
   ]
-    .filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type)
-    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
-    .slice(0, 30);
+    .filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type);
 
-  const refs: Array<{ title: string; year?: number }> = [];
+  const refs: PersonCreditTitleRef[] = [];
   const seen = new Set<string>();
   for (const credit of credits) {
+    const title = getTmdbCreditTitle(credit).trim();
+    if (title.length < 2) continue;
+    const originalTitle = getTmdbCreditOriginalTitle(credit).trim();
+    const alternateTitle = normalizeText(originalTitle) !== normalizeText(title) ? originalTitle : undefined;
     const year = getTmdbCreditYear(credit);
-    for (const title of [getTmdbCreditTitle(credit), getTmdbCreditOriginalTitle(credit)]) {
-      const trimmed = title.trim();
-      if (trimmed.length < 2) continue;
-      const key = `${normalizeText(trimmed)}-${year ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      refs.push({ title: trimmed, year });
-    }
+    const key = credit.id ? `${credit.media_type ?? "title"}-${credit.id}` : `${normalizeText(title)}-${year ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    refs.push({ title, alternateTitle, year, tmdbId: credit.id });
   }
-  return refs.slice(0, 24);
+  return refs;
 }
 
 function getPersonAliases(keyword: string, person: TmdbPersonSearchResult, details?: TmdbPersonDetails): string[] {
@@ -699,10 +705,40 @@ function isMovieTitleMatch(movie: Movie, creditTitle: string): boolean {
   return values.some((value) => value === target || value.includes(target) || target.includes(value));
 }
 
-function isMovieCreditMatch(movie: Movie, credit: { title: string; year?: number }): boolean {
+function isMovieCreditMatch(movie: Movie, credit: PersonCreditTitleRef): boolean {
+  if (credit.tmdbId && movie.tmdb?.id && String(movie.tmdb.id) === String(credit.tmdbId)) return true;
   if (!isMovieTitleMatch(movie, credit.title)) return false;
   if (!credit.year || !movie.year) return true;
   return Math.abs(movie.year - credit.year) <= 1;
+}
+
+async function searchMovieCredit(credit: PersonCreditTitleRef): Promise<Movie[]> {
+  const titles = [credit.title, credit.alternateTitle].filter((title): title is string => Boolean(title));
+  for (const title of titles) {
+    const path = `/v1/api/tim-kiem?keyword=${encodeURIComponent(title)}&page=1`;
+    for (const request of [requestPhimApi, requestOphim]) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const payload = await request<Record<string, unknown>>(path);
+          const matches = (parseOphimList(payload, 1).items ?? []).filter((movie) => isMovieCreditMatch(movie, credit));
+          if (matches.length > 0) return matches;
+          break;
+        } catch {
+          if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 120));
+        }
+      }
+    }
+  }
+  return [];
+}
+
+async function mapInBatches<T, R>(items: T[], batchSize: number, mapper: (item: T) => Promise<R>): Promise<R[]> {
+  const values: R[] = [];
+  for (let index = 0; index < items.length; index += batchSize) {
+    const settled = await Promise.allSettled(items.slice(index, index + batchSize).map(mapper));
+    values.push(...settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
+  }
+  return values;
 }
 
 function hasPersonTag(movie: Movie, aliases: string[]): boolean {
@@ -787,15 +823,12 @@ async function searchActorRelatedMovies(keyword: string): Promise<Movie[]> {
     });
 
     const [titleResults, taggedMovies] = await Promise.all([
-      Promise.allSettled(titleRefs.slice(0, 18).map(async (titleRef) => {
-        const movies = await searchOphimByVariants(titleRef.title, generateSearchVariants(titleRef.title).slice(0, 2));
-        return movies.filter((movie) => isMovieCreditMatch(movie, titleRef));
-      })),
+      mapInBatches(titleRefs, 8, searchMovieCredit),
       searchActorTaggedMovies(aliases),
     ]);
     return mergeSearchResults([
       ...taggedMovies,
-      ...titleResults.flatMap((result) => result.status === "fulfilled" ? result.value : []),
+      ...titleResults.flat(),
     ])
       .map((movie) => ({
         ...movie,
