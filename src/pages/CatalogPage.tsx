@@ -26,6 +26,7 @@ import {
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
+import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 
 const DISCOVERY_CACHE_PREFIX = "ophim_discovery_v2_";
 const BROWSE_CACHE_TTL = 20 * 60 * 1000;
@@ -1012,33 +1013,17 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           )}
 
           {isAndroidCompact ? (
-            <div className="cp-android-browse-pager cp-reveal" style={{ animationDelay: "60ms" }}>
-              <div className="cp-android-browse-pager__copy">
-                <span>{LIST_TYPE_LABELS[listType]}</span>
-                <strong>Trang {page}/{totalPages}</strong>
-                <p>{movies.length > 0 ? `${movies.length} phim trong lượt duyệt` : "Sẵn sàng tải lượt duyệt"}</p>
-              </div>
-              <div className="cp-android-browse-pager__actions" aria-label="Chuyển trang">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-                  className="cp-android-page-button"
-                  aria-label="Trang trước"
-                >
-                  Trước
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setFilterParams({ page: String(page + 1) })}
-                  className="cp-android-page-button cp-android-page-button--next"
-                  aria-label="Trang sau"
-                >
-                  Sau
-                </button>
-              </div>
-            </div>
+            <AndroidBrowseControlCard
+              listTypeLabel={LIST_TYPE_LABELS[listType]}
+              movieCount={movies.length}
+              page={page}
+              totalPages={totalPages}
+              summary={`${sortLabel} · ${androidFilterSummary}`}
+              activeFilterCount={activeFilterCount}
+              onOpenFilters={() => setMobileSheetState("filters")}
+              onPreviousPage={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
+              onNextPage={() => setFilterParams({ page: String(page + 1) })}
+            />
           ) : (
             <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
               <div>
@@ -1093,24 +1078,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
 
           {!loading && movies.length > 0 && (
             <div className={`cp-catalog-gallery ${isAndroidCompact ? "cp-catalog-gallery--android" : ""}`}>
-              <div className="cp-catalog-gallery__head">
-                {isAndroidCompact ? (
-                  <div className="cp-android-gallery-head">
-                    <div className="cp-android-gallery-head__top">
-                      <h2>Phim trong lượt duyệt</h2>
-                      <button
-                        type="button"
-                        onClick={() => setMobileSheetState("filters")}
-                        className="cp-btn cp-btn-primary cp-android-gallery-filter-button"
-                      >
-                        Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-                      </button>
-                    </div>
-                    <p className="cp-android-gallery-summary">
-                      {movies.length} phim · {sortLabel} · {androidFilterSummary}
-                    </p>
-                  </div>
-                ) : (
+              {!isAndroidCompact && (
+                <div className="cp-catalog-gallery__head">
                   <>
                     <div>
                       <p className="cp-eyebrow">Danh sách đang hiển thị</p>
@@ -1121,8 +1090,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                       <span>{LIST_TYPE_LABELS[listType]}</span>
                     </div>
                   </>
-                )}
-              </div>
+                </div>
+              )}
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-poster-grid">
                   {movies.slice(0, androidVisibleCount).map((movie) => (

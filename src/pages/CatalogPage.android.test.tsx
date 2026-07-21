@@ -161,7 +161,7 @@ describe("CatalogPage android flow", () => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
     expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
-    expect(screen.getByText("Phim trong lượt duyệt")).toBeTruthy();
+    expect(screen.getByLabelText("Điều khiển lượt duyệt")).toBeTruthy();
     expect(document.querySelector(".cp-android-discovery-poster-grid")).toBeTruthy();
     expect(document.querySelector(".cp-android-discovery-result-list")).toBeNull();
     expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
@@ -169,6 +169,14 @@ describe("CatalogPage android flow", () => {
     expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
     expect(screen.queryByText("Phiên khám phá hiện tại")).toBeNull();
     expect(screen.queryByLabelText("Thể loại nổi bật")).toBeNull();
+    const browseControl = document.querySelector(".cp-android-browse-control");
+    expect(browseControl).toBeTruthy();
+    expect(document.querySelectorAll(".cp-android-browse-control")).toHaveLength(1);
+    expect(browseControl?.textContent).toContain("Mới cập nhật");
+    expect(browseControl?.textContent).toContain("Trang 1/3");
+    expect((screen.getByRole("button", { name: "Trang trước" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.querySelector(".cp-android-browse-pager")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
     expect(screen.getByText("Bộ lọc lượt duyệt")).toBeTruthy();
@@ -303,5 +311,20 @@ describe("CatalogPage android flow", () => {
     fireEvent.error(image);
 
     expect(image.src).toBe("https://cdn.example/desktop-thumb.jpg");
+  });
+
+  it("does not render the Android browse control on desktop", async () => {
+    runtimeState.uiProfile = "default";
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText("Kho phim của lượt duyệt này");
+    expect(document.querySelector(".cp-android-browse-control")).toBeNull();
   });
 });
