@@ -173,6 +173,8 @@ describe("MovieDetailPage android compact", () => {
     });
 
     expect(screen.getByText("Danh sách tập")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Danh sách tập" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Các tập khả dụng" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "PhimAPI · Vietsub" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "PhimAPI · Thuyết Minh" })).toBeTruthy();
     expect(screen.queryByText(/Tự động/)).toBeNull();

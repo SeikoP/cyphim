@@ -6839,7 +6839,7 @@ select optgroup {
 
   .cp-mobile-player-sheet .cp-soft-list--player-sheet .cp-episode-grid-compact .cp-btn,
   .cp-mobile-player-sheet .cp-soft-list--player-sheet .cp-episode-grid-compact span {
-    min-height: 2.2rem;
+    min-height: 3rem;
     border-radius: 0.8rem;
     padding-inline: 0.5rem;
     font-size: 0.68rem;

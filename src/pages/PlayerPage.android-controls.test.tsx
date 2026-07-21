@@ -275,7 +275,9 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
     const serverSelect = screen.getByRole("combobox", { name: "Chọn server phát" }) as HTMLSelectElement;
     expect(serverSelect.value).toBe("VIP");
-    expect(screen.getByRole("button", { name: "Phát Tập 2" })).toBeTruthy();
+    const currentEpisodeButton = screen.getByRole("button", { name: "Phát Tập 2" });
+    expect(currentEpisodeButton).toBeTruthy();
+    expect(currentEpisodeButton.getAttribute("aria-current")).toBe("true");
     expect(screen.queryByText("Điều khiển nhanh")).toBeNull();
     expect(screen.queryByText("Hẹn giờ tắt")).toBeNull();
   });

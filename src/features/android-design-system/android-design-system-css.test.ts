@@ -13,8 +13,38 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain("--cp-android-type-chip: 0.6875rem");
     expect(css).toContain("--cp-android-type-button: 0.75rem");
     expect(css).toContain("--cp-android-type-body: 0.8125rem");
-    expect(css).toContain("--cp-android-control-height: 44px");
+    expect(css).toContain("--cp-android-control-height: 48px");
     expect(css).toContain("--cp-android-control-radius: 9999px");
+    expect(css).toContain("--cp-android-touch-gap: 8px");
+    expect(css).toContain("--cp-android-feedback-duration: 100ms");
+  });
+
+  it("defines safe-area and immediate touch feedback contracts", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain("--cp-android-safe-top: env(safe-area-inset-top, 0px)");
+    expect(css).toContain("--cp-android-safe-bottom: env(safe-area-inset-bottom, 0px)");
+    expect(css).toContain("touch-action: manipulation");
+    expect(css).toContain("transition-duration: var(--cp-android-feedback-duration)");
+  });
+
+  it("applies the Android shell contract to header and bottom navigation", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain(":where(.cp-android-appbar-button, .cp-android-account-button)");
+    expect(css).toContain(".cp-android-bottom-nav__item");
+    expect(css).toContain("padding-bottom: calc(0.8rem + var(--cp-android-safe-bottom))");
+    expect(css).toContain("gap: var(--cp-android-touch-gap)");
+    expect(css).toContain("outline: 2px solid rgb(var(--cp-accent-rgb))");
+  });
+
+  it("keeps long Android account labels from overlapping the badge", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain(".cp-android-account-button > span:last-child");
+    expect(css).toContain(".cp-android-account-button > span:last-child > span");
+    expect(css).toContain("max-width: min(46vw, 10.5rem)");
+    expect(css).toContain("flex: 0 0 auto");
   });
 
   it("keeps control labels on one line and overflow groups horizontal", () => {
@@ -44,6 +74,15 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain(".cp-android-primary-list-item > .cp-btn-primary");
     expect(css).toContain("border-radius: var(--cp-android-control-radius)");
     expect(css).toContain("min-height: var(--cp-android-control-height)");
+    expect(css).toContain("min-width: 4.5rem");
+  });
+
+  it("keeps episode targets comfortable for one-handed Android use", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain(".cp-android-episode-card");
+    expect(css).toContain("min-height: var(--cp-android-control-height)");
+    expect(css).toContain("overscroll-behavior-inline: contain");
   });
 
   it("never emits unscoped base button or chip selectors", () => {

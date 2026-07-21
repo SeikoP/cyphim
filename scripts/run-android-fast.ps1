@@ -117,7 +117,7 @@ $reverse1421 = Ensure-AdbReversePort -AdbExecutable $adb -DeviceSerial $device -
 Write-Host "[android:fast] adb reverse ok: $reverse1420"
 Write-Host "[android:fast] adb reverse ok: $reverse1421"
 
-$clientResponse = Invoke-WebRequest -Uri "http://127.0.0.1:1420/@vite/client" -Method Head -TimeoutSec 5
+$clientResponse = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:1420/@vite/client" -Method Head -TimeoutSec 5
 Write-Host "[android:fast] Vite @client HTTP $($clientResponse.StatusCode)"
 
 Write-Host "[android:fast] Ready. Keep the APK session started by android:dev; use android:dev again if the app is not already running."
