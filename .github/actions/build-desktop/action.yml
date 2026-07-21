@@ -22,9 +22,11 @@ runs:
     - name: Setup Rust (Windows x64)
       uses: dtolnay/rust-toolchain@stable
       with:
+        toolchain: "1.97.1"
         targets: x86_64-pc-windows-msvc
 
     - name: Rust cache
+      id: rust-cache
       uses: swatinem/rust-cache@v2
       with:
         workspaces: "./src-tauri -> target"
@@ -55,7 +57,7 @@ runs:
 
     - name: Build Tauri desktop (Windows)
       shell: bash
-      run: npm run desktop:build
+      run: npm run desktop:build -- --bundles nsis
 
     - name: Package desktop artifacts
       shell: pwsh
@@ -64,14 +66,11 @@ runs:
         New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
 
         $nsisDir = "src-tauri/target/release/bundle/nsis"
-        $msiDir = "src-tauri/target/release/bundle/msi"
         $exe = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $msi = Get-ChildItem -Path $msiDir -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
         $exeSig = Get-ChildItem -Path $nsisDir -Filter "*.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
-        $msiSig = Get-ChildItem -Path $msiDir -Filter "*.msi.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
 
-        if (-not $exe -and -not $msi) {
-          throw "Desktop build did not produce EXE or MSI artifacts."
+        if (-not $exe) {
+          throw "Desktop build did not produce an NSIS EXE artifact."
         }
 
         $requireUpdaterArtifacts = "${{ inputs.updater_artifacts }}" -eq "true"
@@ -80,25 +79,16 @@ runs:
           throw "Desktop build did not produce NSIS updater artifacts."
         }
 
-        if ($exe) {
-          Copy-Item $exe.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe") -Force
-        }
-
-        if ($msi) {
-          Copy-Item $msi.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi") -Force
-        }
+        Copy-Item $exe.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe") -Force
 
         if ($exeSig) {
           Copy-Item $exeSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64_setup.exe.sig") -Force
         }
 
-        if ($msiSig) {
-          Copy-Item $msiSig.FullName (Join-Path $artifactDir "CyPhim_${{ inputs.version }}_windows_x64.msi.sig") -Force
-        }
-
         if ($env:GITHUB_STEP_SUMMARY) {
           Add-Content $env:GITHUB_STEP_SUMMARY "## Desktop build"
           Add-Content $env:GITHUB_STEP_SUMMARY ""
+          Add-Content $env:GITHUB_STEP_SUMMARY "- Rust cache hit: `${{ steps.rust-cache.outputs.cache-hit }}`"
           Get-ChildItem $artifactDir | ForEach-Object {
             Add-Content $env:GITHUB_STEP_SUMMARY "- $($_.Name)"
           }

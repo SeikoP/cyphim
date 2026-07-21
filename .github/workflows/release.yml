@@ -264,7 +264,6 @@ jobs:
             --dir "$RELEASE_ASSETS_DIR" \
             --clobber \
             -p '*.exe' \
-            -p '*.msi' \
             -p '*.sig' \
             -p '*.apk'
 
@@ -275,11 +274,11 @@ jobs:
 
           RELEASE_ASSETS_DIR="release-assets"
 
-          mapfile -t DESKTOP_FILES < <(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.zip' -o -name '*.sig' \) | sort)
+          mapfile -t DESKTOP_FILES < <(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.sig' \) | sort)
           mapfile -t ANDROID_FILES < <(find "$RELEASE_ASSETS_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
 
           if [ "${#DESKTOP_FILES[@]}" -eq 0 ]; then
-            echo "Desktop release is missing both EXE and MSI artifacts."
+            echo "Desktop release is missing the NSIS EXE artifact."
             exit 1
           fi
 
@@ -363,7 +362,7 @@ jobs:
           ## CyPhim ${TAG}
 
           ### Cai dat
-          - Windows: tai file \`.exe\` hoac \`.msi\` va chay cai dat binh thuong.
+          - Windows: tai file \`.exe\` va chay cai dat binh thuong.
           - Android: tai file APK phu hop va cai truc tiep tren thiet bi.
           - File \`SHA256SUMS.txt\` di kem dung de kiem tra checksum.
 
@@ -413,7 +412,6 @@ jobs:
       enabled: ${{ steps.mirror.outputs.enabled }}
       release_url: ${{ steps.mirror.outputs.release_url }}
       nsis_url: ${{ steps.mirror.outputs.nsis_url }}
-      msi_url: ${{ steps.mirror.outputs.msi_url }}
       apk_url: ${{ steps.mirror.outputs.apk_url }}
     env:
       PUBLIC_RELEASES_REPOSITORY: ${{ vars.PUBLIC_RELEASES_REPOSITORY }}
@@ -436,7 +434,6 @@ jobs:
             --dir "$PRIMARY_RELEASE_DIR" \
             --clobber \
             -p '*.exe' \
-            -p '*.msi' \
             -p '*.sig' \
             -p '*.apk' \
             -p 'latest.json' \
@@ -453,7 +450,6 @@ jobs:
             echo "enabled=false"
             echo "release_url="
             echo "nsis_url="
-            echo "msi_url="
             echo "apk_url="
           } >> "$GITHUB_OUTPUT"
 
@@ -496,7 +492,7 @@ jobs:
             fail_softly "$(tr '\n' ' ' </tmp/cyphim_mirror_error.log | sed 's/[[:space:]]\+/ /g')"
           fi
 
-          mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.zip' -o -name '*.sig' \) | sort)
+          mapfile -t DESKTOP_FILES < <(find "$DESKTOP_DIR" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.sig' \) | sort)
           mapfile -t ANDROID_FILES < <(find "$ANDROID_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
 
           if [ "${#DESKTOP_FILES[@]}" -eq 0 ] || [ "${#ANDROID_FILES[@]}" -eq 0 ]; then
@@ -649,7 +645,6 @@ jobs:
           }
 
           NSIS_FILE="$(first_match_basename "$DESKTOP_DIR" '*.exe')"
-          MSI_FILE="$(first_match_basename "$DESKTOP_DIR" '*.msi')"
           APK_FILE="$(first_match_basename "$ANDROID_DIR" "CyPhim_${VERSION}_android.apk")"
           if [ -z "$APK_FILE" ]; then
             APK_FILE="$(first_match_basename "$ANDROID_DIR" '*.apk')"
@@ -659,7 +654,6 @@ jobs:
             echo "enabled=true"
             echo "release_url=$(RELEASE_JSON="$RELEASE_JSON" python -c "import json, os; print(json.loads(os.environ['RELEASE_JSON']).get('html_url', ''))")"
             echo "nsis_url=$(resolve_asset_url "$RELEASE_JSON" "$NSIS_FILE")"
-            echo "msi_url=$(resolve_asset_url "$RELEASE_JSON" "$MSI_FILE")"
             echo "apk_url=$(resolve_asset_url "$RELEASE_JSON" "$APK_FILE")"
           } >> "$GITHUB_OUTPUT"
 
@@ -684,7 +678,6 @@ jobs:
       VERSION: ${{ needs.create-tag.outputs.version }}
       RELEASE_URL: ${{ needs.mirror-public-release.outputs.release_url || format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, needs.create-tag.outputs.new_tag) }}
       NSIS_URL: ${{ needs.mirror-public-release.outputs.nsis_url }}
-      MSI_URL: ${{ needs.mirror-public-release.outputs.msi_url }}
       APK_URL: ${{ needs.mirror-public-release.outputs.apk_url }}
       PUBLIC_RELEASES_ENABLED: ${{ needs.mirror-public-release.outputs.enabled }}
 
@@ -703,7 +696,6 @@ jobs:
             --dir "$PRIMARY_RELEASE_DIR" \
             --clobber \
             -p '*.exe' \
-            -p '*.msi' \
             -p '*.sig' \
             -p '*.apk'
 
@@ -726,7 +718,6 @@ jobs:
           }
 
           NSIS_FILE="$(first_match_basename "$DESKTOP_DIR" '*.exe')"
-          MSI_FILE="$(first_match_basename "$DESKTOP_DIR" '*.msi')"
           APK_FILE="$(first_match_basename "$ANDROID_DIR" "CyPhim_${VERSION}_android.apk")"
           if [ -z "$APK_FILE" ]; then
             APK_FILE="$(first_match_basename "$ANDROID_DIR" '*.apk')"
@@ -734,7 +725,6 @@ jobs:
 
           {
             echo "nsis_file=${NSIS_FILE}"
-            echo "msi_file=${MSI_FILE}"
             echo "apk_file=${APK_FILE}"
           } >> "$GITHUB_OUTPUT"
 
@@ -743,7 +733,6 @@ jobs:
         shell: bash
         env:
           NSIS_FILE: ${{ steps.assets.outputs.nsis_file }}
-          MSI_FILE: ${{ steps.assets.outputs.msi_file }}
           APK_FILE: ${{ steps.assets.outputs.apk_file }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
@@ -795,10 +784,8 @@ jobs:
           version = os.environ["VERSION"]
           release_url = os.environ["RELEASE_URL"]
           nsis_file = os.environ.get("NSIS_FILE", "").strip()
-          msi_file = os.environ.get("MSI_FILE", "").strip()
           apk_file = os.environ.get("APK_FILE", "").strip()
           nsis_url = os.environ.get("NSIS_URL", "").strip()
-          msi_url = os.environ.get("MSI_URL", "").strip()
           apk_url = os.environ.get("APK_URL", "").strip()
           public_enabled = os.environ.get("PUBLIC_RELEASES_ENABLED", "false").lower() == "true"
           repository_private = os.environ.get("REPOSITORY_PRIVATE", "false").lower() == "true"
@@ -808,10 +795,6 @@ jobs:
               desktop_lines.append(f"[Windows EXE]({nsis_url})")
           elif nsis_file:
               desktop_lines.append(f"Windows EXE: `{nsis_file}`")
-          if msi_url:
-              desktop_lines.append(f"[Windows MSI]({msi_url})")
-          elif msi_file:
-              desktop_lines.append(f"Windows MSI: `{msi_file}`")
           if not desktop_lines:
               desktop_lines.append(f"[Release page]({release_url})")
 
@@ -826,8 +809,6 @@ jobs:
           notes = []
           if nsis_file:
               notes.append(f"Desktop EXE: `{nsis_file}`")
-          if msi_file:
-              notes.append(f"Desktop MSI: `{msi_file}`")
           if apk_file:
               notes.append(f"Android APK: `{apk_file}`")
           notes.append("Checksum: `SHA256SUMS.txt`")
