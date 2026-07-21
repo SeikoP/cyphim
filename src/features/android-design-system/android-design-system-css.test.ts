@@ -71,6 +71,20 @@ describe("Android design system CSS contract", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
   });
 
+  it("defines the scoped Cinematic Spectrum visual language", () => {
+    const css = readFileSync(cssPath, "utf8");
+
+    expect(css).toContain("--cp-android-spectrum-coral-rgb: 255 112 67");
+    expect(css).toContain("--cp-android-spectrum-magenta-rgb: 236 72 153");
+    expect(css).toContain("--cp-android-spectrum-cyan-rgb: 34 211 238");
+    expect(css).toContain("--cp-android-surface-gradient:");
+    expect(css).toContain("--cp-android-border-spectrum:");
+    expect(css).toContain("--cp-android-shadow-spectrum:");
+    expect(css).toMatch(/:where\(\s*\.cp-panel,\s*\.cp-detail-section,\s*\.cp-editorial-card,/);
+    expect(css).toContain("linear-gradient(135deg");
+    expect(css).toContain("radial-gradient(circle at 12% 0%");
+  });
+
   it("locks discovery and the Home open action to the Android pill contract", () => {
     const css = readFileSync(cssPath, "utf8");
 
