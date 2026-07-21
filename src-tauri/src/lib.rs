@@ -12,6 +12,8 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod android_updater;
+
 #[cfg(target_os = "android")]
 use jni::{
     objects::{JObject, JString},
@@ -2544,6 +2546,7 @@ pub fn run() {
     }));
 
     let builder = tauri::Builder::default()
+        .plugin(android_updater::plugin())
         .plugin(immersive_mode_plugin())
         .plugin(tauri_plugin_opener::init());
 
