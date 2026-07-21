@@ -20,6 +20,7 @@ const updateState = {
   releaseUrl: "https://example.test/release",
   apkUrl: "",
   sha256: "",
+  downloadId: "",
   downloadProgress: 0,
   errorMessage: "",
   lastCheckedAt: null,
@@ -57,17 +58,31 @@ describe("AppVersionSection", () => {
     expect(appUpdateMocks.checkForAppUpdate).toHaveBeenCalledWith(runtimeStatusState.config);
   });
 
-  it("shows Android release actions when a link is available", () => {
-    updateState.phase = "available";
+  it("installs a downloaded Android update and keeps the release fallback", () => {
+    updateState.phase = "ready";
     updateState.latestVersion = "0.3.0";
     updateState.apkUrl = "https://example.test/app.apk";
+    updateState.downloadId = "download-1";
 
     render(<AppVersionSection />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tải APK mới" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mở link tải" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cài bản mới" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở release" }));
 
     expect(appUpdateMocks.openAndroidUpdateDownload).toHaveBeenCalledTimes(1);
     expect(appUpdateMocks.openAppUpdateReleasePage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows automatic download progress and install permission recovery", () => {
+    updateState.phase = "permission-required";
+    updateState.latestVersion = "0.3.0";
+    updateState.downloadId = "download-1";
+    updateState.downloadProgress = 100;
+
+    render(<AppVersionSection />);
+
+    expect(screen.getByText("Cần quyền cài đặt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cho phép cài đặt" }));
+    expect(appUpdateMocks.openAndroidUpdateDownload).toHaveBeenCalledTimes(1);
   });
 });
