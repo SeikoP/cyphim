@@ -58,9 +58,13 @@ describe("Android design system CSS contract", () => {
 
   it("uses the CyPhim coral action recipe and keeps green for selected state", () => {
     const css = readFileSync(cssPath, "utf8");
+    const primaryRule = css.match(
+      /:where\(\.cp-btn-primary, \.cp-android-pill--primary\)\s*\{[^}]+\}/
+    )?.[0] || "";
 
     expect(css).toContain("linear-gradient(180deg, rgb(var(--cp-accent-rgb) / 0.16)");
     expect(css).toContain("color: #fff4e8");
+    expect(primaryRule).toContain("min-width: 4.5rem");
     expect(css).toContain("--cp-android-selected-rgb: 34 197 94");
     expect(css).toContain(":focus-visible");
     expect(css).toContain(":disabled");

@@ -246,12 +246,14 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
     expect(document.querySelector(".cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline")).toBeTruthy();
     expect(document.querySelector(".cp-player-stage--android")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Mở chi tiết tập" })).toBeTruthy();
+    const episodeDetailsButton = screen.getByRole("button", { name: "Mở chi tiết tập" });
+    expect(episodeDetailsButton).toBeTruthy();
+    expect(episodeDetailsButton.textContent).toBe("Chọn tập");
     expect(screen.queryByText("Chọn Tập")).toBeNull();
     expect(screen.queryByRole("button", { name: "Phát Tập 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Mở chi tiết tập" }));
+    fireEvent.click(episodeDetailsButton);
     expect(runtimeMock.value?.actions.openSidebarSheet).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Toàn màn hình" }));

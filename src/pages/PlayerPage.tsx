@@ -772,7 +772,7 @@ export function PlayerPage() {
               className="cp-btn cp-btn-ghost shrink-0"
               aria-label="Mở chi tiết tập"
             >
-              Chi tiết
+              Chọn tập
             </button>
           </section>
         )}
