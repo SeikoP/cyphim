@@ -147,7 +147,7 @@ describe("AccountHubPage", () => {
     expect(screen.getByText("Shared Movie")).toBeTruthy();
     expect(screen.getByText("Tài khoản")).toBeTruthy();
     expect(screen.getByText("user@example.com")).toBeTruthy();
-    expect(screen.getAllByText("Cloud là nguồn chính").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Đã đồng bộ").length).toBeGreaterThan(0);
     expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
   });
 

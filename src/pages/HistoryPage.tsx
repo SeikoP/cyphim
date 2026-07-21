@@ -74,7 +74,6 @@ export function HistoryPage() {
     () => groups.filter((group) => group.items.some((item) => item.currentTime > 0)).length,
     [groups]
   );
-  const isAndroidCloudAuthoritative = Boolean(isAndroidCompact && user && runtimeStatus?.config.cloudEnabled);
   const hasStableCloudHistory = Boolean(user && syncStatus.lastSuccessfulSyncAt && syncStatus.phase !== "error");
   const historySyncBadge = !user
     ? {
@@ -97,7 +96,7 @@ export function HistoryPage() {
               tone: "danger",
             }
           : {
-              label: isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : "Đã đồng bộ",
+              label: "Đã đồng bộ",
               tone: "success",
             };
 

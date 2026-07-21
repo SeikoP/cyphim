@@ -165,7 +165,7 @@ export function AccountHubPage() {
 
   const localLibrarySummary = user
     ? isAndroidCloudAuthoritative
-      ? "Cloud là nguồn chính; thiết bị này chỉ giữ cache để mở nhanh."
+      ? "Dữ liệu cá nhân đã đồng bộ; cache thiết bị hỗ trợ mở nhanh."
       : "Thư viện cá nhân đang dùng cache thiết bị cho tới khi cloud ổn định."
     : "Thư viện hiện tại chỉ nằm trên thiết bị này cho tới khi bạn đăng nhập và đồng bộ.";
 
@@ -182,7 +182,7 @@ export function AccountHubPage() {
   const cloudStatusLabel = user
     ? runtimeStatus?.config.cloudEnabled
       ? isAndroidCompact
-        ? "Cloud là nguồn chính"
+        ? "Đã đồng bộ"
         : "Cloud đang kết nối"
       : "Đang dùng cache thiết bị"
     : "Chưa liên kết cloud";
@@ -270,7 +270,7 @@ export function AccountHubPage() {
     return [
       user ? "Đã đăng nhập" : "Khách",
       runtimeStatus?.config.device === "android" ? "Android" : runtimeStatus?.config.device || "Thiết bị khác",
-      isAndroidCloudAuthoritative ? "Cloud chính" : runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cache thiết bị",
+      isAndroidCloudAuthoritative ? "Đã đồng bộ" : runtimeStatus?.config.cloudEnabled ? "Cloud bật" : "Cache thiết bị",
       cloudSyncHealthLabel,
       isAndroidCompact ? "Mobile hub" : "Hub đầy đủ",
     ];
@@ -387,7 +387,7 @@ export function AccountHubPage() {
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-400">
             {isAndroidCloudAuthoritative
-              ? "Android đang dùng cloud làm nguồn chính; cache thiết bị chỉ để mở nhanh khi cần."
+              ? "Dữ liệu cá nhân đã đồng bộ; cache thiết bị hỗ trợ mở nhanh khi cần."
               : localLibrarySummary}
           </p>
         </div>
@@ -484,7 +484,7 @@ export function AccountHubPage() {
                     {watchHistorySyncLabel}
                   </span>
                   <span className="cp-chip">
-                    {isAndroidCloudAuthoritative ? "Cloud là nguồn chính" : user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ/cache"}
+                    {isAndroidCloudAuthoritative ? "Đã đồng bộ" : user && runtimeStatus?.config.cloudEnabled ? "Đồng bộ đa thiết bị" : "Lưu cục bộ/cache"}
                   </span>
                 </div>
               </div>
@@ -619,7 +619,7 @@ export function AccountHubPage() {
               {!user && runtimeStatus?.config.device === "android"
                 ? "Android guest chỉ giữ yêu thích cục bộ. Badge tập mới và feed phim đã lưu sẽ bật lại sau khi bạn đăng nhập."
                 : isAndroidCloudAuthoritative
-                  ? "Khi đã đăng nhập trên Android, lịch sử xem, yêu thích và watchlist lấy cloud làm nguồn chính; cache thiết bị chỉ dùng để mở nhanh và fallback khi mạng lỗi."
+                  ? "Khi đã đăng nhập trên Android, lịch sử xem, yêu thích và watchlist được đồng bộ giữa các thiết bị; cache chỉ dùng để mở nhanh và fallback khi mạng lỗi."
                   : "Khi cloud suy giảm, Android vẫn đọc cache thiết bị nhưng các thay đổi cần đồng bộ lại trước khi được xem là hoàn tất."}
             </p>
             <div className="mt-4 flex flex-wrap gap-2 text-xs">

@@ -137,7 +137,7 @@ describe("SettingsPage", () => {
 
     expect(notificationHtml).toContain("Tài khoản hiện tại");
     expect(notificationHtml).toContain("user@example.com");
-    expect(notificationHtml).toContain("Cloud là nguồn chính");
+    expect(notificationHtml).toContain("Đã đồng bộ");
     expect(notificationHtml).toContain("Cache thiết bị dự phòng");
     expect(deviceHtml).toContain("Tải xuống trên thiết bị này");
     expect(deviceHtml).not.toContain("Quản trị cache runtime");

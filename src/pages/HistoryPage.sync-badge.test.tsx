@@ -151,7 +151,7 @@ describe("HistoryPage sync badges", () => {
     expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
   });
 
-  it("shows cloud as authoritative for healthy Android users", () => {
+  it("shows a neutral synced state for healthy Android users", () => {
     state.runtime = {
       config: {
         uiProfile: "android-compact",
@@ -165,7 +165,7 @@ describe("HistoryPage sync badges", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Cloud là nguồn chính")).toBeTruthy();
+    expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
   });
 
   it("shows device-only badge for guests", () => {
