@@ -85,6 +85,13 @@ describe("HistoryMovieGroupCard Android layout", () => {
     expect(onToggleExpanded).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the movie detail from the Android card surface", () => {
+    renderCard();
+
+    expect(screen.getByRole("link", { name: "Mở chi tiết phim Phim thử nghiệm" }).getAttribute("href"))
+      .toBe("/phim/phim-thu-nghiem");
+  });
+
   it("requires confirmation before deleting an Android movie history", () => {
     const onRemoveMovie = vi.fn();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -115,6 +122,7 @@ describe("HistoryMovieGroupCard Android layout", () => {
   it("keeps the desktop card actions and metadata unchanged", () => {
     renderCard({ isAndroidCompact: false });
 
+    expect(screen.queryByRole("link", { name: "Mở chi tiết phim Phim thử nghiệm" })).toBeNull();
     expect(screen.getByRole("link", { name: "Mở trang chi tiết phim" }).textContent).toBe("Tập");
     expect(screen.getByText(/Cập nhật/)).toBeTruthy();
     expect(screen.getByText("Android native")).toBeTruthy();

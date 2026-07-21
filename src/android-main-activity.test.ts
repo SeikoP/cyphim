@@ -2,6 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("MainActivity Android back handling", () => {
+  it("routes predictive Back gestures through the activity dispatcher", () => {
+    const manifest = readFileSync("src-tauri/android/AndroidManifest.xml", "utf8");
+
+    expect(manifest).toContain('android:enableOnBackInvokedCallback="false"');
+  });
+
   it.each([
     "src-tauri/android/java/com/cyphim/app/MainActivity.kt",
   ])("uses one native route to dispatch Android Back to the WebView in %s", (filePath) => {
