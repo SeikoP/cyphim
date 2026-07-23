@@ -5,20 +5,19 @@ import { describe, expect, it } from "vitest";
 const repoRoot = process.cwd();
 
 describe("HomePage desktop layout", () => {
-  it("keeps the GitHub 8fb1f66 favorites composition", () => {
+  it("uses a compact single-row favorites rail", () => {
     const homePageSource = readFileSync(join(repoRoot, "src/pages/HomePage.tsx"), "utf8");
+    const favoritesSource = readFileSync(join(repoRoot, "src/components/HomeFavoritesSection.tsx"), "utf8");
     const stylesheet = readFileSync(join(repoRoot, "src/index.css"), "utf8");
 
-    expect(homePageSource).not.toContain("cp-home-favorites-section");
-    expect(stylesheet).not.toContain(".cp-app-shell--desktop .cp-home-favorites-section");
-    expect(homePageSource).not.toContain("cp-home-favorite-card__backdrop");
-    expect(homePageSource).not.toContain("cp-home-favorite-card__poster-image");
-    expect(homePageSource).toContain("h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]");
-    expect(stylesheet).toMatch(/\.cp-home-favorite-card__surface img\s*\{[^}]*object-fit:\s*cover;/s);
-    expect(stylesheet).toMatch(/\.cp-home-favorite-hero__body\s*\{[^}]*max-width:\s*min\(100%,\s*38rem\);/s);
+    expect(homePageSource).toContain("<HomeFavoritesSection");
+    expect(homePageSource).not.toContain("cp-home-favorites-layout");
+    expect(favoritesSource).toContain('aria-label="Phim yêu thích"');
+    expect(favoritesSource).toContain("cp-home-favorite-rail-card__poster");
     expect(stylesheet).toMatch(
-      /\.cp-home-favorite-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[^}]*align-content:\s*start;[^}]*grid-auto-rows:\s*1fr;/s,
+      /\.cp-home-favorite-rail\s*\{[^}]*grid-auto-flow:\s*column;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x proximity;/s,
     );
-    expect(stylesheet).not.toMatch(/\.cp-home-favorites-layout\s*\{[^}]*height:/s);
+    expect(stylesheet).toMatch(/\.cp-home-favorite-rail-card__poster\s*\{[^}]*aspect-ratio:\s*2\s*\/\s*3;/s);
+    expect(stylesheet).toMatch(/\.cp-home-favorite-rail-card__poster img\s*\{[^}]*object-fit:\s*cover;/s);
   });
 });

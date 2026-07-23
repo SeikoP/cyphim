@@ -27,6 +27,7 @@ import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } 
 import { formatEpisodeLabel } from "../services/text";
 import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
 import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
+import { HomeFavoritesSection } from "../components/HomeFavoritesSection";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -342,10 +343,6 @@ export function HomePage() {
   const heroContinueSpotlight = preferredHomeSpotlight === "continue" ? continueItems[0] ?? null : null;
   const isHeroContinueCompleted = heroContinueSpotlight ? isContinueCompleted(heroContinueSpotlight) : false;
   const heroMovieSpotlight = preferredHomeSpotlight === "favorites" ? favorites[0] ?? null : null;
-  const favoriteSpotlight = favorites[0] ?? null;
-  const favoriteSecondary = favorites.slice(1);
-  const favoriteSecondaryPreview = isAndroidCompact ? favoriteSecondary : favoriteSecondary.slice(0, 4);
-  const hiddenFavoriteCount = Math.max(0, favoriteSecondary.length - favoriteSecondaryPreview.length);
   const heroPosterWall = useMemo(() => {
     const pool = [
       ...continueItems.map((item) => ({
@@ -1036,122 +1033,12 @@ export function HomePage() {
           )}
         </section>
 
-        {/* ── YÊU THÍCH ────────────────────────────────────────── */}
-        <section className="cp-reveal" style={{ animationDelay: "100ms" }}>
-          <div className="cp-section-header">
-            <div>
-              <p className="cp-eyebrow">Thư viện cá nhân</p>
-              <h2 className="cp-title-section mt-1">Yêu thích</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {favorites.length > 0 ? `${favorites.length} phim đã lưu để quay lại nhanh.` : "Lưu phim bạn quan tâm để CyPhim ưu tiên hiển thị tại đây."}
-              </p>
-            </div>
-            <Link to="/danh-sach-xem" className="cp-section-link">Danh sách xem →</Link>
-          </div>
-
-          {favorites.length === 0 ? (
-            <div className="cp-panel py-14 text-center">
-              <p className="text-sm text-slate-500">Bạn chưa có phim yêu thích nào.</p>
-            <Link to={defaultCatalogHref} className="cp-btn cp-btn-primary mt-5 inline-flex text-xs">
-              Khám phá phim ngay
-            </Link>
-            </div>
-          ) : favoriteSpotlight ? (
-            <div className="cp-home-favorites-layout">
-              <article className="cp-home-favorite-hero group">
-                <div className="cp-home-favorite-hero__backdrop" style={{ backgroundImage: `url(${getPosterUrl(favoriteSpotlight)})` }} aria-hidden="true" />
-                <div className="cp-home-favorite-hero__poster">
-                  <img
-                    src={getPosterUrl(favoriteSpotlight)}
-                    alt={decodeUnicode(favoriteSpotlight.name || favoriteSpotlight.origin_name || favoriteSpotlight.original_name || favoriteSpotlight.slug)}
-                    loading="lazy"
-                  />
-                </div>
-                <div className="cp-home-favorite-hero__body">
-                  <span className="cp-home-favorite-badge">♥ Nổi bật trong yêu thích</span>
-                  <h3>{decodeUnicode(favoriteSpotlight.name || favoriteSpotlight.origin_name || favoriteSpotlight.original_name || favoriteSpotlight.slug)}</h3>
-                  <div className="cp-home-favorite-meta-row">
-                    <span>{getMovieDisplayYear(favoriteSpotlight)}</span>
-                    {favoriteSpotlight.quality && <span>{decodeUnicode(favoriteSpotlight.quality)}</span>}
-                    {(favoriteSpotlight.current_episode || favoriteSpotlight.episode_current) && (
-                      <span>{formatEpisodeLabel(favoriteSpotlight.current_episode || favoriteSpotlight.episode_current || "")}</span>
-                    )}
-                  </div>
-                  <p>
-                    Phim đã được ghim trong thư viện cá nhân. Mở chi tiết để xem tập, quản lý theo dõi hoặc tiếp tục thêm vào danh sách riêng.
-                  </p>
-                  <div className="cp-home-favorite-actions">
-                    <Link to={`/phim/${favoriteSpotlight.slug}`} className="cp-btn cp-btn-primary text-xs">
-                      Xem chi tiết
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleFavoriteToggle(favoriteSpotlight);
-                      }}
-                      className="cp-btn cp-btn-ghost text-xs"
-                    >
-                      Bỏ lưu
-                    </button>
-                  </div>
-                </div>
-              </article>
-
-              <div className="cp-home-favorite-grid">
-                {favoriteSecondaryPreview.map((movie, index) => {
-                  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
-                  const episodeLabel = movie.current_episode || movie.episode_current || "";
-                  const primaryCategory = movie.category?.[0]?.name ? decodeUnicode(movie.category[0].name) : "";
-                  const compactMeta = [getMovieDisplayYear(movie), movie.quality ? decodeUnicode(movie.quality) : "", movie.lang ? decodeUnicode(movie.lang) : ""]
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .join(" • ");
-                  return (
-                    <article key={movie.slug} className="cp-reveal group cp-home-favorite-card" style={{ animationDelay: `${120 + index * 40}ms` }}>
-                      <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__surface">
-                        <img src={getPosterUrl(movie)} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04] group-hover:brightness-110" />
-                        <div className="cp-home-favorite-card__poster-overlay" aria-hidden="true" />
-                        <span className="cp-home-favorite-card__badge">♥ Đã lưu</span>
-                        {primaryCategory && <span className="cp-home-favorite-card__tag">{primaryCategory}</span>}
-                        {episodeLabel && <strong className="cp-home-favorite-card__episode">{formatEpisodeLabel(episodeLabel)}</strong>}
-                        <div className="cp-home-favorite-card__body">
-                          <div className="cp-home-favorite-card__header">
-                            <h3 className="cp-home-favorite-card__title">
-                              {title}
-                            </h3>
-                            {compactMeta && <p className="cp-home-favorite-card__subtitle">{compactMeta}</p>}
-                          </div>
-                        </div>
-                      </Link>
-                      <div className="cp-home-favorite-card__actions">
-                        <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-card__primary">
-                          Xem
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleFavoriteToggle(movie);
-                          }}
-                          className="cp-home-favorite-card__remove"
-                          aria-label={`Bỏ lưu ${title}`}
-                        >
-                          Bỏ lưu
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-              {hiddenFavoriteCount > 0 && !isAndroidCompact && (
-                <div className="flex justify-end">
-                  <Link to="/danh-sach-xem" className="cp-section-link">
-                    Xem thêm {hiddenFavoriteCount} phim đã lưu →
-                  </Link>
-                </div>
-              )}
-            </div>
-          ) : null}
-        </section>
+        <HomeFavoritesSection
+          favorites={favorites}
+          defaultCatalogHref={defaultCatalogHref}
+          getMovieDisplayYear={getMovieDisplayYear}
+          onRemoveFavorite={handleFavoriteToggle}
+        />
 
       </div>
     </div>
