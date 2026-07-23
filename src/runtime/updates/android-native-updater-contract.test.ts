@@ -19,6 +19,16 @@ describe("native Android updater contract", () => {
     expect(plugin).toContain('register_android_plugin("com.cyphim.app", "AndroidUpdaterPlugin")');
   });
 
+  it("grants the main webview access to every Android updater command", () => {
+    const build = readRepoFile("src-tauri/build.rs");
+    const capability = readRepoFile("src-tauri/capabilities/default.json");
+
+    expect(build).toContain('"android-updater"');
+    expect(build).toContain("ANDROID_UPDATER_COMMANDS");
+    expect(build).toContain("DefaultPermissionRule::AllowAllCommands");
+    expect(capability).toContain('"android-updater:default"');
+  });
+
   it("exposes all commands expected by the TypeScript bridge", () => {
     const plugin = readRepoFile(
       "src-tauri/android/java/com/cyphim/app/AndroidUpdaterPlugin.kt",
@@ -26,6 +36,7 @@ describe("native Android updater contract", () => {
 
     for (const command of [
       "fetchManifest",
+      "getCurrentVersion",
       "startDownload",
       "getDownloadStatus",
       "installDownloadedUpdate",

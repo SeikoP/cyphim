@@ -34,6 +34,10 @@ export const androidUpdateClient = {
     return invokeUpdater("fetchManifest", { manifestUrl });
   },
 
+  getCurrentVersion(): Promise<string> {
+    return invokeUpdater("getCurrentVersion");
+  },
+
   startDownload(apkUrl: string, expectedSha256: string, version: string): Promise<string> {
     return invokeUpdater("startDownload", { apkUrl, expectedSha256, version });
   },

@@ -47,6 +47,19 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  @Suppress("DEPRECATION")
+  fun getCurrentVersion(invoke: Invoke) {
+    try {
+      val packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
+      val versionName = packageInfo.versionName.orEmpty().trim()
+      require(versionName.isNotEmpty()) { "Không đọc được phiên bản Android đang cài." }
+      invoke.resolve(JSObject().apply { put("version", versionName) })
+    } catch (error: Exception) {
+      reject(invoke, error, "Không đọc được phiên bản Android đang cài.")
+    }
+  }
+
+  @Command
   fun startDownload(invoke: Invoke) {
     val args = try {
       invoke.parseArgs(AndroidStartDownloadArgs::class.java)

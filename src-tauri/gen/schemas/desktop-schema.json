@@ -345,6 +345,108 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-fetchManifest`\n- `allow-getCurrentVersion`\n- `allow-startDownload`\n- `allow-getDownloadStatus`\n- `allow-installDownloadedUpdate`\n- `allow-getInstallCapability`\n- `allow-openInstallPermissionSettings`\n- `allow-discardDownloadedUpdate`",
+          "type": "string",
+          "const": "android-updater:default",
+          "markdownDescription": "Default plugin permissions.\n#### This default permission set includes:\n\n- `allow-fetchManifest`\n- `allow-getCurrentVersion`\n- `allow-startDownload`\n- `allow-getDownloadStatus`\n- `allow-installDownloadedUpdate`\n- `allow-getInstallCapability`\n- `allow-openInstallPermissionSettings`\n- `allow-discardDownloadedUpdate`"
+        },
+        {
+          "description": "Enables the discardDownloadedUpdate command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-discardDownloadedUpdate",
+          "markdownDescription": "Enables the discardDownloadedUpdate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fetchManifest command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-fetchManifest",
+          "markdownDescription": "Enables the fetchManifest command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the getCurrentVersion command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-getCurrentVersion",
+          "markdownDescription": "Enables the getCurrentVersion command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the getDownloadStatus command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-getDownloadStatus",
+          "markdownDescription": "Enables the getDownloadStatus command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the getInstallCapability command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-getInstallCapability",
+          "markdownDescription": "Enables the getInstallCapability command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the installDownloadedUpdate command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-installDownloadedUpdate",
+          "markdownDescription": "Enables the installDownloadedUpdate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the openInstallPermissionSettings command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-openInstallPermissionSettings",
+          "markdownDescription": "Enables the openInstallPermissionSettings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the startDownload command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:allow-startDownload",
+          "markdownDescription": "Enables the startDownload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the discardDownloadedUpdate command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-discardDownloadedUpdate",
+          "markdownDescription": "Denies the discardDownloadedUpdate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fetchManifest command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-fetchManifest",
+          "markdownDescription": "Denies the fetchManifest command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the getCurrentVersion command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-getCurrentVersion",
+          "markdownDescription": "Denies the getCurrentVersion command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the getDownloadStatus command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-getDownloadStatus",
+          "markdownDescription": "Denies the getDownloadStatus command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the getInstallCapability command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-getInstallCapability",
+          "markdownDescription": "Denies the getInstallCapability command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the installDownloadedUpdate command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-installDownloadedUpdate",
+          "markdownDescription": "Denies the installDownloadedUpdate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the openInstallPermissionSettings command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-openInstallPermissionSettings",
+          "markdownDescription": "Denies the openInstallPermissionSettings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the startDownload command without any pre-configured scope.",
+          "type": "string",
+          "const": "android-updater:deny-startDownload",
+          "markdownDescription": "Denies the startDownload command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

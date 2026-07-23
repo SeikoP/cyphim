@@ -5,6 +5,7 @@ import type { AppRuntimeConfig } from "../config/app-config";
 
 const mocks = vi.hoisted(() => ({
   fetchManifest: vi.fn(),
+  getCurrentVersion: vi.fn(),
   autoDownload: vi.fn(),
   requestInstall: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("./android-update-client", () => ({
   androidUpdateClient: {
     fetchManifest: mocks.fetchManifest,
+    getCurrentVersion: mocks.getCurrentVersion,
   },
 }));
 
@@ -48,6 +50,7 @@ describe("Android app updates", () => {
   beforeEach(() => {
     localStorage.clear();
     mocks.fetchManifest.mockReset().mockResolvedValue(manifest);
+    mocks.getCurrentVersion.mockReset().mockResolvedValue("1.2.4");
     mocks.autoDownload.mockReset().mockImplementation(async (_manifest, onStatus) => {
       onStatus({
         id: "download-1",
@@ -80,6 +83,21 @@ describe("Android app updates", () => {
       downloadId: "download-1",
       downloadProgress: 100,
       errorMessage: "",
+    });
+  });
+
+  it("uses the installed Android version instead of the bundled frontend version", async () => {
+    mocks.getCurrentVersion.mockResolvedValue("99.0.0");
+
+    await checkForAppUpdate(config);
+
+    expect(mocks.getCurrentVersion).toHaveBeenCalledTimes(1);
+    expect(mocks.autoDownload).not.toHaveBeenCalled();
+    expect(getAppUpdateStatus()).toMatchObject({
+      phase: "up-to-date",
+      platform: "android",
+      currentVersion: "99.0.0",
+      latestVersion: null,
     });
   });
 

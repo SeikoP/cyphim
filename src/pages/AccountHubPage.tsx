@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AppVersionSection } from "../components/AppVersionSection";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-navigation";
@@ -390,6 +391,14 @@ export function AccountHubPage() {
               ? "Dữ liệu cá nhân đã đồng bộ; cache thiết bị hỗ trợ mở nhanh khi cần."
               : localLibrarySummary}
           </p>
+        </div>
+
+        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "45ms" }}>
+          <div className="mb-4">
+            <p className="cp-eyebrow">Phiên bản</p>
+            <h2 className="cp-title-section mt-1">Cập nhật ứng dụng</h2>
+          </div>
+          <AppVersionSection />
         </div>
 
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "60ms" }}>

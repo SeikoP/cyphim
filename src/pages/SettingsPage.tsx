@@ -853,9 +853,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         )}
       </SettingsSection>
 
-      <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
-        <AppVersionSection />
-      </SettingsSection>
+      {!isAndroidCompact && (
+        <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
+          <AppVersionSection />
+        </SettingsSection>
+      )}
 
       <SettingsSection title="Cache phát video" eyebrow="Dữ liệu cục bộ">
         <p className="mb-3 text-sm text-slate-400">

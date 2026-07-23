@@ -22,7 +22,7 @@ import {
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
-import { getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
+import { getContinueWatching, getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
@@ -132,7 +132,7 @@ export function HomePage() {
     setFavorites(nextFavorites.slice(0, homePreviewLimit));
     setContinueItems(nextContinueItems.slice(0, homePreviewLimit));
     setScheduleFavorites(nextFavorites);
-    setScheduleContinueItems(nextContinueItems);
+    setScheduleContinueItems(getContinueWatching());
   }, [homePreviewLimit]);
 
   const handleFavoriteToggle = useCallback((movie: Movie) => {
