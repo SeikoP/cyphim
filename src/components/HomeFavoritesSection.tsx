@@ -48,7 +48,6 @@ function HomeFavoriteCard({
         onClick={() => onRemoveFavorite(movie)}
         aria-label={`Bỏ lưu ${title}`}
       >
-        <span aria-hidden="true">♥</span>
         Bỏ lưu
       </button>
     </article>
