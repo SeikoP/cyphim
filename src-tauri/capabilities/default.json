@@ -19,6 +19,7 @@
     "opener:default",
     "process:default",
     "updater:default",
+    "android-updater:default",
     "immersive-mode:default",
     "native-player:default"
   ]

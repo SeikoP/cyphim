@@ -58,6 +58,16 @@ fn main() {
     sync_android_dir("android-jniLibs", &["jniLibs"]);
     const IMMERSIVE_MODE_COMMANDS: &[&str] = &["set_enabled", "set_orientation"];
     const NATIVE_PLAYER_COMMANDS: &[&str] = &["launch", "open_external"];
+    const ANDROID_UPDATER_COMMANDS: &[&str] = &[
+        "fetchManifest",
+        "getCurrentVersion",
+        "startDownload",
+        "getDownloadStatus",
+        "installDownloadedUpdate",
+        "getInstallCapability",
+        "openInstallPermissionSettings",
+        "discardDownloadedUpdate",
+    ];
 
     tauri_build::try_build(
         tauri_build::Attributes::new()
@@ -71,6 +81,12 @@ fn main() {
                 "native-player",
                 tauri_build::InlinedPlugin::new()
                     .commands(NATIVE_PLAYER_COMMANDS)
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
+                "android-updater",
+                tauri_build::InlinedPlugin::new()
+                    .commands(ANDROID_UPDATER_COMMANDS)
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             ),
     )

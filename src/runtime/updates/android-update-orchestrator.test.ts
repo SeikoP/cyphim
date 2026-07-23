@@ -17,6 +17,7 @@ const manifest: AndroidNativeManifest = {
 function createClient() {
   return {
     fetchManifest: vi.fn(),
+    getCurrentVersion: vi.fn().mockResolvedValue("1.2.4"),
     startDownload: vi.fn().mockResolvedValue("download-1"),
     getDownloadStatus: vi.fn(),
     installDownloadedUpdate: vi.fn().mockResolvedValue(undefined),

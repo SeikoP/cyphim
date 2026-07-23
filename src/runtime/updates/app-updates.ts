@@ -215,7 +215,7 @@ async function downloadAndroidUpdate(manifest: AndroidNativeManifest): Promise<v
 }
 
 async function checkAndroidUpdate(): Promise<void> {
-  const currentVersion = await getCurrentAppVersion();
+  const currentVersion = await androidUpdateClient.getCurrentVersion();
   const manifest = normalizeAndroidUpdateManifest(
     await androidUpdateClient.fetchManifest(ANDROID_MANIFEST_URL),
   );

@@ -14,7 +14,7 @@ vi.mock("./components/Header", () => ({
 }));
 
 vi.mock("./components/AppUpdatePrompt", () => ({
-  AppUpdatePrompt: () => null,
+  AppUpdatePrompt: () => <div data-testid="app-update-prompt" />,
 }));
 
 vi.mock("./runtime/bootstrap/app-bootstrap", () => ({
@@ -66,6 +66,17 @@ describe("AppShell layout", () => {
     expect(shell?.className).toContain("cp-app-shell--android");
     expect(shell?.className).toContain("cp-app-shell--android-design");
     expect(shell?.className).not.toContain("cp-app-shell--desktop");
+    expect(container.querySelector('[data-testid="app-update-prompt"]')).toBeNull();
+  });
+
+  it("keeps the global update prompt on desktop", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+
+    expect(container.querySelector('[data-testid="app-update-prompt"]')).toBeTruthy();
   });
 
   it("keeps the Android player outside the design-system scope", () => {

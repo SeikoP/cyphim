@@ -16,6 +16,15 @@ const apiMocks = vi.hoisted(() => ({
   getMovieDetail: vi.fn(),
 }));
 
+const libraryMocks = vi.hoisted(() => ({
+  getContinueWatching: vi.fn(),
+  getLatestContinueWatchingByMovie: vi.fn(),
+}));
+
+const scheduleMocks = vi.hoisted(() => ({
+  getPersonalSchedule: vi.fn(),
+}));
+
 vi.mock("../contexts/SettingsContext", () => ({
   useSettings: () => ({
     settings: {
@@ -35,6 +44,7 @@ vi.mock("../runtime/status/runtime-status", () => ({
     config: {
       uiProfile: "android-compact",
       device: "android",
+      tmdbEnabled: true,
     },
   }),
 }));
@@ -59,21 +69,16 @@ vi.mock("../services/cloud-sync-scheduler", () => ({
 }));
 
 vi.mock("../services/library", () => ({
-  getLatestContinueWatchingByMovie: () => [
-    {
-      movieSlug: "movie-1",
-      movieName: "Movie One",
-      episodeName: "Tập 3",
-      currentTime: 120,
-      duration: 600,
-      updatedAt: Date.now() - 60_000,
-      posterUrl: "poster-1.jpg",
-    },
-  ],
+  getContinueWatching: (...args: unknown[]) => libraryMocks.getContinueWatching(...args),
+  getLatestContinueWatchingByMovie: (...args: unknown[]) => libraryMocks.getLatestContinueWatchingByMovie(...args),
   getFavorites: () => [],
   onLibraryUpdated: () => () => {},
   setFavorites: vi.fn(),
   toggleFavorite: vi.fn(),
+}));
+
+vi.mock("../services/personal-schedule", () => ({
+  getPersonalSchedule: (...args: unknown[]) => scheduleMocks.getPersonalSchedule(...args),
 }));
 
 vi.mock("../services/personalization", () => ({
@@ -108,6 +113,20 @@ describe("HomePage android compact", () => {
     apiMocks.getMovieGallery.mockReset();
     apiMocks.getMovieDetail.mockReset();
     apiMocks.getTmdbTrending.mockReset();
+    libraryMocks.getContinueWatching.mockReset().mockReturnValue([
+      {
+        movieSlug: "movie-1",
+        canonicalMovieKey: "tmdb:296206",
+        movieName: "Movie One",
+        episodeName: "Tập 3",
+        currentTime: 600,
+        duration: 600,
+        updatedAt: Date.now() - 60_000,
+        posterUrl: "poster-1.jpg",
+      },
+    ]);
+    libraryMocks.getLatestContinueWatchingByMovie.mockReset().mockReturnValue([]);
+    scheduleMocks.getPersonalSchedule.mockReset().mockResolvedValue([]);
     apiMocks.getTmdbTrending.mockResolvedValue([
       { id: 1, title: "Trending One", media_type: "tv", poster_path: "/one.jpg", release_date: "2024-01-01" },
       { id: 2, title: "Trending Two", media_type: "movie", poster_path: "/two.jpg", release_date: "2023-01-01" },
@@ -160,6 +179,30 @@ describe("HomePage android compact", () => {
     expect(search.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(divider.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(search.closest(".cp-detail-section")).toBe(schedule.closest(".cp-detail-section"));
+  });
+
+  it("builds the personal schedule from full watch history after an episode is completed", async () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(scheduleMocks.getPersonalSchedule).toHaveBeenCalled();
+    });
+
+    expect(scheduleMocks.getPersonalSchedule).toHaveBeenCalledWith(
+      [],
+      expect.arrayContaining([
+        expect.objectContaining({
+          movieSlug: "movie-1",
+          canonicalMovieKey: "tmdb:296206",
+          currentTime: 600,
+          duration: 600,
+        }),
+      ])
+    );
   });
 
   it("refreshes home trending from TMDB even when cached data is available", async () => {

@@ -159,7 +159,7 @@ export function AppShell() {
           <Header />
         </Suspense>
       )}
-      <AppUpdatePrompt />
+      {!isAndroidCompact && <AppUpdatePrompt />}
       <main className={showBottomNav ? "cp-app-shell__content cp-app-shell__content--with-bottom-nav" : "cp-app-shell__content"}>
         {routeRecoveryMessage ? (
           <RouteRecoveryPanel

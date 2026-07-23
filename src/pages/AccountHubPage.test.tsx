@@ -81,6 +81,10 @@ vi.mock("../services/watch-history-sync-status", () => ({
   useWatchHistorySyncStatus: () => watchHistorySyncState.status,
 }));
 
+vi.mock("../components/AppVersionSection", () => ({
+  AppVersionSection: () => <div data-testid="android-app-version-section">Updater</div>,
+}));
+
 describe("AccountHubPage", () => {
   beforeEach(() => {
     authState.user = null;
@@ -127,6 +131,21 @@ describe("AccountHubPage", () => {
     });
 
     expect(screen.getByText("12 lượt yêu thích")).toBeTruthy();
+  });
+
+  it("places Android app updates immediately after quick access", async () => {
+    render(
+      <MemoryRouter>
+        <AccountHubPage />
+      </MemoryRouter>
+    );
+
+    const quickAccess = screen.getByText("Thư viện của bạn").closest(".cp-detail-section");
+    const updater = screen.getByTestId("android-app-version-section").closest(".cp-detail-section");
+
+    expect(quickAccess).toBeTruthy();
+    expect(updater).toBeTruthy();
+    expect(quickAccess?.nextElementSibling).toBe(updater);
   });
 
   it("renders the logged-in state with sync controls", async () => {

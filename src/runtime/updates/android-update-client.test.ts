@@ -26,6 +26,15 @@ describe("androidUpdateClient", () => {
     );
   });
 
+  it("reads the installed Android package version from the native plugin", async () => {
+    tauriMocks.invoke.mockResolvedValue("1.2.5");
+
+    await expect(androidUpdateClient.getCurrentVersion()).resolves.toBe("1.2.5");
+    expect(tauriMocks.invoke).toHaveBeenCalledWith(
+      "plugin:android-updater|getCurrentVersion",
+    );
+  });
+
   it("forwards download, status, install, permission, and cleanup commands", async () => {
     tauriMocks.invoke
       .mockResolvedValueOnce("download-1")

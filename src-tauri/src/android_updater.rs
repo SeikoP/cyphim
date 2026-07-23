@@ -34,6 +34,11 @@ struct DownloadIdArgs {
 #[derive(Serialize)]
 struct EmptyArgs {}
 
+#[derive(Deserialize)]
+struct CurrentVersionResult {
+    version: String,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AndroidManifest {
@@ -93,6 +98,19 @@ async fn fetchManifest<R: Runtime>(
 ) -> Result<AndroidManifest, String> {
     #[cfg(target_os = "android")]
     return run_mobile(app, "fetchManifest", ManifestArgs { manifest_url }).await;
+    #[cfg(not(target_os = "android"))]
+    Err("Android updater chỉ khả dụng trên Android.".to_string())
+}
+
+#[allow(non_snake_case)]
+#[tauri::command]
+async fn getCurrentVersion<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let result: CurrentVersionResult =
+            run_mobile(app, "getCurrentVersion", EmptyArgs {}).await?;
+        return Ok(result.version);
+    }
     #[cfg(not(target_os = "android"))]
     Err("Android updater chỉ khả dụng trên Android.".to_string())
 }
@@ -186,6 +204,7 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         })
         .invoke_handler(tauri::generate_handler![
             fetchManifest,
+            getCurrentVersion,
             startDownload,
             getDownloadStatus,
             installDownloadedUpdate,
