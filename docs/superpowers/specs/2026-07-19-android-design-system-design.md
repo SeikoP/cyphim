@@ -110,7 +110,7 @@ Chỉ thay phần JSX/CSS thuộc nhánh Android. Với file đang lớn hơn 40
 - Regression test desktop/web để xác nhận markup/class quan trọng không thay đổi.
 - Kiểm tra không có control Android nào xuống hai dòng ở các viewport điện thoại mục tiêu.
 - Kiểm tra màu, focus, disabled và selected trong runtime Android WebView.
-- Chạy test hẹp trước, sau đó `npm run typecheck`, `npm run lint`, `npm test` và `npm run vite:build`.
+- Chạy test hẹp trước, sau đó `pnpm run typecheck`, `pnpm run lint`, `pnpm test` và `pnpm run vite:build`.
 - Nếu có thiết bị USB, dùng adb kiểm tra trực tiếp ít nhất năm màn trong phạm vi. Đây là thay đổi WebView nên không chạy Android build nếu không có thay đổi native.
 
 ## Không thuộc phạm vi

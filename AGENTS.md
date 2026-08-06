@@ -14,36 +14,36 @@ CyPhim is a Vite + React + TypeScript web app packaged with Tauri 2 for desktop 
 Keep reusable UI and utilities close to the feature they support when practical. Add tests next to the code they cover as `*.test.*` / `*.spec.*`, or follow an existing test directory if one is introduced.
 
 ## Build, Test, and Development Commands
-This repo uses npm with `package-lock.json`. Do not mix package managers or add another lockfile.
+This repo uses pnpm with `pnpm-lock.yaml`. Do not mix package managers or add another lockfile.
 
-- `npm install` installs dependencies.
-- `npm run tauri -- <args>` runs the Tauri CLI through the repo wrapper, which also prepares Rust/Android toolchain environment for raw Tauri subcommands.
-- `npm run dev` starts Tauri desktop development.
-- `npm run desktop:dev` is an alias for Tauri desktop development.
-- `npm run vite:dev` starts only the Vite frontend server on port `1420`.
-- `npm run vite:build` runs `tsc` then builds only the Vite frontend bundle.
-- `npm run build` creates a production Tauri build.
-- `npm run desktop:build` is an alias for the production Tauri desktop build.
-- `npm run typecheck` runs `tsc --noEmit`.
-- `npm run lint` runs ESLint for `src/**/*.{ts,tsx}`.
-- `npm test` runs the Vitest suite.
-- `npm run test:watch` starts Vitest in watch mode.
-- `npm run android:prepare` ensures the generated Android project exists and syncs overlays/icons.
-- `npm run android:init` force-regenerates the Android project, then reapplies repo patches and icon sync.
-- `npm run android:dev` runs the Android development workflow.
-- `npm run android:fast` ensures a reusable Vite dev server is ready, refreshes and verifies `adb reverse` for ports `1420` and `1421`, and reuses an already-running Android dev APK session without rebuilding, reinstalling, or launching the app.
-- `npm run android:logs -- <logcat args...>` streams `adb logcat` from the selected Android device and forwards any extra logcat arguments after `--`.
-- `npm run android:build` builds Android through Tauri.
-- `npm run android:build:release` builds release APK targets.
-- `npm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
-- `npm run android:icons:sync` copies launcher icons from `src-tauri/icons/android/` into the generated Android app resources.
-- `npm run android:probe:download -- <slug...>` probes sample OPhim episode sources and reports whether Android direct media playback is available.
-- `npm run android:ffmpeg:build:wsl -- <abi> [ffmpeg-version]` builds the Android FFmpeg CLI binary under WSL and writes `src-tauri/android-jniLibs/<abi>/libffmpeg_exec.so`.
-- `npm run env:local:init` creates `.env.local` from `.env.example` without overwriting an existing local file.
-- `npm run version:sync -- <x.y.z>` syncs the app version across `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
-- `npm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.
-- `npm run run:desktop` runs the helper PowerShell desktop workflow, including prerequisite checks and optional release binary execution.
-- `npm run run:android` is an alias for the Android PowerShell workflow.
+- `pnpm install` installs dependencies.
+- `pnpm run tauri -- <args>` runs the Tauri CLI through the repo wrapper, which also prepares Rust/Android toolchain environment for raw Tauri subcommands.
+- `pnpm run dev` starts Tauri desktop development.
+- `pnpm run desktop:dev` is an alias for Tauri desktop development.
+- `pnpm run vite:dev` starts only the Vite frontend server on port `1420`.
+- `pnpm run vite:build` runs `tsc` then builds only the Vite frontend bundle.
+- `pnpm run build` creates a production Tauri build.
+- `pnpm run desktop:build` is an alias for the production Tauri desktop build.
+- `pnpm run typecheck` runs `tsc --noEmit`.
+- `pnpm run lint` runs ESLint for `src/**/*.{ts,tsx}`.
+- `pnpm test` runs the Vitest suite.
+- `pnpm run test:watch` starts Vitest in watch mode.
+- `pnpm run android:prepare` ensures the generated Android project exists and syncs overlays/icons.
+- `pnpm run android:init` force-regenerates the Android project, then reapplies repo patches and icon sync.
+- `pnpm run android:dev` runs the Android development workflow.
+- `pnpm run android:fast` ensures a reusable Vite dev server is ready, refreshes and verifies `adb reverse` for ports `1420` and `1421`, and reuses an already-running Android dev APK session without rebuilding, reinstalling, or launching the app.
+- `pnpm run android:logs -- <logcat args...>` streams `adb logcat` from the selected Android device and forwards any extra logcat arguments after `--`.
+- `pnpm run android:build` builds Android through Tauri.
+- `pnpm run android:build:release` builds release APK targets.
+- `pnpm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
+- `pnpm run android:icons:sync` copies launcher icons from `src-tauri/icons/android/` into the generated Android app resources.
+- `pnpm run android:probe:download -- <slug...>` probes sample OPhim episode sources and reports whether Android direct media playback is available.
+- `pnpm run android:ffmpeg:build:wsl -- <abi> [ffmpeg-version]` builds the Android FFmpeg CLI binary under WSL and writes `src-tauri/android-jniLibs/<abi>/libffmpeg_exec.so`.
+- `pnpm run env:local:init` creates `.env.local` from `.env.example` without overwriting an existing local file.
+- `pnpm run version:sync -- <x.y.z>` syncs the app version across `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
+- `pnpm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.
+- `pnpm run run:desktop` runs the helper PowerShell desktop workflow, including prerequisite checks and optional release binary execution.
+- `pnpm run run:android` is an alias for the Android PowerShell workflow.
 - `powershell -ExecutionPolicy Bypass -File .\scripts\run-desktop.ps1 -Release` smoke-runs the desktop release binary, building it first only when `src-tauri\target\release\CyPhim.exe` is missing.
 
 Check `package.json` before adding or changing commands.
@@ -53,23 +53,23 @@ For Android changes, prefer editing the durable source:
 
 - Put custom Android source/resources in `src-tauri/android/` when they should be copied into the generated app.
 - Update `scripts/ensure-android-generated.mjs` when generation needs to patch Gradle or generated project files.
-- Prefer `npm run tauri -- <args>` over invoking `tauri` directly so the repo wrapper can inject the expected Cargo PATH and Android NDK linker environment.
-- Run `npm run android:prepare` after Android generation changes and verify the generated output. This script is also responsible for reapplying generated-project patches such as buildSrc wrapper fixes, Media3 dependencies, debug `applicationIdSuffix`, native-lib extraction, and launcher icon sync.
-- `npm run android:prepare` also restores the debug Android variant to install as `com.cyphim.app.dev`, so adb/package checks should target the `.dev` package for debug sessions.
-- `npm run android:dev` uses an adb proxy wrapper so Tauri launch requests that still target `com.cyphim.app/.MainActivity` are redirected to the installed debug package `com.cyphim.app.dev/com.cyphim.app.MainActivity`.
-- Run `npm run android:init` instead of editing `src-tauri/gen/android/` manually when the generated Android project needs to be recreated from scratch.
-- Use `npm run android:icons:sync` when launcher assets under `src-tauri/icons/android/` change and you only need to resync generated Android resources without a full regenerate.
-- Use `npm run android:signing:setup` after `npm run android:init` when release signing or Android version env wiring must be restored in the generated Gradle project.
+- Prefer `pnpm run tauri -- <args>` over invoking `tauri` directly so the repo wrapper can inject the expected Cargo PATH and Android NDK linker environment.
+- Run `pnpm run android:prepare` after Android generation changes and verify the generated output. This script is also responsible for reapplying generated-project patches such as buildSrc wrapper fixes, Media3 dependencies, debug `applicationIdSuffix`, native-lib extraction, and launcher icon sync.
+- `pnpm run android:prepare` also restores the debug Android variant to install as `com.cyphim.app.dev`, so adb/package checks should target the `.dev` package for debug sessions.
+- `pnpm run android:dev` uses an adb proxy wrapper so Tauri launch requests that still target `com.cyphim.app/.MainActivity` are redirected to the installed debug package `com.cyphim.app.dev/com.cyphim.app.MainActivity`.
+- Run `pnpm run android:init` instead of editing `src-tauri/gen/android/` manually when the generated Android project needs to be recreated from scratch.
+- Use `pnpm run android:icons:sync` when launcher assets under `src-tauri/icons/android/` change and you only need to resync generated Android resources without a full regenerate.
+- Use `pnpm run android:signing:setup` after `pnpm run android:init` when release signing or Android version env wiring must be restored in the generated Gradle project.
 - On Windows, `powershell -ExecutionPolicy Bypass -File .\scripts\setup-android.ps1 -CheckOnly` is the repo's manual Android prerequisite check; it treats Android Studio as optional when exactly one USB device is ready, but still requires Android Studio when no USB target is available for `tauri android dev`.
 - Use `powershell -ExecutionPolicy Bypass -File .\scripts\create-android-keystore.ps1 -Password "<password>"` to create the local Android release keystore plus the matching `.base64.txt` payload for CI secrets.
 - Vite hot reload only applies to the React WebView bundle. Native Android changes in Kotlin, XML layouts, drawables, manifests, Gradle files, or Tauri plugins require syncing overlays and reinstalling the debug app before they are visible on a USB device or emulator.
-- Use `npm run android:fast` after `npm run android:dev` has already started the debug APK and only React/WebView files changed; it reuses or starts Vite and refreshes `adb reverse` for ports `1420` and `1421` without launching the app. If the app is no longer running, use `npm run android:dev` again so Tauri starts the Android dev runtime correctly.
-- The Vite readiness helper probes both `/` and `/@vite/client`; during Android flows it also requires HMR on port `1421`, and it may spawn `npm run vite:dev` in the background when no reusable dev server is ready.
-- For native Android UI verification on a connected device, run `npm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `npm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
-- `npm run android:dev` is USB-only fail-fast: it requires exactly one ready device unless `ANDROID_SERIAL` is set, sets `adb reverse` for ports `1420` and `1421`, reuses or respawns the Vite dev server as needed, and mirrors session logs into `.tmp/logs/android-dev*.log` plus `.tmp/logs/android-dev.latest.log`.
-- Use `npm run android:logs` in a separate terminal for runtime `adb logcat` output while `npm run android:dev` is running.
+- Use `pnpm run android:fast` after `pnpm run android:dev` has already started the debug APK and only React/WebView files changed; it reuses or starts Vite and refreshes `adb reverse` for ports `1420` and `1421` without launching the app. If the app is no longer running, use `pnpm run android:dev` again so Tauri starts the Android dev runtime correctly.
+- The Vite readiness helper probes both `/` and `/@vite/client`; during Android flows it also requires HMR on port `1421`, and it may spawn `pnpm run vite:dev` in the background when no reusable dev server is ready.
+- For native Android UI verification on a connected device, run `pnpm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `pnpm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
+- `pnpm run android:dev` is USB-only fail-fast: it requires exactly one ready device unless `ANDROID_SERIAL` is set, sets `adb reverse` for ports `1420` and `1421`, reuses or respawns the Vite dev server as needed, and mirrors session logs into `.tmp/logs/android-dev*.log` plus `.tmp/logs/android-dev.latest.log`.
+- Use `pnpm run android:logs` in a separate terminal for runtime `adb logcat` output while `pnpm run android:dev` is running.
 - When a phone is connected over USB, prefer adb for Android verification that does not require a rebuild, such as checking installed packages, activity stacks, logcat, screenshots, and force-stopping/relaunching the current installed app.
-- For Android source troubleshooting, `npm run android:probe:download -- <slug...>` can quickly check whether upstream episode sources resolve to direct media URLs that the native player can consume.
+- For Android source troubleshooting, `pnpm run android:probe:download -- <slug...>` can quickly check whether upstream episode sources resolve to direct media URLs that the native player can consume.
 - Keep `src-tauri/tauri.conf.json` as the source for the app identifier, product name, dev URL, and bundle settings.
 
 The debug Android package should match the Tauri CLI launch target unless the launch command is updated at the same time.
@@ -175,7 +175,7 @@ Do not create a new module for a single utility.
 - Do not combine visual redesign, sync policy changes, and native player behavior changes in one patch unless the user explicitly asks for all of them.
 - Before changing shared services, search for all call sites and update or add focused tests for the highest-risk caller.
 - When a bug is reported with a concrete flow, add a regression test that describes that flow in behavior terms.
-- Do not edit generated Android output as the only fix; update the overlay or generation script and run `npm run android:prepare` when relevant.
+- Do not edit generated Android output as the only fix; update the overlay or generation script and run `pnpm run android:prepare` when relevant.
 
 ### Testing Rule Exceptions
 - Test files are exempt from layer rules.
@@ -188,12 +188,12 @@ Add or update tests for behavior changes, bug fixes, and easy-to-regress edge ca
 Before handing off changes:
 
 - Run the narrowest relevant command first.
-- Run `npm run typecheck` for TypeScript-facing changes.
-- Run `npm test` when behavior or shared utilities change.
-- Run `npm run lint` when touching code style or React/TypeScript source broadly.
-- For Android generation changes, run `npm run android:prepare`.
-- Do not run Android builds just to check WebView-only changes. Prefer static checks, `npm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available.
-- For native Android UI/resources/Kotlin changes that must be visually verified on USB or emulator, rebuild/reinstall the debug app with `npm run android:dev` or a targeted Gradle `install*Debug` task before screenshot comparison. Only run `npm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build artifact.
+- Run `pnpm run typecheck` for TypeScript-facing changes.
+- Run `pnpm test` when behavior or shared utilities change.
+- Run `pnpm run lint` when touching code style or React/TypeScript source broadly.
+- For Android generation changes, run `pnpm run android:prepare`.
+- Do not run Android builds just to check WebView-only changes. Prefer static checks, `pnpm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available.
+- For native Android UI/resources/Kotlin changes that must be visually verified on USB or emulator, rebuild/reinstall the debug app with `pnpm run android:dev` or a targeted Gradle `install*Debug` task before screenshot comparison. Only run `pnpm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build artifact.
 
 If a command cannot be run, state exactly what was not verified and why.
 
@@ -226,7 +226,7 @@ Use `rg` / `rg --files` for searches when available. Prefer `apply_patch` for ma
 
 This project is indexed by GitNexus as **cyphim** (4031 symbols, 10278 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
+> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `pnpm dlx gitnexus analyze`.
 
 ## Always Do
 

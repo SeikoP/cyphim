@@ -28,7 +28,7 @@
 - Produces: early Back interception that consumes matching `ACTION_DOWN` and `ACTION_UP`.
 
 - [ ] Add a failing source contract test requiring `dispatchKeyEvent`, a key-cycle consume flag, and shared fullscreen Back handling.
-- [ ] Run `npm test -- --run src/android-main-activity.test.ts` and confirm the contract fails because early key interception is absent.
+- [ ] Run `pnpm test -- --run src/android-main-activity.test.ts` and confirm the contract fails because early key interception is absent.
 - [ ] Implement the minimal native handler: consume fullscreen Back on `ACTION_DOWN`, consume its matching `ACTION_UP`, restore portrait, and emit one WebView event.
 - [ ] Run the focused test and confirm it passes.
 
@@ -37,10 +37,10 @@
 **Files:**
 - Generated verification target: `src-tauri/gen/android/app/src/main/java/com/cyphim/app/MainActivity.kt`
 
-- [ ] Run `npm run android:prepare` and confirm the generated MainActivity matches the overlay.
+- [ ] Run `pnpm run android:prepare` and confirm the generated MainActivity matches the overlay.
 - [ ] Run the focused fullscreen/Player/MainActivity Vitest suite.
 - [ ] Run TypeScript typecheck.
-- [ ] Reinstall with `npm run android:dev`.
+- [ ] Reinstall with `pnpm run android:dev`.
 - [ ] On the connected device, enter fullscreen, send one `adb shell input keyevent 4`, and verify Player remains active while orientation returns from landscape.
 - [ ] Send a second Back and verify normal navigation.
 - [ ] Run GitNexus `detect_changes` before any commit and commit only task files when Git identity is available.

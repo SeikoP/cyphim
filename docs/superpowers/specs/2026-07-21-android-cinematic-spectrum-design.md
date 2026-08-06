@@ -55,8 +55,8 @@ Không thay đổi luồng dữ liệu. Bộ lọc, phân trang, cache và tải
 
 - Cập nhật test scope CSS để chứng minh selector mới chỉ áp dụng Android.
 - Cập nhật test `CatalogPage.android` cho cấu trúc card điều khiển đã gộp và hành vi phân trang/bộ lọc.
-- Chạy `npm run typecheck`, `npm test` và `npm run lint`.
-- Dùng `npm run android:fast` cho thay đổi WebView khi thiết bị/Vite sẵn sàng; xác nhận bằng screenshot Android thực tế nếu có thiết bị kết nối.
+- Chạy `pnpm run typecheck`, `pnpm test` và `pnpm run lint`.
+- Dùng `pnpm run android:fast` cho thay đổi WebView khi thiết bị/Vite sẵn sàng; xác nhận bằng screenshot Android thực tế nếu có thiết bị kết nối.
 - Kiểm tra desktop không nhận các selector hoặc thay đổi markup ngoài nhánh `isAndroidCompact`.
 
 ## Tiêu chí hoàn tất

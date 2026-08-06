@@ -20,16 +20,6 @@ function updatePackageJson() {
   writeJson(packagePath, packageJson);
 }
 
-function updatePackageLock() {
-  const lockPath = path.join(projectRoot, "package-lock.json");
-  const packageLock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-  packageLock.version = inputVersion;
-  if (packageLock.packages?.[""]) {
-    packageLock.packages[""].version = inputVersion;
-  }
-  writeJson(lockPath, packageLock);
-}
-
 function updateCargoToml() {
   const cargoPath = path.join(projectRoot, "src-tauri", "Cargo.toml");
   const cargoText = fs.readFileSync(cargoPath, "utf8");
@@ -48,7 +38,6 @@ function updateTauriConfig() {
 }
 
 updatePackageJson();
-updatePackageLock();
 updateCargoToml();
 updateTauriConfig();
 

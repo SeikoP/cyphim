@@ -109,7 +109,7 @@ function getSpawnCommand() {
   );
 
   if (process.platform === "win32") {
-    return spawn("cmd.exe", ["/d", "/s", "/c", "npm run vite:dev"], {
+    return spawn("cmd.exe", ["/d", "/s", "/c", "pnpm run vite:dev"], {
       stdio: "ignore",
       env: safeEnv,
       cwd: projectRoot,
@@ -118,7 +118,7 @@ function getSpawnCommand() {
     });
   }
 
-  return spawn("npm", ["run", "vite:dev"], {
+  return spawn("pnpm", ["run", "vite:dev"], {
     stdio: "ignore",
     env: safeEnv,
     cwd: projectRoot,
@@ -150,7 +150,7 @@ if (readiness.httpOk && readiness.viteClientOk && requireHmrReady && !readiness.
   error("Dang khoi dong lai Vite sach de khoi phuc hot-reload...");
 }
 
-log("Khong thay Vite san sang. Dang spawn background `npm run vite:dev`...");
+log("Khong thay Vite san sang. Dang spawn background `pnpm run vite:dev`...");
 const child = getSpawnCommand();
 child.unref();
 log(`Spawned vite pid ${child.pid ?? "unknown"}`);
@@ -159,7 +159,7 @@ const finalReadiness = await waitForReadiness("Wait ready");
 if (!finalReadiness.usable) {
   error(`HMR/dev server chua san sang sau ${readinessTimeoutMs}ms. ${formatReadiness(finalReadiness)}`);
   if (finalReadiness.httpOk && !finalReadiness.hmrOk && requireHmrReady) {
-    error("Frontend still served, HMR dead. Thu chay lai `npm run android:dev` de script don stale Vite va attach lai.");
+    error("Frontend still served, HMR dead. Thu chay lai `pnpm run android:dev` de script don stale Vite va attach lai.");
   }
   process.exit(1);
 }

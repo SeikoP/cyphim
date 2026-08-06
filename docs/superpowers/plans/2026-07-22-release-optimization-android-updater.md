@@ -37,7 +37,7 @@ Create Vitest assertions that read the three YAML files and require `toolchain: 
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- src/runtime/release-workflow.test.ts`
+Run: `pnpm test -- src/runtime/release-workflow.test.ts`
 
 Expected: FAIL because stable Rust, MSI and ARMv7 remain and Gradle cache is absent.
 
@@ -59,7 +59,7 @@ Use these concrete command contracts:
 Desktop build command:
 
 ```yaml
-run: npm run desktop:build -- --bundles nsis
+run: pnpm run desktop:build -- --bundles nsis
 ```
 
 Android setup/build:
@@ -67,14 +67,14 @@ Android setup/build:
 ```yaml
 - run: rustup target add aarch64-linux-android
 - uses: gradle/actions/setup-gradle@v6
-- run: npm run tauri -- android build --apk --ci --target aarch64
+- run: pnpm run tauri -- android build --apk --ci --target aarch64
 ```
 
 Remove MSI discovery/copy/download/Discord fields while preserving EXE signature validation and updater manifests.
 
 - [ ] **Step 4: Verify GREEN**
 
-Run: `npm test -- src/runtime/release-workflow.test.ts`
+Run: `pnpm test -- src/runtime/release-workflow.test.ts`
 
 Expected: PASS.
 
@@ -101,7 +101,7 @@ Mock only `@tauri-apps/api/core.invoke`; assert exact command names and typed pa
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- src/runtime/updates/android-update-client.test.ts`
+Run: `pnpm test -- src/runtime/updates/android-update-client.test.ts`
 
 Expected: FAIL because the module does not exist.
 
@@ -137,7 +137,7 @@ Keep every exported function as a thin invoke wrapper; no UI state in this file.
 
 - [ ] **Step 4: Verify GREEN**
 
-Run: `npm test -- src/runtime/updates/android-update-client.test.ts`
+Run: `pnpm test -- src/runtime/updates/android-update-client.test.ts`
 
 Expected: PASS.
 
@@ -177,7 +177,7 @@ Component tests must assert progress copy, permission action and retry action.
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- src/runtime/updates/app-updates.test.ts src/components/AppVersionSection.test.tsx`
+Run: `pnpm test -- src/runtime/updates/app-updates.test.ts src/components/AppVersionSection.test.tsx`
 
 Expected: FAIL on missing phases/native actions.
 
@@ -187,7 +187,7 @@ Replace Android `fetch(ANDROID_MANIFEST_URL)` with `fetchAndroidUpdateManifest`.
 
 - [ ] **Step 4: Verify GREEN**
 
-Run: `npm test -- src/runtime/updates/app-updates.test.ts src/components/AppVersionSection.test.tsx`
+Run: `pnpm test -- src/runtime/updates/app-updates.test.ts src/components/AppVersionSection.test.tsx`
 
 Expected: PASS.
 
@@ -218,7 +218,7 @@ Assert the overlay contains `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- src/runtime/android-updater-overlay.test.ts`
+Run: `pnpm test -- src/runtime/android-updater-overlay.test.ts`
 
 Expected: FAIL because native updater files and permissions are absent.
 
@@ -245,8 +245,8 @@ Implementation requirements:
 Run:
 
 ```powershell
-npm run android:prepare
-npm test -- src/runtime/android-updater-overlay.test.ts
+pnpm run android:prepare
+pnpm test -- src/runtime/android-updater-overlay.test.ts
 ```
 
 Then run the narrowest generated Gradle Kotlin compile task discovered via `gradlew tasks`; expected exit code 0.
@@ -266,11 +266,11 @@ git commit -m "Add native Android self updater"
 - [ ] **Step 1: Run focused and full checks**
 
 ```powershell
-npm run typecheck
-npm test
-npm run lint
-npm run vite:build
-npm run android:prepare
+pnpm run typecheck
+pnpm test
+pnpm run lint
+pnpm run vite:build
+pnpm run android:prepare
 ```
 
 Run a targeted generated Android Kotlin/resource compile and `cargo check --manifest-path src-tauri/Cargo.toml` where toolchain support permits.

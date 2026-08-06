@@ -307,7 +307,7 @@ if (-not (Test-Path $nodeScripts) -and -not (Test-Path $nodeModulesBin)) {
   throw "Khong tim thay .nodeenv\\Scripts hoac node_modules\\.bin. Hay cai dependencies truoc."
 }
 if (-not (Test-Path $tauriCmd)) {
-  throw "Khong tim thay node_modules\\.bin\\tauri.cmd. Hay chay npm install truoc."
+  throw "Khong tim thay node_modules\\.bin\\tauri.cmd. Hay chay pnpm install truoc."
 }
 
 $javaHome = $env:JAVA_HOME
@@ -384,7 +384,7 @@ $connectedDevice = Resolve-ConnectedAndroidDevice -AdbExecutable $realAdbPath
 if (-not $connectedDevice) {
   throw @"
 Khong tim thay dung 1 thiet bi Android qua USB.
-Lenh npm run android:dev hien duoc khoa o che do USB-only de tranh Tauri fallback sang Android Studio.
+Lenh pnpm run android:dev hien duoc khoa o che do USB-only de tranh Tauri fallback sang Android Studio.
 
 Hay kiem tra:
   1. Dien thoai da bat USB debugging
@@ -613,7 +613,7 @@ try {
   Write-AndroidDevLogLine "[phase:bootstrap] adb reverse ok: $reverse1420"
   Write-AndroidDevLogLine "[phase:bootstrap] adb reverse ok: $reverse1421"
   Write-AndroidDevLogLine "[phase:bootstrap] Runtime mode: frontend hot-reload enabled via devUrl + HMR reverse"
-  Write-AndroidDevLogLine "[phase:bootstrap] Neu can xem runtime log cua app tren dien thoai, mo terminal khac va chay: npm run android:logs"
+  Write-AndroidDevLogLine "[phase:bootstrap] Neu can xem runtime log cua app tren dien thoai, mo terminal khac va chay: pnpm run android:logs"
   Write-AndroidDevLogLine "[phase:tauri] Running: $tauriCmd $($tauriArgs -join ' ') (ANDROID_SERIAL=$connectedDevice)"
   Write-AndroidDevLogLine "[phase:bootstrap] Proxy adb path: $proxyAdbPath"
   Write-AndroidDevLogLine "[phase:bootstrap] Phase 1 = bootstrap, Phase 2 = tauri android dev, Phase 3 = beforeDevCommand/Vite"

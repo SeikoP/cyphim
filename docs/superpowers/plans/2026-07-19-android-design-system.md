@@ -52,7 +52,7 @@ describe("isAndroidDesignSystemRoute", () => {
 
 - [ ] **Step 2: Run the test and verify RED**
 
-Run: `npm test -- src/features/android-design-system/android-design-scope.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-scope.test.ts`
 
 Expected: FAIL because `android-design-scope` does not exist.
 
@@ -72,7 +72,7 @@ Extend `src/AppShell.test.tsx` to verify Android `/` has `cp-app-shell--android-
 
 - [ ] **Step 5: Run AppShell tests and verify RED**
 
-Run: `npm test -- src/AppShell.test.tsx`
+Run: `pnpm test -- src/AppShell.test.tsx`
 
 Expected: FAIL because `AppShell` does not yet emit the scope class.
 
@@ -88,7 +88,7 @@ Append `cp-app-shell--android-design` to the shell class only when the value is 
 
 - [ ] **Step 7: Run focused tests and commit**
 
-Run: `npm test -- src/features/android-design-system/android-design-scope.test.ts src/AppShell.test.tsx`
+Run: `pnpm test -- src/features/android-design-system/android-design-scope.test.ts src/AppShell.test.tsx`
 
 Expected: PASS.
 
@@ -113,7 +113,7 @@ Read `android-design-system.css` and assert it contains the exact Android scope,
 
 - [ ] **Step 2: Run the CSS contract and verify RED**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: FAIL because the CSS file does not exist.
 
@@ -146,9 +146,9 @@ import "./features/android-design-system/android-design-system.css";
 
 - [ ] **Step 5: Run the CSS contract and build**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
-Run: `npm run vite:build`
+Run: `pnpm run vite:build`
 
 Expected: both PASS.
 
@@ -178,7 +178,7 @@ Test that actions forward click/disabled/loading behavior, links preserve `to`, 
 
 - [ ] **Step 2: Run primitive tests and verify RED**
 
-Run: `npm test -- src/features/android-design-system/AndroidAction.test.tsx src/features/android-design-system/AndroidChoice.test.tsx src/features/android-design-system/AndroidSegmentedControl.test.tsx src/features/android-design-system/AndroidSearchField.test.tsx`
+Run: `pnpm test -- src/features/android-design-system/AndroidAction.test.tsx src/features/android-design-system/AndroidChoice.test.tsx src/features/android-design-system/AndroidSegmentedControl.test.tsx src/features/android-design-system/AndroidSearchField.test.tsx`
 
 Expected: FAIL because the modules do not exist.
 
@@ -211,9 +211,9 @@ Keep each component render-only and below the repository function-size limit.
 
 - [ ] **Step 4: Run primitive tests and typecheck**
 
-Run: `npm test -- src/features/android-design-system/*.test.tsx`
+Run: `pnpm test -- src/features/android-design-system/*.test.tsx`
 
-Run: `npm run typecheck`
+Run: `pnpm run typecheck`
 
 Expected: PASS.
 
@@ -239,7 +239,7 @@ Render `AndroidDiscoveryShell`; assert the textbox and submit action expose `cp-
 
 - [ ] **Step 2: Run the discovery test and verify RED**
 
-Run: `npm test -- src/components/AndroidDiscoveryShell.test.tsx`
+Run: `pnpm test -- src/components/AndroidDiscoveryShell.test.tsx`
 
 Expected: FAIL because the shell still uses raw `input` and `button`.
 
@@ -269,7 +269,7 @@ Append `cp-android-preference-pill` to `PreferencePill`. The scoped stylesheet c
 
 - [ ] **Step 6: Run focused page tests and commit**
 
-Run: `npm test -- src/components/AndroidDiscoveryShell.test.tsx src/pages/SettingsPage.test.tsx src/pages/SettingsPage.browse.test.tsx src/pages/SearchPage.android.test.tsx`
+Run: `pnpm test -- src/components/AndroidDiscoveryShell.test.tsx src/pages/SettingsPage.test.tsx src/pages/SettingsPage.browse.test.tsx src/pages/SearchPage.android.test.tsx`
 
 Expected: PASS.
 
@@ -294,29 +294,29 @@ Commit: `feat: migrate Android compact controls`
 
 - [ ] **Step 1: Run the Android page regression set**
 
-Run: `npm test -- src/AppShell.test.tsx src/components/Header.android.test.tsx src/pages/HomePage.android.test.tsx src/pages/SearchPage.android.test.tsx src/pages/MovieDetailPage.android.test.tsx src/pages/AccountHubPage.test.tsx src/pages/SettingsPage.test.tsx src/pages/SettingsPage.browse.test.tsx`
+Run: `pnpm test -- src/AppShell.test.tsx src/components/Header.android.test.tsx src/pages/HomePage.android.test.tsx src/pages/SearchPage.android.test.tsx src/pages/MovieDetailPage.android.test.tsx src/pages/AccountHubPage.test.tsx src/pages/SettingsPage.test.tsx src/pages/SettingsPage.browse.test.tsx`
 
 Expected: PASS.
 
 - [ ] **Step 2: Run repository static verification**
 
-Run: `npm run typecheck`
+Run: `pnpm run typecheck`
 
-Run: `npm run lint`
+Run: `pnpm run lint`
 
-Run: `npm run vite:build`
+Run: `pnpm run vite:build`
 
 Expected: PASS.
 
 - [ ] **Step 3: Run the full test suite**
 
-Run: `npm test`
+Run: `pnpm test`
 
 Expected: PASS, or report any pre-existing unrelated failure with an isolated rerun and no unrelated fix.
 
 - [ ] **Step 4: Verify the real Android WebView when a USB device is available**
 
-Use `npm run android:fast`, then adb/WebView inspection on Home, Search, one Movie Detail page, Account, and Settings. Confirm computed control font sizes, `border-radius`, `white-space`, horizontal overflow, primary coral color, selected green color, and absence of `cp-app-shell--android-design` on `/player`.
+Use `pnpm run android:fast`, then adb/WebView inspection on Home, Search, one Movie Detail page, Account, and Settings. Confirm computed control font sizes, `border-radius`, `white-space`, horizontal overflow, primary coral color, selected green color, and absence of `cp-app-shell--android-design` on `/player`.
 
 - [ ] **Step 5: Review scope and commit**
 

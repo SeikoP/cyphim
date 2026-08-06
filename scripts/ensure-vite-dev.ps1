@@ -27,19 +27,19 @@ if ($env:CY_PHIM_REQUIRE_EXISTING_VITE -eq "1") {
 [vite] Khong tim thay dev server dang chay tai $viteUrl
 android:dev dang yeu cau mot vite server da chay san, nen ban can mo Vite truoc o terminal/tab rieng:
 
-  npm run vite:dev
+  pnpm run vite:dev
 
 Sau khi thay dong '[vite] Reusing dev server at $viteUrl', moi chay tiep:
 
-  npm run android:dev
+  pnpm run android:dev
 "@
 }
 
-Write-Host "[vite] Khong thay Vite san sang tai $viteUrl. Dang khoi dong npm run vite:dev..."
+Write-Host "[vite] Khong thay Vite san sang tai $viteUrl. Dang khoi dong pnpm run vite:dev..."
 
 Push-Location $projectRoot
 try {
-  npm run vite:dev
+  pnpm run vite:dev
   if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
   }

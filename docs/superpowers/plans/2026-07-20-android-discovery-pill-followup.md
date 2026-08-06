@@ -34,7 +34,7 @@ Thêm các route `/danh-sach/phim-moi-cap-nhat`, `/the-loai/hanh-dong`, `/quoc-g
 
 - [ ] **Step 2: Chạy test RED**
 
-Run: `npm test -- src/features/android-design-system/android-design-scope.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-scope.test.ts`
 
 Expected: FAIL vì các route Khám phá chưa nằm trong scope.
 
@@ -44,7 +44,7 @@ Dùng danh sách prefix rõ ràng trong `android-design-scope.ts`; không mở t
 
 - [ ] **Step 4: Chạy test GREEN**
 
-Run: `npm test -- src/features/android-design-system/android-design-scope.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-scope.test.ts`
 
 Expected: PASS.
 
@@ -64,7 +64,7 @@ Yêu cầu stylesheet chứa recipe gradient `--cp-accent-rgb`, chữ `#fff4e8`,
 
 - [ ] **Step 2: Chạy test RED**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: FAIL vì primary hiện là nền coral đặc và chưa có contract riêng cho hai vị trí.
 
@@ -74,7 +74,7 @@ Expected: FAIL vì primary hiện là nền coral đặc và chưa có contract 
 
 - [ ] **Step 4: Chạy test GREEN**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: PASS.
 
@@ -88,17 +88,17 @@ Expected: PASS.
 
 - [ ] **Step 1: Chạy test Android liên quan**
 
-Run: `npm test -- src/AppShell.test.tsx src/components/Header.android.test.tsx src/pages/HomePage.android.test.tsx src/pages/SearchPage.android.test.tsx src/features/android-design-system/android-design-scope.test.ts src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/AppShell.test.tsx src/components/Header.android.test.tsx src/pages/HomePage.android.test.tsx src/pages/SearchPage.android.test.tsx src/features/android-design-system/android-design-scope.test.ts src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: PASS.
 
 - [ ] **Step 2: Chạy kiểm tra tĩnh**
 
-Run: `npm run typecheck`
+Run: `pnpm run typecheck`
 
-Run: `npm run lint`
+Run: `pnpm run lint`
 
-Run: `npm run vite:build`
+Run: `pnpm run vite:build`
 
 Expected: tất cả exit code `0`.
 

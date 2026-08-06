@@ -26,8 +26,8 @@ Document local setup and deployment:
 
 ```text
 cd workers/tmdb-proxy
-npx wrangler secret put TMDB_TOKEN
-npx wrangler deploy
+pnpm dlx wrangler secret put TMDB_TOKEN
+pnpm dlx wrangler deploy
 ```
 
 Set the resulting Worker origin in the app build environment:

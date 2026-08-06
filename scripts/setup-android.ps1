@@ -1,4 +1,4 @@
-﻿# Script hướng dẫn setup môi trường Android build cho Tauri
+# Script hướng dẫn setup môi trường Android build cho Tauri
 param(
     [switch]$CheckOnly  # Chỉ kiểm tra, không cài đặt
 )
@@ -96,7 +96,7 @@ if ($androidStudioExecutable) {
 }
 else {
     Write-Host "✗ Khong tim thay Android Studio executable!" -ForegroundColor Red
-    Write-Host "  Neu co dung 1 thiet bi Android dang cam USB, ban van co the dung npm run android:dev ma khong can Android Studio." -ForegroundColor Yellow
+    Write-Host "  Neu co dung 1 thiet bi Android dang cam USB, ban van co the dung pnpm run android:dev ma khong can Android Studio." -ForegroundColor Yellow
     Write-Host "  Neu khong co thiet bi USB, Tauri co the can Android Studio de mo Android project." -ForegroundColor Yellow
     Write-Host "  Cai tai: https://developer.android.com/studio" -ForegroundColor Yellow
 }
@@ -144,7 +144,7 @@ if ($androidHome) {
     if ($connectedDevices.Count -gt 0) {
         Write-Host "✓ Thiet bi Android dang ket noi: $($connectedDevices -join ', ')" -ForegroundColor Green
         if (-not $androidStudioExecutable) {
-            Write-Host "  Co the dung npm run android:dev ma khong can Android Studio vi da co thiet bi USB." -ForegroundColor Green
+            Write-Host "  Co the dung pnpm run android:dev ma khong can Android Studio vi da co thiet bi USB." -ForegroundColor Green
         }
     }
     elseif (-not $androidStudioExecutable) {
@@ -179,11 +179,11 @@ if ($missingTargets.Count -gt 0 -and -not $CheckOnly) {
 # ── Tóm tắt ─────────────────────────────────────────────────────────────────
 Write-Host "`n=== TÓM TẮT ===" -ForegroundColor Cyan
 Write-Host "Nếu tất cả đều ✓, chạy lệnh sau để build APK:" -ForegroundColor Green
-Write-Host "  npm run android:init   # Lần đầu tiên" -ForegroundColor White
-Write-Host "  npm run android:build  # Build APK" -ForegroundColor White
+Write-Host "  pnpm run android:init   # Lần đầu tiên" -ForegroundColor White
+Write-Host "  pnpm run android:build  # Build APK" -ForegroundColor White
 Write-Host "`nAPK sẽ nằm trong:" -ForegroundColor Green
 Write-Host "  src-tauri\gen\android\app\build\outputs\apk\universal\debug\" -ForegroundColor White
 Write-Host "`nĐể test trên điện thoại:" -ForegroundColor Green
 Write-Host "  1. Bật Developer Options + USB Debugging trên điện thoại" -ForegroundColor White
 Write-Host "  2. Kết nối USB" -ForegroundColor White
-Write-Host "  3. Chạy: npm run android:dev" -ForegroundColor White
+Write-Host "  3. Chạy: pnpm run android:dev" -ForegroundColor White

@@ -8,6 +8,11 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+const scheduleCacheHeaders = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
 
 interface TmdbEpisode {
   episode_number?: number;
@@ -70,7 +75,7 @@ async function getSchedule(requestUrl: URL, env: Env): Promise<Response> {
     };
   }));
 
-  return withCors(Response.json({ results: results.filter(Boolean) }));
+  return withCors(Response.json({ results: results.filter(Boolean) }, { headers: scheduleCacheHeaders }));
 }
 
 const worker = {

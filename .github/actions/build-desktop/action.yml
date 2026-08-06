@@ -13,11 +13,16 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 11.20.0
+
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:
         node-version: "24"
-        cache: npm
+        cache: pnpm
 
     - name: Setup Rust (Windows x64)
       uses: dtolnay/rust-toolchain@stable
@@ -31,18 +36,18 @@ runs:
       with:
         workspaces: "./src-tauri -> target"
 
-    - name: Install npm dependencies
+    - name: Install pnpm dependencies
       shell: bash
-      run: npm ci
+      run: pnpm install --frozen-lockfile
 
     - name: Sync release version into workspace
       shell: bash
-      run: npm run version:sync -- "${{ inputs.version }}"
+      run: pnpm run version:sync -- "${{ inputs.version }}"
 
     - name: Configure Tauri updater
       if: ${{ inputs.updater_artifacts == 'true' }}
       shell: bash
-      run: npm run updater:configure
+      run: pnpm run updater:configure
 
     - name: Validate desktop build env
       shell: bash
@@ -57,7 +62,7 @@ runs:
 
     - name: Build Tauri desktop (Windows)
       shell: bash
-      run: npm run desktop:build -- --bundles nsis
+      run: pnpm run desktop:build -- --bundles nsis
 
     - name: Package desktop artifacts
       shell: pwsh

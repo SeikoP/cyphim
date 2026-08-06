@@ -45,7 +45,7 @@ expect(stylesheet).toMatch(/\.cp-home-favorite-hero__poster img\s*\{[^}]*object-
 Run:
 
 ```powershell
-npm test -- src/pages/HomePage.desktop-layout.test.ts
+pnpm test -- src/pages/HomePage.desktop-layout.test.ts
 ```
 
 Expected: FAIL vì layout vẫn là `21.5rem`, chưa có `cp-home-favorite-card__backdrop` và poster hero desktop vẫn bị ẩn.
@@ -132,7 +132,7 @@ Giữ nguyên `grid-auto-rows: minmax(0, 1fr)` để hai hàng không tràn kh�
 Run:
 
 ```powershell
-npm test -- src/pages/HomePage.desktop-layout.test.ts
+pnpm test -- src/pages/HomePage.desktop-layout.test.ts
 ```
 
 Expected: 1 test passed.
@@ -142,9 +142,9 @@ Expected: 1 test passed.
 Run:
 
 ```powershell
-npm test -- src/pages/HomePage.android.test.tsx src/pages/HomePage.desktop-layout.test.ts
-npm run lint
-npm run vite:build
+pnpm test -- src/pages/HomePage.android.test.tsx src/pages/HomePage.desktop-layout.test.ts
+pnpm run lint
+pnpm run vite:build
 ```
 
 Expected: 4 tests passed, ESLint exit code `0`, Vite build exit code `0`.

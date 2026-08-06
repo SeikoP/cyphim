@@ -224,7 +224,7 @@ for each row execute function public.set_updated_at();
 
 ```bash
 # Cài Supabase CLI
-npm install -g supabase
+pnpm add -g supabase
 
 # Login
 supabase login

@@ -35,7 +35,7 @@ Giá trị:
 
 Workflow `Release` sẽ:
 
-1. chạy `npm run android:init`
+1. chạy `pnpm run android:init`
 2. chạy `node ./scripts/setup-android-release-signing.mjs`
 3. tạo `src-tauri/gen/android/keystore.properties`
 4. patch `src-tauri/gen/android/app/build.gradle.kts`
@@ -70,9 +70,9 @@ $env:ANDROID_KEY_PASSWORD="your-strong-password"
 $env:ANDROID_KEYSTORE_PATH="C:\path\to\android-upload-keystore.jks"
 $env:ANDROID_VERSION_CODE="13"
 $env:ANDROID_VERSION_NAME="0.0.13"
-npm run android:init
+pnpm run android:init
 node .\scripts\setup-android-release-signing.mjs
-npm run tauri -- android build --apk --release --target aarch64 --target armv7
+pnpm run tauri -- android build --apk --release --target aarch64 --target armv7
 ```
 
 ## 6. Lưu ý

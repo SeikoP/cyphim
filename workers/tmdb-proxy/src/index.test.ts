@@ -59,6 +59,7 @@ describe("TMDB proxy worker", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store, no-cache, must-revalidate");
     await expect(response.json()).resolves.toEqual({
       results: [{
         id: 296206,
