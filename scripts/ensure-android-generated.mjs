@@ -82,13 +82,14 @@ function patchAndroidBuildTask() {
   const source = fs.readFileSync(androidBuildTaskSource, "utf8");
   let patched = source;
 
-  patched = patched.replace('        val executable = """npm""";', '        val executable = """node""";');
+  patched = patched.replace(
+    /        val executable = """(?:npm|pnpm|node)""";/,
+    '        val executable = """node""";'
+  );
 
-  const argsSnippets = [
-    '        val args = listOf("tauri", "android", "android-studio-script");',
-    '        val args = listOf("run", "--", "tauri", "android", "android-studio-script");',
-  ];
-  const argsSnippet = argsSnippets.find((snippet) => patched.includes(snippet));
+  const argsSnippet = patched.match(
+    /        val args = listOf\([\s\S]*?"tauri", "android", "android-studio-script"\);/
+  )?.[0];
   if (argsSnippet) {
     patched = patched.replace(
       argsSnippet,
