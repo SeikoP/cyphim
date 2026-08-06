@@ -50,7 +50,6 @@ describe("collectPersonalScheduleCandidates", () => {
         movieSlug: "agent-kim-history",
         title: "Agent Kim watched",
         posterUrl: "agent-kim.jpg",
-        scheduleRevision: "Tập 6",
       },
     ]);
   });
@@ -68,7 +67,7 @@ describe("getPersonalSchedule", () => {
     });
   });
 
-  it("refreshes the worker cache when the watched episode changes", async () => {
+  it("reuses the worker cache when another episode of the same show is watched", async () => {
     const watched = {
       movieSlug: "agent-kim",
       canonicalMovieKey: "tmdb:296206",
@@ -84,6 +83,41 @@ describe("getPersonalSchedule", () => {
     await getPersonalSchedule([], [watched]);
     await getPersonalSchedule([], [{ ...watched, episodeName: "Tập 2", episodeKey: "s1e2" }]);
 
+    expect(requestTmdbSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches the schedule when a new unfinished show is added", async () => {
+    const watched = (movieSlug: string, id: number) => ({
+      movieSlug,
+      canonicalMovieKey: `tmdb:${id}`,
+      movieName: movieSlug,
+      posterUrl: `${movieSlug}.jpg`,
+      episodeName: "Tập 1",
+      episodeKey: "s1e1",
+      currentTime: 20,
+      duration: 60,
+      updatedAt: 1,
+    });
+
+    await getPersonalSchedule([], [watched("agent-kim", 296206)]);
+    await getPersonalSchedule([], [watched("agent-kim", 296206), watched("new-show", 42)]);
+
     expect(requestTmdbSchedule).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores completed shows when building schedule candidates", () => {
+    const candidates = collectPersonalScheduleCandidates([], [{
+      movieSlug: "finished-show",
+      canonicalMovieKey: "tmdb:42",
+      movieName: "Finished show",
+      posterUrl: "finished-show.jpg",
+      episodeName: "Tập cuối",
+      currentTime: 60,
+      duration: 60,
+      completedAt: 2,
+      updatedAt: 2,
+    }]);
+
+    expect(candidates).toEqual([]);
   });
 });

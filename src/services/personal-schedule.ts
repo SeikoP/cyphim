@@ -1,5 +1,6 @@
 import type { Movie } from "../types/movie";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
+import { isContinueCompleted } from "./continue-progress";
 import type { ContinueWatchingItem } from "./library";
 import { requestTmdbSchedule } from "./tmdb-client";
 
@@ -12,7 +13,6 @@ export interface PersonalScheduleCandidate {
   movieSlug: string;
   title: string;
   posterUrl: string;
-  scheduleRevision?: string;
 }
 
 export interface PersonalScheduleEpisode {
@@ -36,22 +36,6 @@ function readTmdbId(value?: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function readScheduleRevision(value: {
-  current_episode?: string;
-  episode_current?: string;
-  currentEpisode?: string;
-  episodeCurrent?: string;
-  episodeKey?: string;
-  episodeName?: string;
-}): string | undefined {
-  return value.episodeKey
-    || value.currentEpisode
-    || value.episodeCurrent
-    || value.current_episode
-    || value.episode_current
-    || value.episodeName;
-}
-
 function favoriteCandidate(movie: Movie): PersonalScheduleCandidate | null {
   if (movie.tmdb?.type !== "tv" || !movie.tmdb.id) return null;
   const id = Number(movie.tmdb.id);
@@ -61,11 +45,11 @@ function favoriteCandidate(movie: Movie): PersonalScheduleCandidate | null {
     movieSlug: movie.slug,
     title: movie.name || movie.origin_name || movie.original_name || movie.slug,
     posterUrl: movie.poster_url || movie.thumb_url || "",
-    scheduleRevision: readScheduleRevision(movie),
   };
 }
 
 function historyCandidate(item: ContinueWatchingItem): PersonalScheduleCandidate | null {
+  if (isContinueCompleted(item)) return null;
   const id = readTmdbId(item.canonicalMovieKey);
   if (!id) return null;
   return {
@@ -73,7 +57,6 @@ function historyCandidate(item: ContinueWatchingItem): PersonalScheduleCandidate
     movieSlug: item.movieSlug,
     title: item.movieName || item.movieSlug,
     posterUrl: item.posterUrl || item.thumbUrl || "",
-    scheduleRevision: readScheduleRevision(item),
   };
 }
 
@@ -95,10 +78,7 @@ export async function getPersonalSchedule(
   const candidates = collectPersonalScheduleCandidates(favorites, continueItems);
   if (candidates.length === 0) return [];
 
-  const cacheKey = `${SCHEDULE_CACHE_PREFIX}${candidates
-    .map((candidate) => `${candidate.id}:${encodeURIComponent(candidate.scheduleRevision || "")}`)
-    .sort()
-    .join("_")}`;
+  const cacheKey = `${SCHEDULE_CACHE_PREFIX}${candidates.map((candidate) => candidate.id).sort((a, b) => a - b).join("_")}`;
   const cached = readRuntimeCache<PersonalScheduleEntry[]>(cacheKey, SCHEDULE_CACHE_TTL);
   if (cached) return cached;
 
