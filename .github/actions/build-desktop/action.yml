@@ -62,7 +62,7 @@ runs:
 
     - name: Build Tauri desktop (Windows)
       shell: bash
-      run: pnpm run desktop:build -- --bundles nsis
+      run: pnpm run desktop:build --bundles nsis
 
     - name: Package desktop artifacts
       shell: pwsh

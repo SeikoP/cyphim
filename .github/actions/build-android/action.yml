@@ -107,7 +107,7 @@ runs:
       env:
         ANDROID_VERSION_CODE: ${{ inputs.version_code }}
         ANDROID_VERSION_NAME: ${{ inputs.version }}
-      run: pnpm run tauri -- android build --apk --ci --target aarch64
+      run: pnpm run tauri android build --apk --ci --target aarch64
 
     - name: Package Android artifacts
       shell: bash
