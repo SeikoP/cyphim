@@ -19,16 +19,16 @@ Dự án **chỉ hỗ trợ Desktop (Tauri) và Android (Tauri Android)**. Khôn
 ## Lệnh dev & kiểm tra
 | Mục tiêu | Lệnh |
 |---|---|
-| Desktop | `npm run desktop:dev` |
-| Android | `npm run android:dev` |
-| Build desktop | `npm run desktop:build` |
-| Build Android | `npm run android:build` |
-| TypeScript check | `npm run typecheck` |
-| Lint | `npm run lint` |
-| Test (once) | `npm run test` |
-| Test (watch) | `npm run test:watch` |
+| Desktop | `pnpm run desktop:dev` |
+| Android | `pnpm run android:dev` |
+| Build desktop | `pnpm run desktop:build` |
+| Build Android | `pnpm run android:build` |
+| TypeScript check | `pnpm run typecheck` |
+| Lint | `pnpm run lint` |
+| Test (once) | `pnpm run test` |
+| Test (watch) | `pnpm run test:watch` |
 
-> `npm run frontend:dev` (web-only) đã bị **xóa**. Không dùng lại.
+> `pnpm run frontend:dev` (web-only) đã bị **xóa**. Không dùng lại.
 
 ## Cấu trúc thư mục quan trọng
 ```

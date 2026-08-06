@@ -67,17 +67,17 @@
 
 ### TypeScript
 ```bash
-npm run typecheck
+pnpm run typecheck
 ```
 
 ### Linting
 ```bash
-npm run lint
+pnpm run lint
 ```
 
 ### Build
 ```bash
-npm run build
+pnpm run build
 ```
 
 ## Hướng dẫn cho user

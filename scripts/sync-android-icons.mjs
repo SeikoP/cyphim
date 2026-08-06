@@ -32,7 +32,7 @@ function main() {
   }
 
   if (!fs.existsSync(targetRoot)) {
-    throw new Error(`Không tìm thấy Android res dir: ${targetRoot}. Hãy chạy 'npm run android:init' trước.`);
+    throw new Error(`Không tìm thấy Android res dir: ${targetRoot}. Hãy chạy 'pnpm run android:init' trước.`);
   }
 
   copyDirectory(sourceRoot, targetRoot);

@@ -120,8 +120,8 @@ Acceptance criteria:
 - Add or update tests around user settings defaults and normalization so `autoplay_countdown_seconds` defaults to 5.
 - Add or update player runtime/component tests for next-episode countdown and immediate switch action.
 - Add or update Android player test coverage that selecting an episode in compact/fullscreen calls `jumpToEpisode`, closes the sheet, and does not force `isFullscreen` false.
-- Run `npm run typecheck` for TypeScript-facing changes.
-- Run focused Vitest tests for touched settings/player behavior, and `npm test` if shared runtime changes are broad.
+- Run `pnpm run typecheck` for TypeScript-facing changes.
+- Run focused Vitest tests for touched settings/player behavior, and `pnpm test` if shared runtime changes are broad.
 - For visible desktop chrome changes, run the Vite app and verify desktop layout in browser. Use Android-specific checks only for shared player behavior; Android header itself should not change.
 
 ## Implementation Notes

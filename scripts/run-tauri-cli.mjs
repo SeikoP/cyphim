@@ -9,7 +9,7 @@ const projectRoot = path.resolve(__dirname, "..");
 const tauriCliEntrypoint = path.join(projectRoot, "node_modules", "@tauri-apps", "cli", "tauri.js");
 
 if (!fs.existsSync(tauriCliEntrypoint)) {
-  throw new Error("Không tìm thấy Tauri CLI entrypoint tại node_modules/@tauri-apps/cli/tauri.js. Hãy chạy npm install trước.");
+  throw new Error("Không tìm thấy Tauri CLI entrypoint tại node_modules/@tauri-apps/cli/tauri.js. Hãy chạy pnpm install trước.");
 }
 
 function resolveAndroidNdkRoot(env) {

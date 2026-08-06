@@ -9,7 +9,7 @@ const keystorePropertiesPath = path.join(androidRoot, "keystore.properties");
 
 function ensureFileExists(filePath) {
   if (!fs.existsSync(filePath)) {
-    throw new Error(`Không tìm thấy file cần patch: ${filePath}. Hãy chạy 'npm run android:init' trước.`);
+    throw new Error(`Không tìm thấy file cần patch: ${filePath}. Hãy chạy 'pnpm run android:init' trước.`);
   }
 }
 

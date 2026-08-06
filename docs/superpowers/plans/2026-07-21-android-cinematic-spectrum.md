@@ -50,7 +50,7 @@ it("defines the scoped Cinematic Spectrum visual language", () => {
 
 - [ ] **Step 2: Run the narrow test and confirm RED**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: FAIL because the spectrum tokens and selectors do not exist.
 
@@ -82,7 +82,7 @@ Add scoped rules for `.cp-panel`, `.cp-detail-section`, `.cp-editorial-card`, ap
 
 - [ ] **Step 5: Run the CSS contract and confirm GREEN**
 
-Run: `npm test -- src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: all tests in the file pass.
 
@@ -127,7 +127,7 @@ Thêm một test desktop xác nhận `.cp-android-browse-control` không đượ
 
 - [ ] **Step 2: Run the CatalogPage Android test and confirm RED**
 
-Run: `npm test -- src/pages/CatalogPage.android.test.tsx`
+Run: `pnpm test -- src/pages/CatalogPage.android.test.tsx`
 
 Expected: FAIL because `.cp-android-browse-control` does not exist and the old pager remains.
 
@@ -164,7 +164,7 @@ Replace old `.cp-android-browse-pager*` rules with `.cp-android-browse-control*`
 
 - [ ] **Step 6: Run focused tests and confirm GREEN**
 
-Run: `npm test -- src/pages/CatalogPage.android.test.tsx src/features/android-design-system/android-design-system-css.test.ts`
+Run: `pnpm test -- src/pages/CatalogPage.android.test.tsx src/features/android-design-system/android-design-system-css.test.ts`
 
 Expected: both files pass, including desktop isolation.
 
@@ -191,9 +191,9 @@ git commit -m "Merge Android discovery browse controls"
 Run in order:
 
 ```powershell
-npm run typecheck
-npm test
-npm run lint
+pnpm run typecheck
+pnpm test
+pnpm run lint
 ```
 
 Expected: every command exits with code 0.
@@ -204,7 +204,7 @@ Run `detect_changes({ scope: "compare", base_ref: "4993c1c" })`. Confirm only An
 
 - [ ] **Step 3: Check the real Android path when a device is available**
 
-Probe `adb devices`. If exactly one ready device exists, run `npm run android:fast`, relaunch the installed debug app if necessary, navigate across Home, Explore, Search, Account and Settings, and capture an Explore screenshot. Confirm visible gradients, readable text, no horizontal scroll, 48 px touch controls and the single merged browse card.
+Probe `adb devices`. If exactly one ready device exists, run `pnpm run android:fast`, relaunch the installed debug app if necessary, navigate across Home, Explore, Search, Account and Settings, and capture an Explore screenshot. Confirm visible gradients, readable text, no horizontal scroll, 48 px touch controls and the single merged browse card.
 
 - [ ] **Step 4: Report runtime limits explicitly**
 

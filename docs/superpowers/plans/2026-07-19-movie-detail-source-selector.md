@@ -30,13 +30,13 @@
 - [ ] **Step 1: Write failing tests** cho việc ẩn server tự động, gom `PhimAPI · Vietsub` với `PhimAPI · Thuyết Minh`, giữ OPhim riêng và ưu tiên Vietsub.
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- src/pages/movie-detail/source-server-groups.test.ts`
+Run: `pnpm test -- src/pages/movie-detail/source-server-groups.test.ts`
 Expected: FAIL vì module chưa tồn tại.
 
 - [ ] **Step 3: Implement minimal pure helper** với type `SourceServerOption` và `SourceServerGroup`, không sửa `PlayerServer`.
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `npm test -- src/pages/movie-detail/source-server-groups.test.ts`
+Run: `pnpm test -- src/pages/movie-detail/source-server-groups.test.ts`
 Expected: PASS.
 
 ### Task 2: Shared segmented source selector
@@ -53,13 +53,13 @@ Expected: PASS.
 - [ ] **Step 1: Write failing component tests** xác nhận không render tự động và công tắc Thuyết minh chọn đúng server.
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- src/pages/movie-detail/SourceServerSelector.test.tsx`
+Run: `pnpm test -- src/pages/movie-detail/SourceServerSelector.test.tsx`
 Expected: FAIL vì component chưa tồn tại.
 
 - [ ] **Step 3: Implement selector and scoped CSS** dùng `--cp-accent-rgb` cho indicator xanh.
 - [ ] **Step 4: Run component tests**
 
-Run: `npm test -- src/pages/movie-detail/SourceServerSelector.test.tsx`
+Run: `pnpm test -- src/pages/movie-detail/SourceServerSelector.test.tsx`
 Expected: PASS.
 
 ### Task 3: Integrate Android and desktop detail layouts
@@ -77,13 +77,13 @@ Expected: PASS.
 - [ ] **Step 1: Update tests first** để yêu cầu Android không còn thanh `Xem ngay / Tập / Đã lưu`, không có nguồn tự động và có switch Vietsub/Thuyết minh.
 - [ ] **Step 2: Run targeted tests and confirm failure**
 
-Run: `npm test -- src/pages/MovieDetailPage.android.test.tsx src/pages/MovieDetailPage.sources.test.tsx`
+Run: `pnpm test -- src/pages/MovieDetailPage.android.test.tsx src/pages/MovieDetailPage.sources.test.tsx`
 Expected: FAIL theo hành vi cũ.
 
 - [ ] **Step 3: Integrate selector** vào Android và desktop, bỏ `AndroidThumbActionBar`, dùng class accent hiện có cho nút Xem ngay và chọn server thủ công ưu tiên.
 - [ ] **Step 4: Run targeted verification**
 
-Run: `npm test -- src/pages/movie-detail/source-server-groups.test.ts src/pages/movie-detail/SourceServerSelector.test.tsx src/pages/MovieDetailPage.android.test.tsx src/pages/MovieDetailPage.sources.test.tsx`
+Run: `pnpm test -- src/pages/movie-detail/source-server-groups.test.ts src/pages/movie-detail/SourceServerSelector.test.tsx src/pages/MovieDetailPage.android.test.tsx src/pages/MovieDetailPage.sources.test.tsx`
 Expected: PASS.
 
 ### Task 4: Full verification and delivery
@@ -97,7 +97,7 @@ Expected: PASS.
 
 - [ ] **Step 1: Run static and behavior checks**
 
-Run: `npm run typecheck`, `npm test`, `npm run lint`.
+Run: `pnpm run typecheck`, `pnpm test`, `pnpm run lint`.
 Expected: all PASS.
 
 - [ ] **Step 2: Inspect GitNexus change scope**

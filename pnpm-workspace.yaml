@@ -1,0 +1,5 @@
+allowBuilds:
+  supabase: true
+blockExoticSubdeps: false
+onlyBuiltDependencies:
+  - supabase

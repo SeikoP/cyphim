@@ -34,7 +34,7 @@ Render `HomePage`, locate the search input and `Lịch chiếu của bạn` head
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- --run src/pages/HomePage.android.test.tsx`
+Run: `pnpm test -- --run src/pages/HomePage.android.test.tsx`
 
 Expected: FAIL because schedule currently precedes search and no divider exists.
 
@@ -52,7 +52,7 @@ Move `PersonalScheduleSection` below the search shortcut row and insert:
 
 - [ ] **Step 4: Verify GREEN**
 
-Run: `npm test -- --run src/pages/HomePage.android.test.tsx`
+Run: `pnpm test -- --run src/pages/HomePage.android.test.tsx`
 
 Expected: all tests pass.
 
@@ -72,7 +72,7 @@ Add tests proving that a cached catalog snapshot renders poster cards without a 
 
 - [ ] **Step 2: Verify RED**
 
-Run: `npm test -- --run src/pages/CatalogPage.android.test.tsx`
+Run: `pnpm test -- --run src/pages/CatalogPage.android.test.tsx`
 
 Expected: FAIL because initial state is empty and keyword results bypass the runtime cache.
 
@@ -90,7 +90,7 @@ After `filterAndroidDiscoverySearchResults`, write `{ items: filtered.items, tot
 
 - [ ] **Step 6: Verify GREEN**
 
-Run: `npm test -- --run src/pages/CatalogPage.android.test.tsx`
+Run: `pnpm test -- --run src/pages/CatalogPage.android.test.tsx`
 
 Expected: all tests pass and the repeated keyword request count remains one.
 
@@ -104,10 +104,10 @@ Expected: all tests pass and the repeated keyword request count remains one.
 Run:
 
 ```powershell
-npm test -- --run
-npm run typecheck
-npm run lint
-npm run vite:build
+pnpm test -- --run
+pnpm run typecheck
+pnpm run lint
+pnpm run vite:build
 ```
 
 Expected: all commands exit `0`.

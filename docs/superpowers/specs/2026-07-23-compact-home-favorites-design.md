@@ -53,9 +53,9 @@ Reduce the vertical space used by the desktop/web home-page favorites section wh
 ## Verification
 
 - Run the focused favorites component test first.
-- Run `npm run typecheck`.
-- Run `npm test`.
-- Run `npm run lint`.
+- Run `pnpm run typecheck`.
+- Run `pnpm test`.
+- Run `pnpm run lint`.
 - Verify the desktop page at representative narrow and wide viewport widths.
 - Confirm the Android compact home layout is unaffected.
 

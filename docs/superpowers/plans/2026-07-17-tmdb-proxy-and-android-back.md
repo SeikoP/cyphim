@@ -53,7 +53,7 @@ expect(runtimeMock.value?.actions.onToggleFullscreen).toHaveBeenCalledTimes(1)
 
 - [ ] **Step 2: Run the tests to verify the Android-native assertion fails**
 
-Run: `npm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx`
+Run: `pnpm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx`
 
 Expected: FAIL because `MainActivity.kt` still contains `onKeyUp`.
 
@@ -85,13 +85,13 @@ Keep `webViewBackCallback.handleOnBackPressed()` as:
 
 - [ ] **Step 4: Run the focused regression tests**
 
-Run: `npm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx`
+Run: `pnpm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx`
 
 Expected: PASS; a physical Android Back has one native dispatch route and the React fullscreen action is called once.
 
 - [ ] **Step 5: Regenerate the Android overlay and validate it**
 
-Run: `npm run android:prepare`
+Run: `pnpm run android:prepare`
 
 Expected: exit code `0`; `src-tauri/gen/android/app/src/main/java/com/cyphim/app/MainActivity.kt` matches the overlay without an `onKeyUp` override.
 
@@ -152,7 +152,7 @@ describe("TMDB proxy worker", () => {
 
 - [ ] **Step 2: Run the Worker test to verify it fails**
 
-Run: `npm test -- --run workers/tmdb-proxy/src/index.test.ts`
+Run: `pnpm test -- --run workers/tmdb-proxy/src/index.test.ts`
 
 Expected: FAIL because the Worker module does not exist.
 
@@ -231,11 +231,11 @@ Create `workers/tmdb-proxy/README.md` with:
 ```markdown
 # CyPhim TMDB Proxy
 
-Install dependencies with `npm install` in this directory. Authenticate using `npx wrangler login`, then store the TMDB bearer token outside source control:
+Install dependencies with `pnpm install` in this directory. Authenticate using `pnpm dlx wrangler login`, then store the TMDB bearer token outside source control:
 
 ```bash
-npx wrangler secret put TMDB_TOKEN
-npx wrangler deploy
+pnpm dlx wrangler secret put TMDB_TOKEN
+pnpm dlx wrangler deploy
 ```
 
 Set `VITE_TMDB_PROXY_URL` to the deployed Worker origin in the CyPhim build environment. Do not add a path suffix and do not add `TMDB_TOKEN` to a Vite environment file.
@@ -243,7 +243,7 @@ Set `VITE_TMDB_PROXY_URL` to the deployed Worker origin in the CyPhim build envi
 
 - [ ] **Step 5: Run the Worker test**
 
-Run: `npm test -- --run workers/tmdb-proxy/src/index.test.ts`
+Run: `pnpm test -- --run workers/tmdb-proxy/src/index.test.ts`
 
 Expected: PASS.
 
@@ -290,7 +290,7 @@ Add a test with an empty `VITE_TMDB_PROXY_URL` that asserts the native fallback 
 
 - [ ] **Step 2: Run the client test to verify it fails**
 
-Run: `npm test -- --run src/services/tmdb-client.test.ts`
+Run: `pnpm test -- --run src/services/tmdb-client.test.ts`
 
 Expected: FAIL because `requestTmdb` does not yet request the configured Worker URL.
 
@@ -343,13 +343,13 @@ VITE_TMDB_PROXY_URL=
 
 - [ ] **Step 5: Run client and ranking regression tests**
 
-Run: `npm test -- --run src/services/tmdb-client.test.ts src/services/tmdb-ranking.test.ts`
+Run: `pnpm test -- --run src/services/tmdb-client.test.ts src/services/tmdb-ranking.test.ts`
 
 Expected: PASS; current direct/dev/native fallback tests retain their behavior and the new proxy test passes.
 
 - [ ] **Step 6: Run type checking and commit**
 
-Run: `npm run typecheck`
+Run: `pnpm run typecheck`
 
 Expected: exit code `0`.
 
@@ -369,13 +369,13 @@ git commit -m "fix: route blocked TMDB through proxy"
 
 - [ ] **Step 1: Run all affected frontend tests**
 
-Run: `npm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx src/services/tmdb-client.test.ts src/services/tmdb-ranking.test.ts workers/tmdb-proxy/src/index.test.ts`
+Run: `pnpm test -- --run src/android-main-activity.test.ts src/pages/PlayerPage.android-controls.test.tsx src/services/tmdb-client.test.ts src/services/tmdb-ranking.test.ts workers/tmdb-proxy/src/index.test.ts`
 
 Expected: PASS.
 
 - [ ] **Step 2: Run static verification**
 
-Run: `npm run typecheck`
+Run: `pnpm run typecheck`
 
 Expected: exit code `0`.
 
@@ -387,6 +387,6 @@ Expected: no whitespace errors and only the intended Android, TMDB client, Worke
 
 - [ ] **Step 4: Deploy the Worker after user supplies Cloudflare authentication**
 
-Run from `workers/tmdb-proxy`: `npx wrangler secret put TMDB_TOKEN`, then `npx wrangler deploy`.
+Run from `workers/tmdb-proxy`: `pnpm dlx wrangler secret put TMDB_TOKEN`, then `pnpm dlx wrangler deploy`.
 
 Expected: Wrangler prints the Worker URL. Set that origin as `VITE_TMDB_PROXY_URL` in the build environment and rebuild the app.

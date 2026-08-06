@@ -32,23 +32,23 @@ function Invoke-Step([string[]]$extraCmds) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-# ── npm install neu chua co node_modules ────────────────────────────────────
+# ── pnpm install neu chua co node_modules ───────────────────────────────────
 if (-not (Test-Path $nodeModules)) {
-  Write-Host "[1/2] node_modules chua co, dang chay npm install..." -ForegroundColor Yellow
-  Invoke-Step @("npm install")
+  Write-Host "[1/2] node_modules chua co, dang chay pnpm install..." -ForegroundColor Yellow
+  Invoke-Step @("pnpm install")
 }
 
 # ── Mac dinh Dev mode: hot-reload ───────────────────────────────────────────
 if (-not $Release) {
   Write-Host "[run] Dev mode (hot-reload)..." -ForegroundColor Cyan
-  Invoke-Step @("npm run desktop:dev")
+  Invoke-Step @("pnpm run desktop:dev")
   return
 }
 
 # ── Release mode: build neu chua co binary, roi chay thu ────────────────────
 if (-not (Test-Path $releaseBin)) {
   Write-Host "[2/2] Chua co release binary, dang build..." -ForegroundColor Yellow
-  Invoke-Step @("npm run desktop:build")
+  Invoke-Step @("pnpm run desktop:build")
 }
 else {
   Write-Host "[2/2] Release binary da ton tai, bo qua build." -ForegroundColor DarkGray

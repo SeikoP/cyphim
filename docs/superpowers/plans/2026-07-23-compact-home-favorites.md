@@ -121,7 +121,7 @@ describe("HomeFavoritesSection", () => {
 Run:
 
 ```powershell
-npm test -- src/components/HomeFavoritesSection.test.tsx
+pnpm test -- src/components/HomeFavoritesSection.test.tsx
 ```
 
 Expected: FAIL because `./HomeFavoritesSection` does not exist.
@@ -232,7 +232,7 @@ export function HomeFavoritesSection({
 Run:
 
 ```powershell
-npm test -- src/components/HomeFavoritesSection.test.tsx
+pnpm test -- src/components/HomeFavoritesSection.test.tsx
 ```
 
 Expected: all three tests PASS.
@@ -398,7 +398,7 @@ Add near the existing home favorites styles in `src/index.css`:
 Run:
 
 ```powershell
-npm test -- src/components/HomeFavoritesSection.test.tsx src/pages/HomePage.android.test.tsx
+pnpm test -- src/components/HomeFavoritesSection.test.tsx src/pages/HomePage.android.test.tsx
 ```
 
 Expected: both test files PASS; Android still does not render the desktop “Yêu thích” section.
@@ -408,9 +408,9 @@ Expected: both test files PASS; Android still does not render the desktop “Yê
 Run:
 
 ```powershell
-npm run typecheck
-npm run lint
-npm test
+pnpm run typecheck
+pnpm run lint
+pnpm test
 ```
 
 Expected: all commands exit with code `0`.

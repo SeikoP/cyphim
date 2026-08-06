@@ -64,7 +64,7 @@
 - Release chỉ cài Rust target `aarch64-linux-android`.
 - Lệnh Android release chỉ build target `aarch64` và tạo một APK tên ổn định `CyPhim_<version>_android.apk`.
 - Thêm `gradle/actions/setup-gradle` sau `setup-java`; không bật đồng thời `setup-java cache: gradle` để tránh hai cache provider can thiệp nhau.
-- Giữ npm cache và Rust cache độc lập.
+- Giữ pnpm cache và Rust cache độc lập.
 - Job summary ghi Rust cache result và để setup-gradle xuất cache summary của Gradle.
 
 ### Asset và manifest
@@ -83,7 +83,7 @@
 - `src-tauri/src/`: Rust bridge đăng ký mobile plugin và expose commands; trách nhiệm chỉ là typed bridge.
 - `src-tauri/android/java/com/cyphim/app/AndroidUpdaterPlugin.kt`: điều phối native check/download/install.
 - Các helper Kotlin thuần được tách theo trách nhiệm nếu plugin tiến gần giới hạn 300 dòng: manifest parsing, artifact validation và package installation.
-- Android source chỉ được sửa trong `src-tauri/android/`; generated output được tạo lại bằng `npm run android:prepare`.
+- Android source chỉ được sửa trong `src-tauri/android/`; generated output được tạo lại bằng `pnpm run android:prepare`.
 
 ### Command contract
 
@@ -188,13 +188,13 @@ Hành vi:
 - Unit test helper parse/validate manifest và SHA-256.
 - Unit test package/version/signature validation ở mức helper có thể cô lập.
 - Rust bridge compile trên desktop cfg và Android target.
-- `npm run android:prepare` phải copy plugin/manifest overlay vào generated project.
+- `pnpm run android:prepare` phải copy plugin/manifest overlay vào generated project.
 - Targeted Gradle Kotlin/resource compile phải pass.
 
 ### Workflow
 
 - Validate YAML/composite action syntax.
-- `npm run typecheck`, `npm test`, `npm run lint`.
+- `pnpm run typecheck`, `pnpm test`, `pnpm run lint`.
 - Chạy release workflow và xác nhận chỉ có EXE, EXE signature, APK ARM64, manifests và checksum.
 - So sánh duration/cache summary với baseline 10 đến 19 phút; release cache nóng mục tiêu 6 đến 10 phút, không coi đây là hard failure threshold.
 
