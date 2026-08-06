@@ -55,6 +55,7 @@ const BUNDLED_APP_VERSION = typeof packageInfo.version === "string" ? packageInf
 const listeners = new Set<UpdateListener>();
 let pendingDesktopUpdate: DesktopUpdate = null;
 let currentAndroidDownloadId = "";
+let androidPermissionResumeCleanup: (() => void) | null = null;
 let updateCheckStarted = false;
 
 let currentState: AppUpdateState = {
@@ -343,10 +344,23 @@ export async function openAndroidUpdateDownload(): Promise<void> {
   if (downloadId) {
     try {
       const phase = await requestAndroidUpdateInstall(downloadId);
+      if (phase === "permission-required") {
+        androidPermissionResumeCleanup?.();
+        const resume = () => {
+          androidPermissionResumeCleanup?.();
+          androidPermissionResumeCleanup = null;
+          void openAndroidUpdateDownload();
+        };
+        window.addEventListener("focus", resume, { once: true });
+        androidPermissionResumeCleanup = () => window.removeEventListener("focus", resume);
+      } else {
+        androidPermissionResumeCleanup?.();
+        androidPermissionResumeCleanup = null;
+      }
       setUpdateState({
         phase,
         errorMessage: phase === "permission-required"
-          ? "Hãy cho phép CyPhim cài ứng dụng rồi quay lại nhấn Cài bản mới."
+          ? "Hãy cấp quyền Cài ứng dụng không rõ nguồn gốc cho CyPhim. Sau đó quay lại, app sẽ tự tiếp tục."
           : "",
       });
     } catch (error) {

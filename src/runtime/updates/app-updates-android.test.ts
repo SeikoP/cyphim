@@ -122,4 +122,18 @@ describe("Android app updates", () => {
     expect(mocks.requestInstall).toHaveBeenCalledWith("download-1");
     expect(getAppUpdateStatus().phase).toBe("installing");
   });
+
+  it("continues installation when the app regains focus after permission settings", async () => {
+    mocks.requestInstall.mockResolvedValueOnce("permission-required").mockResolvedValueOnce("installing");
+
+    await checkForAppUpdate(config);
+    await openAndroidUpdateDownload();
+    expect(getAppUpdateStatus().phase).toBe("permission-required");
+
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+
+    expect(mocks.requestInstall).toHaveBeenCalledTimes(2);
+    expect(getAppUpdateStatus().phase).toBe("installing");
+  });
 });

@@ -62,6 +62,8 @@ export function AppUpdatePrompt() {
 
   return (
     <aside
+      role={updateState.phase === "permission-required" ? "dialog" : undefined}
+      aria-modal={updateState.phase === "permission-required" ? true : undefined}
       aria-live="polite"
       className={`fixed left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-sky-400/30 bg-slate-950/95 p-4 text-sm text-slate-200 shadow-2xl shadow-black/35 backdrop-blur md:left-auto md:mx-0 ${
         updateState.platform === "android" ? "bottom-20" : "bottom-4"
@@ -71,7 +73,9 @@ export function AppUpdatePrompt() {
         <div>
           <p className="cp-eyebrow text-sky-200">Bản cập nhật</p>
           <h2 className="mt-1 text-base font-semibold text-white">
-            CyPhim {latestVersion || "mới"} đã sẵn sàng
+            {updateState.phase === "permission-required"
+              ? "Cần quyền để cài bản cập nhật"
+              : `CyPhim ${latestVersion || "mới"} đã sẵn sàng`}
           </h2>
         </div>
         {updateState.phase === "available" && latestVersion && (
@@ -92,6 +96,13 @@ export function AppUpdatePrompt() {
             : "CyPhim tự tải và xác minh APK; bạn chỉ cần xác nhận cài đặt khi Android yêu cầu."
           : "App sẽ tải gói cập nhật đã ký và cài đặt bằng Tauri updater."}
       </p>
+
+      {updateState.phase === "permission-required" && (
+        <p className="mt-3 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-xs leading-5 text-amber-100">
+          Quyền cần cấp: <strong>Cài ứng dụng không rõ nguồn gốc</strong>.
+          Android sẽ mở phần Cài đặt để bạn bật quyền cho CyPhim.
+        </p>
+      )}
 
       {updateState.releaseNotes && (
         <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-slate-400">
