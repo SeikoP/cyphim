@@ -63,6 +63,7 @@ describe("AppUpdatePrompt Android", () => {
     updateState.phase = "permission-required";
 
     render(<AppUpdatePrompt />);
+    expect(screen.getByRole("dialog").textContent).toContain("Cài ứng dụng không rõ nguồn gốc");
     fireEvent.click(screen.getByRole("button", { name: "Cho phép cài đặt" }));
 
     expect(mocks.openAndroidUpdateDownload).toHaveBeenCalledTimes(1);
