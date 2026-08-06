@@ -42,7 +42,7 @@ runs:
 
     - name: Sync release version into workspace
       shell: bash
-      run: pnpm run version:sync -- "${{ inputs.version }}"
+      run: pnpm run version:sync "${{ inputs.version }}"
 
     - name: Configure Tauri updater
       if: ${{ inputs.updater_artifacts == 'true' }}
