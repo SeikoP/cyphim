@@ -59,11 +59,14 @@ function getDiscoveryCacheKey(
   page: number,
   filters: OPhimBrowseFilters,
   sourceKey = "catalog",
-  keyword = ""
+  keyword = "",
+  actor = ""
 ): string {
   const searchKey = keyword.trim().toLocaleLowerCase("vi-VN");
+  const actorKey = actor.trim().toLocaleLowerCase("vi-VN");
   const contentKey = searchKey ? `search:${encodeURIComponent(searchKey)}` : "browse";
-  return `${DISCOVERY_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}_${contentKey}`;
+  const actorContentKey = actorKey ? `${contentKey}:actor:${encodeURIComponent(actorKey)}` : contentKey;
+  return `${DISCOVERY_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}_${actorContentKey}`;
 }
 
 function getAndroidSearchCacheKey(keyword: string): string {
@@ -177,6 +180,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const forcedCategory = forcedFilters?.category ? String(forcedFilters.category) : "";
   const forcedCountry = forcedFilters?.country ? String(forcedFilters.country) : "";
   const urlKeyword = searchParams.get("keyword") || "";
+  const actor = searchParams.get("actor") || "";
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
   const { session, patchSession, clearUnlocked } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
@@ -218,7 +222,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
       ? `country:${forcedCountry}`
       : "catalog";
-  const discoveryCacheKey = getDiscoveryCacheKey(listType, page, appliedFilters, browseSourceKey, searchKeyword);
+  const discoveryCacheKey = getDiscoveryCacheKey(listType, page, appliedFilters, browseSourceKey, searchKeyword, actor);
   const initialSnapshot = useMemo(
     () => readRuntimeCache<CatalogSnapshot | null>(discoveryCacheKey, BROWSE_CACHE_TTL),
     [discoveryCacheKey]
@@ -302,6 +306,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             category,
             country,
             page,
+            actor,
             ignoreBrowseFilters: true,
           });
           setMovies(filtered.items);
@@ -336,7 +341,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [category, country, discoveryCacheKey, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
+  }, [actor, category, country, discoveryCacheKey, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;

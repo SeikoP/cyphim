@@ -11,6 +11,7 @@ export interface AndroidDiscoverySearchFilters {
   category: string;
   country: string;
   page: number;
+  actor?: string;
   ignoreBrowseFilters?: boolean;
 }
 
@@ -46,6 +47,20 @@ function compareMovies(left: Movie, right: Movie, sortField: OPhimSortField, sor
   return 0;
 }
 
+function normalizePersonName(value: string): string {
+  return value.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase("vi");
+}
+
+function matchesActor(movie: Movie, actor: string): boolean {
+  const expectedActor = normalizePersonName(actor);
+  if (!expectedActor) return true;
+  const castMembers = [
+    ...(movie.actor || []),
+    ...(Array.isArray(movie.casts) ? movie.casts : movie.casts ? [movie.casts] : []),
+  ];
+  return castMembers.some((person) => normalizePersonName(person) === expectedActor);
+}
+
 export function filterAndroidDiscoverySearchResults(
   movies: Movie[],
   filters: AndroidDiscoverySearchFilters
@@ -57,7 +72,9 @@ export function filterAndroidDiscoverySearchResults(
         .filter((movie) => !filters.year || String(movie.year || "") === filters.year)
         .filter((movie) => hasTaxonomySlug(movie.category, filters.category))
         .filter((movie) => hasTaxonomySlug(movie.country, filters.country));
-  const filtered = source.sort((left, right) => compareMovies(left, right, filters.sortField, filters.sortType));
+  const filtered = source
+    .filter((movie) => matchesActor(movie, filters.actor || ""))
+    .sort((left, right) => compareMovies(left, right, filters.sortField, filters.sortType));
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ANDROID_DISCOVERY_SEARCH_PAGE_SIZE));
   const page = Math.max(1, Math.min(filters.page, totalPages));

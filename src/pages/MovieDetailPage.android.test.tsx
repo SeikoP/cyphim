@@ -123,6 +123,8 @@ vi.mock("../services/api", () => ({
       total_episodes: 12,
       category: [],
       country: [],
+      actor: ["Nguyễn Văn A"],
+      casts: ["Nguyễn Văn An"],
     },
     episodes: [
       {
@@ -188,6 +190,12 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
     expect(screen.queryByText("Tải offline")).toBeNull();
     expect(screen.queryByText("Chọn tất cả tập có thể tải")).toBeNull();
+    expect(screen.getByRole("link", { name: "Nguyễn Văn A" }).getAttribute("href")).toBe(
+      "/tim-kiem?keyword=Nguy%E1%BB%85n+V%C4%83n+A&actor=Nguy%E1%BB%85n+V%C4%83n+A"
+    );
+    expect(screen.getByRole("link", { name: "Nguyễn Văn An" }).getAttribute("href")).toBe(
+      "/tim-kiem?keyword=Nguy%E1%BB%85n+V%C4%83n+An&actor=Nguy%E1%BB%85n+V%C4%83n+An"
+    );
   });
 
   it("uses the large episode navigator for very long series", async () => {

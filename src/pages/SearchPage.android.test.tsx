@@ -81,4 +81,19 @@ describe("SearchPage android flow", () => {
       { replace: true }
     ));
   });
+
+  it("preserves the exact actor filter while redirecting Android search", async () => {
+    navigateSpy.mockReset();
+
+    render(
+      <MemoryRouter initialEntries={["/tim-kiem?keyword=Nguy%E1%BB%85n%20V%C4%83n%20A&actor=Nguy%E1%BB%85n%20V%C4%83n%20A"]}>
+        <SearchPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
+      "/danh-sach/phim-moi-cap-nhat?keyword=Nguy%E1%BB%85n+V%C4%83n+A&actor=Nguy%E1%BB%85n+V%C4%83n+A",
+      { replace: true }
+    ));
+  });
 });
