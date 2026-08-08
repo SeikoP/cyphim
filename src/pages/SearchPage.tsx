@@ -62,6 +62,7 @@ function getMovieDisplayYear(movie: Movie): string {
 export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const [params] = useSearchParams();
   const keyword = androidDiscoveryPreset?.keyword ?? (params.get("keyword") || "");
+  const actor = params.get("actor") || "";
   const [inputKeyword, setInputKeyword] = useState(keyword);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
@@ -91,9 +92,10 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     const [pathname, search = ""] = defaultCatalogHref.split("?");
     const next = new URLSearchParams(search);
     if (keyword.trim()) next.set("keyword", keyword.trim());
+    if (actor.trim()) next.set("actor", actor.trim());
     const query = next.toString();
     return query ? `${pathname}?${query}` : pathname;
-  }, [defaultCatalogHref, keyword]);
+  }, [actor, defaultCatalogHref, keyword]);
   const androidOrigin = useMemo(
     () => createAndroidNavigationOrigin("search", getLocationHref(location)),
     [location]

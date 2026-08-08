@@ -103,6 +103,11 @@ function normalizePeople(value?: string[] | string): string[] {
   return Array.isArray(value) ? value : [value];
 }
 
+function getActorSearchHref(actor: string): string {
+  const params = new URLSearchParams({ keyword: actor, actor });
+  return `/tim-kiem?${params.toString()}`;
+}
+
 function scoreRelatedMovie(
   currentMovie: MovieDetail["movie"],
   candidate: Movie,
@@ -793,6 +798,22 @@ export function MovieDetailPage() {
             >
               {favorite ? "Bỏ lưu" : "Lưu phim"}
             </button>
+          </div>
+        </div>
+
+        <div className="cp-detail-section p-4">
+          <p className="font-semibold text-white">Diễn viên</p>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm text-slate-300">
+            {actorList.length === 0 && <span>Đang cập nhật</span>}
+            {actorList.map((actor) => (
+              <Link
+                key={actor}
+                to={getActorSearchHref(actor)}
+                className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
+              >
+                {actor}
+              </Link>
+            ))}
           </div>
         </div>
 
