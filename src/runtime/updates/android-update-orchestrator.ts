@@ -73,3 +73,16 @@ export async function requestAndroidUpdateInstall(
   await client.installDownloadedUpdate(downloadId);
   return "installing";
 }
+
+export async function retryAndroidUpdateInstall(
+  downloadId: string,
+  options: OrchestratorOptions = {},
+): Promise<"installing" | "permission-required"> {
+  const client = options.client ?? androidUpdateClient;
+  const capability = await client.getInstallCapability();
+  if (!capability.canRequestPackageInstalls) {
+    return "permission-required";
+  }
+  await client.installDownloadedUpdate(downloadId);
+  return "installing";
+}
