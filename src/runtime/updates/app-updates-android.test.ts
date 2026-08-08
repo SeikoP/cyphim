@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getCurrentVersion: vi.fn(),
   autoDownload: vi.fn(),
   requestInstall: vi.fn(),
+  retryInstall: vi.fn(),
+  getInstallCapability: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -18,12 +20,14 @@ vi.mock("./android-update-client", () => ({
   androidUpdateClient: {
     fetchManifest: mocks.fetchManifest,
     getCurrentVersion: mocks.getCurrentVersion,
+    getInstallCapability: mocks.getInstallCapability,
   },
 }));
 
 vi.mock("./android-update-orchestrator", () => ({
   autoDownloadAndroidUpdate: mocks.autoDownload,
   requestAndroidUpdateInstall: mocks.requestInstall,
+  retryAndroidUpdateInstall: mocks.retryInstall,
 }));
 
 import {
@@ -69,6 +73,11 @@ describe("Android app updates", () => {
       return { downloadId: "download-1", autoInstallStarted: false };
     });
     mocks.requestInstall.mockReset().mockResolvedValue("installing");
+    mocks.retryInstall.mockReset().mockResolvedValue("installing");
+    mocks.getInstallCapability.mockReset().mockResolvedValue({
+      canRequestPackageInstalls: true,
+      canAttemptSilentInstall: false,
+    });
   });
 
   it("fetches through native code and automatically downloads a newer APK", async () => {
@@ -124,7 +133,8 @@ describe("Android app updates", () => {
   });
 
   it("continues installation when the app regains focus after permission settings", async () => {
-    mocks.requestInstall.mockResolvedValueOnce("permission-required").mockResolvedValueOnce("installing");
+    mocks.requestInstall.mockResolvedValueOnce("permission-required");
+    mocks.retryInstall.mockResolvedValueOnce("installing");
 
     await checkForAppUpdate(config);
     await openAndroidUpdateDownload();
@@ -133,7 +143,38 @@ describe("Android app updates", () => {
     window.dispatchEvent(new Event("focus"));
     await Promise.resolve();
 
-    expect(mocks.requestInstall).toHaveBeenCalledTimes(2);
+    expect(mocks.requestInstall).toHaveBeenCalledTimes(1);
+    expect(mocks.retryInstall).toHaveBeenCalledWith("download-1");
     expect(getAppUpdateStatus().phase).toBe("installing");
+  });
+
+  it("auto-requests the install permission when an update is ready", async () => {
+    mocks.getInstallCapability.mockResolvedValue({
+      canRequestPackageInstalls: false,
+      canAttemptSilentInstall: false,
+    });
+    mocks.requestInstall.mockResolvedValue("permission-required");
+
+    await checkForAppUpdate(config);
+
+    expect(mocks.requestInstall).toHaveBeenCalledWith("download-1");
+    expect(getAppUpdateStatus().phase).toBe("permission-required");
+  });
+
+  it("keeps waiting instead of reopening settings when the user returns without granting", async () => {
+    mocks.getInstallCapability.mockResolvedValue({
+      canRequestPackageInstalls: false,
+      canAttemptSilentInstall: false,
+    });
+    mocks.requestInstall.mockResolvedValue("permission-required");
+    mocks.retryInstall.mockResolvedValue("permission-required");
+
+    await checkForAppUpdate(config);
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+
+    expect(mocks.requestInstall).toHaveBeenCalledTimes(1);
+    expect(mocks.retryInstall).toHaveBeenCalledTimes(1);
+    expect(getAppUpdateStatus().phase).toBe("permission-required");
   });
 });

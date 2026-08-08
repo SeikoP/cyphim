@@ -11,6 +11,7 @@ import { androidUpdateClient } from "./android-update-client";
 import {
   autoDownloadAndroidUpdate,
   requestAndroidUpdateInstall,
+  retryAndroidUpdateInstall,
 } from "./android-update-orchestrator";
 import type { AndroidDownloadStatus, AndroidNativeManifest } from "./android-update-types";
 
@@ -213,6 +214,19 @@ async function downloadAndroidUpdate(manifest: AndroidNativeManifest): Promise<v
     downloadId: result.downloadId,
     downloadProgress: 100,
   });
+  if (!result.autoInstallStarted) {
+    await autoRequestAndroidUpdatePermission();
+  }
+}
+
+async function autoRequestAndroidUpdatePermission(): Promise<void> {
+  try {
+    const capability = await androidUpdateClient.getInstallCapability();
+    if (capability.canRequestPackageInstalls) return;
+  } catch {
+    return;
+  }
+  await openAndroidUpdateDownload();
 }
 
 async function checkAndroidUpdate(): Promise<void> {
@@ -339,23 +353,40 @@ export async function installAvailableDesktopUpdate(): Promise<void> {
   }
 }
 
+function subscribeAndroidPermissionResume(resume: () => void): () => void {
+  const cleanup = () => {
+    window.removeEventListener("focus", onResume);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("pageshow", onResume);
+  };
+  const onResume = () => {
+    cleanup();
+    resume();
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "visible") onResume();
+  };
+  window.addEventListener("focus", onResume);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pageshow", onResume);
+  return cleanup;
+}
+
 export async function openAndroidUpdateDownload(): Promise<void> {
   const downloadId = currentAndroidDownloadId || currentState.downloadId;
   if (downloadId) {
+    androidPermissionResumeCleanup?.();
+    androidPermissionResumeCleanup = null;
+
     try {
       const phase = await requestAndroidUpdateInstall(downloadId);
       if (phase === "permission-required") {
-        androidPermissionResumeCleanup?.();
         const resume = () => {
           androidPermissionResumeCleanup?.();
           androidPermissionResumeCleanup = null;
-          void openAndroidUpdateDownload();
+          void retryAndroidUpdateInstallAfterPermission();
         };
-        window.addEventListener("focus", resume, { once: true });
-        androidPermissionResumeCleanup = () => window.removeEventListener("focus", resume);
-      } else {
-        androidPermissionResumeCleanup?.();
-        androidPermissionResumeCleanup = null;
+        androidPermissionResumeCleanup = subscribeAndroidPermissionResume(resume);
       }
       setUpdateState({
         phase,
@@ -382,6 +413,25 @@ export async function openAndroidUpdateDownload(): Promise<void> {
   }
 
   await openExternalUrl(targetUrl);
+}
+
+async function retryAndroidUpdateInstallAfterPermission(): Promise<void> {
+  const downloadId = currentAndroidDownloadId || currentState.downloadId;
+  if (!downloadId) return;
+  try {
+    const phase = await retryAndroidUpdateInstall(downloadId);
+    setUpdateState({
+      phase,
+      errorMessage: phase === "permission-required"
+        ? "Chưa nhận được quyền Cài ứng dụng không rõ nguồn gốc. Hãy bấm \"Cho phép cài đặt\" để mở lại phần cấp quyền."
+        : "",
+    });
+  } catch (error) {
+    setUpdateState({
+      phase: "error",
+      errorMessage: error instanceof Error ? error.message : "Không cài được bản cập nhật Android.",
+    });
+  }
 }
 
 export async function openAppUpdateReleasePage(): Promise<void> {
