@@ -1,6 +1,6 @@
 import { clearRuntimeCacheByPrefixes } from "./runtime-cache";
 
-export type RuntimeCacheScope = "playback" | "tmdb" | "ophim" | "all";
+export type RuntimeCacheScope = "playback" | "tmdb" | "all";
 
 const CACHE_SCOPE_PREFIXES: Record<Exclude<RuntimeCacheScope, "all">, string[]> = {
   playback: [],
@@ -14,12 +14,6 @@ const CACHE_SCOPE_PREFIXES: Record<Exclude<RuntimeCacheScope, "all">, string[]> 
     "tmdb_image_gallery_v1_",
     "tmdb_personal_schedule_v1_",
   ],
-  ophim: [
-    "taxonomy_options_v2",
-    "ophim_home_section_v1_",
-    "ophim_browse_v1_",
-    "translate_basic_v1_",
-  ],
 };
 
 export function clearRuntimeCacheScope(scope: RuntimeCacheScope): void {
@@ -27,7 +21,7 @@ export function clearRuntimeCacheScope(scope: RuntimeCacheScope): void {
     clearRuntimeCacheByPrefixes([
       ...CACHE_SCOPE_PREFIXES.playback,
       ...CACHE_SCOPE_PREFIXES.tmdb,
-      ...CACHE_SCOPE_PREFIXES.ophim,
+      "translate_basic_v1_",
     ]);
     return;
   }

@@ -1,4 +1,4 @@
-const OPHIM_BASE = (process.env.VITE_OPHIM_BASE_URL || "https://ophim1.com").replace(/\/+$/, "");
+const PHIMAPI_BASE = (process.env.VITE_PHIMAPI_BASE_URL || "https://phimapi.com").replace(/\/+$/, "");
 const DEFAULT_SAMPLE_SLUGS = ["lat-nguoc-cuoc-doi", "thien-quan-tu-phuc"];
 
 function detectKind(url) {
@@ -86,10 +86,10 @@ async function probeEpisodeSource(episode) {
 }
 
 async function probeMovieSlug(slug) {
-  const detail = await fetchJson(`${OPHIM_BASE}/v1/api/phim/${slug}`);
+  const detail = await fetchJson(`${PHIMAPI_BASE}/phim/${slug}`);
   const episodes = [];
 
-  for (const server of detail?.data?.item?.episodes || []) {
+  for (const server of detail?.episodes || []) {
     for (const episode of server?.server_data || []) {
       if (episode?.link_embed || episode?.link_m3u8) {
         episodes.push({
@@ -139,7 +139,7 @@ async function main() {
   const totalSamples = reports.flatMap((report) => report.probes || []).length;
 
   console.log(JSON.stringify({
-    ophimBase: OPHIM_BASE,
+    phimApiBase: PHIMAPI_BASE,
     totalSamples,
     androidDirectSupportedSamples: supportedCount,
     reports,

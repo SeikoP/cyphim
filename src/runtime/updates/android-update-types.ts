@@ -17,5 +17,7 @@ export interface AndroidDownloadStatus {
 
 export interface AndroidInstallCapability {
   canRequestPackageInstalls: boolean;
-  canAttemptSilentInstall: boolean;
+  permissionSettingsTarget: PermissionSettingsTarget;
 }
+
+export type PermissionSettingsTarget = "app-source" | "unknown-sources" | "app-details";

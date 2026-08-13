@@ -62,7 +62,7 @@ export function ActorPage() {
         <p className="cp-eyebrow">Diễn viên</p>
         <h1 className="cp-title-page mt-1">{actorName || "Không rõ tên"}</h1>
         <p className="cp-subtitle mt-2">
-          Kết quả được gom từ metadata diễn viên/cast của OPhim và fallback theo tìm kiếm tên.
+          Kết quả được gom từ metadata diễn viên/cast của PhimAPI và fallback theo tìm kiếm tên.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="cp-chip">{actorCountLabel}</span>

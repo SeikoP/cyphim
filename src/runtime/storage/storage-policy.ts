@@ -97,24 +97,6 @@ export const STORAGE_POLICY: StoragePolicyEntry[] = [
     ttlMs: 6 * 60 * 60 * 1000,
   },
   {
-    key: "taxonomy_options_v2",
-    scope: "cache-with-ttl",
-    description: "Cache taxonomy OPhim để giảm gọi API filter.",
-    ttlMs: 60 * 60 * 1000,
-  },
-  {
-    key: "ophim_home_section_v1_",
-    scope: "cache-with-ttl",
-    description: "Cache các rail nội dung OPhim trên trang chủ.",
-    ttlMs: 20 * 60 * 1000,
-  },
-  {
-    key: "ophim_browse_v1_",
-    scope: "cache-with-ttl",
-    description: "Cache danh sách duyệt kho phim OPhim theo bộ lọc.",
-    ttlMs: 20 * 60 * 1000,
-  },
-  {
     key: "translate_basic_v1_",
     scope: "cache-with-ttl",
     description: "Cache bản dịch mô tả tự động để tránh gọi lại translate API.",

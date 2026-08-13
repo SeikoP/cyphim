@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { OPhimListType, OPhimSortField, OPhimSortType, TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/api";
+import type { CatalogListType, CatalogSortField, CatalogSortType, TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/api";
 
 export type AndroidDiscoverySourceKind =
   | "search"
@@ -13,9 +13,9 @@ export type AndroidDiscoverySearchType = "tat-ca" | "phim-le" | "phim-bo" | "hoa
 
 export interface AndroidDiscoverySessionState {
   keyword: string;
-  listType: OPhimListType;
-  sortField: OPhimSortField;
-  sortType: OPhimSortType;
+  listType: CatalogListType;
+  sortField: CatalogSortField;
+  sortType: CatalogSortType;
   year: string;
   category: string;
   country: string;
@@ -36,9 +36,9 @@ export interface AndroidDiscoverySessionState {
 export interface AndroidDiscoverySessionHydration {
   sourceKind: AndroidDiscoverySourceKind;
   keyword?: string;
-  listType?: OPhimListType;
-  sortField?: OPhimSortField;
-  sortType?: OPhimSortType;
+  listType?: CatalogListType;
+  sortField?: CatalogSortField;
+  sortType?: CatalogSortType;
   year?: string;
   category?: string;
   country?: string;

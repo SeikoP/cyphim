@@ -132,7 +132,7 @@ describe("playback recovery controller", () => {
         name: "PhimAPI · Vietsub",
         items: [{ ...currentEpisode, name: "Tập 1", slug: "tap-1", episodeKey: "tap-1" }],
       },
-      { name: "OPhim · Vietsub", items: [sourceSpecificEpisode] },
+      { name: "Nguồn phụ · Vietsub", items: [sourceSpecificEpisode] },
     ];
     const jumpToEpisode = vi.fn();
     const setSessionState = vi.fn();
@@ -153,7 +153,7 @@ describe("playback recovery controller", () => {
     expect(result.current.switchToAlternativeHls("Nguồn M3U8 lỗi")).toBe(true);
     expect(jumpToEpisode).toHaveBeenCalledWith(
       sourceSpecificEpisode,
-      "OPhim · Vietsub",
+      "Nguồn phụ · Vietsub",
       undefined,
       { resumeAt: 245, forceResume: true }
     );
@@ -168,7 +168,7 @@ describe("playback recovery controller", () => {
     };
     const availableServers: PlayerServer[] = [
       { name: "PhimAPI · Vietsub", items: [currentEpisode] },
-      { name: "OPhim · Vietsub", items: [embedOnlyEpisode] },
+      { name: "Nguồn phụ · Vietsub", items: [embedOnlyEpisode] },
     ];
     const jumpToEpisode = vi.fn();
     const setSessionState = vi.fn();
@@ -185,7 +185,7 @@ describe("playback recovery controller", () => {
     expect(result.current.switchToAlternativeHls("Nguồn M3U8 lỗi")).toBe(true);
     expect(jumpToEpisode).toHaveBeenCalledWith(
       embedOnlyEpisode,
-      "OPhim · Vietsub",
+      "Nguồn phụ · Vietsub",
       "embed",
       { resumeAt: 245, forceResume: true }
     );

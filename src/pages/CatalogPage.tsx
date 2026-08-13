@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
@@ -8,7 +8,6 @@ import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import { filterAndroidDiscoverySearchResults } from "../lib/android-discovery-search";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
-import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
@@ -17,10 +16,10 @@ import {
   getPosterUrl,
   searchMovies,
   getTaxonomyOptions,
-  type OPhimBrowseFilters,
-  type OPhimListType,
-  type OPhimSortField,
-  type OPhimSortType,
+  type CatalogBrowseFilters,
+  type CatalogListType,
+  type CatalogSortField,
+  type CatalogSortType,
   type TaxonomyOption,
 } from "../services/api";
 import { buildCatalogBrowseHref } from "../services/personalization";
@@ -28,16 +27,7 @@ import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 
-const DISCOVERY_CACHE_PREFIX = "ophim_discovery_v2_";
-const ANDROID_SEARCH_CACHE_PREFIX = "ophim_android_search_v1_";
-const BROWSE_CACHE_TTL = 20 * 60 * 1000;
-
-interface CatalogSnapshot {
-  items: Movie[];
-  totalPages: number;
-}
-
-const LIST_TYPE_LABELS: Record<OPhimListType, string> = {
+const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
   "phim-bo": "Phim bộ",
   "phim-le": "Phim lẻ",
@@ -46,31 +36,12 @@ const LIST_TYPE_LABELS: Record<OPhimListType, string> = {
   "subteam": "Subteam",
 };
 
-const LIST_TYPE_OPTIONS = Object.entries(LIST_TYPE_LABELS) as Array<[OPhimListType, string]>;
+const LIST_TYPE_OPTIONS = Object.entries(LIST_TYPE_LABELS) as Array<[CatalogListType, string]>;
 const FEATURED_CATEGORY_SLUGS = ["hanh-dong", "tinh-cam", "co-trang", "kinh-di", "hoat-hinh", "vien-tuong", "bi-an", "phieu-luu"];
 const FEATURED_COUNTRY_SLUGS = ["trung-quoc", "han-quoc", "nhat-ban", "au-my", "thai-lan", "viet-nam"];
 
-function isValidListType(value: string): value is OPhimListType {
+function isValidListType(value: string): value is CatalogListType {
   return value in LIST_TYPE_LABELS;
-}
-
-function getDiscoveryCacheKey(
-  listType: OPhimListType,
-  page: number,
-  filters: OPhimBrowseFilters,
-  sourceKey = "catalog",
-  keyword = "",
-  actor = ""
-): string {
-  const searchKey = keyword.trim().toLocaleLowerCase("vi-VN");
-  const actorKey = actor.trim().toLocaleLowerCase("vi-VN");
-  const contentKey = searchKey ? `search:${encodeURIComponent(searchKey)}` : "browse";
-  const actorContentKey = actorKey ? `${contentKey}:actor:${encodeURIComponent(actorKey)}` : contentKey;
-  return `${DISCOVERY_CACHE_PREFIX}${sourceKey}_${listType}_${page}_${filters.sortField || "modified.time"}_${filters.sortType || "desc"}_${filters.year || "all"}_${filters.country || "all"}_${filters.category || "all"}_${actorContentKey}`;
-}
-
-function getAndroidSearchCacheKey(keyword: string): string {
-  return `${ANDROID_SEARCH_CACHE_PREFIX}${encodeURIComponent(keyword.trim().toLocaleLowerCase("vi-VN"))}`;
 }
 
 function getMovieDisplayYear(movie: Movie): string {
@@ -83,7 +54,7 @@ function getMovieDisplayYear(movie: Movie): string {
   return "";
 }
 
-function getSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): string {
+function getSortLabel(sortField: CatalogSortField, sortType: CatalogSortType): string {
   if (sortField === "modified.time") return "Mới cập nhật";
   if (sortField === "_id") return "Mới thêm";
   return sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất";
@@ -123,8 +94,8 @@ interface CatalogPageProps {
   androidDiscoveryPreset?: {
     title?: string;
     summary?: string;
-    listType?: OPhimListType;
-    forcedFilters?: Partial<OPhimBrowseFilters>;
+    listType?: CatalogListType;
+    forcedFilters?: Partial<CatalogBrowseFilters>;
     browseRootHref?: string;
     sourceKind?: "catalog" | "category" | "country";
   };
@@ -172,7 +143,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
-  const warmedQuickBrowseKeysRef = useRef(new Set<string>());
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -185,8 +155,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const { session, patchSession, clearUnlocked } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
     listType: androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"),
-    sortField: (searchParams.get("sort_field") as OPhimSortField | null) || "modified.time",
-    sortType: (searchParams.get("sort_type") as OPhimSortType | null) || "desc",
+    sortField: (searchParams.get("sort_field") as CatalogSortField | null) || "modified.time",
+    sortType: (searchParams.get("sort_type") as CatalogSortType | null) || "desc",
     year: forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "",
     category: forcedCategory || searchParams.get("category") || "",
     country: forcedCountry || searchParams.get("country") || "",
@@ -194,9 +164,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     lockedCountry: forcedCountry,
     keyword: urlKeyword,
   });
-  const listType: OPhimListType = isAndroidCompact ? session.listType : (androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"));
-  const sortField = isAndroidCompact ? session.sortField : ((searchParams.get("sort_field") as OPhimSortField | null) || "modified.time");
-  const sortType = isAndroidCompact ? session.sortType : ((searchParams.get("sort_type") as OPhimSortType | null) || "desc");
+  const listType: CatalogListType = isAndroidCompact ? session.listType : (androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"));
+  const sortField = isAndroidCompact ? session.sortField : ((searchParams.get("sort_field") as CatalogSortField | null) || "modified.time");
+  const sortType = isAndroidCompact ? session.sortType : ((searchParams.get("sort_type") as CatalogSortType | null) || "desc");
   const year = isAndroidCompact ? session.year : (forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "");
   const category = isAndroidCompact ? session.category : (forcedFilters?.category || searchParams.get("category") || "");
   const country = isAndroidCompact ? session.country : (forcedFilters?.country || searchParams.get("country") || "");
@@ -207,7 +177,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     setSearchInput(searchKeyword);
   }, [searchKeyword]);
 
-  const appliedFilters = useMemo<OPhimBrowseFilters>(
+  const appliedFilters = useMemo<CatalogBrowseFilters>(
     () => ({
       sortField,
       sortType,
@@ -222,14 +192,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
       ? `country:${forcedCountry}`
       : "catalog";
-  const discoveryCacheKey = getDiscoveryCacheKey(listType, page, appliedFilters, browseSourceKey, searchKeyword, actor);
-  const initialSnapshot = useMemo(
-    () => readRuntimeCache<CatalogSnapshot | null>(discoveryCacheKey, BROWSE_CACHE_TTL),
-    [discoveryCacheKey]
-  );
-  const [movies, setMovies] = useState<Movie[]>(() => initialSnapshot?.items ?? []);
-  const [loading, setLoading] = useState(() => !initialSnapshot);
-  const [totalPages, setTotalPages] = useState(() => initialSnapshot?.totalPages ?? 1);
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [totalPages, setTotalPages] = useState(1);
   const loadBrowseMovies = useCallback(() => {
     if (browseSourceKey.startsWith("category:")) {
       return getCategoryMovies("the-loai", forcedCategory, page, {
@@ -280,23 +245,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       setError("");
 
       try {
-        const cached = readRuntimeCache<CatalogSnapshot | null>(discoveryCacheKey, BROWSE_CACHE_TTL);
-        if (cached) {
-          setMovies(cached.items);
-          setTotalPages(cached.totalPages);
-          setLoading(false);
-          return;
-        }
-
         setLoading(true);
         const trimmedKeyword = isAndroidCompact ? searchKeyword.trim() : "";
         if (trimmedKeyword) {
-          const searchCacheKey = getAndroidSearchCacheKey(trimmedKeyword);
-          let results = readRuntimeCache<Movie[] | null>(searchCacheKey, BROWSE_CACHE_TTL);
-          if (!results) {
-            results = await searchMovies(trimmedKeyword);
-            writeRuntimeCache(searchCacheKey, results);
-          }
+          const results = await searchMovies(trimmedKeyword);
           if (cancelled) return;
           const filtered = filterAndroidDiscoverySearchResults(results, {
             listType,
@@ -311,7 +263,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           });
           setMovies(filtered.items);
           setTotalPages(filtered.totalPages);
-          writeRuntimeCache(discoveryCacheKey, filtered);
           return;
         }
 
@@ -321,10 +272,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         const resolvedTotalPages = payload.pagination?.totalPages ?? page;
         setMovies(items);
         setTotalPages(resolvedTotalPages);
-        writeRuntimeCache(discoveryCacheKey, {
-          items,
-          totalPages: resolvedTotalPages,
-        });
       } catch (err) {
         if (!cancelled) {
           setMovies([]);
@@ -341,7 +288,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [actor, category, country, discoveryCacheKey, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
+  }, [actor, category, country, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
@@ -392,8 +339,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         year: patch.year !== undefined ? patch.year : year,
         category: patch.category !== undefined ? patch.category : category,
         country: patch.country !== undefined ? patch.country : country,
-        sortField: (patch.sort_field as OPhimSortField | undefined) ?? sortField,
-        sortType: (patch.sort_type as OPhimSortType | undefined) ?? sortType,
+        sortField: (patch.sort_field as CatalogSortField | undefined) ?? sortField,
+        sortType: (patch.sort_type as CatalogSortType | undefined) ?? sortType,
       });
       if (patch.page) {
         const next = new URLSearchParams(searchParams);
@@ -464,9 +411,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const currentYear = new Date().getFullYear();
   const defaultCatalogPreset = useMemo(
     () => ({
-      listType: settings.catalog_default_list_type as OPhimListType,
-      sortField: settings.catalog_default_sort_field as OPhimSortField,
-      sortType: settings.catalog_default_sort_type as OPhimSortType,
+      listType: settings.catalog_default_list_type as CatalogListType,
+      sortField: settings.catalog_default_sort_field as CatalogSortField,
+      sortType: settings.catalog_default_sort_type as CatalogSortType,
       year: "",
       category: settings.catalog_default_category || "",
       country: settings.catalog_default_country || "",
@@ -480,9 +427,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     ]
   );
   const buildQuickBrowseHref = (preset: {
-    listType: OPhimListType;
-    sortField?: OPhimSortField;
-    sortType?: OPhimSortType;
+    listType: CatalogListType;
+    sortField?: CatalogSortField;
+    sortType?: CatalogSortType;
     year?: string;
     category?: string;
     country?: string;
@@ -501,42 +448,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return `${pathname}?${params.toString()}`;
   };
   const navigateToQuickBrowse = (href: string) => navigate(href);
-  const warmQuickBrowsePreset = async (preset: {
-    listType: OPhimListType;
-    sortField?: OPhimSortField;
-    sortType?: OPhimSortType;
-    year?: string;
-    category?: string;
-    country?: string;
-  }) => {
-    const filters: OPhimBrowseFilters = {
-      sortField: preset.sortField || "modified.time",
-      sortType: preset.sortType || "desc",
-      year: preset.year || "",
-      category: preset.category || "",
-      country: preset.country || "",
-    };
-    const cacheKey = getDiscoveryCacheKey(preset.listType, 1, filters);
-    if (warmedQuickBrowseKeysRef.current.has(cacheKey) || readRuntimeCache(cacheKey, BROWSE_CACHE_TTL)) {
-      warmedQuickBrowseKeysRef.current.add(cacheKey);
-      return;
-    }
-
-    warmedQuickBrowseKeysRef.current.add(cacheKey);
-    try {
-      const payload = await getCatalogMovies(preset.listType, 1, filters);
-      writeRuntimeCache(cacheKey, {
-        items: payload.items ?? [],
-        totalPages: payload.pagination?.totalPages ?? 1,
-      });
-    } catch {
-      warmedQuickBrowseKeysRef.current.delete(cacheKey);
-    }
-  };
   const isQuickBrowsePresetActive = useCallback((preset: {
-    listType: OPhimListType;
-    sortField?: OPhimSortField;
-    sortType?: OPhimSortType;
+    listType: CatalogListType;
+    sortField?: CatalogSortField;
+    sortType?: CatalogSortType;
     year?: string;
     category?: string;
     country?: string;
@@ -570,7 +485,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     {
       id: "asia-series",
       tone: "taste",
-      preset: { listType: "phim-bo" as OPhimListType, sortField: "modified.time" as OPhimSortField, sortType: "desc" as OPhimSortType, year: "", category: "", country: "trung-quoc" },
+      preset: { listType: "phim-bo" as CatalogListType, sortField: "modified.time" as CatalogSortField, sortType: "desc" as CatalogSortType, year: "", category: "", country: "trung-quoc" },
       eyebrow: "Theo gu",
       title: "Phim bộ châu Á",
       description: "Vào thẳng luồng phim bộ đang lên tập mới từ Trung Quốc, Hàn Quốc, Nhật Bản và Thái Lan.",
@@ -582,7 +497,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     {
       id: "movie-night",
       tone: "night",
-      preset: { listType: "phim-le" as OPhimListType, sortField: "modified.time" as OPhimSortField, sortType: "desc" as OPhimSortType, year: "", category: "", country: "" },
+      preset: { listType: "phim-le" as CatalogListType, sortField: "modified.time" as CatalogSortField, sortType: "desc" as CatalogSortType, year: "", category: "", country: "" },
       eyebrow: "Xem nhanh",
       title: "Phim lẻ tối nay",
       description: "Chuyển sang danh sách phim lẻ để tìm thứ có thể xem trọn trong một lần.",
@@ -616,13 +531,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     sortType,
     year,
   ]);
-  useEffect(() => {
-    if (isAndroidCompact) return;
-    const timer = window.setTimeout(() => {
-      void Promise.allSettled(quickBrowseCards.map((item) => warmQuickBrowsePreset(item.preset)));
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [category, country, currentYear, isAndroidCompact, listType, quickBrowseCards, sortField, sortType]);
   const activeFilterLabels = [
     categoryOptions.find((item) => item.slug === category)?.name,
     countryOptions.find((item) => item.slug === country)?.name,
@@ -826,12 +734,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               key={item.id}
               type="button"
               onClick={() => navigateToQuickBrowse(item.href)}
-              onMouseEnter={() => {
-                void warmQuickBrowsePreset(item.preset);
-              }}
-              onFocus={() => {
-                void warmQuickBrowsePreset(item.preset);
-              }}
               className={`cp-catalog-quick-card cp-catalog-quick-card--${item.tone} text-left ${item.active ? "cp-catalog-quick-card--active" : ""}`}
             >
               <div className="cp-catalog-quick-card__topline">

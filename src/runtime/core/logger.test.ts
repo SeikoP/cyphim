@@ -5,8 +5,8 @@ describe("runtime errors", () => {
   it("preserves typed runtime errors", () => {
     const error = new CyphimRuntimeError({
       kind: "api",
-      code: "ophim-http",
-      message: "OPhim API lỗi 500",
+      code: "phimapi-http",
+      message: "PhimAPI lỗi 500",
       recoverable: false,
     });
 

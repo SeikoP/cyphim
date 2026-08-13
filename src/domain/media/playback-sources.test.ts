@@ -7,7 +7,7 @@ import {
 } from "./playback-sources";
 
 describe("media playback source normalization", () => {
-  it("normalizes OPhim server_data and filters empty servers", () => {
+  it("normalizes provider server_data and filters empty servers", () => {
     const servers = normalizeAvailableServers({
       episodes: [
         {
@@ -87,22 +87,22 @@ describe("media playback source normalization", () => {
           ],
         },
         {
-          server_name: "OPhim · Vietsub",
+          server_name: "Nguồn phụ · Vietsub",
           items: [
-            { name: "Tập 01", slug: "tap-01", episodeKey: "tap-1", link_m3u8: "https://ophim.example/e1.m3u8" },
+            { name: "Tập 01", slug: "tap-01", episodeKey: "tap-1", link_m3u8: "https://media.example/e1.m3u8" },
           ],
         },
       ],
     });
 
     const { selectedEpisode } = resolveServerSelection(servers, {
-      preferredServerName: "OPhim · Vietsub",
+      preferredServerName: "Nguồn phụ · Vietsub",
       episodeName: "1",
       episodeSlug: "tap-1",
       requirePlayable: true,
     });
 
-    expect(selectedEpisode?.link_m3u8).toBe("https://ophim.example/e1.m3u8");
+    expect(selectedEpisode?.link_m3u8).toBe("https://media.example/e1.m3u8");
   });
 
   it("treats embed and m3u8 episodes as playable", () => {

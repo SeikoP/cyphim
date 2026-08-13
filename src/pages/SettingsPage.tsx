@@ -10,7 +10,7 @@ import { getPlaybackRecoverySnapshot, resetPlaybackRecoveryState } from "../runt
 import { useSchedulerStatus } from "../runtime/scheduler/use-scheduler-status";
 import { STORAGE_POLICY } from "../runtime/storage/storage-policy";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode, getTaxonomyOptions, type OPhimSortField, type OPhimSortType, type TaxonomyOption } from "../services/api";
+import { decodeUnicode, getTaxonomyOptions, type CatalogSortField, type CatalogSortType, type TaxonomyOption } from "../services/api";
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
 import { useCloudSyncStatus } from "../services/cloud-sync-status";
@@ -34,7 +34,7 @@ const ANDROID_SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: strin
   { id: "notifications", label: "Tài khoản", desc: "Đăng nhập và đồng bộ thư viện cá nhân." },
 ];
 
-const SORT_OPTIONS: Array<{ value: `${OPhimSortField}:${OPhimSortType}`; label: string }> = [
+const SORT_OPTIONS: Array<{ value: `${CatalogSortField}:${CatalogSortType}`; label: string }> = [
   { value: "modified.time:desc", label: "Mới cập nhật" },
   { value: "_id:desc", label: "Mới thêm" },
   { value: "year:desc", label: "Năm mới nhất" },
@@ -60,7 +60,7 @@ function formatCloudSyncDomainLabel(domain: string): string {
   return domain;
 }
 
-function getCatalogSortLabel(sortField: OPhimSortField, sortType: OPhimSortType): string {
+function getCatalogSortLabel(sortField: CatalogSortField, sortType: CatalogSortType): string {
   if (sortField === "modified.time") return "Mới cập nhật";
   if (sortField === "_id") return "Mới thêm";
   return sortType === "desc" ? "Năm mới nhất" : "Năm cũ nhất";
@@ -327,7 +327,6 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
     const scopeLabels: Record<RuntimeCacheScope, string> = {
       playback: "playback",
       tmdb: "TMDB",
-      ophim: "OPhim",
       all: "toàn bộ",
     };
     clearRuntimeCacheScope(scope);
@@ -556,7 +555,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
                     key={option.value}
                     type="button"
                     onClick={() => {
-                      const [sortField, sortType] = option.value.split(":") as [OPhimSortField, OPhimSortType];
+                      const [sortField, sortType] = option.value.split(":") as [CatalogSortField, CatalogSortType];
                       void updateCatalogDefaultSort(sortField, sortType);
                     }}
                     className={`rounded-2xl border px-3 py-3 text-left transition ${
@@ -853,11 +852,9 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         )}
       </SettingsSection>
 
-      {!isAndroidCompact && (
-        <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
-          <AppVersionSection />
-        </SettingsSection>
-      )}
+      <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
+        <AppVersionSection />
+      </SettingsSection>
 
       <SettingsSection title="Cache phát video" eyebrow="Dữ liệu cục bộ">
         <p className="mb-3 text-sm text-slate-400">
@@ -872,14 +869,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       {!isAndroidCompact && (
         <SettingsSection title="Quản trị cache runtime" eyebrow="Dữ liệu cục bộ">
           <p className="mb-3 text-sm text-slate-400">
-            Xóa cache theo từng vùng dữ liệu khi TMDB, OPhim hoặc dữ liệu tổng hợp bị stale. Phần này không đụng vào lịch sử xem tiếp trừ khi bạn dùng mục cache phát video ở trên.
+            Xóa cache TMDB hoặc toàn bộ dữ liệu runtime khi nội dung bị stale. Phần này không đụng vào lịch sử xem tiếp trừ khi bạn dùng mục cache phát video ở trên.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => handleClearRuntimeCacheScope("tmdb")} className="cp-btn cp-btn-ghost text-sm">
               Xóa cache TMDB
-            </button>
-            <button type="button" onClick={() => handleClearRuntimeCacheScope("ophim")} className="cp-btn cp-btn-ghost text-sm">
-              Xóa cache OPhim
             </button>
             <button type="button" onClick={() => handleClearRuntimeCacheScope("all")} className="cp-btn cp-btn-ghost text-sm">
               Xóa toàn bộ cache runtime
@@ -904,9 +898,6 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
             <span className="cp-chip">Offline Provider: {runtimeStatus.config.offlineDownloadProvider}</span>
             <span className="cp-chip">HLS: {runtimeStatus.capabilities.directHls || runtimeStatus.capabilities.nativeHls ? "Có" : "Không"}</span>
           </div>
-          <p className="mt-3 text-sm text-slate-400">
-            OPhim API: <span className="text-slate-200">{runtimeStatus.config.ophimBaseUrl}</span>
-          </p>
           {runtimeStatus.issues.length > 0 ? (
             <div className="mt-3 space-y-2">
               {runtimeStatus.issues.map((issue) => (

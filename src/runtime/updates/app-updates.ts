@@ -14,6 +14,7 @@ import {
   retryAndroidUpdateInstall,
 } from "./android-update-orchestrator";
 import type { AndroidDownloadStatus, AndroidNativeManifest } from "./android-update-types";
+import { subscribeAndroidPermissionResume } from "./android-permission-resume";
 
 export type AppUpdatePhase =
   | "idle"
@@ -210,23 +211,10 @@ async function downloadAndroidUpdate(manifest: AndroidNativeManifest): Promise<v
   const result = await autoDownloadAndroidUpdate(manifest, applyAndroidDownloadStatus);
   currentAndroidDownloadId = result.downloadId;
   setUpdateState({
-    phase: result.autoInstallStarted ? "installing" : "ready",
+    phase: "ready",
     downloadId: result.downloadId,
     downloadProgress: 100,
   });
-  if (!result.autoInstallStarted) {
-    await autoRequestAndroidUpdatePermission();
-  }
-}
-
-async function autoRequestAndroidUpdatePermission(): Promise<void> {
-  try {
-    const capability = await androidUpdateClient.getInstallCapability();
-    if (capability.canRequestPackageInstalls) return;
-  } catch {
-    return;
-  }
-  await openAndroidUpdateDownload();
 }
 
 async function checkAndroidUpdate(): Promise<void> {
@@ -351,25 +339,6 @@ export async function installAvailableDesktopUpdate(): Promise<void> {
       errorMessage: error instanceof Error ? error.message : "Không cài được bản cập nhật.",
     });
   }
-}
-
-function subscribeAndroidPermissionResume(resume: () => void): () => void {
-  const cleanup = () => {
-    window.removeEventListener("focus", onResume);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    window.removeEventListener("pageshow", onResume);
-  };
-  const onResume = () => {
-    cleanup();
-    resume();
-  };
-  const onVisibilityChange = () => {
-    if (document.visibilityState === "visible") onResume();
-  };
-  window.addEventListener("focus", onResume);
-  document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("pageshow", onResume);
-  return cleanup;
 }
 
 export async function openAndroidUpdateDownload(): Promise<void> {

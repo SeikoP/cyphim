@@ -103,9 +103,9 @@ describe("CatalogPage android flow", () => {
     apiMock.searchMovies.mockReset();
   });
 
-  it("hydrates cached Android posters on the first render without a loading skeleton", () => {
+  it("ignores stale cached movie data and always refreshes discovery from the API", async () => {
     cacheMock.values.set(
-      "ophim_discovery_v2_catalog_phim-moi-cap-nhat_1_modified.time_desc_all_all_all_browse",
+      "legacy_discovery_catalog_phim-moi-cap-nhat_1_modified.time_desc_all_all_all_browse",
       {
         items: [{ slug: "cached-movie", _id: "cached", name: "Cached Movie", poster_url: "cached.jpg" }],
         totalPages: 1,
@@ -120,12 +120,14 @@ describe("CatalogPage android flow", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByAltText("Cached Movie")).toBeTruthy();
-    expect(document.querySelector(".cp-loading-skeleton")).toBeNull();
-    expect(apiMock.getCatalogMovies).not.toHaveBeenCalled();
+    expect(await screen.findByAltText("Movie One")).toBeTruthy();
+    expect(screen.queryByAltText("Cached Movie")).toBeNull();
+    expect(apiMock.getCatalogMovies).toHaveBeenCalledTimes(1);
+    expect(cacheMock.readRuntimeCache).not.toHaveBeenCalled();
+    expect(cacheMock.writeRuntimeCache).not.toHaveBeenCalled();
   });
 
-  it("reuses a cached Android keyword search after remounting discovery", async () => {
+  it("refreshes an Android keyword search after remounting discovery", async () => {
     apiMock.searchMovies.mockResolvedValue([
       { slug: "cached-hero", _id: "hero", name: "Cached Hero", poster_url: "hero.jpg" },
     ]);
@@ -145,8 +147,9 @@ describe("CatalogPage android flow", () => {
     firstRender.unmount();
     renderCatalog();
 
-    expect(screen.getByAltText("Cached Hero")).toBeTruthy();
-    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledTimes(1));
+    expect(await screen.findByAltText("Cached Hero")).toBeTruthy();
+    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledTimes(2));
+    expect(cacheMock.writeRuntimeCache).not.toHaveBeenCalled();
   });
 
   it("keeps the Android discovery surface search-first without visible filter tags", async () => {
@@ -247,7 +250,7 @@ describe("CatalogPage android flow", () => {
     expect(window.location.pathname).not.toBe("/tim-kiem");
   });
 
-  it("reuses the complete Android search result when moving to the next page", async () => {
+  it("refreshes the complete Android search result when moving to the next page", async () => {
     apiMock.searchMovies.mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({
       slug: `stephen-chow-${index + 1}`,
       _id: String(index + 1),
@@ -274,7 +277,7 @@ describe("CatalogPage android flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
 
     expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
-    expect(apiMock.searchMovies).toHaveBeenCalledTimes(1);
+    expect(apiMock.searchMovies).toHaveBeenCalledTimes(2);
   });
 
   it("clears Android search and unlocked URL filters permanently", async () => {

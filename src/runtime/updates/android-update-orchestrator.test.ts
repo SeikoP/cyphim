@@ -23,7 +23,7 @@ function createClient() {
     installDownloadedUpdate: vi.fn().mockResolvedValue(undefined),
     getInstallCapability: vi.fn().mockResolvedValue({
       canRequestPackageInstalls: true,
-      canAttemptSilentInstall: false,
+      permissionSettingsTarget: "app-source" as const,
     }),
     openInstallPermissionSettings: vi.fn().mockResolvedValue(undefined),
     discardDownloadedUpdate: vi.fn().mockResolvedValue(undefined),
@@ -48,35 +48,37 @@ describe("Android update orchestration", () => {
     await expect(autoDownloadAndroidUpdate(manifest, onStatus, {
       client,
       pollIntervalMs: 0,
-    })).resolves.toEqual({ downloadId: "download-1", autoInstallStarted: false });
+    })).resolves.toEqual({ downloadId: "download-1" });
 
     expect(onStatus.mock.calls.map(([status]) => status.phase))
       .toEqual(["downloading", "verifying", "ready"]);
     expect(client.installDownloadedUpdate).not.toHaveBeenCalled();
+    expect(client.getInstallCapability).not.toHaveBeenCalled();
   });
 
-  it("attempts automatic install when Android reports it is allowed", async () => {
+  it("never starts installation automatically after download", async () => {
     const client = createClient();
     client.getDownloadStatus.mockResolvedValue({
       id: "download-1", phase: "ready", downloadedBytes: 100, totalBytes: 100, errorMessage: "",
     });
     client.getInstallCapability.mockResolvedValue({
       canRequestPackageInstalls: true,
-      canAttemptSilentInstall: true,
+      permissionSettingsTarget: "app-source" as const,
     });
 
     await expect(autoDownloadAndroidUpdate(manifest, vi.fn(), {
       client,
       pollIntervalMs: 0,
-    })).resolves.toEqual({ downloadId: "download-1", autoInstallStarted: true });
-    expect(client.installDownloadedUpdate).toHaveBeenCalledWith("download-1");
+    })).resolves.toEqual({ downloadId: "download-1" });
+    expect(client.getInstallCapability).not.toHaveBeenCalled();
+    expect(client.installDownloadedUpdate).not.toHaveBeenCalled();
   });
 
   it("opens install settings when permission is missing", async () => {
     const client = createClient();
     client.getInstallCapability.mockResolvedValue({
       canRequestPackageInstalls: false,
-      canAttemptSilentInstall: false,
+      permissionSettingsTarget: "app-source" as const,
     });
 
     await expect(requestAndroidUpdateInstall("download-1", { client }))
