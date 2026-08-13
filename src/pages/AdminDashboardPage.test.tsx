@@ -36,7 +36,6 @@ vi.mock("../runtime/status/runtime-status", () => ({
       missingEnvKeys: [],
       cloudEnabled: true,
       tmdbEnabled: true,
-      ophimBaseUrl: "https://ophim1.com",
       offlineDownloadProvider: "desktop-local",
       deferredServices: false,
       reducedMotionAndroid: false,

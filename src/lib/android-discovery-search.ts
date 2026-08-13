@@ -1,12 +1,12 @@
-import type { OPhimListType, OPhimSortField, OPhimSortType } from "../services/api";
+import type { CatalogListType, CatalogSortField, CatalogSortType } from "../services/api";
 import type { Movie } from "../types/movie";
 
 const ANDROID_DISCOVERY_SEARCH_PAGE_SIZE = 24;
 
 export interface AndroidDiscoverySearchFilters {
-  listType: OPhimListType;
-  sortField: OPhimSortField;
-  sortType: OPhimSortType;
+  listType: CatalogListType;
+  sortField: CatalogSortField;
+  sortType: CatalogSortType;
   year: string;
   category: string;
   country: string;
@@ -31,7 +31,7 @@ function isSingleMovie(movie: Movie): boolean {
   return episodeCount === 1 || currentEpisode.includes("full");
 }
 
-function matchesListType(movie: Movie, listType: OPhimListType): boolean {
+function matchesListType(movie: Movie, listType: CatalogListType): boolean {
   if (listType === "phim-moi-cap-nhat") return true;
   if (listType === "hoat-hinh") return hasTaxonomySlug(movie.category, "hoat-hinh");
   if (listType === "phim-le") return isSingleMovie(movie);
@@ -39,7 +39,7 @@ function matchesListType(movie: Movie, listType: OPhimListType): boolean {
   return true;
 }
 
-function compareMovies(left: Movie, right: Movie, sortField: OPhimSortField, sortType: OPhimSortType): number {
+function compareMovies(left: Movie, right: Movie, sortField: CatalogSortField, sortType: CatalogSortType): number {
   const direction = sortType === "asc" ? 1 : -1;
   if (sortField === "year") {
     return ((left.year ?? 0) - (right.year ?? 0)) * direction;

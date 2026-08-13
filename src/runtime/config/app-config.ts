@@ -14,7 +14,6 @@ export interface AppRuntimeConfig {
   missingEnvKeys: string[];
   cloudEnabled: boolean;
   tmdbEnabled: boolean;
-  ophimBaseUrl: string;
   offlineDownloadProvider: OfflineDownloadProviderMode;
   deferredServices: boolean;
   reducedMotionAndroid: boolean;
@@ -55,7 +54,6 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     missingEnvKeys,
     cloudEnabled: missingEnvKeys.length === 0,
     tmdbEnabled: Boolean(getOptionalEnv("VITE_TMDB_TOKEN") || getOptionalEnv("VITE_TMDB_PROXY_URL") || DEFAULT_TMDB_PROXY_URL),
-    ophimBaseUrl: (getOptionalEnv("VITE_OPHIM_BASE_URL") || "https://ophim1.com").replace(/\/+$/, ""),
     offlineDownloadProvider,
     deferredServices: device === "android",
     reducedMotionAndroid: device === "android",

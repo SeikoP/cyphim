@@ -70,13 +70,13 @@ describe("Android app updates", () => {
         totalBytes: 100,
         errorMessage: "",
       });
-      return { downloadId: "download-1", autoInstallStarted: false };
+      return { downloadId: "download-1" };
     });
     mocks.requestInstall.mockReset().mockResolvedValue("installing");
     mocks.retryInstall.mockReset().mockResolvedValue("installing");
     mocks.getInstallCapability.mockReset().mockResolvedValue({
       canRequestPackageInstalls: true,
-      canAttemptSilentInstall: false,
+      permissionSettingsTarget: "app-source",
     });
   });
 
@@ -93,6 +93,7 @@ describe("Android app updates", () => {
       downloadProgress: 100,
       errorMessage: "",
     });
+    expect(mocks.requestInstall).not.toHaveBeenCalled();
   });
 
   it("uses the installed Android version instead of the bundled frontend version", async () => {
@@ -107,20 +108,6 @@ describe("Android app updates", () => {
       platform: "android",
       currentVersion: "99.0.0",
       latestVersion: null,
-    });
-  });
-
-  it("marks the update as installing when automatic install starts", async () => {
-    mocks.autoDownload.mockResolvedValue({
-      downloadId: "download-1",
-      autoInstallStarted: true,
-    });
-
-    await checkForAppUpdate(config);
-
-    expect(getAppUpdateStatus()).toMatchObject({
-      phase: "installing",
-      downloadId: "download-1",
     });
   });
 
@@ -148,28 +135,16 @@ describe("Android app updates", () => {
     expect(getAppUpdateStatus().phase).toBe("installing");
   });
 
-  it("auto-requests the install permission when an update is ready", async () => {
-    mocks.getInstallCapability.mockResolvedValue({
-      canRequestPackageInstalls: false,
-      canAttemptSilentInstall: false,
-    });
-    mocks.requestInstall.mockResolvedValue("permission-required");
-
-    await checkForAppUpdate(config);
-
-    expect(mocks.requestInstall).toHaveBeenCalledWith("download-1");
-    expect(getAppUpdateStatus().phase).toBe("permission-required");
-  });
-
   it("keeps waiting instead of reopening settings when the user returns without granting", async () => {
     mocks.getInstallCapability.mockResolvedValue({
       canRequestPackageInstalls: false,
-      canAttemptSilentInstall: false,
+      permissionSettingsTarget: "app-source",
     });
     mocks.requestInstall.mockResolvedValue("permission-required");
     mocks.retryInstall.mockResolvedValue("permission-required");
 
     await checkForAppUpdate(config);
+    await openAndroidUpdateDownload();
     window.dispatchEvent(new Event("focus"));
     await Promise.resolve();
 

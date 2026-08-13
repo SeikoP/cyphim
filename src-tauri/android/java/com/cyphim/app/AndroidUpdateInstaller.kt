@@ -1,11 +1,9 @@
 package com.cyphim.app
 
-import android.Manifest
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,28 +16,42 @@ internal object AndroidUpdateInstaller {
       || activity.packageManager.canRequestPackageInstalls()
   }
 
-  fun canAttemptSilentInstall(activity: Activity): Boolean {
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-      && activity.checkSelfPermission(Manifest.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION) ==
-        PackageManager.PERMISSION_GRANTED
+  private fun permissionSettingsCandidates(activity: Activity): List<Pair<String, Intent>> {
+    val appDetails = "app-details" to Intent(
+      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.parse("package:${activity.packageName}"),
+    )
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return listOf(appDetails)
+    return listOf(
+      "app-source" to Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${activity.packageName}"),
+      ),
+      "unknown-sources" to Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+      appDetails,
+    )
   }
 
-  fun openPermissionSettings(activity: Activity) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-    val intent = Intent(
-      Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-      Uri.parse("package:${activity.packageName}"),
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    activity.startActivity(intent)
+  private fun resolvePermissionSettings(activity: Activity): Pair<String, Intent> {
+    return permissionSettingsCandidates(activity).firstOrNull { (_, intent) ->
+      intent.resolveActivity(activity.packageManager) != null
+    } ?: throw IllegalStateException("Thiết bị không có màn hình cài đặt quyền cài APK.")
+  }
+
+  fun permissionSettingsTarget(activity: Activity): String {
+    return resolvePermissionSettings(activity).first
+  }
+
+  fun openPermissionSettings(activity: Activity): String {
+    val (target, intent) = resolvePermissionSettings(activity)
+    activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return target
   }
 
   fun install(activity: Activity, apk: File) {
     val installer = activity.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
     params.setAppPackageName(activity.packageName)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-    }
     val sessionId = installer.createSession(params)
     try {
       installer.openSession(sessionId).use { session ->

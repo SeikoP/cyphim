@@ -42,7 +42,6 @@ function createRuntimeStatus(overrides: Partial<AppRuntimeStatus> = {}): AppRunt
       missingEnvKeys: [],
       cloudEnabled: true,
       tmdbEnabled: true,
-      ophimBaseUrl: "https://ophim1.com",
       offlineDownloadProvider: "desktop-local",
       deferredServices: false,
       reducedMotionAndroid: false,

@@ -3,6 +3,7 @@ import type {
   AndroidDownloadStatus,
   AndroidInstallCapability,
   AndroidNativeManifest,
+  PermissionSettingsTarget,
 } from "./android-update-types";
 
 const COMMAND_PREFIX = "plugin:android-updater|";
@@ -54,7 +55,7 @@ export const androidUpdateClient = {
     return invokeUpdater("getInstallCapability");
   },
 
-  openInstallPermissionSettings(): Promise<void> {
+  openInstallPermissionSettings(): Promise<PermissionSettingsTarget> {
     return invokeUpdater("openInstallPermissionSettings");
   },
 

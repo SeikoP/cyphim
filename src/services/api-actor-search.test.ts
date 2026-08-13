@@ -91,7 +91,6 @@ describe("actor filmography search", () => {
         }
         const movie = moviesByTitle.get(keyword);
         if (keyword === "Thánh Bài 1: Đại Diện Ma Cao") {
-          if (url.hostname === "ophim1.com") return jsonResponse(searchPayload([]));
           firstMovieAttempts += 1;
           if (firstMovieAttempts === 1) throw new TypeError("temporary source failure");
         }

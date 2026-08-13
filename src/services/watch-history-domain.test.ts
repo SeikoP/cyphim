@@ -127,7 +127,7 @@ describe("watch-history domain identity", () => {
   it("uses canonicalMovieKey before source-specific movieSlug when available", () => {
     const next = applyWatchHistoryEvent(
       [base({
-        movieSlug: "ophim-thien-huong",
+        movieSlug: "phimapi-thien-huong",
         canonicalMovieKey: "tmdb:1234",
         episodeKey: "tap-1",
         currentTime: 120,

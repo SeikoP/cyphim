@@ -23,8 +23,8 @@ function getPrimaryActionLabel(state: AppUpdateState): string {
     if (state.phase === "downloading") return `Đang tải ${state.downloadProgress}%`;
     if (state.phase === "verifying") return "Đang xác minh...";
     if (state.phase === "installing") return "Đang cài...";
-    if (state.phase === "permission-required") return "Cho phép cài đặt";
-    if (state.phase === "ready") return "Cài bản mới";
+    if (state.phase === "permission-required") return "Mở cài đặt quyền";
+    if (state.phase === "ready") return "Cho phép và cài đặt";
     return "Đang chuẩn bị...";
   }
   if (state.phase === "downloading") return `Đang tải ${state.downloadProgress}%`;
@@ -92,7 +92,7 @@ export function AppUpdatePrompt() {
       <p className="mt-2 text-sm text-slate-300">
         {updateState.platform === "android"
           ? updateState.phase === "permission-required"
-            ? "APK đã tải và xác minh. Cho phép CyPhim cài ứng dụng để tiếp tục."
+            ? "APK đã tải và xác minh. Hãy bật quyền cài ứng dụng cho CyPhim trong mục quyền truy cập đặc biệt."
             : "CyPhim tự tải và xác minh APK; bạn chỉ cần xác nhận cài đặt khi Android yêu cầu."
           : "App sẽ tải gói cập nhật đã ký và cài đặt bằng Tauri updater."}
       </p>
@@ -100,7 +100,7 @@ export function AppUpdatePrompt() {
       {updateState.phase === "permission-required" && (
         <p className="mt-3 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-xs leading-5 text-amber-100">
           Quyền cần cấp: <strong>Cài ứng dụng không rõ nguồn gốc</strong>.
-          Android sẽ mở phần Cài đặt để bạn bật quyền cho CyPhim.
+          Đây là quyền truy cập đặc biệt, không nằm trong danh sách quyền thông thường. Android sẽ mở đúng màn hình để bạn bật cho CyPhim.
         </p>
       )}
 

@@ -200,7 +200,7 @@ describe("RankingPage android compact", () => {
     localStorage.setItem("tmdb_ranking_v4_all_week_global_all-years_popularity.desc_all-genres_all-ratings_all-votes", JSON.stringify({
       updatedAt: Date.now(),
       items: [
-        { id: 99, title: "Stale OPhim Ranking", media_type: "movie", poster_path: "https://img.ophim.live/uploads/movies/stale.jpg", vote_average: 0, vote_count: 0, popularity: 1, overview: "" },
+        { id: 99, title: "Stale Provider Ranking", media_type: "movie", poster_path: "https://images.example/stale.jpg", vote_average: 0, vote_count: 0, popularity: 1, overview: "" },
       ],
     }));
 
@@ -215,7 +215,7 @@ describe("RankingPage android compact", () => {
     await waitFor(() => {
       expect(getTmdbRankingSpy).toHaveBeenCalled();
     });
-    expect(screen.queryByText("Stale OPhim Ranking")).toBeNull();
+    expect(screen.queryByText("Stale Provider Ranking")).toBeNull();
     expect(screen.getByText("Trending One")).toBeTruthy();
   });
 

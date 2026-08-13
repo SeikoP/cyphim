@@ -42,9 +42,9 @@ describe("androidUpdateClient", () => {
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         canRequestPackageInstalls: true,
-        canAttemptSilentInstall: false,
+        permissionSettingsTarget: "app-source",
       })
-      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce("app-source")
       .mockResolvedValueOnce(undefined);
 
     await androidUpdateClient.startDownload("https://example.test/app.apk", "abc123", "1.2.4");

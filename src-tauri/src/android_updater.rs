@@ -64,7 +64,12 @@ pub struct DownloadStatus {
 #[serde(rename_all = "camelCase")]
 pub struct InstallCapability {
     can_request_package_installs: bool,
-    can_attempt_silent_install: bool,
+    permission_settings_target: String,
+}
+
+#[derive(Deserialize)]
+struct PermissionSettingsResult {
+    target: String,
 }
 
 #[derive(Deserialize)]
@@ -171,9 +176,13 @@ async fn getInstallCapability<R: Runtime>(app: AppHandle<R>) -> Result<InstallCa
 
 #[allow(non_snake_case)]
 #[tauri::command]
-async fn openInstallPermissionSettings<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+async fn openInstallPermissionSettings<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
     #[cfg(target_os = "android")]
-    return run_mobile(app, "openInstallPermissionSettings", EmptyArgs {}).await;
+    {
+        let result: PermissionSettingsResult =
+            run_mobile(app, "openInstallPermissionSettings", EmptyArgs {}).await?;
+        return Ok(result.target);
+    }
     #[cfg(not(target_os = "android"))]
     Err("Android updater chỉ khả dụng trên Android.".to_string())
 }

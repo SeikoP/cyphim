@@ -54,7 +54,6 @@ vi.mock("../runtime/status/runtime-status", () => ({
       cloudEnabled: true,
       tmdbEnabled: true,
       offlineDownloadProvider: "android-native",
-      ophimBaseUrl: "https://ophim.test",
     },
     capabilities: {
       offlineDownload: true,
@@ -140,7 +139,7 @@ describe("SettingsPage", () => {
     expect(notificationHtml).toContain("Đã đồng bộ");
     expect(notificationHtml).toContain("Cache thiết bị dự phòng");
     expect(deviceHtml).toContain("Tải xuống trên thiết bị này");
-    expect(deviceHtml).not.toContain("Cập nhật ứng dụng");
+    expect(deviceHtml).toContain("Cập nhật ứng dụng");
     expect(deviceHtml).not.toContain("Quản trị cache runtime");
     expect(renderPage("playback")).toContain("Mock Settings Panel");
   });

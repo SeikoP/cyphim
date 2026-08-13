@@ -66,7 +66,7 @@ describe("AppShell layout", () => {
     expect(shell?.className).toContain("cp-app-shell--android");
     expect(shell?.className).toContain("cp-app-shell--android-design");
     expect(shell?.className).not.toContain("cp-app-shell--desktop");
-    expect(container.querySelector('[data-testid="app-update-prompt"]')).toBeNull();
+    expect(container.querySelector('[data-testid="app-update-prompt"]')).toBeTruthy();
   });
 
   it("keeps the global update prompt on desktop", () => {

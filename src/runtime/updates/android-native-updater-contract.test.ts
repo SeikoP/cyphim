@@ -62,11 +62,18 @@ describe("native Android updater contract", () => {
     expect(verifier).toContain("GET_SIGNING_CERTIFICATES");
   });
 
-  it("declares install permissions and the PackageInstaller result receiver", () => {
+  it("declares only the user-approved install permission and resolves settings fallbacks", () => {
     const manifest = readRepoFile("src-tauri/android/AndroidManifest.xml");
+    const installer = readRepoFile(
+      "src-tauri/android/java/com/cyphim/app/AndroidUpdateInstaller.kt",
+    );
 
     expect(manifest).toContain("android.permission.REQUEST_INSTALL_PACKAGES");
-    expect(manifest).toContain("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION");
+    expect(manifest).not.toContain("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION");
     expect(manifest).toContain(".AndroidUpdateInstallReceiver");
+    expect(installer).toContain("Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES");
+    expect(installer).toContain("Settings.ACTION_APPLICATION_DETAILS_SETTINGS");
+    expect(installer).toContain("resolveActivity");
+    expect(installer).not.toContain("USER_ACTION_NOT_REQUIRED");
   });
 });

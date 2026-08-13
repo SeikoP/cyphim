@@ -9,7 +9,7 @@ const servers: PlayerServer[] = [
   { name: "Tự động · Ưu tiên nguồn tốt nhất", items: [] },
   { name: "PhimAPI · Thuyết Minh", items: [] },
   { name: "PhimAPI · Vietsub", items: [] },
-  { name: "OPhim · Vietsub #1", items: [] },
+  { name: "Nguồn phụ · Vietsub #1", items: [] },
 ];
 
 describe("groupSourceServers", () => {
@@ -23,7 +23,7 @@ describe("groupSourceServers", () => {
         ],
       },
       {
-        provider: "OPhim",
+        provider: "Nguồn phụ",
         options: [{ label: "Vietsub #1", server: servers[3] }],
       },
     ]);

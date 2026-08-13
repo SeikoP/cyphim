@@ -9,7 +9,7 @@ const servers: PlayerServer[] = [
   { name: "Tự động · Ưu tiên nguồn tốt nhất", items: [] },
   { name: "PhimAPI · Vietsub", items: [] },
   { name: "PhimAPI · Thuyết Minh", items: [] },
-  { name: "OPhim · Vietsub", items: [] },
+  { name: "Nguồn phụ · Vietsub", items: [] },
 ];
 
 describe("SourceServerSelector", () => {
@@ -24,7 +24,7 @@ describe("SourceServerSelector", () => {
 
     expect(screen.queryByText(/Tự động/)).toBeNull();
     expect(screen.getByText("PhimAPI")).toBeTruthy();
-    expect(screen.getByText("OPhim · Vietsub")).toBeTruthy();
+    expect(screen.getByText("Nguồn phụ · Vietsub")).toBeTruthy();
   });
 
   it("selects the exact dubbed server from the segmented switch", () => {
@@ -51,7 +51,7 @@ describe("SourceServerSelector", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "OPhim · Vietsub" }));
-    expect(onSelectServer).toHaveBeenCalledWith("OPhim · Vietsub");
+    fireEvent.click(screen.getByRole("button", { name: "Nguồn phụ · Vietsub" }));
+    expect(onSelectServer).toHaveBeenCalledWith("Nguồn phụ · Vietsub");
   });
 });

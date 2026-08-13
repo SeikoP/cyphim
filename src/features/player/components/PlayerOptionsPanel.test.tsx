@@ -17,23 +17,23 @@ describe("PlayerOptionsPanel", () => {
         downloadMessage=""
         embedResumeMessage=""
         availableServers={[{
-          name: "OPhim · Vietsub",
+          name: "PhimAPI · Vietsub",
           items: [{
             name: "1",
             slug: "tap-01",
             episodeKey: "tap-1",
-            sourceLabel: "OPhim",
+            sourceLabel: "PhimAPI",
             link_embed: "https://embed.example/e1",
             link_m3u8: "https://stream.example/e1.m3u8",
           }],
         }]}
         currentServer={{
-          name: "OPhim · Vietsub",
+          name: "PhimAPI · Vietsub",
           items: [{
             name: "1",
             slug: "tap-01",
             episodeKey: "tap-1",
-            sourceLabel: "OPhim",
+            sourceLabel: "PhimAPI",
             link_embed: "https://embed.example/e1",
             link_m3u8: "https://stream.example/e1.m3u8",
           }],
@@ -55,7 +55,7 @@ describe("PlayerOptionsPanel", () => {
       />
     );
 
-    expect(screen.getByText("Đang phát từ OPhim")).toBeTruthy();
+    expect(screen.getByText("Đang phát từ PhimAPI")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Embed" })).toBeTruthy();
   });
 });

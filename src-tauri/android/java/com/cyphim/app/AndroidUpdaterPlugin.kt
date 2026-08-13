@@ -143,7 +143,7 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
   fun getInstallCapability(invoke: Invoke) {
     invoke.resolve(JSObject().apply {
       put("canRequestPackageInstalls", AndroidUpdateInstaller.canRequestPackageInstalls(activity))
-      put("canAttemptSilentInstall", AndroidUpdateInstaller.canAttemptSilentInstall(activity))
+      put("permissionSettingsTarget", AndroidUpdateInstaller.permissionSettingsTarget(activity))
     })
   }
 
@@ -151,8 +151,8 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
   fun openInstallPermissionSettings(invoke: Invoke) {
     activity.runOnUiThread {
       try {
-        AndroidUpdateInstaller.openPermissionSettings(activity)
-        invoke.resolve()
+        val target = AndroidUpdateInstaller.openPermissionSettings(activity)
+        invoke.resolve(JSObject().apply { put("target", target) })
       } catch (error: Exception) {
         reject(invoke, error, "Không mở được màn hình cấp quyền cài đặt.")
       }

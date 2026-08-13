@@ -1,4 +1,4 @@
-export type MovieSourceId = "phimapi" | "ophim";
+export type MovieSourceId = "phimapi";
 
 export interface Movie {
   _id?: string;

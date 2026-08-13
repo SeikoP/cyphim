@@ -44,7 +44,7 @@ describe("AppUpdatePrompt Android", () => {
     updateState.downloadProgress = 100;
 
     render(<AppUpdatePrompt />);
-    fireEvent.click(screen.getByRole("button", { name: "Cài bản mới" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cho phép và cài đặt" }));
 
     expect(mocks.openAndroidUpdateDownload).toHaveBeenCalledTimes(1);
   });
@@ -64,7 +64,7 @@ describe("AppUpdatePrompt Android", () => {
 
     render(<AppUpdatePrompt />);
     expect(screen.getByRole("dialog").textContent).toContain("Cài ứng dụng không rõ nguồn gốc");
-    fireEvent.click(screen.getByRole("button", { name: "Cho phép cài đặt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở cài đặt quyền" }));
 
     expect(mocks.openAndroidUpdateDownload).toHaveBeenCalledTimes(1);
   });

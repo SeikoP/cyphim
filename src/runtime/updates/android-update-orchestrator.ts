@@ -44,7 +44,7 @@ export async function autoDownloadAndroidUpdate(
   manifest: AndroidNativeManifest,
   onStatus: StatusListener,
   options: OrchestratorOptions = {},
-): Promise<{ downloadId: string; autoInstallStarted: boolean }> {
+): Promise<{ downloadId: string }> {
   const resolved = resolveOptions(options);
   const downloadId = await resolved.client.startDownload(
     manifest.apkUrl,
@@ -52,12 +52,7 @@ export async function autoDownloadAndroidUpdate(
     manifest.version,
   );
   await waitForReadyDownload(downloadId, onStatus, resolved);
-  const capability = await resolved.client.getInstallCapability();
-  if (!capability.canAttemptSilentInstall) {
-    return { downloadId, autoInstallStarted: false };
-  }
-  await resolved.client.installDownloadedUpdate(downloadId);
-  return { downloadId, autoInstallStarted: true };
+  return { downloadId };
 }
 
 export async function requestAndroidUpdateInstall(

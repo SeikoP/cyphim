@@ -23,7 +23,6 @@ function setRuntimeCloudEnabled(cloudEnabled: boolean): void {
       missingEnvKeys: [],
       cloudEnabled,
       tmdbEnabled: false,
-      ophimBaseUrl: "https://ophim1.com",
       offlineDownloadProvider: "unavailable",
       deferredServices: false,
       reducedMotionAndroid: false,
@@ -623,7 +622,7 @@ describe("library continue watching", () => {
       episodeName: "1",
       episodeSlug: "tap-01",
       episodeKey: "tap-1",
-      m3u8Url: "https://ophim.example/e1.m3u8",
+      m3u8Url: "https://media.example/e1.m3u8",
       currentTime: 220,
       resumeTime: 220,
       duration: 1000,
@@ -636,7 +635,7 @@ describe("library continue watching", () => {
     expect(items[0]).toEqual(expect.objectContaining({
       episodeKey: "tap-1",
       episodeSlug: "tap-01",
-      m3u8Url: "https://ophim.example/e1.m3u8",
+      m3u8Url: "https://media.example/e1.m3u8",
       resumeTime: 220,
     }));
     expect(findContinueWatchingItem("phim-a", "Tập 1", "tap-1")?.resumeTime).toBe(220);
@@ -647,7 +646,7 @@ describe("library continue watching", () => {
     const merged = mergeContinueWatching(
       [
         {
-          movieSlug: "ophim-thien-huong",
+          movieSlug: "phimapi-thien-huong",
           canonicalMovieKey: "tmdb:1234",
           movieName: "Thiên Hương",
           posterUrl: "",
