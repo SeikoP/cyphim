@@ -13,7 +13,7 @@ Workflow release hiện đọc trực tiếp file `.env.production` từ source 
 
 Đảm bảo file này có trong repo với các key:
 
-- `VITE_OPHIM_BASE_URL` (tùy chọn, mặc định nếu thiếu là `https://ophim1.com`)
+- `VITE_PHIMAPI_BASE_URL` (tùy chọn, mặc định nếu thiếu là `https://phimapi.com`)
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - `VITE_TMDB_TOKEN`
@@ -23,7 +23,7 @@ Workflow release hiện đọc trực tiếp file `.env.production` từ source 
 Ví dụ:
 
 ```
-VITE_OPHIM_BASE_URL=https://ophim19.cc
+VITE_PHIMAPI_BASE_URL=https://phimapi.com
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_TMDB_TOKEN=your-tmdb-bearer-token
