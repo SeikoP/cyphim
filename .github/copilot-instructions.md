@@ -37,7 +37,7 @@ src/
                   #   CategoryPage, HistoryPage, RankingPage, AuthPage
   components/     # Header, MovieCard, ContinueCard, TrendingSection, LoadingSkeleton
   services/
-    api.ts        # Fetch phim từ OPhim API
+    api.ts        # Fetch catalog, tìm kiếm và chi tiết phim từ PhimAPI
     library.ts    # localStorage: favorites (cyphim_favorites_v1), lịch sử (cyphim_continue_v1)
     cloud.ts      # Supabase sync lịch sử xem (bảng watch_history)
     trending.ts   # Trending engine (Hacker News score, 7 ngày, key: cyphim_view_events_v2)
@@ -74,7 +74,7 @@ VITE_SUPABASE_ANON_KEY=  # Supabase anon/publishable key
 ```
 **Tùy chọn:**
 ```
-VITE_OPHIM_BASE_URL=https://ophim19.cc   # OPhim base (mặc định https://ophim1.com)
+VITE_PHIMAPI_BASE_URL=https://phimapi.com   # PhimAPI base
 ```
 Đọc từ `import.meta.env.VITE_*` — không hardcode.
 
@@ -99,10 +99,10 @@ Unique constraint: `(user_id, movie_slug, episode_name)` — dùng upsert.
 - Chỉ giữ one-off local value khi việc tập trung hóa thực sự làm code khó hiểu hơn; nếu một pattern xuất hiện từ 2 nơi trở lên thì phải được trích ra dùng chung.
 
 ## Patterns & conventions
-- **API nguồn**: chỉ dùng OPhim (`https://ophim1.com/v1/api/…`), có thể override qua `VITE_OPHIM_BASE_URL`.
-- **Image URL OPhim**: relative path (e.g. `movie-thumb.jpg`) → prefix `https://img.ophim.live/uploads/movies/`; hàm `ophimImageUrl()` trong `api.ts` xử lý việc này.
-- **Episode format**: OPhim dùng `server_data[]`; `normalizeEpisodes()` đã tương thích dữ liệu API hiện tại.
-- **Taxonomy**: `getTaxonomyOptions()` extract trực tiếp từ list items (không cần gọi detail từng phim) vì OPhim đã trả `category`/`country` đầy đủ trong list.
+- **API nguồn**: chỉ dùng PhimAPI (`https://phimapi.com`), có thể override qua `VITE_PHIMAPI_BASE_URL`.
+- **Image URL PhimAPI**: ưu tiên URL tuyệt đối hoặc `APP_DOMAIN_CDN_IMAGE` từ response list; `phimApiImageUrl()` trong `api.ts` chuẩn hóa đường dẫn tương đối.
+- **Episode format**: PhimAPI trả `episodes[].server_data[]`; `normalizeEpisodes()` chuẩn hóa dữ liệu trước khi đưa vào player.
+- **Taxonomy**: `getTaxonomyOptions()` gọi trực tiếp `/the-loai` và `/quoc-gia`; không suy diễn taxonomy từ danh sách phim.
 - **Progress tracking**: PlayerPage lưu tiến độ mỗi 5 giây vào localStorage + Supabase; key `progress_{movieSlug}_{episodeName}`.
 - **Merge logic**: `mergeContinueWatching(local, cloud)` — timestamp mới hơn thắng, giữ URL.
 - **Retry**: dùng `withRetry()` trong `cloud.ts` (2 lần, backoff 300ms→600ms) cho Supabase calls.

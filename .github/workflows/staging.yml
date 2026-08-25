@@ -15,7 +15,7 @@ jobs:
     name: desktop build
     runs-on: windows-latest
     env:
-      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_PHIMAPI_BASE_URL: ${{ vars.VITE_PHIMAPI_BASE_URL || 'https://phimapi.com' }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
@@ -43,7 +43,7 @@ jobs:
     name: android build
     runs-on: ubuntu-22.04
     env:
-      VITE_OPHIM_BASE_URL: ${{ vars.VITE_OPHIM_BASE_URL || 'https://ophim1.com' }}
+      VITE_PHIMAPI_BASE_URL: ${{ vars.VITE_PHIMAPI_BASE_URL || 'https://phimapi.com' }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_TMDB_TOKEN: ${{ vars.VITE_TMDB_TOKEN }}
