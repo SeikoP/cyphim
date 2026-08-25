@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
+import { AndroidInitialPlaybackLoading } from "../features/player/components/AndroidInitialPlaybackLoading";
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
 import { DesktopPlayerOverlay } from "../features/player/components/DesktopPlayerOverlay";
@@ -131,6 +132,12 @@ export function PlayerPage() {
   const { movieSlug, episodeName, episodeSlug } = routeState;
   const formattedEpisodeName = formatEpisodeLabel(episodeName);
   const isInlineVideoSurface = playbackSurface === "web" && isVideoPlayerKind(playerKind);
+  const directPlaybackSourceKey = resolvedM3u8Url
+    ? `hls:${resolvedM3u8Url}`
+    : resolvedMediaUrl
+      ? `media:${resolvedMediaUrl}`
+      : `mpegts:${resolvedMpegtsUrl}`;
+  const videoElementKey = isAndroidCompact ? `android-video:${directPlaybackSourceKey}` : "desktop-video";
   const isAndroidTapOverlayEnabled = isAndroidCompact && isInlineVideoSurface;
   const showAndroidCenterTransport = isAndroidCompact && isInlineVideoSurface && controlsVisible;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
@@ -670,6 +677,7 @@ export function PlayerPage() {
             {(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl) ? (
               <div className={`cp-player-media-frame cp-player-media-frame--aspect-${playerAspectMode}`}>
                 <video
+                  key={videoElementKey}
                   ref={videoRef}
                   className={`h-full w-full bg-black cp-player-video cp-player-video--aspect-${playerAspectMode}`}
                   autoPlay
@@ -681,6 +689,15 @@ export function PlayerPage() {
                     else revealControls();
                   }}
                 />
+                {isAndroidCompact && (
+                  <AndroidInitialPlaybackLoading
+                    key={`android-loading:${directPlaybackSourceKey}`}
+                    videoRef={videoRef}
+                    posterUrl={androidPosterUrl}
+                    movieTitle={androidMovieTitle}
+                    episodeName={formattedEpisodeName}
+                  />
+                )}
                 {isAndroidTapOverlayEnabled && (
                   <div
                     className="cp-player-gesture-layer"

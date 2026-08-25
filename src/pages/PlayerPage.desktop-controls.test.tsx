@@ -200,6 +200,27 @@ describe("PlayerPage desktop controls", () => {
     expect(container.querySelector(".cp-player-main--desktop")).toBeTruthy();
   });
 
+  it("keeps the desktop video element stable when the source changes", () => {
+    const playerRoute = "/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP";
+    const { rerender } = render(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+    const initialVideo = document.querySelector("video");
+
+    runtimeMock.value = createPlaybackRuntimeMock({
+      resolvedM3u8Url: "https://stream.example/tap-3.m3u8",
+    });
+    rerender(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(document.querySelector("video")).toBe(initialVideo);
+  });
+
   it("keeps desktop player actions inside the player card without metadata chips or home shortcut", () => {
     const { container } = render(
       <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>

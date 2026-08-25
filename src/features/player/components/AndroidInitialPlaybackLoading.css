@@ -1,0 +1,85 @@
+.cp-android-initial-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #020617;
+  color: #f8fafc;
+  pointer-events: none;
+}
+
+.cp-android-initial-loading__poster,
+.cp-android-initial-loading__shade {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+}
+
+.cp-android-initial-loading__poster {
+  object-fit: cover;
+  filter: blur(10px) saturate(0.82);
+  transform: scale(1.04);
+}
+
+.cp-android-initial-loading__shade {
+  background:
+    radial-gradient(circle at center, rgb(15 23 42 / 42%), rgb(2 6 23 / 88%)),
+    linear-gradient(180deg, rgb(2 6 23 / 45%), rgb(2 6 23 / 90%));
+}
+
+.cp-android-initial-loading__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1.5rem;
+  text-align: center;
+  text-shadow: 0 2px 18px rgb(0 0 0 / 72%);
+}
+
+.cp-android-initial-loading__brand {
+  color: #f97316;
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.cp-android-initial-loading__spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.2rem 0;
+  border: 3px solid rgb(248 250 252 / 24%);
+  border-top-color: #f97316;
+  border-radius: 999px;
+  animation: cp-android-loading-spin 0.85s linear infinite;
+}
+
+.cp-android-initial-loading__message {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.cp-android-initial-loading__episode {
+  max-width: min(80vw, 24rem);
+  overflow: hidden;
+  color: rgb(226 232 240 / 78%);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes cp-android-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-android-initial-loading__spinner {
+    animation: none;
+  }
+}
