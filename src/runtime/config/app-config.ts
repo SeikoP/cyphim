@@ -3,7 +3,7 @@ import { DEFAULT_TMDB_PROXY_URL } from "./tmdb-proxy";
 
 export type AppRuntimeMode = "tauri" | "web";
 export type AppRuntimeDevice = "desktop" | "android" | "ios" | "web";
-export type OfflineDownloadProviderMode = "desktop-local" | "android-native" | "unavailable";
+export type OfflineDownloadProviderMode = "hls-local" | "unavailable";
 export type AppRuntimeUiProfile = "default" | "android-compact";
 
 export interface AppRuntimeConfig {
@@ -17,9 +17,6 @@ export interface AppRuntimeConfig {
   offlineDownloadProvider: OfflineDownloadProviderMode;
   deferredServices: boolean;
   reducedMotionAndroid: boolean;
-  androidExternalDownloadSupported: boolean;
-  androidRequiresExternalPlayback: boolean;
-  androidDirectDownloadOnly: boolean;
 }
 
 function detectRuntimeMode(): AppRuntimeMode {
@@ -40,11 +37,7 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
   const device = detectRuntimeDevice(mode);
   const uiProfile: AppRuntimeUiProfile = device === "android" ? "android-compact" : "default";
   const offlineDownloadProvider: OfflineDownloadProviderMode =
-    device === "desktop"
-      ? "desktop-local"
-      : device === "android"
-        ? "android-native"
-        : "unavailable";
+    device === "desktop" || device === "android" ? "hls-local" : "unavailable";
 
   return {
     mode,
@@ -57,8 +50,5 @@ export function getAppRuntimeConfig(): AppRuntimeConfig {
     offlineDownloadProvider,
     deferredServices: device === "android",
     reducedMotionAndroid: device === "android",
-    androidExternalDownloadSupported: device === "android",
-    androidRequiresExternalPlayback: device === "android",
-    androidDirectDownloadOnly: false,
   };
 }

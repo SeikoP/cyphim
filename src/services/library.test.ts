@@ -26,9 +26,6 @@ function setRuntimeCloudEnabled(cloudEnabled: boolean): void {
       offlineDownloadProvider: "unavailable",
       deferredServices: false,
       reducedMotionAndroid: false,
-      androidExternalDownloadSupported: false,
-      androidRequiresExternalPlayback: false,
-      androidDirectDownloadOnly: false,
     },
     capabilities: {
       tauri: false,

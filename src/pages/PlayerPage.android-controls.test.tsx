@@ -132,15 +132,12 @@ vi.mock("../contexts/SettingsContext", () => ({
 vi.mock("../runtime", () => ({
   mediaRuntime: {
     startOfflineDownload: vi.fn(),
-    openOfflineItemExternallyById: vi.fn(),
     setPlayerOrientation: (...args: unknown[]) => setPlayerOrientationSpy(...args),
   },
 }));
 
 vi.mock("../services/offline-downloads", () => ({
-  canOpenOfflineItemExternally: () => false,
   getOfflineDownloads: () => [],
-  needsOfflineRemuxRedownload: () => false,
   onOfflineDownloadsUpdated: () => () => {},
 }));
 

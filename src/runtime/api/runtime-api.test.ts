@@ -17,7 +17,6 @@ vi.mock("../../services/offline-downloads", () => ({
 vi.mock("../offline/download-manager", () => ({
   deleteRuntimeOfflineItem: vi.fn(),
   openRuntimeOfflineItem: vi.fn(),
-  openRuntimeOfflineItemExternally: vi.fn(),
   startRuntimeOfflineDownload: vi.fn(),
 }));
 

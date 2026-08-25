@@ -22,7 +22,6 @@
     "android:signing:setup": "node ./scripts/setup-android-release-signing.mjs",
     "android:icons:sync": "node ./scripts/sync-android-icons.mjs",
     "android:probe:download": "node ./scripts/probe-android-direct-download.mjs",
-    "android:ffmpeg:build:wsl": "bash ./scripts/build-android-ffmpeg-wsl.sh",
     "env:local:init": "node ./scripts/init-local-env.mjs",
     "version:sync": "node ./scripts/sync-version.mjs",
     "updater:configure": "node ./scripts/configure-tauri-updater.mjs",
@@ -36,7 +35,6 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.104.0",
     "@tauri-apps/api": "^2.0.0",
-    "@tauri-apps/plugin-dialog": "^2.0.0",
     "@tauri-apps/plugin-notification": "^2.3.3",
     "@tauri-apps/plugin-opener": "^2.5.3",
     "@tauri-apps/plugin-process": "^2.3.1",
@@ -51,7 +49,6 @@
     "@eslint/js": "^9.39.4",
     "@tauri-apps/cli": "^2.0.0",
     "@testing-library/dom": "^10.4.1",
-    "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",

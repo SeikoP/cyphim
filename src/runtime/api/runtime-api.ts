@@ -5,7 +5,7 @@ import type {
   RuntimeDownloadResult,
   RuntimeOfflinePlayableItem,
 } from "./types";
-import { deleteRuntimeOfflineItem, openRuntimeOfflineItem, openRuntimeOfflineItemExternally, startRuntimeOfflineDownload } from "../offline/download-manager";
+import { deleteRuntimeOfflineItem, openRuntimeOfflineItem, startRuntimeOfflineDownload } from "../offline/download-manager";
 
 const IMMERSIVE_MODE_PLUGIN_TARGETS = [
   "plugin:immersive-mode|set_enabled",
@@ -110,14 +110,6 @@ class MediaRuntimeApi {
       return;
     }
     await deleteRuntimeOfflineItem(item);
-  }
-
-  async openOfflineItemExternallyById(downloadId: string): Promise<void> {
-    const item = getOfflineDownloads().find((entry) => entry.id === downloadId);
-    if (!item) {
-      throw new Error("Không tìm thấy bản tải offline.");
-    }
-    await openRuntimeOfflineItemExternally(item);
   }
 
   async setPlayerImmersiveMode(enabled: boolean): Promise<void> {

@@ -42,12 +42,9 @@ function createRuntimeStatus(overrides: Partial<AppRuntimeStatus> = {}): AppRunt
       missingEnvKeys: [],
       cloudEnabled: true,
       tmdbEnabled: true,
-      offlineDownloadProvider: "desktop-local",
+      offlineDownloadProvider: "hls-local",
       deferredServices: false,
       reducedMotionAndroid: false,
-      androidExternalDownloadSupported: false,
-      androidRequiresExternalPlayback: false,
-      androidDirectDownloadOnly: false,
     },
     capabilities: {
       tauri: true,

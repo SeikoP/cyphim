@@ -363,11 +363,9 @@ export function buildAdminDashboardSnapshot(input: {
         value: String(input.downloads.length),
         detail: `${activeDownloadCount} đang tải, ${failedDownloadCount} lỗi`,
         severity: failedDownloadCount > 0 ? "warning" : "ok",
-        delta: input.runtimeStatus?.config.offlineDownloadProvider === "desktop-local"
-          ? "máy tính cục bộ"
-          : input.runtimeStatus?.config.offlineDownloadProvider === "android-native"
-            ? "android gốc"
-            : input.runtimeStatus?.config.offlineDownloadProvider || "đang chờ",
+        delta: input.runtimeStatus?.config.offlineDownloadProvider === "hls-local"
+          ? "HLS cục bộ"
+          : input.runtimeStatus?.config.offlineDownloadProvider || "đang chờ",
       },
       {
         id: "diagnostics",

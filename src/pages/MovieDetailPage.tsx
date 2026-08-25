@@ -19,13 +19,7 @@ import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, onLibraryUpdated, toggleFavorite } from "../services/library";
 import { getMovieStatusMeta } from "../services/movie-status";
-import {
-  canOpenOfflineItemExternally,
-  getOfflineDownloads,
-  needsOfflineRemuxRedownload,
-  onOfflineDownloadsUpdated,
-  type OfflineDownloadItem,
-} from "../services/offline-downloads";
+import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import { chooseOfflineDownloadSource, type OfflineDownloadAvailabilityStatus } from "../services/offline-source";
 import { formatEpisodeLabel, normalizeDescription } from "../services/text";
 import { recordView } from "../services/trending";
@@ -304,16 +298,12 @@ export function MovieDetailPage() {
   const movieSlugForDownload = detail?.movie?.slug || slug;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
   const isAndroidDevice = runtimeStatus?.config.device === "android";
-  const androidExternalDownloadSupported = runtimeStatus?.config.androidExternalDownloadSupported ?? false;
-  const androidRequiresExternalPlayback = runtimeStatus?.config.androidRequiresExternalPlayback ?? false;
 
   const episodeOptions = useMemo(() => {
     const options: OfflineEpisodeOption[] = [];
     servers.forEach((server) => {
       server.items.forEach((episode, episodeIndex) => {
-        const offlineSource = chooseOfflineDownloadSource(episode, {
-          androidNativeExternalPlayback: isAndroidDevice,
-        });
+        const offlineSource = chooseOfflineDownloadSource(episode);
         const label = formatEpisodeLabel(episode.name || `Tập ${episodeIndex + 1}`);
         const key = `${server.name}__${episode.slug || label}__${episodeIndex}`;
         options.push({
@@ -331,7 +321,7 @@ export function MovieDetailPage() {
       });
     });
     return options;
-  }, [isAndroidDevice, movieSlugForDownload, servers]);
+  }, [movieSlugForDownload, servers]);
 
   const episodeOptionMap = useMemo(() => new Map(episodeOptions.map((option) => [option.key, option])), [episodeOptions]);
   const offlineDownloadsMap = useMemo(() => new Map(offlineDownloads.map((item) => [item.id, item])), [offlineDownloads]);
@@ -608,7 +598,7 @@ export function MovieDetailPage() {
     if (!offlineDownloadAvailable) {
       setDownloadMessage(
         runtimeStatus?.config.device === "android"
-          ? "Android offline hiện chỉ ưu tiên nguồn m3u8 để tải và remux ra file media mở bằng ứng dụng khác."
+          ? "Android offline chỉ hỗ trợ nguồn HLS/m3u8 và phát lại trong ứng dụng."
           : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."
       );
       return;
@@ -679,7 +669,15 @@ export function MovieDetailPage() {
   const handleOpenOfflineFile = async (option: OfflineEpisodeOption) => {
     setEpisodeActionBusyKey(option.key);
     try {
-      await mediaRuntime.openOfflineItemExternallyById(option.downloadId);
+      const playable = await mediaRuntime.openOfflineItemById(option.downloadId);
+      const params = new URLSearchParams({
+        movieSlug: playable.movieSlug,
+        movieName: playable.movieName,
+        episodeName: playable.episodeName,
+        posterUrl: playable.posterUrl || "",
+      });
+      params.set(playable.streamKind === "hls" ? "m3u8Url" : "mediaUrl", playable.streamUrl);
+      navigate(`/player?${params.toString()}`);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "Không thể mở file đã tải.");
     } finally {
@@ -715,11 +713,7 @@ export function MovieDetailPage() {
 
   const renderOfflineStatus = (option: OfflineEpisodeOption, downloadItem?: OfflineDownloadItem) => {
     if (downloadItem?.status === "completed") {
-      if (needsOfflineRemuxRedownload(downloadItem)) {
-        return <span className="text-[11px] text-amber-200">Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media mở được trên Android.</span>;
-      }
-      const formatLabel = downloadItem.containerFormat ? downloadItem.containerFormat.toUpperCase() : "MEDIA";
-      return <span className="text-[11px] text-emerald-300">Đã tải xong, sẵn sàng mở file. Định dạng {formatLabel}.</span>;
+      return <span className="text-[11px] text-emerald-300">Đã tải xong, sẵn sàng xem offline trong ứng dụng.</span>;
     }
     if (downloadItem?.status === "downloading") {
       return <span className="text-[11px] text-amber-200">{downloadItem.progressLabel}</span>;
@@ -728,17 +722,8 @@ export function MovieDetailPage() {
       const failureMeta = [downloadItem.failureCode, downloadItem.failureStep].filter(Boolean).join(" / ");
       return <span className="text-[11px] text-rose-300">{downloadItem.errorMessage || "Tải thất bại"}{failureMeta ? ` (${failureMeta})` : ""}</span>;
     }
-    if (option.availabilityStatus === "downloadable-direct-media") {
-      return <span className="text-[11px] text-emerald-200">Nguồn file media trực tiếp</span>;
-    }
     if (option.availabilityStatus === "downloadable-hls") {
-      return <span className="text-[11px] text-violet-200">Tải HLS rồi remux ra file media</span>;
-    }
-    if (option.availabilityStatus === "unsupported-android-embed") {
-      return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
-    }
-    if (option.availabilityStatus === "downloadable-via-embed") {
-      return <span className="text-[11px] text-sky-200">{isAndroidDevice ? option.availabilityReason : "Tải qua nguồn embed"}</span>;
+      return <span className="text-[11px] text-violet-200">Tải HLS để xem offline trong ứng dụng</span>;
     }
     return <span className="text-[11px] text-amber-200">{option.availabilityReason}</span>;
   };
@@ -1137,9 +1122,7 @@ export function MovieDetailPage() {
 
         {downloadSelectionMode ? (
             <p className="mb-3 text-xs text-amber-200">
-              {isAndroidDevice && androidRequiresExternalPlayback
-                ? "Chế độ tải offline đang bật. Android sẽ ưu tiên nguồn m3u8, tải dữ liệu HLS rồi remux ra file media để mở bằng ứng dụng khác."
-                : "Chế độ tải offline đang bật. Chỉ những tập có nguồn phù hợp mới được chọn để tải."}
+              Chế độ tải offline đang bật. Chỉ những tập có nguồn HLS/m3u8 mới được chọn để tải.
             </p>
           ) : (
           <p className="mb-3 text-xs text-slate-400">
@@ -1147,16 +1130,16 @@ export function MovieDetailPage() {
           </p>
         )}
 
-          {isAndroidDevice && androidExternalDownloadSupported && totalOfflineEmbeds === 0 && (
+          {isAndroidDevice && totalOfflineEmbeds === 0 && (
             <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              Android hiện chưa có tập nào có nguồn m3u8 phù hợp để tải và remux ra file media.
+              Phim hiện chưa có tập nào có nguồn HLS/m3u8 phù hợp để tải offline.
             </p>
           )}
 
         {!offlineDownloadAvailable && (
             <p className="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               {runtimeStatus?.config.device === "android"
-                ? "Android offline hiện chỉ ổn định với nguồn m3u8 có thể remux ra file media rồi mở bằng ứng dụng khác."
+                ? "Android offline chỉ hỗ trợ nguồn HLS/m3u8 và phát lại trong ứng dụng."
                 : "Thiết bị hiện tại chưa có luồng tải offline khả dụng."}
             </p>
           )}
@@ -1258,7 +1241,7 @@ export function MovieDetailPage() {
                             >
                               {episodeLabel}
                             </Link>
-                            {isAndroidDevice && offlineOption && downloadItem?.status === "completed" && canOpenOfflineItemExternally(downloadItem) && (
+                            {offlineOption && downloadItem?.status === "completed" && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1269,21 +1252,7 @@ export function MovieDetailPage() {
                                 disabled={episodeActionBusyKey === episodeKey}
                                 className="cp-btn cp-btn-secondary text-xs"
                               >
-                                {episodeActionBusyKey === episodeKey ? "Đang mở..." : "Mở file"}
-                              </button>
-                            )}
-                            {isAndroidDevice && offlineOption && downloadItem?.status === "completed" && needsOfflineRemuxRedownload(downloadItem) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleStartOfflineDownload(offlineOption).catch(() => {
-                                    setEpisodeActionBusyKey("");
-                                  });
-                                }}
-                                disabled={episodeActionBusyKey === episodeKey}
-                                className="cp-btn cp-btn-ghost text-xs"
-                              >
-                                {episodeActionBusyKey === episodeKey ? "Đang tải lại..." : "Tải lại để remux"}
+                                {episodeActionBusyKey === episodeKey ? "Đang mở..." : "Xem offline"}
                               </button>
                             )}
                             {isAndroidDevice && offlineOption && downloadItem?.status === "failed" && offlineOption.downloadable && (

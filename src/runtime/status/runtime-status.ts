@@ -57,14 +57,6 @@ function buildIssues(config: AppRuntimeConfig, capabilities: AppRuntimeCapabilit
     });
   }
 
-  if (config.device === "android" && config.offlineDownloadProvider === "android-native") {
-    issues.push({
-      code: "offline-android-external-playback",
-      severity: "warning",
-      message: "Android offline hiện chỉ ổn định với nguồn m3u8 hoặc file media trực tiếp. App sẽ tải dữ liệu nguồn, remux ra file media rồi mở bằng ứng dụng khác.",
-    });
-  }
-
   if (!config.tmdbEnabled) {
     issues.push({
       code: "tmdb-disabled",

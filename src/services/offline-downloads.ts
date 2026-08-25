@@ -43,30 +43,6 @@ export interface OfflineDownloadItem {
     updatedAt: number;
 }
 
-export function canOpenOfflineItemExternally(item: Pick<OfflineDownloadItem, "status" | "playbackMode" | "storageFormat" | "streamKind">): boolean {
-    if (item.status !== "completed") {
-        return false;
-    }
-
-    if (item.playbackMode && item.playbackMode !== "external-only") {
-        return false;
-    }
-
-    return item.storageFormat === "media-file" && item.streamKind !== "hls";
-}
-
-export function needsOfflineRemuxRedownload(item: Pick<OfflineDownloadItem, "status" | "storageFormat" | "streamKind" | "playbackMode">): boolean {
-    if (item.status !== "completed") {
-        return false;
-    }
-
-    if (item.playbackMode && item.playbackMode !== "external-only") {
-        return false;
-    }
-
-    return item.storageFormat === "hls-folder" || item.streamKind === "hls";
-}
-
 function looksLikeHlsPath(path: string): boolean {
     const normalized = path.trim().toLowerCase();
     return normalized.endsWith(".m3u8");

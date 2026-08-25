@@ -38,7 +38,6 @@ This repo uses pnpm with `pnpm-lock.yaml`. Do not mix package managers or add an
 - `pnpm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
 - `pnpm run android:icons:sync` copies launcher icons from `src-tauri/icons/android/` into the generated Android app resources.
 - `pnpm run android:probe:download -- <slug...>` probes sample PhimAPI episode sources and reports whether Android direct media playback is available.
-- `pnpm run android:ffmpeg:build:wsl -- <abi> [ffmpeg-version]` builds the Android FFmpeg CLI binary under WSL and writes `src-tauri/android-jniLibs/<abi>/libffmpeg_exec.so`.
 - `pnpm run env:local:init` creates `.env.local` from `.env.example` without overwriting an existing local file.
 - `pnpm run version:sync -- <x.y.z>` syncs the app version across `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 - `pnpm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.

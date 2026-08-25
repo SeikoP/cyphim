@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
   openOfflineItemById: vi.fn(),
-  openOfflineItemExternallyById: vi.fn(),
 }));
 
 const offlineItemsMock = vi.hoisted(() => ({
@@ -37,7 +36,6 @@ const offlineItemsMock = vi.hoisted(() => ({
 vi.mock("../runtime", () => ({
   mediaRuntime: {
     openOfflineItemById: runtimeMock.openOfflineItemById,
-    openOfflineItemExternallyById: runtimeMock.openOfflineItemExternallyById,
     startOfflineDownload: vi.fn(),
     deleteOfflineItemById: vi.fn(),
   },
@@ -78,7 +76,6 @@ import { DownloadsPage } from "./DownloadsPage";
 describe("DownloadsPage Android WebView offline playback", () => {
   beforeEach(() => {
     runtimeMock.openOfflineItemById.mockReset();
-    runtimeMock.openOfflineItemExternallyById.mockReset();
     runtimeMock.openOfflineItemById.mockResolvedValue({
       mediaId: "phim-a__Tập 2",
       movieSlug: "phim-a",
@@ -104,7 +101,6 @@ describe("DownloadsPage Android WebView offline playback", () => {
 
     await waitFor(() => {
       expect(runtimeMock.openOfflineItemById).toHaveBeenCalledWith("phim-a_Tap 2");
-      expect(runtimeMock.openOfflineItemExternallyById).not.toHaveBeenCalled();
       expect(screen.getByTestId("location").textContent).toContain("/player?");
       expect(screen.getByTestId("location").textContent).toContain("mediaUrl=asset%3A%2F%2Flocalhost%2Foffline%2Fphim-a%2Ftap-2.mp4");
     });

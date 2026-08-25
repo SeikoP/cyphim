@@ -55,7 +55,6 @@ fn sync_android_dir(relative_source: &str, relative_target: &[&str]) {
 
 fn main() {
     sync_android_dir("android", &[]);
-    sync_android_dir("android-jniLibs", &["jniLibs"]);
     const IMMERSIVE_MODE_COMMANDS: &[&str] = &["set_enabled", "set_orientation"];
     const NATIVE_PLAYER_COMMANDS: &[&str] = &["launch", "open_external"];
     const ANDROID_UPDATER_COMMANDS: &[&str] = &[

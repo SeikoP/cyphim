@@ -14,7 +14,7 @@ import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutopl
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
 import { mediaRuntime } from "../runtime";
-import { canOpenOfflineItemExternally, getOfflineDownloads, needsOfflineRemuxRedownload, onOfflineDownloadsUpdated } from "../services/offline-downloads";
+import { getOfflineDownloads, onOfflineDownloadsUpdated } from "../services/offline-downloads";
 import { inferOfflineSourceType } from "../services/offline-source";
 import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -142,42 +142,15 @@ export function PlayerPage() {
   const showAndroidCenterTransport = isAndroidCompact && isInlineVideoSurface && controlsVisible;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
   const isAndroidDevice = runtimeStatus?.config.device === "android";
-  const currentDownloadSourceUrl = isAndroidDevice
-    ? (
-        resolvedM3u8Url ||
-        routeState.m3u8Url ||
-        resolvedMediaUrl ||
-        routeState.mediaUrl ||
-        resolvedMpegtsUrl ||
-        routeState.mpegtsUrl ||
-        ""
-      )
-    : (
-        resolvedMediaUrl ||
-        resolvedMpegtsUrl ||
-        resolvedEmbedUrl ||
-        resolvedM3u8Url ||
-        routeState.mediaUrl ||
-        routeState.mpegtsUrl ||
-        routeState.embedUrl ||
-        routeState.m3u8Url
-      );
+  const currentDownloadSourceUrl = resolvedM3u8Url || routeState.m3u8Url || "";
   const normalizedCurrentDownloadSourceUrl = typeof currentDownloadSourceUrl === "string" ? currentDownloadSourceUrl : String(currentDownloadSourceUrl || "");
-  const currentDownloadPrefersHls = normalizedCurrentDownloadSourceUrl.toLowerCase().includes(".m3u8") || playerKind === "hls";
   const currentDownloadSourceType = currentDownloadSourceUrl
-    ? inferOfflineSourceType(
-        normalizedCurrentDownloadSourceUrl,
-        currentDownloadPrefersHls ? "hls" : "media"
-      )
-    : "media";
+    ? inferOfflineSourceType(normalizedCurrentDownloadSourceUrl, "hls")
+    : null;
   const canDownloadCurrentEpisode = offlineDownloadAvailable && Boolean(currentDownloadSourceUrl) && movieSlug !== "unknown";
   const currentDownloadId = `${movieSlug}_${episodeSlug || formattedEpisodeName}`;
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
-  const canOpenCurrentOfflineItem = currentOfflineItem
-    ? isAndroidDevice
-      ? currentOfflineItem.status === "completed" && !needsOfflineRemuxRedownload(currentOfflineItem)
-      : canOpenOfflineItemExternally(currentOfflineItem)
-    : false;
+  const canOpenCurrentOfflineItem = currentOfflineItem?.status === "completed";
   const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
   const showEmbedResumeHint = playerKind === "embed" && rememberedEmbedResumeTime > 0 && !embedResumeHintDismissed;
   const detailHref = movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/";
@@ -313,8 +286,8 @@ export function PlayerPage() {
     if (!canDownloadCurrentEpisode || !currentDownloadSourceUrl) {
       setDownloadMessage(
         isAndroidDevice
-          ? "Tập hiện tại chưa có nguồn m3u8 hoặc file media phù hợp để tải offline trên Android."
-          : "Tập hiện tại chưa có nguồn phù hợp để tải."
+          ? "Tập hiện tại chưa có nguồn HLS/m3u8 để tải offline."
+          : "Tập hiện tại chưa có nguồn HLS/m3u8 để tải."
       );
       return;
     }
@@ -329,8 +302,8 @@ export function PlayerPage() {
         episodeSlug,
         posterUrl: routeState.posterUrl,
         sourceUrl: normalizedCurrentDownloadSourceUrl,
-        sourceType: currentDownloadSourceType,
-        preferredKind: currentDownloadPrefersHls ? "hls" : "media",
+        sourceType: currentDownloadSourceType || "hls",
+        preferredKind: "hls",
       });
       setDownloadMessage(`Đã bắt đầu tải ${formattedEpisodeName}.`);
     } catch (error) {
@@ -346,31 +319,27 @@ export function PlayerPage() {
       return;
     }
     if (!canOpenCurrentOfflineItem) {
-      setDownloadMessage("Bản tải cũ chưa ở dạng file media mở được trên Android. Hãy tải lại để remux.");
+      setDownloadMessage("Bản tải offline chưa sẵn sàng để phát.");
       return;
     }
 
     setDownloadBusy(true);
     try {
-      if (isAndroidDevice) {
-        const playable = await mediaRuntime.openOfflineItemById(currentOfflineItem.id);
-        const params = new URLSearchParams({
-          movieSlug: playable.movieSlug,
-          movieName: playable.movieName,
-          episodeName: playable.episodeName,
-          posterUrl: playable.posterUrl || "",
-        });
-        if (playable.streamKind === "hls") {
-          params.set("m3u8Url", playable.streamUrl);
-        } else if (playable.streamKind === "mpegts") {
-          params.set("mpegtsUrl", playable.streamUrl);
-        } else {
-          params.set("mediaUrl", playable.streamUrl);
-        }
-        navigate(`/player?${params.toString()}`);
+      const playable = await mediaRuntime.openOfflineItemById(currentOfflineItem.id);
+      const params = new URLSearchParams({
+        movieSlug: playable.movieSlug,
+        movieName: playable.movieName,
+        episodeName: playable.episodeName,
+        posterUrl: playable.posterUrl || "",
+      });
+      if (playable.streamKind === "hls") {
+        params.set("m3u8Url", playable.streamUrl);
+      } else if (playable.streamKind === "mpegts") {
+        params.set("mpegtsUrl", playable.streamUrl);
       } else {
-        await mediaRuntime.openOfflineItemExternallyById(currentOfflineItem.id);
+        params.set("mediaUrl", playable.streamUrl);
       }
+      navigate(`/player?${params.toString()}`);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "Không thể mở file đã tải.");
     } finally {
@@ -569,7 +538,6 @@ export function PlayerPage() {
           downloadBusy={downloadBusy}
           canDownloadCurrentEpisode={canDownloadCurrentEpisode}
           canOpenCurrentOfflineItem={canOpenCurrentOfflineItem}
-          needsCurrentOfflineRemux={Boolean(currentOfflineItem?.status === "completed" && needsOfflineRemuxRedownload(currentOfflineItem))}
           sidebarOpen={sidebarOpen}
           onDownloadCurrentEpisode={() => {
             handleDownloadCurrentEpisode().catch(() => {

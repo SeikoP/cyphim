@@ -1,5 +1,4 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { openPath } from "@tauri-apps/plugin-opener";
 import { registerOperationFailure, registerOperationRecovery } from "../recovery/operation-recovery";
 import { beginOfflineDownload, completeOfflineDownload, failOfflineDownload, inferOfflineDownloadKind, removeOfflineDownload, updateOfflineDownload, type OfflineDownloadItem } from "../../services/offline-downloads";
 import type {
@@ -28,12 +27,8 @@ function getProgressLabel(stage: RuntimeOfflineProgressStage, percent: number, f
   switch (stage) {
     case "preparing":
       return "Đang chuẩn bị nguồn tải...";
-    case "resolving":
-      return "Đang resolve nguồn video...";
     case "downloading":
-      return percent >= 100 ? "Đã tải xong dữ liệu nguồn" : `Đang tải file về máy... ${percent}%`;
-    case "remuxing":
-      return "Đang remux sang file phát ổn định...";
+      return percent >= 100 ? "Đã tải xong dữ liệu HLS" : `Đang tải HLS về máy... ${percent}%`;
     case "finalizing":
       return "Đang hoàn tất file offline...";
     case "completed":
@@ -62,9 +57,7 @@ function parseOfflineRuntimeError(raw: unknown): {
 
   const normalizedStep = (
     step === "preparing" ||
-    step === "resolving" ||
     step === "downloading" ||
-    step === "remuxing" ||
     step === "finalizing" ||
     step === "completed" ||
     step === "failed"
@@ -86,7 +79,9 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
 
   const provider = resolveOfflineDownloadProvider();
   const normalizedSourceUrl = typeof request.sourceUrl === "string" ? request.sourceUrl : String(request.sourceUrl || "");
-  const prefersHls = normalizedSourceUrl.toLowerCase().includes(".m3u8");
+  if (!normalizedSourceUrl.trim() || (request.sourceType !== "hls" && request.preferredKind !== "hls")) {
+    throw new Error("Chỉ hỗ trợ tải nguồn HLS/m3u8.");
+  }
 
   const task = beginOfflineDownload({
     movieSlug: request.movieSlug,
@@ -94,8 +89,8 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
     episodeName: request.episodeName,
     posterUrl: request.posterUrl,
     sourceUrl: normalizedSourceUrl,
-    sourceType: request.sourceType || (prefersHls ? "hls" : "media"),
-    kind: request.preferredKind || (prefersHls ? "hls" : "media"),
+    sourceType: "hls",
+    kind: "hls",
   });
 
   const { listen } = await getEventModule();
@@ -111,7 +106,7 @@ export async function startRuntimeOfflineDownload(request: RuntimeDownloadReques
   try {
     updateOfflineDownload(task.id, {
       progressStage: "preparing",
-      progressLabel: provider.id === "android-native" ? "Đang kiểm tra runtime tải offline..." : `Đang tải qua ${provider.id}...`,
+      progressLabel: "Đang chuẩn bị tải HLS...",
       progressPercent: 0,
     });
 
@@ -171,16 +166,4 @@ export async function deleteRuntimeOfflineItem(item: OfflineDownloadItem): Promi
     await invoke("delete_offline_download", { path: item.filePath });
   }
   removeOfflineDownload(item.id);
-}
-
-export async function openRuntimeOfflineItemExternally(item: OfflineDownloadItem): Promise<void> {
-  if (!item.filePath || !isTauri()) {
-    throw new Error("Không thể mở file đã tải bằng ứng dụng khác.");
-  }
-
-  if (item.storageFormat === "hls-folder" || item.streamKind === "hls") {
-    throw new Error("Bản tải cũ đang ở dạng HLS folder. Hãy tải lại để remux ra file media rồi mở bằng ứng dụng khác.");
-  }
-
-  await openPath(item.filePath);
 }

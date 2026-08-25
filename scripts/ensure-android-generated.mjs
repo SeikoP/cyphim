@@ -253,12 +253,10 @@ function writeIfChanged(targetPath, content) {
 function ensureTauriGeneratedFiles() {
   const tauriRoot = resolveCargoRegistryCrate("tauri");
   const wryRoot = resolveCargoRegistryCrate("wry");
-  const pluginDialogRoot = resolveCargoRegistryCrate("tauri-plugin-dialog");
   const pluginNotificationRoot = resolveCargoRegistryCrate("tauri-plugin-notification");
   const pluginOpenerRoot = resolveCargoRegistryCrate("tauri-plugin-opener");
   const moduleRoots = [
     [":tauri-android", tauriRoot && path.join(tauriRoot, "mobile", "android")],
-    [":tauri-plugin-dialog", pluginDialogRoot && path.join(pluginDialogRoot, "android")],
     [":tauri-plugin-notification", pluginNotificationRoot && path.join(pluginNotificationRoot, "android")],
     [":tauri-plugin-opener", pluginOpenerRoot && path.join(pluginOpenerRoot, "android")],
   ];
@@ -279,7 +277,6 @@ function ensureTauriGeneratedFiles() {
 val implementation by configurations
 dependencies {
   implementation(project(":tauri-android"))
-  implementation(project(":tauri-plugin-dialog"))
   implementation(project(":tauri-plugin-notification"))
   implementation(project(":tauri-plugin-opener"))
 }
@@ -462,33 +459,6 @@ function ensureLegacyRootRustWebViewClientRemoved() {
   });
 }
 
-function ensureNativeLibExtraction() {
-  if (!fs.existsSync(androidAppGradle)) {
-    return;
-  }
-
-  const source = fs.readFileSync(androidAppGradle, "utf8");
-  if (source.includes("useLegacyPackaging = true")) {
-    return;
-  }
-
-  const match = source.match(/\n    kotlinOptions\s*\{/);
-  if (!match) {
-    throw new Error("Không tìm thấy vị trí để chèn cấu hình JNI packaging trong app/build.gradle.kts.");
-  }
-
-  const nativeLibPackagingBlock = `
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
-`;
-
-  fs.writeFileSync(androidAppGradle, source.replace(match[0], `${nativeLibPackagingBlock}${match[0]}`));
-  console.log("Đã cấu hình Android extract native libs để chạy ffmpeg đóng gói sẵn.");
-}
-
 function main() {
   if (force && fs.existsSync(androidRoot)) {
     fs.rmSync(androidRoot, { recursive: true, force: true });
@@ -513,7 +483,6 @@ function main() {
   ensureLegacyRootRustWebViewClientRemoved();
   ensureDebugVariantIsolation();
   removeRustWebViewClientSourceExclusion();
-  ensureNativeLibExtraction();
   runOrThrow(process.execPath, [path.join(projectRoot, "scripts", "sync-android-icons.mjs")]);
 }
 

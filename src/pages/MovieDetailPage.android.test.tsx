@@ -30,7 +30,6 @@ vi.mock("../contexts/AuthContext", () => ({
 vi.mock("../runtime", () => ({
   mediaRuntime: {
     startOfflineDownload: vi.fn(),
-    openOfflineItemExternallyById: vi.fn(),
   },
 }));
 
@@ -69,9 +68,7 @@ vi.mock("../services/movie-status", () => ({
 }));
 
 vi.mock("../services/offline-downloads", () => ({
-  canOpenOfflineItemExternally: () => false,
   getOfflineDownloads: () => [],
-  needsOfflineRemuxRedownload: () => false,
   onOfflineDownloadsUpdated: () => () => {},
 }));
 
