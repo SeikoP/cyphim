@@ -1,29 +1,28 @@
-# Android Offline Download
+# HLS Offline Download
 
-Luồng Android của CyPhim ưu tiên `tải file về máy`, rồi mở bằng ứng dụng phát video ngoài.
+Desktop và Android dùng chung một pipeline HLS cục bộ, phát lại trong ứng dụng.
 
 ## Tổng quan
 
-1. App ưu tiên nguồn `link_m3u8` từ API tập phim vì đây là nguồn dễ tải/remux ổn định nhất.
-2. Nếu nguồn là HLS/m3u8, app tải manifest, key và segment vào thư mục tạm.
-3. App dùng FFmpeg Android đóng gói trong `src-tauri/android-jniLibs/` để remux HLS sang file media.
-4. Kết quả hoàn tất trên Android phải là file media thật trong `Downloads/CyPhim`, thường là `.mp4`, fallback `.mkv`.
-5. Nguồn direct media như `.mp4`, `.webm`, `.mkv`, `.mov` được tải trực tiếp và verify file trước khi đánh dấu hoàn tất.
+1. App chỉ nhận `link_m3u8` từ API tập phim.
+2. Backend tải manifest, playlist con, key và segment vào thư mục dữ liệu ứng dụng.
+3. Các URI trong manifest được viết lại thành đường dẫn tương đối cục bộ.
+4. Kết quả có `storageFormat = hls-folder`, `streamKind = hls` và `playbackMode = in-app`.
+5. Player mở manifest cục bộ qua asset protocol của Tauri.
 
 ## Điều kiện hỗ trợ
 
-- Chạy trong ứng dụng Tauri Android.
-- Tập phim nên có `link_m3u8` hoặc direct media URL.
-- Embed-only chỉ là fallback best-effort: app sẽ thử resolve nguồn embed, nhưng không đảm bảo thành công.
-- Một item Android chỉ được xem là hoàn tất khi `storageFormat = media-file`, `playbackMode = external-only`, và file đầu ra tồn tại, không rỗng.
+- Chạy trong ứng dụng Tauri Desktop hoặc Android.
+- Tập phim phải có nguồn `link_m3u8` hợp lệ.
+- Embed-only và direct-media không hỗ trợ tải offline.
 
 ## Lỗi và khôi phục
 
-- Nếu tải/remux thất bại, item chuyển sang `failed` kèm `failureCode` và `failureStep`.
+- Nếu tải manifest hoặc segment thất bại, item chuyển sang `failed` kèm `failureCode` và `failureStep`.
 - Nếu app bị dừng giữa lúc tải, lần mở sau sẽ đánh dấu task cũ là interrupted để người dùng retry.
-- Android không lưu HLS folder làm kết quả hoàn tất; HLS folder chỉ là fallback cho desktop.
+- Thư mục tải dở bị xóa khi backend phát hiện lỗi.
 
 ## Lưu ý
 
-- Đây là luồng Android-first, xem bằng ứng dụng ngoài.
-- Desktop vẫn có thể phát offline trong app và giữ fallback HLS khi remux không khả dụng.
+- Metadata tải cũ vẫn được đọc để người dùng có thể mở hoặc xóa file đã lưu trước đây.
+- Pipeline mới không phụ thuộc FFmpeg, yt-dlp hay trình phát ngoài.

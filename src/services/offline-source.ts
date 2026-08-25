@@ -3,11 +3,8 @@ import type { OfflineDownloadKind } from "./offline-downloads";
 
 export type OfflineSourceType = "embed" | "hls" | "media";
 export type OfflineDownloadAvailabilityStatus =
-  | "downloadable-via-embed"
-  | "downloadable-direct-media"
   | "downloadable-hls"
-  | "unsupported-android-embed"
-  | "missing-source";
+  | "missing-hls-source";
 
 export interface OfflineDownloadAvailability {
   status: OfflineDownloadAvailabilityStatus;
@@ -16,10 +13,6 @@ export interface OfflineDownloadAvailability {
   sourceUrl: string;
   kind: OfflineDownloadKind;
   sourceType: OfflineSourceType;
-}
-
-export interface OfflineDownloadSourceOptions {
-  androidNativeExternalPlayback?: boolean;
 }
 
 function normalizeUrl(value?: string): string {
@@ -32,109 +25,39 @@ function looksLikeDirectMediaUrl(value: string): boolean {
 }
 
 export function chooseOfflineDownloadSource(
-  episode: Pick<EpisodeItem, "link_embed" | "link_m3u8">,
-  options: OfflineDownloadSourceOptions = {}
+  episode: Pick<EpisodeItem, "link_embed" | "link_m3u8">
 ): OfflineDownloadAvailability {
   const embedUrl = normalizeUrl(episode.link_embed);
-  const mediaUrl = normalizeUrl(episode.link_m3u8);
-
-  if (options.androidNativeExternalPlayback) {
-    if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
-      return {
-        status: "downloadable-direct-media",
-        reason: "Nguồn đã là file media trực tiếp.",
-        downloadable: true,
-        sourceUrl: mediaUrl,
-        kind: "media",
-        sourceType: "media",
-      };
-    }
-
-    if (mediaUrl) {
-      return {
-        status: "downloadable-hls",
-        reason: "Sẽ tải dữ liệu HLS rồi remux thành file media để mở bằng ứng dụng khác.",
-        downloadable: true,
-        sourceUrl: mediaUrl,
-        kind: "hls",
-        sourceType: "hls",
-      };
-    }
-
-    if (embedUrl) {
-      return {
-        status: "downloadable-via-embed",
-        reason: "Sẽ thử resolve nguồn embed. Nguồn m3u8 vẫn ổn định hơn cho Android offline.",
-        downloadable: true,
-        sourceUrl: embedUrl,
-        kind: "media",
-        sourceType: "embed",
-      };
-    }
-
-    return {
-      status: "missing-source",
-      reason: "Không có nguồn tải phù hợp.",
-      downloadable: false,
-      sourceUrl: "",
-      kind: "media",
-      sourceType: "media",
-    };
-  }
-
-  if (embedUrl) {
-    return {
-      status: "downloadable-via-embed",
-      reason: "Có thể tải qua nguồn embed.",
-      downloadable: true,
-      sourceUrl: embedUrl,
-      kind: "media",
-      sourceType: "embed",
-    };
-  }
-
-  if (mediaUrl && looksLikeDirectMediaUrl(mediaUrl)) {
-    return {
-      status: "downloadable-direct-media",
-      reason: "Nguồn đã là file media trực tiếp.",
-      downloadable: true,
-      sourceUrl: mediaUrl,
-      kind: "media",
-      sourceType: "media",
-    };
-  }
-
-  if (mediaUrl) {
+  const hlsUrl = normalizeUrl(episode.link_m3u8);
+  if (hlsUrl && !looksLikeDirectMediaUrl(hlsUrl)) {
     return {
       status: "downloadable-hls",
-      reason: "Chỉ có nguồn HLS/m3u8.",
+      reason: "Nguồn HLS/m3u8 có thể tải để xem offline trong ứng dụng.",
       downloadable: true,
-      sourceUrl: mediaUrl,
+      sourceUrl: hlsUrl,
       kind: "hls",
       sourceType: "hls",
     };
   }
 
   return {
-    status: "missing-source",
-    reason: "Không có nguồn tải phù hợp.",
+    status: "missing-hls-source",
+    reason: embedUrl
+      ? "Tập này chỉ có nguồn embed nên không hỗ trợ tải offline."
+      : "Tập này không có nguồn HLS/m3u8 để tải offline.",
     downloadable: false,
     sourceUrl: "",
-    kind: "media",
-    sourceType: "media",
+    kind: "hls",
+    sourceType: "hls",
   };
 }
 
-export function inferOfflineSourceType(sourceUrl: string, kind: OfflineDownloadKind): OfflineSourceType {
+export function inferOfflineSourceType(sourceUrl: string, kind: OfflineDownloadKind): OfflineSourceType | null {
   const normalized = normalizeUrl(sourceUrl).toLowerCase();
 
   if (normalized.includes(".m3u8") || kind === "hls") {
     return "hls";
   }
 
-  if (/\.(mp4|webm|mkv|mov)(\?|$)/.test(normalized)) {
-    return "media";
-  }
-
-  return "embed";
+  return null;
 }

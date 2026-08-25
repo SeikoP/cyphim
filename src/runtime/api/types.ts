@@ -3,9 +3,7 @@ export type RuntimeOfflineStorageFormat = "media-file" | "hls-folder";
 export type RuntimeOfflinePlaybackMode = "in-app" | "external-only";
 export type RuntimeOfflineProgressStage =
   | "preparing"
-  | "resolving"
   | "downloading"
-  | "remuxing"
   | "finalizing"
   | "completed"
   | "failed";

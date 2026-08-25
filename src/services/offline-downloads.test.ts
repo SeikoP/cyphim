@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   beginOfflineDownload,
-  canOpenOfflineItemExternally,
   completeOfflineDownload,
   getOfflineDownloads,
   inferOfflineDownloadKind,
-  needsOfflineRemuxRedownload,
   updateOfflineDownload,
 } from "./offline-downloads";
 
@@ -47,38 +45,6 @@ describe("offline downloads", () => {
     expect(kind).toBe("hls");
   });
 
-  it("only allows Android external open for completed media files", () => {
-    expect(canOpenOfflineItemExternally({
-      status: "completed",
-      playbackMode: "external-only",
-      storageFormat: "media-file",
-      streamKind: "media",
-    })).toBe(true);
-
-    expect(canOpenOfflineItemExternally({
-      status: "completed",
-      playbackMode: "external-only",
-      storageFormat: "hls-folder",
-      streamKind: "hls",
-    })).toBe(false);
-  });
-
-  it("marks HLS fallback downloads as needing remux redownload", () => {
-    expect(needsOfflineRemuxRedownload({
-      status: "completed",
-      playbackMode: "external-only",
-      storageFormat: "hls-folder",
-      streamKind: "hls",
-    })).toBe(true);
-
-    expect(needsOfflineRemuxRedownload({
-      status: "completed",
-      playbackMode: "external-only",
-      storageFormat: "media-file",
-      streamKind: "media",
-    })).toBe(false);
-  });
-
   it("keeps active progress monotonic when native stages emit lower percentages", () => {
     const task = beginOfflineDownload({
       movieSlug: "movie-a",
@@ -90,8 +56,8 @@ describe("offline downloads", () => {
     });
 
     updateOfflineDownload(task.id, { progressPercent: 90, progressStage: "downloading" });
-    updateOfflineDownload(task.id, { progressPercent: 91, progressStage: "remuxing" });
-    updateOfflineDownload(task.id, { progressPercent: 80, progressStage: "remuxing" });
+    updateOfflineDownload(task.id, { progressPercent: 91, progressStage: "downloading" });
+    updateOfflineDownload(task.id, { progressPercent: 80, progressStage: "downloading" });
 
     expect(getOfflineDownloads()[0].progressPercent).toBe(91);
   });

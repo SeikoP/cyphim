@@ -136,14 +136,11 @@ vi.mock("../runtime", () => ({
     mediaRuntime: {
       startOfflineDownload: vi.fn(),
       openOfflineItemById: vi.fn(),
-      openOfflineItemExternallyById: vi.fn(),
     },
 }));
 
 vi.mock("../services/offline-downloads", () => ({
-  canOpenOfflineItemExternally: () => false,
   getOfflineDownloads: () => [],
-  needsOfflineRemuxRedownload: () => false,
   onOfflineDownloadsUpdated: () => () => {},
 }));
 

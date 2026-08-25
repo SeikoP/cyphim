@@ -9,7 +9,6 @@ interface DesktopPlayerHeaderProps {
   downloadBusy: boolean;
   canDownloadCurrentEpisode: boolean;
   canOpenCurrentOfflineItem: boolean;
-  needsCurrentOfflineRemux: boolean;
   sidebarOpen: boolean;
   onDownloadCurrentEpisode: () => void;
   onOpenDownloadedEpisode: () => void;
@@ -24,7 +23,6 @@ export function DesktopPlayerHeader({
   downloadBusy,
   canDownloadCurrentEpisode,
   canOpenCurrentOfflineItem,
-  needsCurrentOfflineRemux,
   sidebarOpen,
   onDownloadCurrentEpisode,
   onOpenDownloadedEpisode,
@@ -69,16 +67,6 @@ export function DesktopPlayerHeader({
               className="cp-btn cp-btn-secondary"
             >
               {downloadBusy ? "Đang mở..." : "Mở file đã tải"}
-            </button>
-          )}
-          {needsCurrentOfflineRemux && (
-            <button
-              type="button"
-              onClick={onDownloadCurrentEpisode}
-              disabled={downloadBusy || !canDownloadCurrentEpisode}
-              className="cp-btn cp-btn-secondary"
-            >
-              {downloadBusy ? "Đang tải lại..." : "Tải lại để remux"}
             </button>
           )}
           <button type="button" onClick={onToggleSidebar} className="cp-btn cp-btn-ghost">

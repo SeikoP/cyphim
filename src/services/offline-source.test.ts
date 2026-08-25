@@ -1,32 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { chooseOfflineDownloadSource, inferOfflineSourceType } from "./offline-source";
 
-describe("offline source selection", () => {
-  it("prefers embed over m3u8 for offline downloads", () => {
-    const source = chooseOfflineDownloadSource({
+describe("offline HLS source selection", () => {
+  it("selects m3u8 when embed and HLS are both available", () => {
+    expect(chooseOfflineDownloadSource({
       link_embed: "https://embed.example/watch/123",
       link_m3u8: "https://cdn.example/master.m3u8",
-    });
-
-    expect(source).toEqual({
-      status: "downloadable-via-embed",
-      reason: "Có thể tải qua nguồn embed.",
-      downloadable: true,
-      sourceUrl: "https://embed.example/watch/123",
-      kind: "media",
-      sourceType: "embed",
-    });
-  });
-
-  it("marks hls-only sources as downloadable when embed is unavailable", () => {
-    const source = chooseOfflineDownloadSource({
-      link_embed: "",
-      link_m3u8: "https://cdn.example/master.m3u8",
-    });
-
-    expect(source).toEqual({
+    })).toEqual({
       status: "downloadable-hls",
-      reason: "Chỉ có nguồn HLS/m3u8.",
+      reason: "Nguồn HLS/m3u8 có thể tải để xem offline trong ứng dụng.",
       downloadable: true,
       sourceUrl: "https://cdn.example/master.m3u8",
       kind: "hls",
@@ -34,136 +16,37 @@ describe("offline source selection", () => {
     });
   });
 
-  it("accepts direct media url when api source is already a file", () => {
-    const source = chooseOfflineDownloadSource({
-      link_embed: "",
-      link_m3u8: "https://cdn.example/video.mp4?download=1",
-    });
-
-    expect(source).toEqual({
-      status: "downloadable-direct-media",
-      reason: "Nguồn đã là file media trực tiếp.",
-      downloadable: true,
-      sourceUrl: "https://cdn.example/video.mp4?download=1",
-      kind: "media",
-      sourceType: "media",
-    });
-  });
-
-  it("prefers m3u8 on android when both embed and hls are available", () => {
-    const source = chooseOfflineDownloadSource(
-      {
-        link_embed: "https://embed.example/watch/123",
-        link_m3u8: "https://cdn.example/master.m3u8",
-      },
-      { androidNativeExternalPlayback: true }
-    );
-
-    expect(source).toEqual({
-      status: "downloadable-hls",
-      reason: "Sẽ tải dữ liệu HLS rồi remux thành file media để mở bằng ứng dụng khác.",
-      downloadable: true,
-      sourceUrl: "https://cdn.example/master.m3u8",
-      kind: "hls",
-      sourceType: "hls",
-    });
-  });
-
-  it("prefers direct media over embed on android when m3u8 field is already a media file", () => {
-    const source = chooseOfflineDownloadSource(
-      {
-        link_embed: "https://embed.example/watch/123",
-        link_m3u8: "https://cdn.example/video.mp4?download=1",
-      },
-      { androidNativeExternalPlayback: true }
-    );
-
-    expect(source).toEqual({
-      status: "downloadable-direct-media",
-      reason: "Nguồn đã là file media trực tiếp.",
-      downloadable: true,
-      sourceUrl: "https://cdn.example/video.mp4?download=1",
-      kind: "media",
-      sourceType: "media",
-    });
-  });
-
-  it("falls back to direct media on android when embed is unavailable", () => {
-    const source = chooseOfflineDownloadSource(
-      {
-        link_embed: "",
-        link_m3u8: "https://cdn.example/video.mp4?download=1",
-      },
-      { androidNativeExternalPlayback: true }
-    );
-
-    expect(source).toEqual({
-      status: "downloadable-direct-media",
-      reason: "Nguồn đã là file media trực tiếp.",
-      downloadable: true,
-      sourceUrl: "https://cdn.example/video.mp4?download=1",
-      kind: "media",
-      sourceType: "media",
-    });
-  });
-
-  it("accepts hls-only source for android native download", () => {
-    const source = chooseOfflineDownloadSource(
-      {
-        link_embed: "",
-        link_m3u8: "https://cdn.example/master.m3u8",
-      },
-      { androidNativeExternalPlayback: true }
-    );
-
-    expect(source).toEqual({
-      status: "downloadable-hls",
-      reason: "Sẽ tải dữ liệu HLS rồi remux thành file media để mở bằng ứng dụng khác.",
-      downloadable: true,
-      sourceUrl: "https://cdn.example/master.m3u8",
-      kind: "hls",
-      sourceType: "hls",
-    });
-  });
-
-  it("allows android embed-only sources as best-effort fallback", () => {
-    const source = chooseOfflineDownloadSource(
-      {
-        link_embed: "https://embed.example/watch/123",
-        link_m3u8: "",
-      },
-      { androidNativeExternalPlayback: true }
-    );
-
-    expect(source).toEqual({
-      status: "downloadable-via-embed",
-      reason: "Sẽ thử resolve nguồn embed. Nguồn m3u8 vẫn ổn định hơn cho Android offline.",
-      downloadable: true,
-      sourceUrl: "https://embed.example/watch/123",
-      kind: "media",
-      sourceType: "embed",
-    });
-  });
-
-  it("returns null when no playable offline source exists", () => {
-    const source = chooseOfflineDownloadSource({
-      link_embed: "",
+  it("rejects embed-only episodes", () => {
+    expect(chooseOfflineDownloadSource({
+      link_embed: "https://embed.example/watch/123",
       link_m3u8: "",
-    });
-
-    expect(source).toEqual({
-      status: "missing-source",
-      reason: "Không có nguồn tải phù hợp.",
+    })).toEqual({
+      status: "missing-hls-source",
+      reason: "Tập này chỉ có nguồn embed nên không hỗ trợ tải offline.",
       downloadable: false,
       sourceUrl: "",
-      kind: "media",
-      sourceType: "media",
+      kind: "hls",
+      sourceType: "hls",
     });
   });
 
-  it("infers embed retry source correctly", () => {
-    expect(inferOfflineSourceType("https://embed.example/watch/123", "media")).toBe("embed");
-    expect(inferOfflineSourceType("https://cdn.example/video.mp4", "media")).toBe("media");
-    expect(inferOfflineSourceType("https://cdn.example/master.m3u8", "media")).toBe("hls");
+  it("rejects direct media URLs in the m3u8 field", () => {
+    expect(chooseOfflineDownloadSource({
+      link_embed: "",
+      link_m3u8: "https://cdn.example/video.mp4?download=1",
+    })).toEqual({
+      status: "missing-hls-source",
+      reason: "Tập này không có nguồn HLS/m3u8 để tải offline.",
+      downloadable: false,
+      sourceUrl: "",
+      kind: "hls",
+      sourceType: "hls",
+    });
+  });
+
+  it("recognizes only HLS retry sources", () => {
+    expect(inferOfflineSourceType("https://cdn.example/master.m3u8", "hls")).toBe("hls");
+    expect(inferOfflineSourceType("https://cdn.example/video.mp4", "media")).toBeNull();
+    expect(inferOfflineSourceType("https://embed.example/watch/123", "media")).toBeNull();
   });
 });

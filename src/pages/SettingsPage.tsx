@@ -845,7 +845,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
             </div>
             {runtimeStatus?.config.device === "android" && (
               <div className="mt-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
-                Android offline ổn định nhất với nguồn HLS/m3u8 có thể remux ra file media. Các nguồn chỉ có embed có thể chưa tải offline ổn định.
+                Offline chỉ hỗ trợ nguồn HLS/m3u8 và phát lại trực tiếp trong ứng dụng. Nguồn chỉ có embed không hỗ trợ tải.
               </div>
             )}
           </>

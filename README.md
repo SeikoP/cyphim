@@ -44,11 +44,7 @@ Trên desktop, trải nghiệm phát tập trung vào player trong ứng dụng.
 
 ## Tải Ngoại Tuyến
 
-CyPhim hỗ trợ tải phim để xem ngoại tuyến. Luồng desktop và Android có khác biệt vì cách hệ điều hành xử lý file media không giống nhau.
-
-Trên Android, ứng dụng ưu tiên tạo file media thật trong thư mục tải xuống của thiết bị. Với nguồn HLS, ứng dụng tải dữ liệu cần thiết rồi chuyển đổi thành file media bằng ffmpeg được đóng gói sẵn trong ứng dụng. Mục tiêu là để người dùng có một file video hoàn chỉnh, dễ mở bằng trình phát ngoài khi cần.
-
-Trên desktop, ứng dụng có thể xử lý linh hoạt hơn, bao gồm phát lại từ dữ liệu ngoại tuyến và giữ phương án dự phòng khi quá trình chuyển đổi không khả dụng.
+CyPhim chỉ tải nguồn HLS/m3u8 để xem ngoại tuyến. Desktop và Android dùng chung pipeline: tải manifest, key và segment vào thư mục dữ liệu ứng dụng, viết lại URL sang đường dẫn cục bộ rồi phát bằng player trong ứng dụng. Nguồn embed hoặc file media trực tiếp không tham gia luồng tải offline.
 
 ## Đồng Bộ Và Cá Nhân Hóa
 

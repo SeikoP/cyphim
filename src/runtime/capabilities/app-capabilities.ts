@@ -35,8 +35,8 @@ function canUseNativeHls(): boolean {
 }
 
 export function detectAppRuntimeCapabilities(config: AppRuntimeConfig): AppRuntimeCapabilities {
-  const offlineLocalPipeline = config.offlineDownloadProvider === "desktop-local";
-  const offlineAndroidNative = config.offlineDownloadProvider === "android-native";
+  const offlineLocalPipeline = config.offlineDownloadProvider === "hls-local";
+  const offlineAndroidNative = config.device === "android" && offlineLocalPipeline;
 
   return {
     tauri: config.mode === "tauri",

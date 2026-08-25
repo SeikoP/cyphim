@@ -53,7 +53,7 @@ vi.mock("../runtime/status/runtime-status", () => ({
       device: "android",
       cloudEnabled: true,
       tmdbEnabled: true,
-      offlineDownloadProvider: "android-native",
+      offlineDownloadProvider: "hls-local",
     },
     capabilities: {
       offlineDownload: true,
