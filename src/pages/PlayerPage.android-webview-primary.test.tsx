@@ -215,6 +215,79 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.getByLabelText("Thanh tua video")).toBeTruthy();
   });
 
+  it("shows branded loading only until the first playback starts", () => {
+    const playerRoute = "/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8&posterUrl=https://images.example/phim-a.jpg";
+    const { rerender } = render(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const video = document.querySelector("video");
+    expect(video).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
+
+    fireEvent.playing(video!);
+    expect(screen.queryByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeNull();
+
+    fireEvent.waiting(video!);
+    expect(screen.queryByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeNull();
+
+    Object.defineProperty(video!, "paused", { configurable: true, value: false });
+    Object.defineProperty(video!, "readyState", {
+      configurable: true,
+      value: HTMLMediaElement.HAVE_FUTURE_DATA,
+    });
+
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock({
+      resolvedM3u8Url: "https://stream.example/tap-3.m3u8",
+    }));
+    rerender(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
+
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock());
+    rerender(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
+  });
+
+  it("resets loading for the attached media source when an unused MPEG-TS fallback stays unchanged", () => {
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock({
+      playerKind: "media",
+      resolvedM3u8Url: "",
+      resolvedMediaUrl: "https://stream.example/tap-2-a.mp4",
+      resolvedMpegtsUrl: "https://stream.example/fallback.ts",
+    }));
+    const playerRoute = "/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP";
+    const { rerender } = render(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+    fireEvent.playing(document.querySelector("video")!);
+
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock({
+      playerKind: "media",
+      resolvedM3u8Url: "",
+      resolvedMediaUrl: "https://stream.example/tap-2-b.mp4",
+      resolvedMpegtsUrl: "https://stream.example/fallback.ts",
+    }));
+    rerender(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
+  });
+
   it("keeps Android episode switches on the current WebView source when both sources exist", () => {
     const runtime = createPlaybackRuntimeMock({ isFullscreen: false, sidebarOpen: true });
     runtimeMock.usePlaybackRuntime.mockReturnValue(runtime);
