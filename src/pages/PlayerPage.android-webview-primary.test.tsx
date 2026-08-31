@@ -255,6 +255,36 @@ describe("PlayerPage Android WebView primary playback", () => {
     expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
   });
 
+  it("keeps the Android video element and fullscreen shell while switching episodes", () => {
+    const playerRoute = "/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8&posterUrl=https://images.example/phim-a.jpg";
+    const { rerender } = render(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const currentVideo = document.querySelector("video");
+    expect(currentVideo).toBeTruthy();
+    fireEvent.playing(currentVideo!);
+
+    runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock({
+      resolvedM3u8Url: "https://stream.example/tap-3.m3u8",
+      isFullscreen: true,
+    }));
+    rerender(
+      <MemoryRouter initialEntries={[playerRoute]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(document.querySelector("video")).toBe(currentVideo);
+    expect(document.querySelector(".cp-player-shell")?.className).toContain("cp-player-shell-fullscreen-landscape");
+    expect(screen.getByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeTruthy();
+
+    fireEvent.playing(currentVideo!);
+    expect(screen.queryByRole("status", { name: "Đang chuẩn bị phát Phim A" })).toBeNull();
+  });
+
   it("resets loading for the attached media source when an unused MPEG-TS fallback stays unchanged", () => {
     runtimeMock.usePlaybackRuntime.mockReturnValue(createPlaybackRuntimeMock({
       playerKind: "media",

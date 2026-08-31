@@ -7,6 +7,7 @@ interface AndroidInitialPlaybackLoadingProps {
   posterUrl: string;
   movieTitle: string;
   episodeName: string;
+  isPlaybackStarted?: boolean;
 }
 
 export function AndroidInitialPlaybackLoading({
@@ -14,8 +15,9 @@ export function AndroidInitialPlaybackLoading({
   posterUrl,
   movieTitle,
   episodeName,
+  isPlaybackStarted,
 }: AndroidInitialPlaybackLoadingProps) {
-  const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
+  const [hasStartedPlayback, setHasStartedPlayback] = useState(() => Boolean(isPlaybackStarted));
 
   useEffect(() => {
     const video = videoRef.current;
@@ -23,11 +25,13 @@ export function AndroidInitialPlaybackLoading({
 
     const markPlaybackStarted = () => setHasStartedPlayback(true);
     video.addEventListener("playing", markPlaybackStarted);
-    if (!video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+    if (isPlaybackStarted) {
+      markPlaybackStarted();
+    } else if (isPlaybackStarted === undefined && !video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
       markPlaybackStarted();
     }
     return () => video.removeEventListener("playing", markPlaybackStarted);
-  }, [videoRef]);
+  }, [isPlaybackStarted, videoRef]);
 
   if (hasStartedPlayback) return null;
 
