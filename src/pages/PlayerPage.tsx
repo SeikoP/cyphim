@@ -46,6 +46,7 @@ export function PlayerPage() {
   const routeState = useMemo(() => createPlaybackRouteState(searchParams), [searchParams]);
   const {
     state: {
+      phase,
       startupIssue,
       playerError,
       resolvedEmbedUrl,
@@ -137,7 +138,7 @@ export function PlayerPage() {
     : resolvedMediaUrl
       ? `media:${resolvedMediaUrl}`
       : `mpegts:${resolvedMpegtsUrl}`;
-  const videoElementKey = isAndroidCompact ? `android-video:${directPlaybackSourceKey}` : "desktop-video";
+  const videoElementKey = isAndroidCompact ? "android-video" : "desktop-video";
   const isAndroidTapOverlayEnabled = isAndroidCompact && isInlineVideoSurface;
   const showAndroidCenterTransport = isAndroidCompact && isInlineVideoSurface && controlsVisible;
   const offlineDownloadAvailable = runtimeStatus?.capabilities.offlineDownload ?? false;
@@ -664,6 +665,7 @@ export function PlayerPage() {
                     posterUrl={androidPosterUrl}
                     movieTitle={androidMovieTitle}
                     episodeName={formattedEpisodeName}
+                    isPlaybackStarted={phase === "playing"}
                   />
                 )}
                 {isAndroidTapOverlayEnabled && (
