@@ -239,6 +239,7 @@ $nodeScripts = Join-Path $projectRoot ".nodeenv\Scripts"
 $nodeModulesBin = Join-Path $projectRoot "node_modules\.bin"
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 $tauriCmd = Join-Path $nodeModulesBin "tauri.cmd"
+$systemNodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source
 $logDir = Join-Path $projectRoot ".tmp\logs"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $logStamp = Get-Date -Format "yyyyMMdd-HHmmss"
@@ -568,6 +569,7 @@ $env:CY_PHIM_VITE_HMR_HOST = "127.0.0.1"
 $env:CY_PHIM_VITE_HMR_PORT = "1421"
 $env:CY_PHIM_ANDROID_EXPECT_HMR = "1"
 $env:CY_PHIM_VITE_READY_TIMEOUT_MS = "90000"
+$env:CY_PHIM_NODE_EXECUTABLE = $systemNodeExecutable
 $ndkToolchainBin = Join-Path $ndkHome "toolchains\llvm\prebuilt\windows-x86_64\bin"
 $env:PATHEXT = ".CMD;.BAT;.EXE;$($env:PATHEXT)"
 $env:PATH = "$androidSdkProxy;$javaHome\bin;$androidSdkProxy\platform-tools;$cmdlineToolsBin;$ndkToolchainBin;$nodeScripts;$nodeModulesBin;$cargoBin;$env:PATH"
