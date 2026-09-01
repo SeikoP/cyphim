@@ -1,8 +1,8 @@
 import http from "node:http";
 import net from "node:net";
-import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnViteDevServer } from "./vite-dev-process.mjs";
 
 const vitePort = Number(process.env.CY_PHIM_VITE_PORT || 1420);
 const hmrPort = Number(process.env.CY_PHIM_VITE_HMR_PORT || 1421);
@@ -108,21 +108,10 @@ function getSpawnCommand() {
     ),
   );
 
-  if (process.platform === "win32") {
-    return spawn("cmd.exe", ["/d", "/s", "/c", "pnpm run vite:dev"], {
-      stdio: "ignore",
-      env: safeEnv,
-      cwd: projectRoot,
-      detached: true,
-      windowsHide: true,
-    });
-  }
-
-  return spawn("pnpm", ["run", "vite:dev"], {
-    stdio: "ignore",
+  return spawnViteDevServer({
+    projectRoot,
+    vitePort,
     env: safeEnv,
-    cwd: projectRoot,
-    detached: true,
   });
 }
 
