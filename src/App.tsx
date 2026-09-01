@@ -121,7 +121,10 @@ export function AppShell() {
     };
   }, []);
 
-  const routeResetKey = `${location.pathname}${location.search}:${routeRecoveryNonce}`;
+  const routeRecoveryResetKey = `${location.pathname}${location.search}:${routeRecoveryNonce}`;
+  const routeRenderKey = location.pathname === "/player"
+    ? `${location.pathname}:${routeRecoveryNonce}`
+    : routeRecoveryResetKey;
   const handleRouteRecoveryError = (message: string) => {
     setRouteRecoveryMessage(message);
   };
@@ -137,7 +140,7 @@ export function AppShell() {
 
   const withRouteRecovery = (element: ReactNode) => (
     <RouteRecoveryBoundary
-      resetKey={routeResetKey}
+      resetKey={routeRecoveryResetKey}
       onError={({ message }) => handleRouteRecoveryError(message)}
     >
       {element}
@@ -169,7 +172,7 @@ export function AppShell() {
           />
         ) : (
           <Suspense fallback={<RouteFallback />}>
-            <Routes key={routeResetKey}>
+            <Routes key={routeRenderKey}>
               <Route path="/" element={withRouteRecovery(<HomePage />)} />
               <Route path="/danh-sach/:slug" element={withRouteRecovery(<CatalogPage />)} />
               <Route path="/dien-vien/:name" element={withRouteRecovery(<ActorPage />)} />
