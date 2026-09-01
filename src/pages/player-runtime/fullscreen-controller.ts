@@ -390,14 +390,14 @@ export function useFullscreenController({
       const fullscreenElement = document.fullscreenElement;
       const active = fullscreenElement === playerContainerRef.current;
       const postExitOrientation = postFullscreenExitOrientationRef.current ?? (isAndroidCompact ? "portrait" : null);
-      const nextOrientationMode = active
-        ? preferredFullscreenOrientationRef.current ?? resolveTargetFullscreenOrientationMode()
-        : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
       const shouldPreserveReentry = !active && shouldPreserveAndroidFullscreenOnReentryExit({
         isAndroidCompact,
         isReentryPending: pendingFullscreenReentryRef.current,
-        hasPostExitOrientation: Boolean(postExitOrientation),
+        hasPostExitOrientation: Boolean(postFullscreenExitOrientationRef.current),
       });
+      const nextOrientationMode = active || shouldPreserveReentry
+        ? preferredFullscreenOrientationRef.current ?? resolveTargetFullscreenOrientationMode()
+        : postExitOrientation ?? stateRef.current.fullscreenOrientationMode;
 
       if (shouldPreserveReentry) {
         setSessionState({

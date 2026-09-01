@@ -135,6 +135,68 @@ describe("useFullscreenController", () => {
     });
   });
 
+  it("preserves Android fullscreen when a pending source switch emits fullscreenchange", () => {
+    const container = document.createElement("div");
+    const video = document.createElement("video");
+    const state = createRuntimeState();
+    const stateRef = { current: state };
+    const setSessionState = vi.fn();
+
+    const { result } = renderHook(() => useFullscreenController({
+      playerContainerRef: { current: container },
+      videoRef: { current: video },
+      state,
+      stateRef,
+      isAndroidCompact: true,
+      platformProfile: createPlatformProfile(),
+      setSessionState,
+      syncPlayerViewport: vi.fn(),
+      revealControls: vi.fn(),
+      routeEpisodeName: "Tập 1",
+      routeEpisodeSlug: "tap-1",
+    }));
+
+    act(() => {
+      result.current.scheduleFullscreenReentry();
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+
+    expect(setSessionState).toHaveBeenCalledWith(expect.objectContaining({
+      isFullscreen: true,
+      fullscreenOrientationMode: "landscape",
+    }));
+    expect(setSessionState).not.toHaveBeenCalledWith(expect.objectContaining({ isFullscreen: false }));
+  });
+
+  it("exits Android fullscreen when fullscreenchange occurs without a pending source switch", () => {
+    const state = createRuntimeState();
+    const stateRef = { current: state };
+    const setSessionState = vi.fn();
+
+    renderHook(() => useFullscreenController({
+      playerContainerRef: { current: document.createElement("div") },
+      videoRef: { current: document.createElement("video") },
+      state,
+      stateRef,
+      isAndroidCompact: true,
+      platformProfile: createPlatformProfile(),
+      setSessionState,
+      syncPlayerViewport: vi.fn(),
+      revealControls: vi.fn(),
+      routeEpisodeName: "Tập 1",
+      routeEpisodeSlug: "tap-1",
+    }));
+
+    act(() => {
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+
+    expect(setSessionState).toHaveBeenCalledWith(expect.objectContaining({
+      isFullscreen: false,
+      fullscreenOrientationMode: "portrait",
+    }));
+  });
+
   it("locks Android back to portrait whenever fullscreen exits", async () => {
     const state = createRuntimeState();
     const stateRef = { current: state };
