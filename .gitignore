@@ -17,6 +17,7 @@ src-tauri/target/
 .codex-tools/
 .playwright-mcp/
 .superpowers/
+.worktrees/
 
 # Generated Android/Tauri project files
 src-tauri/gen/android/
