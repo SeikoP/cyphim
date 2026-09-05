@@ -51,11 +51,10 @@ describe("tmdb ranking filters", () => {
     expect(url.searchParams.get("vote_count.gte")).toBe("500");
   });
 
-  it("falls back to the local dev proxy when direct TMDB fetch fails", async () => {
+  it("uses the deployed Worker before the local dev proxy", async () => {
     vi.stubEnv("VITE_TMDB_TOKEN", "token");
     vi.stubGlobal("window", { location: new URL("http://tauri.localhost/xep-hang") });
     const fetchSpy = vi.spyOn(globalThis, "fetch")
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ results: [] }),
@@ -63,8 +62,7 @@ describe("tmdb ranking filters", () => {
 
     await getTmdbRanking({ mediaType: "movie", timeWindow: "day" });
 
-    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("https://api.themoviedb.org/3/trending/movie/day");
-    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("/__cyphim_tmdb/trending/movie/day?language=vi-VN");
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("https://cyphim-tmdb-proxy.cyphim-app.workers.dev/3/trending/movie/day?language=vi-VN");
   });
 
   it("does not use the primary movie source as a ranking fallback when TMDB is unreachable", async () => {

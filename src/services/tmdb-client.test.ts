@@ -37,12 +37,11 @@ describe("requestTmdb", () => {
     });
   });
 
-  it("uses the configured Worker proxy before the native fallback", async () => {
+  it("uses the configured Worker proxy before direct and native fallbacks", async () => {
     vi.stubEnv("VITE_TMDB_TOKEN", "bundle-token");
     vi.stubEnv("VITE_TMDB_PROXY_URL", "https://tmdb-proxy.example/");
     vi.stubGlobal("window", { location: new URL("tauri://localhost/xep-hang") });
     const fetchSpy = vi.spyOn(globalThis, "fetch")
-      .mockRejectedValueOnce(new TypeError("TMDB blocked"))
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ results: [{ id: 1 }] }),
@@ -52,11 +51,34 @@ describe("requestTmdb", () => {
       .resolves.toEqual({ results: [{ id: 1 }] });
 
     expect(fetchSpy).toHaveBeenNthCalledWith(
-      2,
+      1,
       "https://tmdb-proxy.example/3/trending/all/week?language=vi-VN",
       { headers: { Accept: "application/json" } },
     );
     expect(tauriMocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("uses the deployed Worker by default before the Vite proxy", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "bundle-token");
+    vi.stubGlobal("window", { location: new URL("http://localhost:1420/xep-hang") });
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ results: [{ id: 1 }] }),
+      } as Response);
+
+    await expect(requestTmdb<{ results: Array<{ id: number }> }>("/trending/tv/week?language=vi-VN"))
+      .resolves.toEqual({ results: [{ id: 1 }] });
+
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      "https://cyphim-tmdb-proxy.cyphim-app.workers.dev/3/trending/tv/week?language=vi-VN",
+      { headers: { Accept: "application/json" } },
+    );
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("/__cyphim_tmdb/"),
+      expect.anything(),
+    );
   });
 
   it("uses the Worker proxy without a TMDB token in the app", async () => {

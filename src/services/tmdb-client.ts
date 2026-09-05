@@ -38,6 +38,17 @@ export async function requestTmdb<T>(path: string): Promise<T> {
   };
 
   let fallbackError: unknown;
+  if (workerProxyUrl) {
+    try {
+      return await fetchTmdb(workerProxyUrl, { Accept: "application/json" });
+    } catch (proxyError) {
+      if (proxyError instanceof CyphimRuntimeError && proxyError.code === "tmdb-http") {
+        throw proxyError;
+      }
+      fallbackError = proxyError;
+    }
+  }
+
   if (token) {
     const requestHeaders = {
       Authorization: `Bearer ${token}`,
@@ -63,17 +74,6 @@ export async function requestTmdb<T>(path: string): Promise<T> {
           fallbackError = proxyError;
         }
       }
-    }
-  }
-
-  if (workerProxyUrl) {
-    try {
-      return await fetchTmdb(workerProxyUrl, { Accept: "application/json" });
-    } catch (proxyError) {
-      if (proxyError instanceof CyphimRuntimeError && proxyError.code === "tmdb-http") {
-        throw proxyError;
-      }
-      fallbackError = proxyError;
     }
   }
 
@@ -162,7 +162,7 @@ function getTmdbWorkerProxyUrl(path: string): string | null {
 }
 
 function getTmdbWorkerOrigin(): string | null {
-  return getOptionalEnv("VITE_TMDB_PROXY_URL")?.trim().replace(/\/+$/, "") || null;
+  return getOptionalEnv("VITE_TMDB_PROXY_URL")?.trim().replace(/\/+$/, "") || DEFAULT_TMDB_PROXY_URL;
 }
 
 function getTmdbScheduleWorkerOrigin(): string {
