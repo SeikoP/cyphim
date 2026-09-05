@@ -28,8 +28,19 @@ export async function requestPhimApi<T>(path: string): Promise<T> {
           context: { path, base },
         });
       }
-      const data = JSON.parse(bodyText) as Record<string, unknown>;
-      if (data.status === "error" || data.status === false) {
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(bodyText) as Record<string, unknown>;
+      } catch (error) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "phimapi-json-response",
+          message: "PhimAPI trả về JSON không hợp lệ",
+          cause: error,
+          context: { path, base },
+        });
+      }
+      if (data.status === "error" || data.status === false || data.success === false) {
         throw new CyphimRuntimeError({
           kind: "api",
           code: "phimapi-status-error",
