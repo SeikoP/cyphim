@@ -134,6 +134,7 @@ vi.mock("../services/offline-source", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

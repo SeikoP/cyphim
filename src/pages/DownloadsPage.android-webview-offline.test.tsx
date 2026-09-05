@@ -63,6 +63,7 @@ vi.mock("../services/offline-downloads", async (importOriginal) => {
 });
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

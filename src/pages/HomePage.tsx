@@ -7,17 +7,9 @@ import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import {
-  decodeUnicode,
-  getMovieGallery,
-  getPosterUrl,
-  getTmdbPosterUrl,
-  getTmdbTitle,
-  getTmdbTrending,
-  type MovieGallery,
-  TMDB_REGIONS,
-  type TmdbMovie,
-} from "../services/api";
+import { getMovieGallery, type MovieGallery } from "../services/movie-gallery";
+import { getPosterUrl } from "../services/poster";
+import { getTmdbPosterUrl, getTmdbTitle, getTmdbTrending, TMDB_REGIONS, type TmdbMovie } from "../services/tmdb-ranking";
 import { getMovieDetail } from "../services/phimapi/detail";
 import { resolveTmdbMovieHref } from "../services/playable-movie";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
@@ -25,7 +17,7 @@ import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
 import { getContinueWatching, getFavorites, getLatestContinueWatchingByMovie, onLibraryUpdated, setFavorites as setStoredFavorites, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { buildCatalogBrowseHref, getHomePreviewLimit, pickHomeSpotlightSource } from "../services/personalization";
-import { formatEpisodeLabel } from "../services/text";
+import { decodeUnicode, formatEpisodeLabel } from "../services/text";
 import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
 import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
 import { HomeFavoritesSection } from "../components/HomeFavoritesSection";

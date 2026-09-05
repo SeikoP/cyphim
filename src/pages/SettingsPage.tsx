@@ -10,7 +10,7 @@ import { getPlaybackRecoverySnapshot, resetPlaybackRecoveryState } from "../runt
 import { useSchedulerStatus } from "../runtime/scheduler/use-scheduler-status";
 import { STORAGE_POLICY } from "../runtime/storage/storage-policy";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode } from "../services/api";
+import { decodeUnicode } from "../services/text";
 import { clearPlaybackCaches } from "../services/cache-manager";
 import { syncCloudLibrary } from "../services/cloud";
 import { useCloudSyncStatus } from "../services/cloud-sync-status";

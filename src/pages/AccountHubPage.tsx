@@ -5,7 +5,7 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode } from "../services/api";
+import { decodeUnicode } from "../services/text";
 import { syncCloudLibrary } from "../services/cloud";
 import { useCloudSyncStatus } from "../services/cloud-sync-status";
 import { getContinueWatching, getFavorites, onLibraryUpdated } from "../services/library";

@@ -1,4 +1,4 @@
-import type { TmdbMovie } from "./api";
+import type { TmdbMovie } from "./tmdb-ranking";
 import { getMovieDetailByTmdb } from "./phimapi/detail";
 
 function getTitle(movie: Pick<TmdbMovie, "title" | "name" | "original_title" | "original_name">): string {

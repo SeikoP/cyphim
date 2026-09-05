@@ -87,19 +87,23 @@ vi.mock("../services/personalization", () => ({
   pickHomeSpotlightSource: () => "continue",
 }));
 
-vi.mock("../services/api", () => ({
-  decodeUnicode: (value: string) => value,
-  getMovieGallery: (...args: unknown[]) => apiMocks.getMovieGallery(...args),
-  getPosterUrl: () => "poster.jpg",
+vi.mock("../services/tmdb-ranking", () => ({
   getTmdbPosterUrl: (path: string) => `tmdb-poster:${path}`,
   getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
   getTmdbTrending: (...args: unknown[]) => apiMocks.getTmdbTrending(...args),
-  getMovieDetail: (...args: unknown[]) => apiMocks.getMovieDetail(...args),
   TMDB_REGIONS: [
     { code: "", label: "Quốc tế" },
     { code: "VN", label: "Việt Nam" },
     { code: "KR", label: "Hàn Quốc" },
   ],
+}));
+
+vi.mock("../services/movie-gallery", () => ({
+  getMovieGallery: (...args: unknown[]) => apiMocks.getMovieGallery(...args),
+}));
+
+vi.mock("../services/poster", () => ({
+  getPosterUrl: () => "poster.jpg",
 }));
 
 vi.mock("../services/phimapi/detail", () => ({
@@ -111,6 +115,7 @@ vi.mock("../services/phimapi/catalog", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

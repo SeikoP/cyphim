@@ -1,4 +1,4 @@
-import { decodeUnicode } from "./api";
+import { decodeUnicode } from "./text";
 
 export interface MovieStatusMeta {
   statusLabel: string;
