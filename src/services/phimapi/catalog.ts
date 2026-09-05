@@ -46,6 +46,12 @@ export async function getNewMovies(page: number): Promise<PaginatedResponse<Movi
   return parsePhimApiList(payload, page);
 }
 
+export async function getReleaseYears(): Promise<number[]> {
+  const payload = await requestPhimApi<Record<string, unknown>>("/nam-phat-hanh");
+  const items = ((payload.data as Record<string, unknown> | undefined)?.items ?? []) as Array<{ year?: unknown }>;
+  return items.map((item) => Number(item.year)).filter((year) => Number.isInteger(year));
+}
+
 export async function searchMoviePage(
   keyword: string,
   page: number,
@@ -71,7 +77,8 @@ export async function getCatalogMovies(
 }
 
 export async function getHomeLatestMovies(): Promise<Movie[]> {
-  return (await getNewMovies(1)).items ?? [];
+  const payload = await requestPhimApi<Record<string, unknown>>("/v1/api/home");
+  return parsePhimApiList(payload, 1).items ?? [];
 }
 
 export async function getCategoryMovies(

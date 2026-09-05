@@ -19,6 +19,7 @@ import {
   type TmdbMovie,
 } from "../services/api";
 import { getMovieDetail } from "../services/phimapi/detail";
+import { resolveTmdbMovieHref } from "../services/playable-movie";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";
@@ -28,6 +29,7 @@ import { formatEpisodeLabel } from "../services/text";
 import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
 import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
 import { HomeFavoritesSection } from "../components/HomeFavoritesSection";
+import { HomeLatestSection } from "./home/HomeLatestSection";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -421,7 +423,9 @@ export function HomePage() {
     : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "");
   const openTrendingSpotlightSearch = () => {
     if (!trendingSpotlight) return;
-    navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(trendingSpotlight))}`);
+    resolveTmdbMovieHref(trendingSpotlight)
+      .then((href) => navigate(href))
+      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(trendingSpotlight))}`));
   };
 
   const openInternationalRanking = () => {
@@ -566,7 +570,11 @@ export function HomePage() {
                 <button
                   key={movie.id}
                   type="button"
-                  onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
+                  onClick={() => {
+                    resolveTmdbMovieHref(movie)
+                      .then((href) => navigate(href))
+                      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
+                  }}
                   className="cp-soft-row flex w-full items-center gap-3 p-3 text-left"
                 >
                   <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
@@ -992,7 +1000,11 @@ export function HomePage() {
                     <button
                       key={movie.id}
                       type="button"
-                      onClick={() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`)}
+                      onClick={() => {
+                        resolveTmdbMovieHref(movie)
+                          .then((href) => navigate(href))
+                          .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
+                      }}
                       className="group flex w-full items-center gap-3 rounded-[1.1rem] px-3 py-3 text-left transition-colors hover:bg-white/[0.05]"
                     >
                       <span className="w-6 shrink-0 text-center text-[11px] font-bold tabular-nums text-slate-600">
@@ -1039,6 +1051,8 @@ export function HomePage() {
           getMovieDisplayYear={getMovieDisplayYear}
           onRemoveFavorite={handleFavoriteToggle}
         />
+
+        <HomeLatestSection limit={homePreviewLimit} />
 
       </div>
     </div>
