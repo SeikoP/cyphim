@@ -14,7 +14,8 @@ import {
 } from "../lib/android-navigation";
 import { mediaRuntime } from "../runtime";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
-import { decodeUnicode, getPosterUrl } from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
 import { getCategoryMovies, getNewMovies } from "../services/phimapi/catalog";
 import { getMovieDetail } from "../services/phimapi/detail";
 import { searchMovies } from "../services/phimapi/search";

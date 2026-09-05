@@ -68,6 +68,7 @@ vi.mock("../services/cloud-sync-scheduler", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

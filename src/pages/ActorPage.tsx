@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
-import { decodeUnicode } from "../services/api";
+import { decodeUnicode } from "../services/text";
 import { searchMovies } from "../services/phimapi/search";
 import type { Movie } from "../types/movie";
 

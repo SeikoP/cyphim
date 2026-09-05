@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getCatalogMovies, getCategoryMovies, getTaxonomyOptions } from "./phimapi/catalog";
-import { getMovieDetail } from "./phimapi/detail";
+import { getMovieDetail, getMovieImages, getMovieKeywords, getMoviePeople } from "./phimapi/detail";
 import { searchMovies } from "./phimapi/search";
 
 function jsonResponse(payload: unknown): Response {
@@ -41,13 +41,32 @@ describe("PhimAPI provider contract", () => {
       expect(url.hostname).toBe("phimapi.com");
       expect(url.pathname).toBe("/v1/api/danh-sach/phim-bo");
       return jsonResponse(listPayload([
-        { slug: "phim-moi", name: "Phim mới", poster_url: "uploads/movies/phim-moi.webp" },
+        {
+          _id: "movie-id", slug: "phim-moi", name: "Phim mới", origin_name: "New Movie", type: "single",
+          status: "completed", alternative_names: ["Alias"], trailer_url: "https://youtube.com/watch?v=1",
+          view: 0, chieurap: false, poster_url: "uploads/movies/phim-moi.webp", year: 2026,
+          tmdb: { id: 123, type: "movie", vote_average: 0, vote_count: 0 }, imdb: { id: "tt1", vote_average: 0, vote_count: 0 },
+        },
       ]));
     }));
 
     const result = await getCatalogMovies("phim-bo", 1);
 
     expect(result.items?.[0]?.poster_url).toBe("https://phimimg.com/uploads/movies/phim-moi.webp");
+    expect(result.items?.[0]).toMatchObject({ _id: "movie-id", type: "single", view: 0, chieurap: false, trailer_url: "https://youtube.com/watch?v=1" });
+  });
+
+  it("accepts auxiliary people, keyword, and image envelopes", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/peoples")) return jsonResponse({ status: "success", data: { profile_sizes: { w185: "https://img.test" }, peoples: [{ name: "Actor", profile_path: "/actor.jpg", character: "Hero" }] } });
+      if (path.endsWith("/keywords")) return jsonResponse({ status: "success", data: { keywords: [{ name: "Action", name_vn: "Hành động" }] } });
+      return jsonResponse({ status: "success", data: { image_sizes: { poster: { w500: "https://img.test" } }, images: [{ type: "poster", file_path: "/poster.jpg" }] } });
+    }));
+
+    await expect(getMoviePeople("phim-moi")).resolves.toMatchObject([{ name: "Actor", profileUrl: "https://img.test/actor.jpg" }]);
+    await expect(getMovieKeywords("phim-moi")).resolves.toEqual([{ name: "Action", nameVn: "Hành động" }]);
+    await expect(getMovieImages("phim-moi")).resolves.toMatchObject([{ type: "poster", url: "https://img.test/poster.jpg" }]);
   });
 
   it("loads category movies only from the matching PhimAPI endpoint", async () => {

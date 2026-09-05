@@ -89,6 +89,7 @@ vi.mock("../services/phimapi/search", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

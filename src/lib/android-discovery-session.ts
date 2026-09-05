@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/api";
+import type { TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/tmdb-ranking";
 import type { CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType } from "../types/phimapi";
 
 export type AndroidDiscoverySourceKind =

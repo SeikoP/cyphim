@@ -18,7 +18,7 @@ import {
   type TmdbRatingThreshold,
   type TmdbTimeWindow,
   type TmdbVoteCountThreshold,
-} from "../services/api";
+} from "../services/tmdb-ranking";
 import { normalizeDescription } from "../services/text";
 import { resolveTmdbMovieHref } from "../services/playable-movie";
 import { translateToVietnamese } from "../services/translation";

@@ -8,10 +8,8 @@ import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import {
-  decodeUnicode,
-  getPosterUrl,
-} from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
 import { getTaxonomyOptions } from "../services/phimapi/catalog";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";

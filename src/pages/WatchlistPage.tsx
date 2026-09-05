@@ -6,7 +6,7 @@ import { UI_CLASSNAMES } from "../lib/ui-config";
 import { buildResumePlayerLink } from "./player-route";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode } from "../services/api";
+import { decodeUnicode } from "../services/text";
 import { cloudRemoveWatchHistory } from "../services/cloud";
 import { isContinueCompleted } from "../services/continue-progress";
 import { getContinueWatching, onLibraryUpdated, removeContinueWatching, type ContinueWatchingItem } from "../services/library";

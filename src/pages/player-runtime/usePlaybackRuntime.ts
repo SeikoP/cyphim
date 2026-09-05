@@ -5,7 +5,7 @@ import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import { mediaRuntime } from "../../runtime";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
-import { decodeUnicode } from "../../services/api";
+import { decodeUnicode } from "../../services/text";
 import { getMovieDetail } from "../../services/phimapi/detail";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
 import { getContinueResumeTime } from "../../services/continue-progress";
