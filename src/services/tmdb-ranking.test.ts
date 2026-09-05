@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getTmdbRanking, getTmdbTrending, TmdbPartialRankingError } from "./api";
 
 describe("tmdb ranking filters", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_TMDB_PROXY_URL", "");
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
