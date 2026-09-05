@@ -61,6 +61,22 @@ vi.mock("../services/api", () => ({
   }),
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getCatalogMovies: vi.fn().mockResolvedValue({
+    items: [{ slug: "movie-1", _id: "1", name: "Movie One", origin_name: "Movie One", poster_url: "poster.jpg", current_episode: "Tập 3", country: [{ name: "Trung Quốc", slug: "trung-quoc" }] }],
+    pagination: { totalPages: 3 },
+  }),
+  getCategoryMovies: vi.fn().mockResolvedValue({ items: [], pagination: { totalPages: 0 } }),
+  getTaxonomyOptions: vi.fn().mockResolvedValue({
+    categories: [{ slug: "hanh-dong", name: "Hành động" }],
+    countries: [{ slug: "trung-quoc", name: "Trung Quốc" }, { slug: "han-quoc", name: "Hàn Quốc" }],
+  }),
+}));
+
+vi.mock("../services/phimapi/search", () => ({
+  searchMovies: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));

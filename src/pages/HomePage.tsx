@@ -14,11 +14,11 @@ import {
   getTmdbPosterUrl,
   getTmdbTitle,
   getTmdbTrending,
-  getMovieDetail,
   type MovieGallery,
   TMDB_REGIONS,
   type TmdbMovie,
 } from "../services/api";
+import { getMovieDetail } from "../services/phimapi/detail";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { syncCloudLibraryWhenStale } from "../services/cloud-sync-scheduler";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../services/continue-progress";

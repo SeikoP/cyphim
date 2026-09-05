@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MovieDetailPage } from "./MovieDetailPage";
-import { getMovieDetail } from "../services/api";
+import { getMovieDetail } from "../services/phimapi/detail";
 
 const runtimeConfig = vi.hoisted(() => ({
   uiProfile: "android-compact",
@@ -150,6 +150,26 @@ vi.mock("../services/api", () => ({
   searchMovies: vi.fn().mockResolvedValue([
     { slug: "related-1", _id: "r1", name: "Related One", poster_url: "related.jpg" },
   ]),
+}));
+
+vi.mock("../services/phimapi/catalog", () => ({
+  getCategoryMovies: vi.fn().mockResolvedValue([]),
+  getNewMovies: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("../services/phimapi/detail", () => ({
+  getMovieDetail: vi.fn().mockResolvedValue({
+    movie: { slug: "movie-1", name: "Movie One", origin_name: "Movie One", poster_url: "poster.jpg", thumb_url: "thumb.jpg", content: "Noi dung phim", year: 2024, quality: "FHD", current_episode: "Tập 3", total_episodes: 12, category: [], country: [], actor: ["Nguyễn Văn A"], casts: ["Nguyễn Văn An"] },
+    episodes: [
+      { server_name: "Tự động · Ưu tiên nguồn tốt nhất", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" }, { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" }] },
+      { server_name: "PhimAPI · Vietsub", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1b", link_m3u8: "https://stream.example/1b.m3u8" }] },
+      { server_name: "PhimAPI · Thuyết Minh", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1c", link_m3u8: "https://stream.example/1c.m3u8" }] },
+    ],
+  }),
+}));
+
+vi.mock("../services/phimapi/search", () => ({
+  searchMovies: vi.fn().mockResolvedValue([{ slug: "related-1", _id: "r1", name: "Related One", poster_url: "related.jpg" }]),
 }));
 
 describe("MovieDetailPage android compact", () => {

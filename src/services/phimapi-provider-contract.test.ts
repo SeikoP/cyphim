@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  getCatalogMovies,
-  getCategoryMovies,
-  getMovieDetail,
-  getTaxonomyOptions,
-  searchMovies,
-} from "./api";
+import { getCatalogMovies, getCategoryMovies, getTaxonomyOptions } from "./phimapi/catalog";
+import { getMovieDetail } from "./phimapi/detail";
+import { searchMovies } from "./phimapi/search";
 
 function jsonResponse(payload: unknown): Response {
   return {

@@ -4,7 +4,7 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { searchMovies } from "../services/api";
+import { searchMovies } from "../services/phimapi/search";
 import type { Movie } from "../types/movie";
 import { SearchPage } from "./SearchPage";
 

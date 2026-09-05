@@ -3,7 +3,7 @@ import { registerOperationFailure, registerOperationRecovery } from "../runtime/
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
 import { getRuntimeStatus } from "../runtime/status/runtime-status";
 import type { Movie } from "../types/movie";
-import { getMovieDetail } from "./api";
+import { getMovieDetail } from "./phimapi/detail";
 import { getCachedCloudUserId, resolveCloudUserId } from "./cloud-session";
 import {
   CONTINUE_STORAGE_KEY,

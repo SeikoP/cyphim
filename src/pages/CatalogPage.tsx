@@ -11,20 +11,14 @@ import { useSettings } from "../contexts/SettingsContext";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
   decodeUnicode,
-  getCatalogMovies,
-  getCategoryMovies,
   getPosterUrl,
-  searchMovies,
-  getTaxonomyOptions,
-  type CatalogBrowseFilters,
-  type CatalogListType,
-  type CatalogSortField,
-  type CatalogSortType,
-  type TaxonomyOption,
 } from "../services/api";
+import { getCatalogMovies, getCategoryMovies, getTaxonomyOptions } from "../services/phimapi/catalog";
+import { searchMovies } from "../services/phimapi/search";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
+import type { CatalogBrowseFilters, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
