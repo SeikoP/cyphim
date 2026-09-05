@@ -1,6 +1,7 @@
 import type { MovieDetail } from "../../types/movie";
 import { requestPhimApi } from "./http";
-import { parsePhimApiDetail } from "./parsers";
+import { parsePhimApiDetail, parsePhimApiImages, parsePhimApiKeywords, parsePhimApiPeople } from "./parsers";
+import type { MovieKeyword, MoviePerson, PhimApiMovieImage } from "../../types/phimapi";
 
 async function getDetail(path: string): Promise<MovieDetail | null> {
   try {
@@ -28,4 +29,19 @@ export function getMovieDetailByTmdb(type: "movie" | "tv", id: string | number):
 
 export function getMovieDetailByImdb(id: string): Promise<MovieDetail | null> {
   return getDetail(`/imdb/title/${encodeURIComponent(id)}`);
+}
+
+export async function getMoviePeople(slug: string): Promise<MoviePerson[]> {
+  const payload = await requestPhimApi<Record<string, unknown>>(`/v1/api/phim/${encodeURIComponent(slug)}/peoples`);
+  return parsePhimApiPeople(payload);
+}
+
+export async function getMovieKeywords(slug: string): Promise<MovieKeyword[]> {
+  const payload = await requestPhimApi<Record<string, unknown>>(`/v1/api/phim/${encodeURIComponent(slug)}/keywords`);
+  return parsePhimApiKeywords(payload);
+}
+
+export async function getMovieImages(slug: string): Promise<PhimApiMovieImage[]> {
+  const payload = await requestPhimApi<Record<string, unknown>>(`/v1/api/phim/${encodeURIComponent(slug)}/images`);
+  return parsePhimApiImages(payload);
 }

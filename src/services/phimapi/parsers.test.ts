@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePhimApiDetail, parsePhimApiList } from "./parsers";
+import { parsePhimApiDetail, parsePhimApiImages, parsePhimApiKeywords, parsePhimApiList, parsePhimApiPeople } from "./parsers";
 
 const expectedMovie = {
   _id: "movie-id",
@@ -56,5 +56,20 @@ describe("PhimAPI payload parsers", () => {
 
     expect(detail.movie).toMatchObject(expectedMovie);
     expect(detail.episodes[0].items?.[0].filename).toBe("Episode filename");
+  });
+
+  it("normalizes people, keywords, and images using response-provided size bases", () => {
+    expect(parsePhimApiPeople({ data: {
+      profile_sizes: { w185: "https://image.tmdb.org/t/p/w185" },
+      peoples: [{ name: "Dave Filoni", known_for_department: "Writing", profile_path: "/profile.jpg" }],
+    } })[0]).toMatchObject({
+      name: "Dave Filoni", department: "Writing", profileUrl: "https://image.tmdb.org/t/p/w185/profile.jpg",
+    });
+    expect(parsePhimApiKeywords({ data: { keywords: [{ name: "crime boss", name_vn: "crime boss" }] } })[0])
+      .toEqual({ name: "crime boss", nameVn: "crime boss" });
+    expect(parsePhimApiImages({ data: {
+      image_sizes: { backdrop: { w1280: "https://image.tmdb.org/t/p/w1280" } },
+      images: [{ type: "backdrop", file_path: "/backdrop.jpg" }],
+    } })[0]).toMatchObject({ type: "backdrop", url: "https://image.tmdb.org/t/p/w1280/backdrop.jpg" });
   });
 });
