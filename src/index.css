@@ -6564,6 +6564,68 @@ select optgroup {
     gap: 0.48rem;
   }
 
+  @media (orientation: landscape) and (min-width: 640px) {
+    .cp-mobile-player-sheet {
+      width: 70%;
+      max-height: min(72dvh, 35rem);
+      margin-inline: auto;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 0.92rem;
+    }
+
+    .cp-mobile-player-sheet-fullscreen {
+      max-height: min(75dvh, 35rem);
+      border-radius: 0.82rem;
+    }
+
+    .cp-mobile-player-sheet .cp-soft-list--player-sheet.cp-player-options-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+      align-items: start;
+    }
+
+    .cp-mobile-player-sheet .cp-soft-list--player-sheet.cp-player-options-layout > .cp-player-options-now {
+      grid-column: 1;
+      min-width: 0;
+    }
+
+    .cp-mobile-player-sheet .cp-soft-list--player-sheet.cp-player-options-layout > .cp-player-options-panel {
+      grid-column: 2;
+      min-width: 0;
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-download-card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-download-card__button {
+      width: 100%;
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-now__title {
+      display: -webkit-box;
+      overflow: hidden;
+      font-size: 0.7rem;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-download-card__copy {
+      align-items: flex-start;
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-download-card__copy > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .cp-mobile-player-sheet .cp-player-options-download-card__copy p {
+      font-size: 0.68rem;
+      line-height: 1.2;
+    }
+  }
+
   .cp-mobile-player-sheet .cp-soft-list--player-sheet .cp-control-slab {
     border-radius: 0.9rem;
     padding: 0.68rem 0.72rem;

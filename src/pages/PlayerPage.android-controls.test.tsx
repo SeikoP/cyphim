@@ -357,6 +357,7 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+    expect(document.querySelector(".cp-player-options-layout")).toBeTruthy();
     expect(document.querySelector(".cp-player-options-panel .cp-android-episode-jump-card--compact")).toBeTruthy();
     expect(screen.queryByLabelText("Nhảy tới tập")).toBeNull();
     expect(screen.queryByRole("button", { name: "Đi tới" })).toBeNull();

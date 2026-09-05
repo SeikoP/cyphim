@@ -187,7 +187,7 @@ export function PlayerOptionsPanel({
   };
 
   return (
-    <div className={`cp-soft-list cp-player-options-stack ${compact ? "cp-soft-list--player-sheet" : ""}`}>
+    <div className={`cp-soft-list cp-player-options-stack cp-player-options-layout ${compact ? "cp-soft-list--player-sheet" : ""}`}>
       {isAndroidCompact && (
         <div className="cp-control-slab cp-player-options-now cp-player-options-now--compact">
           <div className="cp-player-options-now__main">
