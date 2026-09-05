@@ -9,6 +9,7 @@ const navigateSpy = vi.hoisted(() => vi.fn());
 const apiMock = vi.hoisted(() => ({
   getCatalogMovies: vi.fn(),
   searchMovies: vi.fn(),
+  searchMoviePage: vi.fn(),
 }));
 const cacheMock = vi.hoisted(() => ({
   values: new Map<string, unknown>(),
@@ -74,6 +75,7 @@ vi.mock("../services/api", () => ({
 }));
 
 vi.mock("../services/phimapi/catalog", () => ({
+  searchMoviePage: apiMock.searchMoviePage,
   getCatalogMovies: (...args: unknown[]) => apiMock.getCatalogMovies(...args),
   getCategoryMovies: vi.fn(),
   getTaxonomyOptions: vi.fn().mockResolvedValue({
@@ -114,6 +116,7 @@ describe("CatalogPage android flow", () => {
       pagination: { totalPages: 3 },
     });
     apiMock.searchMovies.mockReset();
+    apiMock.searchMoviePage.mockReset();
   });
 
   it("ignores stale cached movie data and always refreshes discovery from the API", async () => {
@@ -141,9 +144,9 @@ describe("CatalogPage android flow", () => {
   });
 
   it("refreshes an Android keyword search after remounting discovery", async () => {
-    apiMock.searchMovies.mockResolvedValue([
+    apiMock.searchMoviePage.mockResolvedValue({ items: [
       { slug: "cached-hero", _id: "hero", name: "Cached Hero", poster_url: "hero.jpg" },
-    ]);
+    ], pagination: { currentPage: 1, totalPages: 3 } });
 
     const renderCatalog = () => render(
       <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat?keyword=Hero"]}>
@@ -155,13 +158,13 @@ describe("CatalogPage android flow", () => {
 
     const firstRender = renderCatalog();
     expect(await screen.findByText("Cached Hero")).toBeTruthy();
-    expect(apiMock.searchMovies).toHaveBeenCalledTimes(1);
+    expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(1);
 
     firstRender.unmount();
     renderCatalog();
 
     expect(await screen.findByAltText("Cached Hero")).toBeTruthy();
-    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2));
     expect(cacheMock.writeRuntimeCache).not.toHaveBeenCalled();
   });
 
@@ -210,7 +213,7 @@ describe("CatalogPage android flow", () => {
   });
 
   it("searches within Android discovery without navigating to SearchPage", async () => {
-    apiMock.searchMovies.mockResolvedValue([
+    apiMock.searchMoviePage.mockResolvedValue({ items: [
       {
         slug: "hero-match",
         _id: "2",
@@ -223,18 +226,7 @@ describe("CatalogPage android flow", () => {
         category: [{ slug: "hanh-dong", name: "Hành động" }],
         country: [{ slug: "han-quoc", name: "Hàn Quốc" }],
       },
-      {
-        slug: "hero-wrong-country",
-        _id: "3",
-        name: "Hero Wrong Country",
-        origin_name: "Hero Wrong Country",
-        poster_url: "poster.jpg",
-        year: 2024,
-        total_episodes: 16,
-        category: [{ slug: "hanh-dong", name: "Hành động" }],
-        country: [{ slug: "nhat-ban", name: "Nhật Bản" }],
-      },
-    ]);
+    ], pagination: { currentPage: 1, totalPages: 3 } });
 
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc"]}>
@@ -257,20 +249,19 @@ describe("CatalogPage android flow", () => {
     await waitFor(() => {
       expect(screen.getByText("Hero Match")).toBeTruthy();
     });
-    expect(screen.getByText("Hero Wrong Country")).toBeTruthy();
-    expect(apiMock.searchMovies).toHaveBeenCalledWith("Hero");
+    expect(apiMock.searchMoviePage).toHaveBeenCalledWith("Hero", 1, expect.objectContaining({
+      year: "2024", category: "hanh-dong", country: "han-quoc", sortField: "modified.time", sortType: "desc",
+    }));
     expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
     expect(window.location.pathname).not.toBe("/tim-kiem");
   });
 
-  it("refreshes the complete Android search result when moving to the next page", async () => {
-    apiMock.searchMovies.mockResolvedValue(Array.from({ length: 30 }, (_, index) => ({
-      slug: `stephen-chow-${index + 1}`,
-      _id: String(index + 1),
-      name: `Stephen Chow ${index + 1}`,
-      poster_url: "poster.jpg",
-      year: 2024 - index,
-    })));
+  it("requests the next server page instead of slicing a merged Android search result", async () => {
+    apiMock.searchMoviePage
+      .mockResolvedValueOnce({ items: [{ slug: "stephen-1", name: "Stephen Chow 1", poster_url: "poster.jpg" }],
+        pagination: { currentPage: 1, totalPages: 3 } })
+      .mockResolvedValueOnce({ items: [{ slug: "stephen-25", name: "Stephen Chow 25", poster_url: "poster.jpg" }],
+        pagination: { currentPage: 2, totalPages: 3 } });
 
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
@@ -283,20 +274,36 @@ describe("CatalogPage android flow", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
       target: { value: "Stephen Chow" },
     });
-    expect(apiMock.searchMovies).not.toHaveBeenCalled();
+    expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 
     expect(await screen.findByText("Stephen Chow 1")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
 
     expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
-    expect(apiMock.searchMovies).toHaveBeenCalledTimes(2);
+    expect(apiMock.searchMoviePage).toHaveBeenLastCalledWith("Stephen Chow", 2, expect.anything());
+    expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Trang 2/3");
+  });
+
+  it("retains exact actor enrichment for explicit actor links", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      { slug: "actor-match", name: "Actor Match", actor: ["Tony Leung"], poster_url: "actor.jpg" },
+      { slug: "actor-other", name: "Actor Other", actor: ["Someone Else"], poster_url: "other.jpg" },
+    ]);
+    render(<MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat?keyword=Tony+Leung&actor=Tony+Leung"]}>
+      <Routes><Route path="/danh-sach/:slug" element={<CatalogPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByText("Actor Match")).toBeTruthy();
+    expect(screen.queryByText("Actor Other")).toBeNull();
+    expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung");
+    expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
   });
 
   it("clears Android search and unlocked URL filters permanently", async () => {
-    apiMock.searchMovies.mockResolvedValue([
+    apiMock.searchMoviePage.mockResolvedValue({ items: [
       { slug: "hero", _id: "hero", name: "Hero", poster_url: "poster.jpg" },
-    ]);
+    ], pagination: { currentPage: 1, totalPages: 1 } });
 
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc&page=2"]}>

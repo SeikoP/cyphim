@@ -3,6 +3,7 @@ import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAM
 import { decodeUnicode } from "../text";
 import { requestTmdb as tmdbRequest } from "../tmdb-client";
 import { getMovieDetail } from "./detail";
+import { searchMoviePage } from "./catalog";
 import { requestPhimApi } from "./http";
 import { parsePhimApiList } from "./parsers";
 
@@ -69,18 +70,8 @@ async function searchPhimApiByVariants(keyword: string, variants: string[]): Pro
   for (const variant of variants) {
     if (!variant || variant.length < 2) continue;
 
-    const encoded = encodeURIComponent(variant);
-    const variantResults: Movie[] = [];
-
     try {
-      const [pageOne, pageTwo] = await Promise.allSettled([
-        requestPhimApi<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=1`),
-        requestPhimApi<Record<string, unknown>>(`/v1/api/tim-kiem?keyword=${encoded}&page=2`),
-      ]);
-
-      const itemsOne = pageOne.status === "fulfilled" ? parsePhimApiList(pageOne.value, 1).items ?? [] : [];
-      const itemsTwo = pageTwo.status === "fulfilled" ? parsePhimApiList(pageTwo.value, 2).items ?? [] : [];
-      variantResults.push(...itemsOne, ...itemsTwo);
+      const variantResults = (await searchMoviePage(variant, 1, { limit: 64 })).items ?? [];
 
       for (const movie of variantResults) {
         if (movie?.slug && !seen.has(movie.slug)) {

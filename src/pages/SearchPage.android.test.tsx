@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SearchPage } from "./SearchPage";
 
 const navigateSpy = vi.fn();
+const runtimeState = vi.hoisted(() => ({ uiProfile: "android-compact" }));
+const searchMoviePageMock = vi.hoisted(() => vi.fn());
 
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
@@ -30,7 +32,7 @@ vi.mock("../contexts/SettingsContext", () => ({
 vi.mock("../runtime/status/runtime-status", () => ({
   useRuntimeStatus: () => ({
     config: {
-      uiProfile: "android-compact",
+      uiProfile: runtimeState.uiProfile,
       device: "android",
     },
   }),
@@ -63,6 +65,7 @@ vi.mock("../services/api", () => ({
 }));
 
 vi.mock("../services/phimapi/catalog", () => ({
+  searchMoviePage: searchMoviePageMock,
   getTaxonomyOptions: vi.fn().mockResolvedValue({
     categories: [{ slug: "hanh-dong", name: "Hành động" }],
     countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
@@ -108,5 +111,28 @@ describe("SearchPage android flow", () => {
       "/danh-sach/phim-moi-cap-nhat?keyword=Nguy%E1%BB%85n+V%C4%83n+A&actor=Nguy%E1%BB%85n+V%C4%83n+A",
       { replace: true }
     ));
+  });
+
+  it("uses URL filters and server pagination for desktop search", async () => {
+    runtimeState.uiProfile = "default";
+    searchMoviePageMock.mockResolvedValue({
+      items: [{ slug: "ma", name: "Ma", year: 2024 }], pagination: { currentPage: 2, totalPages: 3 },
+    });
+    try {
+      render(<MemoryRouter initialEntries={["/tim-kiem?keyword=ma&page=2&category=kinh-di&country=han-quoc&year=2014%2C2024&sort_field=year&sort_type=asc&sort_lang=vietsub"]}>
+        <SearchPage />
+      </MemoryRouter>);
+      expect(await screen.findByText("Ma")).toBeTruthy();
+      expect(searchMoviePageMock).toHaveBeenCalledWith("ma", 2, expect.objectContaining({
+        category: "kinh-di", country: "han-quoc", year: "2014,2024",
+        sortField: "year", sortType: "asc", language: "vietsub",
+      }));
+      expect(screen.getByLabelText("Phân trang tìm kiếm").textContent).toContain("Trang 2/3");
+      fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+      await waitFor(() => expect(searchMoviePageMock).toHaveBeenLastCalledWith("ma", 3, expect.anything()));
+      expect((screen.getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      runtimeState.uiProfile = "android-compact";
+    }
   });
 });
