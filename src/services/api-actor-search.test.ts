@@ -109,4 +109,32 @@ describe("actor filmography search", () => {
     expect(results.filter((movie) => String(movie.tmdb?.id) === "40346")).toHaveLength(1);
     expect(maxCreditRequests).toBeLessThanOrEqual(8);
   });
+
+  it("resolves a TMDB credit by identifier before title search", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    let creditTitleSearches = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({ results: [{ id: 42, name: "Exact Person", popularity: 10, known_for_department: "Acting" }] });
+      }
+      if (url.pathname === "/3/person/42") return jsonResponse({ also_known_as: [] });
+      if (url.pathname === "/3/person/42/combined_credits") {
+        return jsonResponse({ cast: [{ id: 40346, title: "Exact Credit", media_type: "movie", release_date: "2024-01-01" }] });
+      }
+      if (url.pathname === "/tmdb/movie/40346") {
+        return jsonResponse({ movie: { slug: "exact-credit", name: "Exact Credit", tmdb: { id: 40346, type: "movie" } }, episodes: [] });
+      }
+      if (url.pathname === "/v1/api/tim-kiem") {
+        if (url.searchParams.get("keyword") === "Exact Credit") creditTitleSearches += 1;
+        return jsonResponse(searchPayload([]));
+      }
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("Exact Person");
+
+    expect(results.map((movie) => movie.slug)).toContain("exact-credit");
+    expect(creditTitleSearches).toBe(0);
+  });
 });
