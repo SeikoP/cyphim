@@ -2,7 +2,7 @@ import type { Movie } from "../../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "../fuzzySearch";
 import { decodeUnicode } from "../text";
 import { requestTmdb as tmdbRequest } from "../tmdb-client";
-import { getMovieDetail } from "./detail";
+import { getMovieDetail, getMovieDetailByTmdb } from "./detail";
 import { searchMoviePage } from "./catalog";
 import { requestPhimApi } from "./http";
 import { parsePhimApiList } from "./parsers";
@@ -49,6 +49,7 @@ interface PersonCreditTitleRef {
   alternateTitle?: string;
   year?: number;
   tmdbId?: number;
+  tmdbType?: "movie" | "tv";
 }
 
 export async function searchMovies(keyword: string): Promise<Movie[]> {
@@ -154,7 +155,7 @@ function pickPersonCreditTitleRefs(input: {
     const key = credit.id ? `${credit.media_type ?? "title"}-${credit.id}` : `${normalizeText(title)}-${year ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    refs.push({ title, alternateTitle, year, tmdbId: credit.id });
+    refs.push({ title, alternateTitle, year, tmdbId: credit.id, tmdbType: credit.media_type });
   }
   return refs;
 }
@@ -193,6 +194,10 @@ function isMovieCreditMatch(movie: Movie, credit: PersonCreditTitleRef): boolean
 }
 
 async function searchMovieCredit(credit: PersonCreditTitleRef): Promise<Movie[]> {
+  if (credit.tmdbId && credit.tmdbType) {
+    const exact = await getMovieDetailByTmdb(credit.tmdbType, credit.tmdbId);
+    if (exact?.movie) return [exact.movie];
+  }
   const titles = [credit.title, credit.alternateTitle].filter((title): title is string => Boolean(title));
   for (const title of titles) {
     const path = `/v1/api/tim-kiem?keyword=${encodeURIComponent(title)}&page=1`;
