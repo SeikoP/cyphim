@@ -34,12 +34,28 @@ function appendBrowseFilters(params: URLSearchParams, filters?: CatalogBrowseFil
   if (filters.category) {
     params.set("category", filters.category);
   }
+  if (filters.language) {
+    params.set("sort_lang", filters.language);
+  }
 
   return params;
 }
 
 export async function getNewMovies(page: number): Promise<PaginatedResponse<Movie>> {
   const payload = await requestPhimApi<Record<string, unknown>>(`/danh-sach/phim-moi-cap-nhat?page=${page}`);
+  return parsePhimApiList(payload, page);
+}
+
+export async function searchMoviePage(
+  keyword: string,
+  page: number,
+  filters?: CatalogBrowseFilters & { limit?: number }
+): Promise<PaginatedResponse<Movie>> {
+  const requestedLimit = filters?.limit ?? 24;
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(64, Math.trunc(requestedLimit))) : 24;
+  const params = appendBrowseFilters(new URLSearchParams({ keyword: keyword.trim(), page: String(page) }), filters);
+  params.set("limit", String(limit));
+  const payload = await requestPhimApi<Record<string, unknown>>(`/v1/api/tim-kiem?${params.toString()}`);
   return parsePhimApiList(payload, page);
 }
 

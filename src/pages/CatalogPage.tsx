@@ -5,7 +5,6 @@ import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
-import { filterAndroidDiscoverySearchResults } from "../lib/android-discovery-search";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -13,13 +12,13 @@ import {
   decodeUnicode,
   getPosterUrl,
 } from "../services/api";
-import { getCatalogMovies, getCategoryMovies, getTaxonomyOptions } from "../services/phimapi/catalog";
-import { searchMovies } from "../services/phimapi/search";
+import { getTaxonomyOptions } from "../services/phimapi/catalog";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
-import type { CatalogBrowseFilters, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
+import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
+import { useCatalogMovies } from "./catalog/useCatalogMovies";
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -132,7 +131,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [error, setError] = useState("");
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
@@ -164,7 +162,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const year = isAndroidCompact ? session.year : (forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "");
   const category = isAndroidCompact ? session.category : (forcedFilters?.category || searchParams.get("category") || "");
   const country = isAndroidCompact ? session.country : (forcedFilters?.country || searchParams.get("country") || "");
-  const searchKeyword = isAndroidCompact ? session.keyword : "";
+  const searchKeyword = isAndroidCompact ? session.keyword : urlKeyword;
+  const language = forcedFilters?.language || (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined;
   const [searchInput, setSearchInput] = useState(searchKeyword);
 
   useEffect(() => {
@@ -178,36 +177,19 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       year,
       category,
       country,
+      language,
     }),
-    [category, country, sortField, sortType, year]
+    [category, country, language, sortField, sortType, year]
   );
   const browseSourceKey = isAndroidCompact && androidDiscoveryPreset?.sourceKind === "category" && forcedCategory
     ? `category:${forcedCategory}`
     : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
       ? `country:${forcedCountry}`
       : "catalog";
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [totalPages, setTotalPages] = useState(1);
-  const loadBrowseMovies = useCallback(() => {
-    if (browseSourceKey.startsWith("category:")) {
-      return getCategoryMovies("the-loai", forcedCategory, page, {
-        sortField,
-        sortType,
-        year,
-        country,
-      });
-    }
-    if (browseSourceKey.startsWith("country:")) {
-      return getCategoryMovies("quoc-gia", forcedCountry, page, {
-        sortField,
-        sortType,
-        year,
-        category,
-      });
-    }
-    return getCatalogMovies(listType, page, appliedFilters);
-  }, [appliedFilters, browseSourceKey, category, country, forcedCategory, forcedCountry, listType, page, sortField, sortType, year]);
+  // TODO: extract the remaining browse controls from this oversized page.
+  const { movies, loading, error, totalPages } = useCatalogMovies({
+    keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -231,58 +213,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadCatalog() {
-      setError("");
-
-      try {
-        setLoading(true);
-        const trimmedKeyword = isAndroidCompact ? searchKeyword.trim() : "";
-        if (trimmedKeyword) {
-          const results = await searchMovies(trimmedKeyword);
-          if (cancelled) return;
-          const filtered = filterAndroidDiscoverySearchResults(results, {
-            listType,
-            sortField,
-            sortType,
-            year,
-            category,
-            country,
-            page,
-            actor,
-            ignoreBrowseFilters: true,
-          });
-          setMovies(filtered.items);
-          setTotalPages(filtered.totalPages);
-          return;
-        }
-
-        const payload = await loadBrowseMovies();
-        if (cancelled) return;
-        const items = payload.items ?? [];
-        const resolvedTotalPages = payload.pagination?.totalPages ?? page;
-        setMovies(items);
-        setTotalPages(resolvedTotalPages);
-      } catch (err) {
-        if (!cancelled) {
-          setMovies([]);
-          setError(err instanceof Error ? err.message : "Không thể tải danh sách phim.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadCatalog();
-    return () => {
-      cancelled = true;
-    };
-  }, [actor, category, country, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
