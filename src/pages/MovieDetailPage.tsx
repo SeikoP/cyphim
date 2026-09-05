@@ -30,8 +30,10 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { MovieMetadataSections } from "./movie-detail/MovieMetadataSections";
 import { SourceServerSelector } from "./movie-detail/SourceServerSelector";
 import { choosePreferredSourceServerName } from "./movie-detail/source-server-groups";
+import { useMovieMetadata } from "./movie-detail/useMovieMetadata";
 
 const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
@@ -154,6 +156,7 @@ export function MovieDetailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const movieMetadata = useMovieMetadata(slug);
   const [detail, setDetail] = useState<MovieDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -790,19 +793,14 @@ export function MovieDetailPage() {
         </div>
 
         <div className="cp-detail-section p-4">
-          <p className="font-semibold text-white">Diễn viên</p>
-          <div className="mt-2 flex flex-wrap gap-2 text-sm text-slate-300">
-            {actorList.length === 0 && <span>Đang cập nhật</span>}
-            {actorList.map((actor) => (
-              <Link
-                key={actor}
-                to={getActorSearchHref(actor)}
-                className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
-              >
-                {actor}
-              </Link>
-            ))}
-          </div>
+          <MovieMetadataSections
+            people={movieMetadata.people}
+            keywords={movieMetadata.keywords}
+            actorFallback={actorList}
+            keywordFallback={relatedKeywords}
+            trailerUrl={movie.trailer_url}
+            actorHref={getActorSearchHref}
+          />
         </div>
 
         <AndroidEpisodeSelector
@@ -1031,29 +1029,14 @@ export function MovieDetailPage() {
             </div>
 
             {!isAndroidCompact && (
-            <div className="space-y-4">
-              <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-4">
-                <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Diễn viên nổi bật</p>
-                <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-                  {actorList.length === 0 && <span className="text-sm text-slate-400">Đang cập nhật</span>}
-                  {actorList.slice(0, 8).map((actor) => (
-                    <Link
-                      key={actor}
-                      to={`/dien-vien/${encodeURIComponent(actor)}`}
-                      className="cp-cast-avatar-item"
-                    >
-                      <span className="cp-cast-avatar" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M20 21a8 8 0 0 0-16 0" />
-                          <circle cx="12" cy="8" r="4" />
-                        </svg>
-                      </span>
-                      <span className="cp-cast-avatar-name">{actor}</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
+              <MovieMetadataSections
+                people={movieMetadata.people}
+                keywords={movieMetadata.keywords}
+                actorFallback={actorList}
+                keywordFallback={relatedKeywords}
+                trailerUrl={movie.trailer_url}
+                actorHref={getActorSearchHref}
+              />
             )}
           </div>
         </div>
@@ -1061,23 +1044,6 @@ export function MovieDetailPage() {
       </div>
 
       <div id="danh-sach-tap" className="cp-detail-section p-4 sm:p-6">
-        {relatedKeywords.length > 0 && (
-          <div className="mb-5">
-            <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
-            <div className="flex flex-wrap gap-2">
-              {relatedKeywords.map((keyword) => (
-                <Link
-                  key={keyword}
-                  to={`/tu-khoa/${encodeURIComponent(keyword)}`}
-                  className="cp-chip transition hover:border-cinema-accent/60 hover:text-white"
-                >
-                  {keyword}
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-
         <h2 className="mb-1 text-lg font-semibold text-white">Danh sách tập</h2>
         <p className="mb-3 text-xs text-slate-400">Tổng số tập khả dụng: {totalPlayableEpisodes}</p>
 

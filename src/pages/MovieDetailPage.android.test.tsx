@@ -166,6 +166,8 @@ vi.mock("../services/phimapi/detail", () => ({
       { server_name: "PhimAPI · Thuyết Minh", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1c", link_m3u8: "https://stream.example/1c.m3u8" }] },
     ],
   }),
+  getMoviePeople: vi.fn().mockResolvedValue([]),
+  getMovieKeywords: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../services/phimapi/search", () => ({
