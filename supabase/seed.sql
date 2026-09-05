@@ -1,0 +1,1 @@
+-- Preview branches do not require seed data yet.
