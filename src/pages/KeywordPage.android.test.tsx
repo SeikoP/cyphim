@@ -40,7 +40,12 @@ vi.mock("../services/api", () => ({
   searchMovies: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("../services/phimapi/search", () => ({
+  searchMovies: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   formatEpisodeLabel: (value: string) => value,
 }));
 

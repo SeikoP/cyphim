@@ -14,10 +14,14 @@ import {
   type AndroidDiscoverySourceKind,
 } from "../lib/android-discovery-session";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
+import { getTaxonomyOptions } from "../services/phimapi/catalog";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
+import type { CatalogBrowseFilters, CatalogLanguage, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
+import { useMovieSearch } from "./search/useMovieSearch";
 
 function detectMovieType(movie: Movie): "phim-le" | "phim-bo" | "hoat-hinh" {
   const cats = (movie.category || []).map((c) => c.slug);
@@ -60,12 +64,11 @@ function getMovieDisplayYear(movie: Movie): string {
 }
 
 export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get("page") || "1"));
   const keyword = androidDiscoveryPreset?.keyword ?? (params.get("keyword") || "");
   const actor = params.get("actor") || "";
   const [inputKeyword, setInputKeyword] = useState(keyword);
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [desktopActiveType, setDesktopActiveType] = useState<FilterType>("tat-ca");
@@ -108,38 +111,23 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
 
   const activeType = isAndroidCompact ? "tat-ca" : desktopActiveType;
   const sortBy = isAndroidCompact ? "lien-quan" : desktopSortBy;
-  const yearFilter = "";
-  const categoryFilter = "";
-  const countryFilter = "";
+  const filters = useMemo<CatalogBrowseFilters>(() => ({
+    year: params.get("year") || "", category: params.get("category") || "", country: params.get("country") || "",
+    sortField: sortBy === "moi-nhat" ? "year" : (params.get("sort_field") as CatalogSortField | null) || undefined,
+    sortType: sortBy === "moi-nhat" ? "desc" : (params.get("sort_type") as CatalogSortType | null) || undefined,
+    language: (params.get("sort_lang") as CatalogLanguage | null) || undefined,
+  }), [params, sortBy]);
+  // TODO: extract the remaining result presentation from this oversized page.
+  const { movies, loading, error, totalPages } = useMovieSearch(keyword, page, filters, !isAndroidCompact, actor);
+  const changePage = (nextPage: number) => {
+    const next = new URLSearchParams(params);
+    next.set("page", String(nextPage));
+    setParams(next);
+  };
 
   useEffect(() => {
     setInputKeyword(keyword);
   }, [keyword]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      const effectiveKeyword = keyword.trim();
-      if (isAndroidCompact || !effectiveKeyword) {
-        setMovies([]);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const items = await searchMovies(effectiveKeyword);
-        if (!cancelled) setMovies(items);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAndroidCompact, keyword]);
 
   useEffect(() => {
     if (!isAndroidCompact) return;
@@ -192,24 +180,12 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     if (activeType !== "tat-ca") {
       result = result.filter((movie) => detectMovieType(movie) === activeType);
     }
-    if (yearFilter) {
-      result = result.filter((movie) => getMovieDisplayYear(movie) === yearFilter);
-    }
-    if (categoryFilter) {
-      result = result.filter((movie) => (movie.category || []).some((item) => item.slug === categoryFilter));
-    }
-    if (countryFilter) {
-      result = result.filter((movie) => (movie.country || []).some((item) => item.slug === countryFilter));
-    }
-
-    if (sortBy === "moi-nhat") {
-      result = [...result].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
-    } else if (sortBy === "ten-az") {
+    if (sortBy === "ten-az") {
       result = [...result].sort((a, b) => decodeUnicode(a.name || "").localeCompare(decodeUnicode(b.name || ""), "vi"));
     }
 
     return result;
-  }, [activeType, categoryFilter, countryFilter, movies, sortBy, yearFilter]);
+  }, [activeType, movies, sortBy]);
 
   const featuredCategories = categoryOptions.slice(0, 8);
   const featuredCountries = countryOptions
@@ -291,7 +267,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
 
             <div className="cp-search-stat-strip">
               <div>
-                <span>Tổng kết quả</span>
+                <span>Kết quả trang này</span>
                 <strong>{movies.length}</strong>
               </div>
               <div>
@@ -351,6 +327,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
       )}
 
       {loading && <LoadingSkeleton rows={5} className="mb-4" />}
+      {error && <p role="alert" className="cp-error mb-4">{error}</p>}
 
       {!loading && searchIntent && movies.length > 0 && (
         <div>
@@ -366,13 +343,13 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={sortBy}
-                  onChange={(event) => setDesktopSortBy(event.target.value as SortBy)}
+                  onChange={(event) => { setDesktopSortBy(event.target.value as SortBy); changePage(1); }}
                   className="cp-select min-w-[160px]"
                   aria-label="Sắp xếp kết quả"
                 >
                   <option value="lien-quan">Liên quan nhất</option>
                   <option value="moi-nhat">Mới nhất</option>
-                  <option value="ten-az">Tên A→Z</option>
+                  <option value="ten-az">Tên A→Z (trang này)</option>
                 </select>
                 <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost text-sm">
                   Muốn lọc sâu hơn? Sang khám phá
@@ -386,7 +363,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
           </div>
 
           {!isAndroidCompact && (
-            <div className="mb-4 mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
+            <div className="mb-4 mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Lọc loại phim trong trang này">
               {visibleTypeTabs.map((tab) => (
                 <button
                   key={tab.key}
@@ -467,7 +444,15 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
         </div>
       )}
 
-      {!loading && keyword.trim() && movies.length === 0 && (
+      {!loading && !error && searchIntent && totalPages > 1 && (
+        <nav aria-label="Phân trang tìm kiếm" className="mt-5 flex items-center justify-center gap-3">
+          <button type="button" aria-label="Trang trước" className="cp-btn cp-btn-ghost" disabled={page <= 1} onClick={() => changePage(page - 1)}>Trước</button>
+          <span>Trang {page}/{totalPages}</span>
+          <button type="button" aria-label="Trang sau" className="cp-btn cp-btn-ghost" disabled={page >= totalPages} onClick={() => changePage(page + 1)}>Sau</button>
+        </nav>
+      )}
+
+      {!loading && !error && keyword.trim() && movies.length === 0 && (
         <div className="cp-search-empty px-4 py-5 text-sm text-slate-300">
           <p className="mb-3">
             Không tìm thấy phim nào cho <span className="font-semibold text-white">"{keyword}"</span>.

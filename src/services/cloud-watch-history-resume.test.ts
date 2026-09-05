@@ -47,7 +47,7 @@ vi.mock("../runtime/recovery/operation-recovery", () => ({
   registerOperationRecovery: vi.fn(),
 }));
 
-vi.mock("./api", () => ({
+vi.mock("./phimapi/detail", () => ({
   getMovieDetail: vi.fn(),
 }));
 

@@ -1,5 +1,5 @@
 // Dịch vụ kiểm tra tập mới và gửi push notification Tauri cho phim yêu thích
-import { getMovieDetail } from "./api";
+import { getMovieDetail } from "./phimapi/detail";
 import { addAppNotification } from "./app-notifications";
 import { getFavorites } from "./library";
 import { getEpisodeTrackerEntry, syncLatestEpisode } from "../runtime/content/episode-tracker";

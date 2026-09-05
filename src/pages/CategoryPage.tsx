@@ -5,7 +5,7 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { getCategoryMovies } from "../services/api";
+import { getCategoryMovies } from "../services/phimapi/catalog";
 import type { Movie } from "../types/movie";
 
 interface CategoryPageProps {

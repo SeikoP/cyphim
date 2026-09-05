@@ -31,7 +31,7 @@ vi.mock("../runtime/status/runtime-status", () => ({
   }),
 }));
 
-vi.mock("../services/api", () => ({
+vi.mock("../services/tmdb-ranking", () => ({
   getTmdbPosterUrl: (path: string) => `https://image.tmdb.org/t/p/w300${path}`,
   getTmdbTitle: (movie: { title?: string; name?: string }) => movie.title || movie.name || "Trending",
   getTmdbRanking: (...args: unknown[]) => getTmdbRankingSpy(...args),
@@ -52,6 +52,7 @@ vi.mock("../services/translation", () => ({
 }));
 
 vi.mock("../services/text", () => ({
+  decodeUnicode: (value: string) => value,
   normalizeDescription: (value: string) => value,
 }));
 

@@ -1,5 +1,6 @@
 import { MovieCard } from "./MovieCard";
-import { decodeUnicode, getPosterUrl } from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
 import { isContinueCompleted } from "../services/continue-progress";
 import { getMovieStatusMeta } from "../services/movie-status";
 import type { ContinueWatchingItem } from "../services/library";

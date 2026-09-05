@@ -1,7 +1,9 @@
 export type MovieSourceId = "phimapi";
+export type MovieType = "single" | "series" | "hoathinh" | "tvshows";
 
 export interface Movie {
   _id?: string;
+  type?: MovieType;
   slug: string;
   canonicalMovieKey?: string;
   name: string;
@@ -16,6 +18,11 @@ export interface Movie {
   current_episode?: string;
   episode_current?: string;
   total_episodes?: number;
+  status?: string;
+  alternative_names?: string[];
+  trailer_url?: string;
+  view?: number;
+  chieurap?: boolean;
   description?: string;
   category?: Array<{ id?: string; name: string; slug: string }>;
   country?: Array<{ id?: string; name: string; slug: string }>;

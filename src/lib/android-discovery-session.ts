@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CatalogListType, CatalogSortField, CatalogSortType, TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/api";
+import type { TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/tmdb-ranking";
+import type { CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType } from "../types/phimapi";
 
 export type AndroidDiscoverySourceKind =
   | "search"
@@ -19,6 +20,7 @@ export interface AndroidDiscoverySessionState {
   year: string;
   category: string;
   country: string;
+  language?: CatalogLanguage;
   searchType: AndroidDiscoverySearchType;
   sourceKind: AndroidDiscoverySourceKind;
   lockedCategory: string;
@@ -42,6 +44,7 @@ export interface AndroidDiscoverySessionHydration {
   year?: string;
   category?: string;
   country?: string;
+  language?: CatalogLanguage;
   searchType?: AndroidDiscoverySearchType;
   lockedCategory?: string;
   lockedCountry?: string;
@@ -65,6 +68,7 @@ export const DEFAULT_ANDROID_DISCOVERY_SESSION: AndroidDiscoverySessionState = {
   year: "",
   category: "",
   country: "",
+  language: undefined,
   searchType: "tat-ca",
   sourceKind: "catalog",
   lockedCategory: "",
@@ -151,6 +155,9 @@ export function hydrateAndroidDiscoverySession(
   if (cleanHydrationValue(hydration.country) !== undefined) {
     next.country = hydration.country ?? "";
   }
+  if (hydration.language !== undefined) {
+    next.language = hydration.language;
+  }
   if (hydration.searchType) {
     next.searchType = hydration.searchType;
   }
@@ -216,6 +223,7 @@ export function clearUnlockedAndroidDiscoverySession(
     year: "",
     category: previous.lockedCategory || "",
     country: previous.lockedCountry || "",
+    language: undefined,
     searchType: "tat-ca",
     sortField: "modified.time",
     sortType: "desc",
@@ -231,6 +239,7 @@ export function resetAndroidDiscoverySession(
     lockedCountry: previous.lockedCountry,
     category: previous.lockedCategory,
     country: previous.lockedCountry,
+    language: undefined,
     sourceKind: previous.sourceKind,
     listType: previous.listType,
     rankingMediaType: previous.rankingMediaType,
@@ -251,6 +260,7 @@ export function useAndroidDiscoverySession(
   const {
     category,
     country,
+    language,
     keyword,
     listType,
     lockedCategory,
@@ -279,6 +289,7 @@ export function useAndroidDiscoverySession(
     setSession((previous) => hydrateAndroidDiscoverySession(previous, {
       category,
       country,
+      language,
       keyword,
       listType,
       lockedCategory,
@@ -300,6 +311,7 @@ export function useAndroidDiscoverySession(
   }, [
     category,
     country,
+    language,
     enabled,
     keyword,
     listType,
