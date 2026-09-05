@@ -106,6 +106,10 @@ vi.mock("../services/phimapi/detail", () => ({
   getMovieDetail: (...args: unknown[]) => apiMocks.getMovieDetail(...args),
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getHomeLatestMovies: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));

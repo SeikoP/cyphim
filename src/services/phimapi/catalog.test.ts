@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCatalogMovies, getCategoryMovies, searchMoviePage } from "./catalog";
+import { getCatalogMovies, getCategoryMovies, getHomeLatestMovies, getReleaseYears, searchMoviePage } from "./catalog";
 import { searchMovies } from "./search";
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("paginated PhimAPI search", () => {
+  it("maps release years from the provider taxonomy endpoint", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { items: [{ year: 2026 }, { year: 1911 }] } })));
+    await expect(getReleaseYears()).resolves.toEqual([2026, 1911]);
+  });
+
+  it("reads latest home movies from the home endpoint", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { items: [{ slug: "latest", name: "Latest" }] } })));
+    await expect(getHomeLatestMovies()).resolves.toEqual([expect.objectContaining({ slug: "latest", name: "Latest" })]);
+    expect(new URL(String(fetchSpy.mock.calls[0][0])).pathname).toBe("/v1/api/home");
+  });
+
   it("sends all server filters and derives three pages from 130 items at 64 per page", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       status: "success",

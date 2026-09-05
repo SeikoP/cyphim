@@ -19,6 +19,7 @@ import type { Movie } from "../types/movie";
 import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 import { useCatalogMovies } from "./catalog/useCatalogMovies";
+import { useReleaseYears } from "./catalog/useReleaseYears";
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -135,6 +136,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
+  const { years: releaseYears } = useReleaseYears();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -152,6 +154,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     year: forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "",
     category: forcedCategory || searchParams.get("category") || "",
     country: forcedCountry || searchParams.get("country") || "",
+    language: (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined,
     lockedCategory: forcedCategory,
     lockedCountry: forcedCountry,
     keyword: urlKeyword,
@@ -163,7 +166,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const category = isAndroidCompact ? session.category : (forcedFilters?.category || searchParams.get("category") || "");
   const country = isAndroidCompact ? session.country : (forcedFilters?.country || searchParams.get("country") || "");
   const searchKeyword = isAndroidCompact ? session.keyword : urlKeyword;
-  const language = forcedFilters?.language || (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined;
+  const language = isAndroidCompact ? session.language : (forcedFilters?.language || (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined);
   const [searchInput, setSearchInput] = useState(searchKeyword);
 
   useEffect(() => {
@@ -263,6 +266,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         year: patch.year !== undefined ? patch.year : year,
         category: patch.category !== undefined ? patch.category : category,
         country: patch.country !== undefined ? patch.country : country,
+        language: patch.sort_lang !== undefined ? (patch.sort_lang as CatalogLanguage || undefined) : language,
         sortField: (patch.sort_field as CatalogSortField | undefined) ?? sortField,
         sortType: (patch.sort_type as CatalogSortType | undefined) ?? sortType,
       });
@@ -319,7 +323,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     setSearchParams(next, { replace: true });
   };
 
-  const activeFilterCount = [year, category, country].filter(Boolean).length;
+  const activeFilterCount = [year, category, country, language].filter(Boolean).length;
   const spotlightMovie = movies[0] ?? null;
   const spotlightTitle = spotlightMovie ? decodeUnicode(spotlightMovie.name || spotlightMovie.origin_name || spotlightMovie.slug) : "";
   const spotlightOrigin = spotlightMovie ? decodeUnicode(spotlightMovie.origin_name || spotlightMovie.original_name || "") : "";
@@ -331,6 +335,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     year ? `Năm ${year}` : "",
     category ? `Thể loại đang lọc` : "",
     country ? `Quốc gia đang lọc` : "",
+    language ? `Ngôn ngữ: ${language}` : "",
   ].filter(Boolean) as string[];
   const currentYear = new Date().getFullYear();
   const defaultCatalogPreset = useMemo(
@@ -798,11 +803,23 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 aria-label="Lọc theo năm phát hành"
               >
                 <option value="">Tất cả năm</option>
-                {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                {releaseYears.map((yearOption) => (
                   <option key={yearOption} value={String(yearOption)}>
                     {yearOption}
                   </option>
                 ))}
+              </select>
+
+              <select
+                value={language || ""}
+                onChange={(event) => setFilterParams({ sort_lang: event.target.value })}
+                className="cp-select"
+                aria-label="Lọc theo ngôn ngữ"
+              >
+                <option value="">Mọi ngôn ngữ</option>
+                <option value="vietsub">Vietsub</option>
+                <option value="thuyet-minh">Thuyết minh</option>
+                <option value="long-tieng">Lồng tiếng</option>
               </select>
 
               <select
@@ -1126,11 +1143,26 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     aria-label="Lọc theo năm phát hành"
                   >
                     <option value="">Tất cả năm</option>
-                    {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                    {releaseYears.map((yearOption) => (
                       <option key={yearOption} value={String(yearOption)}>
                         {yearOption}
                       </option>
                     ))}
+                  </select>
+                </section>
+
+                <section className="cp-android-filter-group">
+                  <h3>Ngôn ngữ</h3>
+                  <select
+                    value={language || ""}
+                    onChange={(event) => setFilterParams({ sort_lang: event.target.value })}
+                    className="cp-select"
+                    aria-label="Lọc theo ngôn ngữ"
+                  >
+                    <option value="">Mọi ngôn ngữ</option>
+                    <option value="vietsub">Vietsub</option>
+                    <option value="thuyet-minh">Thuyết minh</option>
+                    <option value="long-tieng">Lồng tiếng</option>
                   </select>
                 </section>
 
