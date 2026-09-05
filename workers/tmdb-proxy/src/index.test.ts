@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 
-const env = { TMDB_TOKEN: "server-only-token" };
+const env = {
+  TMDB_TOKEN: "server-only-token",
+  TMDB_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+  SCHEDULE_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+};
 
 describe("TMDB proxy worker", () => {
   afterEach(() => {
@@ -37,6 +41,27 @@ describe("TMDB proxy worker", () => {
 
     expect(post.status).toBe(405);
     expect(invalidPath.status).toBe(400);
+  });
+
+  it("rejects rate-limited TMDB requests before calling upstream", async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal("fetch", upstream);
+    const limitedEnv = {
+      ...env,
+      TMDB_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: false }) },
+    };
+
+    const response = await worker.fetch(
+      new Request("https://proxy.example/3/trending/all/week", {
+        headers: { "CF-Connecting-IP": "203.0.113.10" },
+      }),
+      limitedEnv,
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(upstream).not.toHaveBeenCalled();
+    expect(limitedEnv.TMDB_RATE_LIMITER.limit).toHaveBeenCalledWith({ key: "tmdb:203.0.113.10" });
   });
 
   it("returns upcoming episodes for a bounded set of TV ids", async () => {

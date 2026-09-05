@@ -1,5 +1,11 @@
 export interface Env {
   TMDB_TOKEN: string;
+  TMDB_RATE_LIMITER?: RateLimitBinding;
+  SCHEDULE_RATE_LIMITER?: RateLimitBinding;
+}
+
+interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 const TMDB_ORIGIN = "https://api.themoviedb.org";
@@ -78,6 +84,23 @@ async function getSchedule(requestUrl: URL, env: Env): Promise<Response> {
   return withCors(Response.json({ results: results.filter(Boolean) }, { headers: scheduleCacheHeaders }));
 }
 
+async function enforceRateLimit(
+  request: Request,
+  limiter: RateLimitBinding | undefined,
+  scope: string,
+): Promise<Response | null> {
+  if (!limiter) {
+    return withCors(new Response("TMDB proxy rate limiter is not configured", { status: 503 }));
+  }
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const { success } = await limiter.limit({ key: `${scope}:${clientIp}` });
+  if (success) return null;
+  return withCors(new Response("Too Many Requests", {
+    status: 429,
+    headers: { "Retry-After": "60" },
+  }));
+}
+
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -88,16 +111,25 @@ const worker = {
     }
 
     const requestUrl = new URL(request.url);
-    if (!env.TMDB_TOKEN) {
-      return withCors(new Response("TMDB proxy is not configured", { status: 500 }));
-    }
-
     try {
-      if (requestUrl.pathname === "/schedule") {
-        return await getSchedule(requestUrl, env);
-      }
-      if (!requestUrl.pathname.startsWith("/3/")) {
+      const isSchedule = requestUrl.pathname === "/schedule";
+      const isTmdbPath = requestUrl.pathname.startsWith("/3/");
+      if (!isSchedule && !isTmdbPath) {
         return withCors(new Response("TMDB v3 path required", { status: 400 }));
+      }
+
+      const rateLimitResponse = await enforceRateLimit(
+        request,
+        isSchedule ? env.SCHEDULE_RATE_LIMITER : env.TMDB_RATE_LIMITER,
+        isSchedule ? "schedule" : "tmdb",
+      );
+      if (rateLimitResponse) return rateLimitResponse;
+      if (!env.TMDB_TOKEN) {
+        return withCors(new Response("TMDB proxy is not configured", { status: 500 }));
+      }
+
+      if (isSchedule) {
+        return await getSchedule(requestUrl, env);
       }
       const upstream = await fetch(`${TMDB_ORIGIN}${requestUrl.pathname}${requestUrl.search}`, {
         headers: {
