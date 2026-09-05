@@ -1,4 +1,4 @@
-import type { CatalogListType, CatalogSortField, CatalogSortType } from "../services/api";
+import type { CatalogListType, CatalogSortField, CatalogSortType } from "../types/phimapi";
 import type { Movie } from "../types/movie";
 
 const ANDROID_DISCOVERY_SEARCH_PAGE_SIZE = 24;

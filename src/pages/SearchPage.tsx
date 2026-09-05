@@ -14,10 +14,13 @@ import {
   type AndroidDiscoverySourceKind,
 } from "../lib/android-discovery-session";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import { decodeUnicode, getPosterUrl, getTaxonomyOptions, searchMovies, type TaxonomyOption } from "../services/api";
+import { decodeUnicode, getPosterUrl } from "../services/api";
+import { getTaxonomyOptions } from "../services/phimapi/catalog";
+import { searchMovies } from "../services/phimapi/search";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
+import type { TaxonomyOption } from "../types/phimapi";
 
 function detectMovieType(movie: Movie): "phim-le" | "phim-bo" | "hoat-hinh" {
   const cats = (movie.category || []).map((c) => c.slug);

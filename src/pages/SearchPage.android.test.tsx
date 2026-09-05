@@ -62,6 +62,19 @@ vi.mock("../services/api", () => ({
   ]),
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getTaxonomyOptions: vi.fn().mockResolvedValue({
+    categories: [{ slug: "hanh-dong", name: "Hành động" }],
+    countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
+  }),
+}));
+
+vi.mock("../services/phimapi/search", () => ({
+  searchMovies: vi.fn().mockResolvedValue([
+    { slug: "one-piece", _id: "1", name: "One Piece", origin_name: "One Piece", poster_url: "poster.jpg", current_episode: "Tập 1120", total_episodes: 1500, category: [{ slug: "phieu-luu", name: "Phiêu lưu" }], tmdb: { vote_average: 8.8 } },
+  ]),
+}));
+
 vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));

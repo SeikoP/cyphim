@@ -43,7 +43,7 @@ type MovieDetailPayload = {
   episodes: Array<{ items: Array<{ name: string }> }>;
 };
 
-vi.mock("./api", () => ({
+vi.mock("./phimapi/detail", () => ({
   getMovieDetail: getMovieDetailSpy,
 }));
 

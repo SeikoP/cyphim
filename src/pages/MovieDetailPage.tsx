@@ -14,7 +14,10 @@ import {
 } from "../lib/android-navigation";
 import { mediaRuntime } from "../runtime";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
-import { decodeUnicode, getCategoryMovies, getMovieDetail, getNewMovies, getPosterUrl, searchMovies } from "../services/api";
+import { decodeUnicode, getPosterUrl } from "../services/api";
+import { getCategoryMovies, getNewMovies } from "../services/phimapi/catalog";
+import { getMovieDetail } from "../services/phimapi/detail";
+import { searchMovies } from "../services/phimapi/search";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, onLibraryUpdated, toggleFavorite } from "../services/library";

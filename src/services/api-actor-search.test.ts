@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchMovies } from "./api";
+import { searchMovies } from "./phimapi/search";
 
 function jsonResponse(payload: unknown): Response {
   return {

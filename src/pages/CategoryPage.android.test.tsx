@@ -49,6 +49,12 @@ vi.mock("../services/api", () => ({
   getTaxonomyOptions: apiMocks.getTaxonomyOptions,
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getCatalogMovies: apiMocks.getCatalogMovies,
+  getCategoryMovies: apiMocks.getCategoryMovies,
+  getTaxonomyOptions: apiMocks.getTaxonomyOptions,
+}));
+
 vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));

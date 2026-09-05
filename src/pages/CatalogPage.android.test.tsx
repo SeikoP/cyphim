@@ -73,6 +73,19 @@ vi.mock("../services/api", () => ({
   searchMovies: apiMock.searchMovies,
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getCatalogMovies: (...args: unknown[]) => apiMock.getCatalogMovies(...args),
+  getCategoryMovies: vi.fn(),
+  getTaxonomyOptions: vi.fn().mockResolvedValue({
+    categories: [{ slug: "hanh-dong", name: "Hành động" }],
+    countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
+  }),
+}));
+
+vi.mock("../services/phimapi/search", () => ({
+  searchMovies: apiMock.searchMovies,
+}));
+
 vi.mock("../services/text", () => ({
   formatEpisodeLabel: (value: string) => value,
 }));
