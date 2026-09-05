@@ -30,10 +30,7 @@ export function CompactPlayerOptionsSheet({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="cp-mobile-player-sheet__header">
-          <div>
-            <p className="cp-mobile-player-sheet__eyebrow">Tùy chọn phát</p>
-            <h2 className="cp-mobile-player-sheet__title">{formatEpisodeLabel(episodeName)}</h2>
-          </div>
+          <h2 className="cp-mobile-player-sheet__eyebrow">Tùy chọn phát · {formatEpisodeLabel(episodeName)}</h2>
           <button type="button" onClick={onClose} className="cp-player-icon cp-player-icon--sheet-close" aria-label="Đóng tùy chọn phát">
             ×
           </button>

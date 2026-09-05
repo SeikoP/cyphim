@@ -11,8 +11,6 @@ describe("PlayerOptionsPanel", () => {
         isAndroidCompact={false}
         episodeName="Tập 1"
         episodeSlug="tap-1"
-        movieTitle="Phim A"
-        progressPercent={25}
         infoChips={[]}
         downloadMessage=""
         embedResumeMessage=""
@@ -55,7 +53,7 @@ describe("PlayerOptionsPanel", () => {
       />
     );
 
-    expect(screen.getByText("Đang phát từ PhimAPI")).toBeTruthy();
+    expect(screen.getByText("PhimAPI · Vietsub · 1 tập")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Embed" })).toBeTruthy();
   });
 });

@@ -269,7 +269,8 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
-    expect(screen.getByText("Đang phát")).toBeTruthy();
+    expect(screen.getByText("Tùy chọn phát · Tập 2")).toBeTruthy();
+    expect(screen.queryByText("Đang phát")).toBeNull();
     expect(screen.getByText("Chọn tập / Server / Chất lượng")).toBeTruthy();
     expect(screen.getByText("Tải tập hiện tại")).toBeTruthy();
     const serverSelect = screen.getByRole("combobox", { name: "Chọn server phát" }) as HTMLSelectElement;
@@ -357,6 +358,8 @@ describe("PlayerPage android inline controls", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+    expect(screen.getByText("Tùy chọn phát · Tập 55")).toBeTruthy();
+    expect(screen.queryByText("Đang phát")).toBeNull();
     expect(document.querySelector(".cp-player-options-layout")).toBeTruthy();
     expect(document.querySelector(".cp-player-options-panel .cp-android-episode-jump-card--compact")).toBeTruthy();
     expect(screen.queryByLabelText("Nhảy tới tập")).toBeNull();

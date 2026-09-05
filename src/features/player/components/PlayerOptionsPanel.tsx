@@ -26,8 +26,6 @@ interface PlayerOptionsPanelProps {
   isAndroidCompact: boolean;
   episodeName: string;
   episodeSlug: string;
-  movieTitle: string;
-  progressPercent: number;
   infoChips: string[];
   downloadMessage: string;
   embedResumeMessage: string;
@@ -58,8 +56,6 @@ export function PlayerOptionsPanel({
   isAndroidCompact,
   episodeName,
   episodeSlug,
-  movieTitle,
-  progressPercent,
   infoChips,
   downloadMessage,
   embedResumeMessage,
@@ -120,7 +116,6 @@ export function PlayerOptionsPanel({
     return options;
   }, [currentEpisode]);
   const selectedSourcePreference: PlaybackSourcePreference = playerKind === "embed" ? "embed" : "direct";
-  const currentProviderLabel = currentEpisode?.sourceLabel || currentServer?.name.split("·")[0]?.trim() || "";
   const visibleEpisodeStart = shouldUseAndroidWindowing
     ? clampEpisodeWindowStart(totalEpisodes, ANDROID_EPISODE_WINDOW_SIZE, androidEpisodeWindowStart)
     : shouldPageEpisodes
@@ -189,15 +184,7 @@ export function PlayerOptionsPanel({
   return (
     <div className={`cp-soft-list cp-player-options-stack cp-player-options-layout ${compact ? "cp-soft-list--player-sheet" : ""}`}>
       {isAndroidCompact && (
-        <div className="cp-control-slab cp-player-options-now cp-player-options-now--compact">
-          <div className="cp-player-options-now__main">
-            <div className="min-w-0">
-              <p className="cp-player-options-now__eyebrow">Đang phát</p>
-              <h3 className="cp-player-options-now__episode">{formatEpisodeLabel(episodeName)}</h3>
-              <p className="cp-player-options-now__title">{movieTitle}</p>
-            </div>
-            <span className="cp-player-options-progress">{Math.floor(progressPercent)}%</span>
-          </div>
+        <div className="cp-control-slab cp-player-options-download-panel">
           <div className="cp-player-options-download-card">
             <div className="cp-player-options-download-card__copy">
               <span className="cp-player-options-download-card__icon" aria-hidden="true">
@@ -244,7 +231,6 @@ export function PlayerOptionsPanel({
             <div className="min-w-0">
               <p className="cp-player-options-eyebrow">Chọn tập / Server / Chất lượng</p>
               {currentServer && <p className="cp-player-options-summary">{currentServer.name} · {currentServer.items.length} tập</p>}
-              {currentProviderLabel && <p className="cp-player-options-summary">Đang phát từ {currentProviderLabel}</p>}
             </div>
             <div className="cp-player-options-controls">
               <label className="cp-player-options-field">

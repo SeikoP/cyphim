@@ -477,8 +477,6 @@ export function PlayerPage() {
         isAndroidCompact={isAndroidCompact}
         episodeName={episodeName}
         episodeSlug={episodeSlug}
-        movieTitle={androidMovieTitle}
-        progressPercent={progressPercent}
         infoChips={androidInfoChips}
         downloadMessage={downloadMessage}
         embedResumeMessage={embedResumeMessage}
