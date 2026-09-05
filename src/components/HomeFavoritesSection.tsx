@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { decodeUnicode, getPosterUrl } from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 

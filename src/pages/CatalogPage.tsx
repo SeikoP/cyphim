@@ -5,27 +5,19 @@ import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
-import { filterAndroidDiscoverySearchResults } from "../lib/android-discovery-search";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import {
-  decodeUnicode,
-  getCatalogMovies,
-  getCategoryMovies,
-  getPosterUrl,
-  searchMovies,
-  getTaxonomyOptions,
-  type CatalogBrowseFilters,
-  type CatalogListType,
-  type CatalogSortField,
-  type CatalogSortType,
-  type TaxonomyOption,
-} from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
+import { getTaxonomyOptions } from "../services/phimapi/catalog";
 import { buildCatalogBrowseHref } from "../services/personalization";
 import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
+import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
+import { useCatalogMovies } from "./catalog/useCatalogMovies";
+import { useReleaseYears } from "./catalog/useReleaseYears";
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -138,11 +130,11 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [error, setError] = useState("");
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
   const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
+  const { years: releaseYears } = useReleaseYears();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
 
@@ -160,6 +152,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     year: forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "",
     category: forcedCategory || searchParams.get("category") || "",
     country: forcedCountry || searchParams.get("country") || "",
+    language: (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined,
     lockedCategory: forcedCategory,
     lockedCountry: forcedCountry,
     keyword: urlKeyword,
@@ -170,7 +163,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const year = isAndroidCompact ? session.year : (forcedFilters?.year ? String(forcedFilters.year) : searchParams.get("year") || "");
   const category = isAndroidCompact ? session.category : (forcedFilters?.category || searchParams.get("category") || "");
   const country = isAndroidCompact ? session.country : (forcedFilters?.country || searchParams.get("country") || "");
-  const searchKeyword = isAndroidCompact ? session.keyword : "";
+  const searchKeyword = isAndroidCompact ? session.keyword : urlKeyword;
+  const language = isAndroidCompact ? session.language : (forcedFilters?.language || (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined);
   const [searchInput, setSearchInput] = useState(searchKeyword);
 
   useEffect(() => {
@@ -184,36 +178,19 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       year,
       category,
       country,
+      language,
     }),
-    [category, country, sortField, sortType, year]
+    [category, country, language, sortField, sortType, year]
   );
   const browseSourceKey = isAndroidCompact && androidDiscoveryPreset?.sourceKind === "category" && forcedCategory
     ? `category:${forcedCategory}`
     : isAndroidCompact && androidDiscoveryPreset?.sourceKind === "country" && forcedCountry
       ? `country:${forcedCountry}`
       : "catalog";
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [totalPages, setTotalPages] = useState(1);
-  const loadBrowseMovies = useCallback(() => {
-    if (browseSourceKey.startsWith("category:")) {
-      return getCategoryMovies("the-loai", forcedCategory, page, {
-        sortField,
-        sortType,
-        year,
-        country,
-      });
-    }
-    if (browseSourceKey.startsWith("country:")) {
-      return getCategoryMovies("quoc-gia", forcedCountry, page, {
-        sortField,
-        sortType,
-        year,
-        category,
-      });
-    }
-    return getCatalogMovies(listType, page, appliedFilters);
-  }, [appliedFilters, browseSourceKey, category, country, forcedCategory, forcedCountry, listType, page, sortField, sortType, year]);
+  // TODO: extract the remaining browse controls from this oversized page.
+  const { movies, loading, error, totalPages } = useCatalogMovies({
+    keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -237,58 +214,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadCatalog() {
-      setError("");
-
-      try {
-        setLoading(true);
-        const trimmedKeyword = isAndroidCompact ? searchKeyword.trim() : "";
-        if (trimmedKeyword) {
-          const results = await searchMovies(trimmedKeyword);
-          if (cancelled) return;
-          const filtered = filterAndroidDiscoverySearchResults(results, {
-            listType,
-            sortField,
-            sortType,
-            year,
-            category,
-            country,
-            page,
-            actor,
-            ignoreBrowseFilters: true,
-          });
-          setMovies(filtered.items);
-          setTotalPages(filtered.totalPages);
-          return;
-        }
-
-        const payload = await loadBrowseMovies();
-        if (cancelled) return;
-        const items = payload.items ?? [];
-        const resolvedTotalPages = payload.pagination?.totalPages ?? page;
-        setMovies(items);
-        setTotalPages(resolvedTotalPages);
-      } catch (err) {
-        if (!cancelled) {
-          setMovies([]);
-          setError(err instanceof Error ? err.message : "Không thể tải danh sách phim.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadCatalog();
-    return () => {
-      cancelled = true;
-    };
-  }, [actor, category, country, isAndroidCompact, listType, loadBrowseMovies, page, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || mobileSheetState === "closed") return;
@@ -339,6 +264,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         year: patch.year !== undefined ? patch.year : year,
         category: patch.category !== undefined ? patch.category : category,
         country: patch.country !== undefined ? patch.country : country,
+        language: patch.sort_lang !== undefined ? (patch.sort_lang as CatalogLanguage || undefined) : language,
         sortField: (patch.sort_field as CatalogSortField | undefined) ?? sortField,
         sortType: (patch.sort_type as CatalogSortType | undefined) ?? sortType,
       });
@@ -395,7 +321,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     setSearchParams(next, { replace: true });
   };
 
-  const activeFilterCount = [year, category, country].filter(Boolean).length;
+  const activeFilterCount = [year, category, country, language].filter(Boolean).length;
   const spotlightMovie = movies[0] ?? null;
   const spotlightTitle = spotlightMovie ? decodeUnicode(spotlightMovie.name || spotlightMovie.origin_name || spotlightMovie.slug) : "";
   const spotlightOrigin = spotlightMovie ? decodeUnicode(spotlightMovie.origin_name || spotlightMovie.original_name || "") : "";
@@ -407,6 +333,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     year ? `Năm ${year}` : "",
     category ? `Thể loại đang lọc` : "",
     country ? `Quốc gia đang lọc` : "",
+    language ? `Ngôn ngữ: ${language}` : "",
   ].filter(Boolean) as string[];
   const currentYear = new Date().getFullYear();
   const defaultCatalogPreset = useMemo(
@@ -874,11 +801,23 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 aria-label="Lọc theo năm phát hành"
               >
                 <option value="">Tất cả năm</option>
-                {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                {releaseYears.map((yearOption) => (
                   <option key={yearOption} value={String(yearOption)}>
                     {yearOption}
                   </option>
                 ))}
+              </select>
+
+              <select
+                value={language || ""}
+                onChange={(event) => setFilterParams({ sort_lang: event.target.value })}
+                className="cp-select"
+                aria-label="Lọc theo ngôn ngữ"
+              >
+                <option value="">Mọi ngôn ngữ</option>
+                <option value="vietsub">Vietsub</option>
+                <option value="thuyet-minh">Thuyết minh</option>
+                <option value="long-tieng">Lồng tiếng</option>
               </select>
 
               <select
@@ -1202,11 +1141,26 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     aria-label="Lọc theo năm phát hành"
                   >
                     <option value="">Tất cả năm</option>
-                    {Array.from({ length: new Date().getFullYear() - 1999 }, (_, index) => new Date().getFullYear() - index).map((yearOption) => (
+                    {releaseYears.map((yearOption) => (
                       <option key={yearOption} value={String(yearOption)}>
                         {yearOption}
                       </option>
                     ))}
+                  </select>
+                </section>
+
+                <section className="cp-android-filter-group">
+                  <h3>Ngôn ngữ</h3>
+                  <select
+                    value={language || ""}
+                    onChange={(event) => setFilterParams({ sort_lang: event.target.value })}
+                    className="cp-select"
+                    aria-label="Lọc theo ngôn ngữ"
+                  >
+                    <option value="">Mọi ngôn ngữ</option>
+                    <option value="vietsub">Vietsub</option>
+                    <option value="thuyet-minh">Thuyết minh</option>
+                    <option value="long-tieng">Lồng tiếng</option>
                   </select>
                 </section>
 

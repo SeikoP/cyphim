@@ -93,6 +93,13 @@ vi.mock("../services/api", () => ({
   }),
 }));
 
+vi.mock("../services/phimapi/catalog", () => ({
+  getTaxonomyOptions: vi.fn().mockResolvedValue({
+    categories: [],
+    countries: [{ slug: "han-quoc", name: "Hàn Quốc" }],
+  }),
+}));
+
 vi.mock("../services/cache-manager", () => ({
   clearPlaybackCaches: vi.fn(),
 }));

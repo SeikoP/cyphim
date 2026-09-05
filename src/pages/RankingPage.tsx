@@ -18,8 +18,9 @@ import {
   type TmdbRatingThreshold,
   type TmdbTimeWindow,
   type TmdbVoteCountThreshold,
-} from "../services/api";
+} from "../services/tmdb-ranking";
 import { normalizeDescription } from "../services/text";
+import { resolveTmdbMovieHref } from "../services/playable-movie";
 import { translateToVietnamese } from "../services/translation";
 
 type Tab = { label: string; mediaType: TmdbMediaType };
@@ -256,7 +257,9 @@ export function RankingPage() {
   }, [genreId, rating, refreshNonce, region, sortBy, timeWindow, voteCount, year]);
 
   function handleSearch(movie: TmdbMovie) {
-    navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`);
+    resolveTmdbMovieHref(movie)
+      .then((href) => navigate(href))
+      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
   }
 
   const isLoading = loadingTypes.has(activeTab);

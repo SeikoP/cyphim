@@ -16,7 +16,8 @@ import {
   toggleMaximizeAppWindow,
   type ResizeDirection,
 } from "../runtime/window-controls";
-import { decodeUnicode, getPosterUrl } from "../services/api";
+import { decodeUnicode } from "../services/text";
+import { getPosterUrl } from "../services/poster";
 import { isCompletedEpisodeStatus } from "../services/movie-status";
 import { formatEpisodeLabel } from "../services/text";
 import { buildCatalogBrowseHref } from "../services/personalization";

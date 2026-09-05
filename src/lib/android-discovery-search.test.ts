@@ -26,4 +26,18 @@ describe("filterAndroidDiscoverySearchResults", () => {
 
     expect(result.items.map((movie) => movie.slug)).toEqual(["exact-actor", "exact-cast"]);
   });
+
+  it("uses provider movie types before legacy discovery heuristics", () => {
+    const animated = filterAndroidDiscoverySearchResults(
+      [{ slug: "animated", name: "Animated", type: "hoathinh", category: [] }],
+      { ...defaultFilters, ignoreBrowseFilters: false, listType: "hoat-hinh" }
+    );
+    const single = filterAndroidDiscoverySearchResults(
+      [{ slug: "single", name: "Single", type: "single", episode_current: "Tập 1" }],
+      { ...defaultFilters, ignoreBrowseFilters: false, listType: "phim-le" }
+    );
+
+    expect(animated.items.map((movie) => movie.slug)).toEqual(["animated"]);
+    expect(single.items.map((movie) => movie.slug)).toEqual(["single"]);
+  });
 });

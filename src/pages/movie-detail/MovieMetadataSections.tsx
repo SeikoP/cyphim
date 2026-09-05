@@ -1,0 +1,86 @@
+import { Link } from "react-router-dom";
+import type { MovieKeyword, MoviePerson } from "../../types/phimapi";
+
+interface MovieMetadataSectionsProps {
+  people: MoviePerson[];
+  keywords: MovieKeyword[];
+  actorFallback: string[];
+  keywordFallback: string[];
+  trailerUrl?: string;
+  actorHref?: (name: string) => string;
+  keywordHref?: (name: string) => string;
+}
+
+function safeHttpUrl(value?: string): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function MovieMetadataSections({
+  people,
+  keywords,
+  actorFallback,
+  keywordFallback,
+  trailerUrl,
+  actorHref = (name) => `/dien-vien/${encodeURIComponent(name)}`,
+  keywordHref = (name) => `/tu-khoa/${encodeURIComponent(name)}`,
+}: MovieMetadataSectionsProps) {
+  const trailer = safeHttpUrl(trailerUrl);
+  const visiblePeople: MoviePerson[] = people.length > 0 ? people : actorFallback.map((name) => ({ name }));
+  const visibleKeywords = (keywords.length > 0 ? keywords : keywordFallback.map((name) => ({ name, nameVn: name })))
+    .filter((keyword) => !visiblePeople.some((person) => person.name === keyword.name));
+
+  return (
+    <div className="space-y-4" data-testid="movie-metadata">
+      {(visiblePeople.length > 0 || trailer) && (
+        <div className="rounded-[1.3rem] border border-white/10 bg-white/[0.04] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[11px] uppercase tracking-[0.22em] text-slate-500">Diễn viên nổi bật</p>
+            {trailer && (
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost min-h-9 text-xs"
+                onClick={() => window.open(trailer, "_blank", "noopener,noreferrer")}
+              >
+                Xem trailer
+              </button>
+            )}
+          </div>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+            {visiblePeople.length === 0 && <span className="text-sm text-slate-400">Đang cập nhật</span>}
+            {visiblePeople.slice(0, 8).map((person) => (
+              <Link key={`${person.name}-${person.character || person.job || ""}`} to={actorHref(person.name)} className="cp-cast-avatar-item">
+                {person.profileUrl ? (
+                  <img src={person.profileUrl} alt={person.name} className="cp-cast-avatar object-cover" loading="lazy" />
+                ) : (
+                  <span className="cp-cast-avatar" aria-hidden="true">{person.name.slice(0, 1)}</span>
+                )}
+                <span className="cp-cast-avatar-name">{person.name}</span>
+                {(person.character || person.job || person.department) && (
+                  <span className="text-[10px] text-slate-500">{person.character || person.job || person.department}</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {visibleKeywords.length > 0 && (
+        <div>
+          <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
+          <div className="flex flex-wrap gap-2">
+            {visibleKeywords.slice(0, 12).map((keyword) => {
+              const label = keyword.nameVn || keyword.name;
+              return <Link key={`${keyword.name}-${keyword.nameVn}`} to={keywordHref(keyword.name)} className="cp-chip transition hover:border-cinema-accent/60 hover:text-white">{label}</Link>;
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

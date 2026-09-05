@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { decodeUnicode } from "../../services/api";
+import { decodeUnicode } from "../../services/text";
 import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted } from "../../services/continue-progress";
 import type { ContinueWatchingItem } from "../../services/library";
 import { formatEpisodeLabel } from "../../services/text";
