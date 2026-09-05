@@ -33,6 +33,10 @@ function isSingleMovie(movie: Movie): boolean {
 
 function matchesListType(movie: Movie, listType: CatalogListType): boolean {
   if (listType === "phim-moi-cap-nhat") return true;
+  if (movie.type === "hoathinh") return listType === "hoat-hinh";
+  if (movie.type === "single") return listType === "phim-le";
+  if (movie.type === "series") return listType === "phim-bo";
+  if (movie.type === "tvshows") return listType === "tv-shows";
   if (listType === "hoat-hinh") return hasTaxonomySlug(movie.category, "hoat-hinh");
   if (listType === "phim-le") return isSingleMovie(movie);
   if (listType === "phim-bo") return !isSingleMovie(movie) && !hasTaxonomySlug(movie.category, "hoat-hinh");
