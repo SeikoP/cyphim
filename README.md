@@ -40,7 +40,7 @@ Giao diện được thiết kế theo phong cách tối, tập trung vào nội
 
 CyPhim có lớp phát video riêng để xử lý nhiều loại nguồn khác nhau, gồm HLS, media trực tiếp, MPEG-TS và nguồn nhúng. Lớp này chịu trách nhiệm chọn nguồn, gắn trình phát, lưu tiến trình, khôi phục vị trí xem, xử lý toàn màn hình và tự phát tập tiếp theo khi phù hợp.
 
-Trên desktop, trải nghiệm phát tập trung vào player trong ứng dụng. Trên Android, dự án có thêm phần phát gốc bằng Kotlin và AndroidX Media3 để tối ưu cho thiết bị di động, điều khiển chạm và chế độ toàn màn hình.
+Trên desktop và Android, trải nghiệm phát tập trung vào player trong WebView. Lớp Kotlin trên Android hỗ trợ các phần native như điều khiển toàn màn hình, hướng màn hình và thao tác quay lại.
 
 ## Tải Ngoại Tuyến
 
@@ -63,7 +63,7 @@ CyPhim dùng Supabase cho các tính năng tài khoản và đồng bộ dữ li
 
 Phần giao diện được xây bằng React và TypeScript, tổ chức quanh các trang, thành phần dùng chung, service dữ liệu và lớp runtime. Runtime của ứng dụng phụ trách các việc như khởi động dịch vụ nền, trạng thái hệ thống, bộ nhớ đệm, lưu trữ cục bộ, lịch tác vụ, tải ngoại tuyến và khôi phục lỗi.
 
-Phần desktop và mobile được đóng gói bằng Tauri. Backend Rust xử lý các tác vụ native như tải ngoại tuyến, xóa file đã tải, nhận diện loại media và chuẩn hóa đường dẫn phát lại. Với Android, dự án có thêm lớp nguồn Android riêng để duy trì các thay đổi Kotlin, giao diện phát gốc, manifest, tài nguyên và icon một cách bền vững.
+Phần desktop và mobile được đóng gói bằng Tauri. Backend Rust xử lý các tác vụ native như tải ngoại tuyến, xóa file đã tải, nhận diện loại media và chuẩn hóa đường dẫn phát lại. Với Android, dự án có thêm lớp nguồn Android riêng để duy trì các thay đổi Kotlin, bridge native, manifest, tài nguyên và icon một cách bền vững.
 
 Cấu trúc này giúp CyPhim dùng chung phần lớn logic sản phẩm, nhưng vẫn có đủ điểm mở để tối ưu riêng cho desktop và Android.
 
@@ -71,7 +71,7 @@ Cấu trúc này giúp CyPhim dùng chung phần lớn logic sản phẩm, nhưn
 
 - React, TypeScript, React Router, TailwindCSS và Vite cho giao diện.
 - Tauri 2 và Rust cho lớp ứng dụng desktop/mobile.
-- Kotlin và AndroidX Media3 cho phần phát gốc trên Android.
+- Kotlin cho các bridge và tích hợp native trên Android.
 - hls.js và mpegts.js cho các nguồn phát trên webview.
 - Supabase cho tài khoản và đồng bộ dữ liệu.
 - Vitest và Testing Library cho kiểm thử.
