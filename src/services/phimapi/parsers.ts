@@ -1,6 +1,7 @@
 import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import { resolveCanonicalMovieKey } from "../../lib/movie-identity";
 import type { Movie, MovieDetail, MovieSourceId, PaginatedResponse } from "../../types/movie";
+import type { MovieKeyword, MoviePerson, PhimApiMovieImage } from "../../types/phimapi";
 import { decodeUnicode, normalizeDescription } from "../text";
 
 const MOVIE_SOURCE_LABELS: Record<MovieSourceId, string> = {
@@ -37,6 +38,69 @@ function parseNumber(value: unknown): number | undefined {
   if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function responseData(payload: Record<string, unknown>): Record<string, unknown> {
+  return (payload.data || payload) as Record<string, unknown>;
+}
+
+function sizeBase(value: unknown, key: string): string {
+  if (!value || typeof value !== "object") return "";
+  const base = (value as Record<string, unknown>)[key];
+  return typeof base === "string" ? base : "";
+}
+
+function joinImageBase(base: string, path: unknown): string {
+  if (!base || typeof path !== "string" || !path) return "";
+  return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+}
+
+export function parsePhimApiPeople(payload: Record<string, unknown>): MoviePerson[] {
+  const data = responseData(payload);
+  const base = sizeBase(data.profile_sizes, "w185") || sizeBase(data.profile_sizes, "original");
+  const people = Array.isArray(data.peoples) ? data.peoples : Array.isArray(data.people) ? data.people : [];
+  return people.flatMap((value) => {
+    if (!value || typeof value !== "object") return [];
+    const raw = value as Record<string, unknown>;
+    const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    if (!name) return [];
+    return [{
+      name,
+      profileUrl: joinImageBase(base, raw.profile_path),
+      character: typeof raw.character === "string" ? raw.character : undefined,
+      job: typeof raw.job === "string" ? raw.job : undefined,
+      department: typeof raw.department === "string" ? raw.department : typeof raw.known_for_department === "string" ? raw.known_for_department : undefined,
+    }];
+  });
+}
+
+export function parsePhimApiKeywords(payload: Record<string, unknown>): MovieKeyword[] {
+  const data = responseData(payload);
+  const keywords = Array.isArray(data.keywords) ? data.keywords : [];
+  return keywords.flatMap((value) => {
+    if (!value || typeof value !== "object") return [];
+    const raw = value as Record<string, unknown>;
+    const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    if (!name) return [];
+    return [{ name, nameVn: typeof raw.name_vn === "string" && raw.name_vn.trim() ? raw.name_vn.trim() : name }];
+  });
+}
+
+export function parsePhimApiImages(payload: Record<string, unknown>): PhimApiMovieImage[] {
+  const data = responseData(payload);
+  const sizes = data.image_sizes as Record<string, unknown> | undefined;
+  const images = Array.isArray(data.images) ? data.images : [];
+  const seen = new Set<string>();
+  return images.flatMap((value) => {
+    if (!value || typeof value !== "object") return [];
+    const raw = value as Record<string, unknown>;
+    const type = raw.type === "backdrop" || raw.type === "poster" ? raw.type : undefined;
+    const base = type ? sizeBase(sizes?.[type], type === "backdrop" ? "w1280" : "w500") : "";
+    const url = joinImageBase(base, raw.file_path);
+    if (!type || !url || seen.has(url)) return [];
+    seen.add(url);
+    return [{ type, url }];
+  });
 }
 
 function normalizeEpisodes(
@@ -94,7 +158,7 @@ function parseExternalScore(rawValue: unknown): {
 }
 
 export function parsePhimApiList(payload: Record<string, unknown>, page: number): PaginatedResponse<Movie> {
-  const data = (payload.data || payload) as Record<string, unknown>;
+  const data = responseData(payload);
   const cdnBase = String(data.APP_DOMAIN_CDN_IMAGE || "https://phimimg.com");
   const rawItems = Array.isArray(data.items) ? (data.items as Record<string, unknown>[]) : [];
   const p = ((data.params as Record<string, unknown> | undefined)?.pagination ?? data.pagination) as
@@ -157,7 +221,7 @@ export function parsePhimApiList(payload: Record<string, unknown>, page: number)
 }
 
 export function parsePhimApiDetail(payload: Record<string, unknown>, sourceId?: MovieSourceId): MovieDetail {
-  const data = (payload.data || payload) as Record<string, unknown>;
+  const data = responseData(payload);
   const raw = ((data.item || data.movie) ?? {}) as Record<string, unknown>;
   const category = Array.isArray(raw.category) ? (raw.category as Movie["category"]) : [];
   const country = Array.isArray(raw.country) ? (raw.country as Movie["country"]) : [];

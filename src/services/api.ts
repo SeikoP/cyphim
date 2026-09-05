@@ -1,10 +1,9 @@
-import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import type { Movie } from "../types/movie";
 import { requestTmdb as tmdbRequest } from "./tmdb-client";
+export { getMovieGallery } from "./movie-gallery";
+export type { MovieGallery, MovieGalleryImage } from "./movie-gallery";
 
 export { decodeUnicode } from "./text";
-
-const TMDB_IMAGE_GALLERY_CACHE_PREFIX = "tmdb_image_gallery_v1_";
 
 export function getPosterUrl(movie: Movie): string {
   return movie.poster_url || movie.thumb_url || "";
@@ -275,150 +274,6 @@ export function getTmdbPosterUrl(posterPath: string | null, size: "w300" | "w500
   return `https://image.tmdb.org/t/p/${size}${posterPath}`;
 }
 
-function getTmdbImageUrl(
-  filePath: string | null,
-  size: "w300" | "w500" | "w780" | "original" = "w780"
-): string {
-  if (!filePath) return "";
-  return `https://image.tmdb.org/t/p/${size}${filePath}`;
-}
-
 export function getTmdbTitle(movie: TmdbMovie): string {
   return movie.title || movie.name || movie.original_title || movie.original_name || "Không có tên";
-}
-
-interface TmdbImageAsset {
-  file_path: string | null;
-  width?: number;
-  height?: number;
-  vote_average?: number;
-  vote_count?: number;
-}
-
-interface TmdbImageResponse {
-  backdrops?: TmdbImageAsset[];
-  posters?: TmdbImageAsset[];
-}
-
-export interface MovieGalleryImage {
-  url: string;
-  width?: number;
-  height?: number;
-  type: "backdrop" | "poster";
-  source: "tmdb" | "phimapi";
-}
-
-export interface MovieGallery {
-  heroImage?: MovieGalleryImage;
-  backdrops: MovieGalleryImage[];
-  posters: MovieGalleryImage[];
-  images: MovieGalleryImage[];
-}
-
-function uniqueGalleryImages(images: MovieGalleryImage[]): MovieGalleryImage[] {
-  const seen = new Set<string>();
-  const result: MovieGalleryImage[] = [];
-
-  for (const image of images) {
-    if (!image.url || seen.has(image.url)) continue;
-    seen.add(image.url);
-    result.push(image);
-  }
-
-  return result;
-}
-
-function buildFallbackMovieGallery(movie: Movie): MovieGallery {
-  const posters = uniqueGalleryImages(
-    [movie.poster_url, movie.thumb_url]
-      .filter(Boolean)
-      .map((url, index) => ({
-        url: String(url),
-        type: "poster" as const,
-        source: "phimapi" as const,
-        width: index === 0 ? 500 : 300,
-      }))
-  );
-
-  const backdrops = uniqueGalleryImages(
-    [movie.thumb_url, movie.poster_url]
-      .filter(Boolean)
-      .map((url, index) => ({
-        url: String(url),
-        type: "backdrop" as const,
-        source: "phimapi" as const,
-        width: index === 0 ? 780 : 500,
-      }))
-  );
-
-  const images = uniqueGalleryImages([...backdrops, ...posters]);
-
-  return {
-    heroImage: backdrops[0] || posters[0],
-    backdrops,
-    posters,
-    images,
-  };
-}
-
-function cacheGalleryKey(mediaType: "movie" | "tv", tmdbId: string | number): string {
-  return `${TMDB_IMAGE_GALLERY_CACHE_PREFIX}${mediaType}_${tmdbId}`;
-}
-
-export async function getMovieGallery(movie: Movie): Promise<MovieGallery> {
-  const fallbackGallery = buildFallbackMovieGallery(movie);
-  const tmdbId = movie.tmdb?.id;
-  const mediaType = movie.tmdb?.type;
-
-  if (!tmdbId || (mediaType !== "movie" && mediaType !== "tv")) {
-    return fallbackGallery;
-  }
-
-  const cacheKey = cacheGalleryKey(mediaType, tmdbId);
-  const cached = readRuntimeCache<MovieGallery>(cacheKey, 24 * 60 * 60 * 1000);
-  if (cached) return cached;
-
-  try {
-    const payload = await tmdbRequest<TmdbImageResponse>(`/${mediaType}/${tmdbId}/images`);
-
-    const backdrops = uniqueGalleryImages(
-      [...(payload.backdrops ?? [])]
-        .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0) || (b.width ?? 0) - (a.width ?? 0))
-        .slice(0, 8)
-        .map((image) => ({
-          url: getTmdbImageUrl(image.file_path, "w780"),
-          width: image.width,
-          height: image.height,
-          type: "backdrop" as const,
-          source: "tmdb" as const,
-        }))
-    );
-
-    const posters = uniqueGalleryImages(
-      [...(payload.posters ?? [])]
-        .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0) || (b.height ?? 0) - (a.height ?? 0))
-        .slice(0, 6)
-        .map((image) => ({
-          url: getTmdbImageUrl(image.file_path, "w500"),
-          width: image.width,
-          height: image.height,
-          type: "poster" as const,
-          source: "tmdb" as const,
-        }))
-    );
-
-    const mergedBackdrops = uniqueGalleryImages([...backdrops, ...fallbackGallery.backdrops]);
-    const mergedPosters = uniqueGalleryImages([...posters, ...fallbackGallery.posters]);
-    const gallery: MovieGallery = {
-      heroImage: mergedBackdrops[0] || mergedPosters[0] || fallbackGallery.heroImage,
-      backdrops: mergedBackdrops,
-      posters: mergedPosters,
-      images: uniqueGalleryImages([...mergedBackdrops, ...mergedPosters]).slice(0, 12),
-    };
-
-    writeRuntimeCache(cacheKey, gallery);
-    return gallery;
-  } catch {
-    return fallbackGallery;
-  }
 }

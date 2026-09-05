@@ -11,3 +11,12 @@ export interface CatalogBrowseFilters {
   language?: CatalogLanguage;
 }
 export interface TaxonomyOption { name: string; slug: string; }
+export interface MoviePerson {
+  name: string;
+  profileUrl?: string;
+  character?: string;
+  job?: string;
+  department?: string;
+}
+export interface MovieKeyword { name: string; nameVn: string; }
+export interface PhimApiMovieImage { type: "backdrop" | "poster"; url: string; }
