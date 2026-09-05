@@ -27,6 +27,18 @@ function normalizeStringList(value: unknown): string[] {
   return [];
 }
 
+function parseMovieType(value: unknown): Movie["type"] {
+  return typeof value === "string" && ["single", "series", "hoathinh", "tvshows"].includes(value)
+    ? value as Movie["type"]
+    : undefined;
+}
+
+function parseNumber(value: unknown): number | undefined {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function normalizeEpisodes(
   rawEpisodes: unknown,
   source?: { id: MovieSourceId; label: string; movieSlug: string }
@@ -43,12 +55,13 @@ function normalizeEpisodes(
       sourceLabel: source?.label,
       sourceServerName,
       items: items.map((item) => {
-        const episode = item as { name?: string; slug?: string; embed?: string; m3u8?: string; link_embed?: string; link_m3u8?: string };
+        const episode = item as { name?: string; slug?: string; filename?: string; embed?: string; m3u8?: string; link_embed?: string; link_m3u8?: string };
         const name = episode.name || "Tập";
         const slug = episode.slug;
         return {
           name,
           slug,
+          filename: episode.filename,
           link_embed: episode.link_embed || episode.embed,
           link_m3u8: episode.link_m3u8 || episode.m3u8 || "",
           source: source?.id,
@@ -74,9 +87,9 @@ function parseExternalScore(rawValue: unknown): {
   return {
     id: typeof raw.id === "string" || typeof raw.id === "number" ? String(raw.id) : undefined,
     type: raw.type === "movie" || raw.type === "tv" ? raw.type : undefined,
-    season: raw.season ? Number(raw.season) : undefined,
-    vote_average: raw.vote_average ? Number(raw.vote_average) : undefined,
-    vote_count: raw.vote_count ? Number(raw.vote_count) : undefined,
+    season: parseNumber(raw.season),
+    vote_average: parseNumber(raw.vote_average),
+    vote_count: parseNumber(raw.vote_count),
   };
 }
 
@@ -101,6 +114,8 @@ export function parsePhimApiList(payload: Record<string, unknown>, page: number)
     const originName = String(item.origin_name ?? "");
 
     return {
+      _id: typeof item._id === "string" || typeof item._id === "number" ? String(item._id) : undefined,
+      type: parseMovieType(item.type),
       slug,
       canonicalMovieKey: resolveCanonicalMovieKey({
         tmdbId: tmdb?.id,
@@ -119,6 +134,12 @@ export function parsePhimApiList(payload: Record<string, unknown>, page: number)
       lang: String(item.lang ?? ""),
       time: String(item.time ?? ""),
       episode_current: String(item.episode_current ?? ""),
+      total_episodes: parseNumber(item.episode_total),
+      status: typeof item.status === "string" ? item.status : undefined,
+      alternative_names: normalizeStringList(item.alternative_names),
+      trailer_url: typeof item.trailer_url === "string" ? item.trailer_url : undefined,
+      view: parseNumber(item.view),
+      chieurap: typeof item.chieurap === "boolean" ? item.chieurap : undefined,
       category: Array.isArray(item.category) ? (item.category as Movie["category"]) : [],
       country: Array.isArray(item.country) ? (item.country as Movie["country"]) : [],
       tmdb,
@@ -154,6 +175,8 @@ export function parsePhimApiDetail(payload: Record<string, unknown>, sourceId?: 
 
   return {
     movie: {
+      _id: typeof raw._id === "string" || typeof raw._id === "number" ? String(raw._id) : undefined,
+      type: parseMovieType(raw.type),
       slug,
       canonicalMovieKey: resolveCanonicalMovieKey({
         tmdbId: parsedTmdb?.id,
@@ -173,6 +196,12 @@ export function parsePhimApiDetail(payload: Record<string, unknown>, sourceId?: 
       lang: String(raw.lang ?? ""),
       time: String(raw.time ?? ""),
       episode_current: String(raw.episode_current ?? ""),
+      total_episodes: parseNumber(raw.episode_total),
+      status: typeof raw.status === "string" ? raw.status : undefined,
+      alternative_names: normalizeStringList(raw.alternative_names),
+      trailer_url: typeof raw.trailer_url === "string" ? raw.trailer_url : undefined,
+      view: parseNumber(raw.view),
+      chieurap: typeof raw.chieurap === "boolean" ? raw.chieurap : undefined,
       director: normalizeStringList(raw.director),
       actor: normalizeStringList(raw.actor ?? raw.casts),
       category,
