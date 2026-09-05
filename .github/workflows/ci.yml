@@ -29,20 +29,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup system packages for Tauri checks
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            curl \
-            file \
-            libwebkit2gtk-4.1-dev \
-            libxdo-dev \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -53,14 +39,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
 
       - name: Validate dev environment vars
         shell: bash
@@ -86,7 +64,29 @@ jobs:
         run: pnpm run test
 
       - name: Build frontend
-        run: pnpm run vite:build
+        run: pnpm exec vite build
+
+      - name: Setup system packages for Tauri checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
 
       - name: Cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
