@@ -213,7 +213,7 @@ describe("CatalogPage android flow", () => {
     });
   });
 
-  it("searches within Android discovery without navigating to SearchPage", async () => {
+  it("resets Android discovery filters when searching without navigating to SearchPage", async () => {
     apiMock.searchMoviePage.mockResolvedValue({ items: [
       {
         slug: "hero-match",
@@ -230,7 +230,7 @@ describe("CatalogPage android flow", () => {
     ], pagination: { currentPage: 1, totalPages: 3 } });
 
     render(
-      <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc"]}>
+      <MemoryRouter initialEntries={["/danh-sach/phim-bo?year=2024&category=hanh-dong&country=han-quoc&sort_lang=vietsub"]}>
         <Routes>
           <Route path="/danh-sach/:slug" element={<CatalogPage />} />
           <Route path="/tim-kiem" element={<div>Search route</div>} />
@@ -251,7 +251,7 @@ describe("CatalogPage android flow", () => {
       expect(screen.getByText("Hero Match")).toBeTruthy();
     });
     expect(apiMock.searchMoviePage).toHaveBeenCalledWith("Hero", 1, expect.objectContaining({
-      year: "2024", category: "hanh-dong", country: "han-quoc", sortField: "modified.time", sortType: "desc",
+      year: "", category: "", country: "", language: undefined, sortField: "modified.time", sortType: "desc",
     }));
     expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining("/tim-kiem"));
     expect(window.location.pathname).not.toBe("/tim-kiem");

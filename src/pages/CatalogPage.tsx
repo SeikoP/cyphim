@@ -871,9 +871,19 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   event.preventDefault();
                   const next = searchInput.trim();
                   if (!next) return;
-                  patchSession({ keyword: next });
+                  patchSession({
+                    keyword: next,
+                    year: forcedFilters?.year ? String(forcedFilters.year) : "",
+                    category: forcedCategory,
+                    country: forcedCountry,
+                    language: forcedFilters?.language,
+                  });
                   const params = new URLSearchParams(searchParams);
-                  params.delete("actor");
+                  ["actor", "year", "category", "country", "sort_lang"].forEach((key) => params.delete(key));
+                  if (forcedFilters?.year) params.set("year", String(forcedFilters.year));
+                  if (forcedCategory) params.set("category", forcedCategory);
+                  if (forcedCountry) params.set("country", forcedCountry);
+                  if (forcedFilters?.language) params.set("sort_lang", forcedFilters.language);
                   params.set("keyword", next);
                   params.set("page", "1");
                   setSearchParams(params, { replace: true });

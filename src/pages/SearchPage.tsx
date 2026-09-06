@@ -94,6 +94,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const androidCatalogSearchHref = useMemo(() => {
     const [pathname, search = ""] = defaultCatalogHref.split("?");
     const next = new URLSearchParams(search);
+    ["year", "category", "country", "sort_lang"].forEach((key) => next.delete(key));
     if (keyword.trim()) next.set("keyword", keyword.trim());
     if (actor.trim()) next.set("actor", actor.trim());
     const query = next.toString();

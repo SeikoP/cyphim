@@ -23,8 +23,8 @@ vi.mock("../contexts/SettingsContext", () => ({
       catalog_default_list_type: "phim-moi-cap-nhat",
       catalog_default_sort_field: "modified.time",
       catalog_default_sort_type: "desc",
-      catalog_default_country: "",
-      catalog_default_category: "",
+      catalog_default_country: "han-quoc",
+      catalog_default_category: "hanh-dong",
     },
   }),
 }));
@@ -39,7 +39,8 @@ vi.mock("../runtime/status/runtime-status", () => ({
 }));
 
 vi.mock("../services/personalization", () => ({
-  buildCatalogBrowseHref: () => "/danh-sach/phim-moi-cap-nhat",
+  buildCatalogBrowseHref: ({ country, category }: { country?: string; category?: string }) =>
+    `/danh-sach/phim-moi-cap-nhat?country=${country}&category=${category}`,
 }));
 
 vi.mock("../services/api", () => ({
@@ -84,7 +85,7 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("SearchPage android flow", () => {
-  it("redirects Android search entries into the discovery flow", async () => {
+  it("resets Settings filters when redirecting Android search into discovery", async () => {
     navigateSpy.mockReset();
 
     render(
