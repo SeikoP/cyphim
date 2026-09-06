@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { MovieKeyword, MoviePerson } from "../../types/phimapi";
 
@@ -21,6 +22,23 @@ function safeHttpUrl(value?: string): string | null {
   }
 }
 
+function getYouTubeEmbedUrl(value?: string | null): string | null {
+  const safeUrl = safeHttpUrl(value ?? undefined);
+  if (!safeUrl) return null;
+
+  const url = new URL(safeUrl);
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const videoId = host === "youtu.be"
+    ? url.pathname.slice(1).split("/")[0]
+    : (host === "youtube.com" || host === "youtube-nocookie.com")
+      ? url.searchParams.get("v") || url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1]
+      : null;
+
+  return videoId && /^[A-Za-z0-9_-]{3,}$/.test(videoId)
+    ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`
+    : null;
+}
+
 export function MovieMetadataSections({
   people,
   keywords,
@@ -31,9 +49,28 @@ export function MovieMetadataSections({
   keywordHref = (name) => `/tu-khoa/${encodeURIComponent(name)}`,
 }: MovieMetadataSectionsProps) {
   const trailer = safeHttpUrl(trailerUrl);
+  const youtubeEmbedUrl = getYouTubeEmbedUrl(trailer);
+  const [isTrailerOpen, setIsTrailerOpen] = useState(false);
   const visiblePeople: MoviePerson[] = people.length > 0 ? people : actorFallback.map((name) => ({ name }));
   const visibleKeywords = (keywords.length > 0 ? keywords : keywordFallback.map((name) => ({ name, nameVn: name })))
     .filter((keyword) => !visiblePeople.some((person) => person.name === keyword.name));
+
+  useEffect(() => {
+    if (!isTrailerOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsTrailerOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isTrailerOpen]);
+
+  const openTrailer = () => {
+    if (youtubeEmbedUrl) {
+      setIsTrailerOpen(true);
+      return;
+    }
+    if (trailer) window.open(trailer, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <div className="space-y-4" data-testid="movie-metadata">
@@ -44,8 +81,8 @@ export function MovieMetadataSections({
             {trailer && (
               <button
                 type="button"
-                className="cp-btn cp-btn-ghost min-h-9 text-xs"
-                onClick={() => window.open(trailer, "_blank", "noopener,noreferrer")}
+                className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]"
+                onClick={openTrailer}
               >
                 Xem trailer
               </button>
@@ -78,6 +115,42 @@ export function MovieMetadataSections({
               const label = keyword.nameVn || keyword.name;
               return <Link key={`${keyword.name}-${keyword.nameVn}`} to={keywordHref(keyword.name)} className="cp-chip transition hover:border-cinema-accent/60 hover:text-white">{label}</Link>;
             })}
+          </div>
+        </div>
+      )}
+
+      {isTrailerOpen && youtubeEmbedUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Trailer"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setIsTrailerOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-slate-950 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+              <p className="text-sm font-semibold text-white">Trailer</p>
+              <button
+                type="button"
+                aria-label="Đóng trailer"
+                className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]"
+                onClick={() => setIsTrailerOpen(false)}
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="aspect-video bg-black">
+              <iframe
+                title="Trailer"
+                src={youtubeEmbedUrl}
+                className="h-full w-full"
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
           </div>
         </div>
       )}
