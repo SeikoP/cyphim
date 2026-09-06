@@ -301,6 +301,25 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
   });
 
+  it("clears an old actor filter when submitting a new title", async () => {
+    apiMock.searchMovies.mockResolvedValue([{ slug: "actor-match", name: "Actor Match", actor: ["Tony Leung"] }]);
+    apiMock.searchMoviePage.mockResolvedValue({
+      items: [{ slug: "hero", name: "Hero", poster_url: "hero.jpg" }],
+      pagination: { currentPage: 1, totalPages: 1 },
+    });
+    render(<MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat?keyword=Tony+Leung&actor=Tony+Leung"]}>
+      <LocationProbe />
+      <Routes><Route path="/danh-sach/:slug" element={<CatalogPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByText("Actor Match")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Hero" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+
+    expect(await screen.findByText("Hero")).toBeTruthy();
+    expect(screen.getByLabelText("Current location").textContent).not.toContain("actor=");
+  });
+
   it("clears Android search and unlocked URL filters permanently", async () => {
     apiMock.searchMoviePage.mockResolvedValue({ items: [
       { slug: "hero", _id: "hero", name: "Hero", poster_url: "poster.jpg" },

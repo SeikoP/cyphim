@@ -672,8 +672,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               <h3>{item.title}</h3>
               <p>{item.description}</p>
               <div className="cp-catalog-quick-card__chips">
-                {item.summary.map((chip) => (
-                  <span key={chip} className="cp-catalog-quick-card__chip">{chip}</span>
+                {item.summary.map((chip, index) => (
+                  <span key={`${item.id}-${index}`} className="cp-catalog-quick-card__chip">{chip}</span>
                 ))}
               </div>
               <div className="cp-catalog-quick-card__footer">
@@ -873,6 +873,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   if (!next) return;
                   patchSession({ keyword: next });
                   const params = new URLSearchParams(searchParams);
+                  params.delete("actor");
                   params.set("keyword", next);
                   params.set("page", "1");
                   setSearchParams(params, { replace: true });

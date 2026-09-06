@@ -137,4 +137,59 @@ describe("actor filmography search", () => {
     expect(results.map((movie) => movie.slug)).toContain("exact-credit");
     expect(creditTitleSearches).toBe(0);
   });
+
+  it("bounds PhimAPI requests for actors with large filmographies", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    let phimApiRequests = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({ results: [{ id: 500, name: "Busy Actor", popularity: 30, known_for_department: "Acting" }] });
+      }
+      if (url.pathname === "/3/person/500") return jsonResponse({ also_known_as: [] });
+      if (url.pathname === "/3/person/500/combined_credits") {
+        return jsonResponse({ cast: Array.from({ length: 100 }, (_, index) => ({
+          id: 20_000 + index,
+          title: `Credit ${index}`,
+          popularity: 100 - index,
+          media_type: "movie",
+        })) });
+      }
+      phimApiRequests += 1;
+      if (url.pathname === "/tmdb/movie/20000") {
+        return jsonResponse({ movie: { slug: "credit-0", name: "Credit 0", tmdb: { id: 20_000, type: "movie" } } });
+      }
+      return jsonResponse(searchPayload([]));
+    });
+
+    const results = await searchMovies("Busy Actor");
+
+    expect(results.map((movie) => movie.slug)).toContain("credit-0");
+    expect(phimApiRequests).toBeLessThanOrEqual(60);
+  });
+
+  it("keeps direct title matches when a query also resolves to a person", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({ results: [{ id: 42, name: "Shared Name", popularity: 10, known_for_department: "Acting" }] });
+      }
+      if (url.pathname === "/3/person/42") return jsonResponse({ also_known_as: [] });
+      if (url.pathname === "/3/person/42/combined_credits") {
+        return jsonResponse({ cast: [{ id: 99, title: "Actor Credit", media_type: "movie", popularity: 10 }] });
+      }
+      if (url.pathname === "/tmdb/movie/99") {
+        return jsonResponse({ movie: { slug: "actor-credit", name: "Actor Credit", tmdb: { id: 99, type: "movie" } } });
+      }
+      if (url.pathname === "/v1/api/tim-kiem" && url.searchParams.get("keyword") === "Shared Name") {
+        return jsonResponse(searchPayload([{ slug: "direct-title", name: "Shared Name" }]));
+      }
+      return jsonResponse(searchPayload([]));
+    });
+
+    const results = await searchMovies("Shared Name");
+
+    expect(results.map((movie) => movie.slug)).toEqual(expect.arrayContaining(["actor-credit", "direct-title"]));
+  });
 });

@@ -60,7 +60,9 @@ export async function searchMovies(keyword: string): Promise<Movie[]> {
     searchActorRelatedMovies(trimmed),
   ]);
 
-  const results = actorResults.length > 0 ? actorResults : directResults;
+  const results = actorResults.length > 0
+    ? [...actorResults, ...directResults.filter((movie) => isMovieTitleMatch(movie, trimmed))]
+    : directResults;
   return rankSearchResults(mergeSearchResults(results), trimmed);
 }
 
@@ -134,15 +136,23 @@ function getTmdbCreditYear(credit: TmdbMovie | TmdbPersonCredit): number | undef
   return year ? Number(year) : undefined;
 }
 
+// TODO: move actor enrichment into its own service when this hotfix is no longer urgent.
+function selectPersonCredits(credits: TmdbPersonCredit[]): TmdbPersonCredit[] {
+  const key = (credit: TmdbPersonCredit) => `${credit.media_type ?? "title"}-${credit.id}`;
+  const popular = [...credits].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, 16);
+  const oldest = [...credits].sort((a, b) => (getTmdbCreditYear(a) ?? 9999) - (getTmdbCreditYear(b) ?? 9999)).slice(0, 8);
+  // ponytail: cap provider fan-out; raise only if measured actor coverage requires it.
+  return Array.from(new Map([...popular, ...oldest].map((credit) => [key(credit), credit])).values()).slice(0, 24);
+}
+
 function pickPersonCreditTitleRefs(input: {
   person: TmdbPersonSearchResult;
   credits: TmdbPersonCredit[];
 }): PersonCreditTitleRef[] {
-  const credits = [
+  const credits = selectPersonCredits([
     ...(input.person.known_for ?? []),
     ...input.credits,
-  ]
-    .filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type);
+  ].filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type));
 
   const refs: PersonCreditTitleRef[] = [];
   const seen = new Set<string>();
@@ -246,13 +256,13 @@ async function getPhimApiMovieDetailMovie(slug: string): Promise<Movie | null> {
 
 async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
   const aliasResults = await Promise.allSettled(
-    aliases.slice(0, 8).map(async (alias) => {
+    aliases.slice(0, 2).map(async (alias) => {
       return searchPhimApiByVariants(alias, generateSearchVariants(alias).slice(0, 2));
     })
   );
   const candidates = mergeSearchResults(aliasResults.flatMap((result) => result.status === "fulfilled" ? result.value : []));
   const detailResults = await Promise.allSettled(
-    candidates.slice(0, 24).map(async (candidate) => {
+    candidates.slice(0, 8).map(async (candidate) => {
       const detailMovie = await getPhimApiMovieDetailMovie(candidate.slug);
       if (!detailMovie || !hasPersonTag(detailMovie, aliases)) return null;
       return { ...candidate, ...detailMovie };
