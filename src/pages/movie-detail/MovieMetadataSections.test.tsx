@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { MovieMetadataSections } from "./MovieMetadataSections";
 
 const loadYouTubePlayerApi = vi.hoisted(() => vi.fn());
@@ -24,36 +25,35 @@ beforeEach(() => {
 });
 
 describe("MovieMetadataSections", () => {
-  it("renders API people, keyword labels, and a safe trailer action", () => {
+  it("renders API people and a compact safe trailer action", () => {
     render(
       <MemoryRouter>
         <MovieMetadataSections
           people={[{ name: "Actor One", profileUrl: "https://img.test/actor.jpg", character: "Hero" }]}
-          keywords={[{ name: "Action", nameVn: "Hành động" }]}
           actorFallback={[]}
-          keywordFallback={[]}
           trailerUrl="https://www.youtube.com/watch?v=abc"
           actorHref={(name) => `/dien-vien/${name}`}
-          keywordHref={(name) => `/tu-khoa/${name}`}
         />
       </MemoryRouter>
     );
 
     expect(screen.getByText("Actor One")).toBeTruthy();
     expect(screen.getByText("Hero")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Hành động" }).getAttribute("href")).toBe("/tu-khoa/Action");
+    expect(screen.queryByText("Khám phá theo từ khóa")).toBeNull();
     const trailerButton = screen.getByRole("button", { name: "Xem trailer" });
-    expect(trailerButton.className).toContain("min-h-9");
+    expect(trailerButton.className).toBe(UI_CLASSNAMES.compactGhostButton);
+    expect(trailerButton.className).toContain("min-h-8");
     expect(trailerButton.className).toContain("min-w-0");
-    expect(trailerButton.className).toContain("px-3");
-    expect(trailerButton.className).toContain("py-1");
+    expect(trailerButton.className).toContain("px-2");
+    expect(trailerButton.className).toContain("py-0.5");
+    expect(trailerButton.className).toContain("text-[10px]");
     expect(screen.getByRole("img", { name: "Actor One" }).getAttribute("src")).toBe("https://img.test/actor.jpg");
   });
 
   it("opens a YouTube trailer in an in-app overlay and closes it", () => {
     render(
       <MemoryRouter>
-        <MovieMetadataSections people={[]} keywords={[]} actorFallback={[]} keywordFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
+        <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
       </MemoryRouter>
     );
 
@@ -74,7 +74,7 @@ describe("MovieMetadataSections", () => {
   it("shows a YouTube fallback when the embedded player fails", async () => {
     render(
       <MemoryRouter>
-        <MovieMetadataSections people={[]} keywords={[]} actorFallback={[]} keywordFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
+        <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
       </MemoryRouter>
     );
 
@@ -89,7 +89,7 @@ describe("MovieMetadataSections", () => {
   it("does not render unsafe trailer URLs", () => {
     render(
       <MemoryRouter>
-        <MovieMetadataSections people={[]} keywords={[]} actorFallback={[]} keywordFallback={[]} trailerUrl="javascript:alert(1)" />
+        <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="javascript:alert(1)" />
       </MemoryRouter>
     );
 
@@ -99,11 +99,11 @@ describe("MovieMetadataSections", () => {
   it("uses detail fallbacks when the optional API arrays are empty", () => {
     render(
       <MemoryRouter>
-        <MovieMetadataSections people={[]} keywords={[]} actorFallback={["Legacy Actor"]} keywordFallback={["Legacy Keyword"]} />
+        <MovieMetadataSections people={[]} actorFallback={["Legacy Actor"]} />
       </MemoryRouter>
     );
 
     expect(screen.getByText("Legacy Actor")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Legacy Keyword" })).toBeTruthy();
+    expect(screen.queryByText("Khám phá theo từ khóa")).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ export const UI_CLASSNAMES = {
     segmentedOptionActive: "cp-segmented-option-active",
     compactInfoCard: "cp-compact-info-card",
     subtleMetaText: "cp-meta-subtle",
+    compactGhostButton: "cp-btn cp-btn-ghost min-h-8 min-w-0 px-2 py-0.5 text-[10px]",
 };
 
 export const HOME_QUICK_LINKS = [

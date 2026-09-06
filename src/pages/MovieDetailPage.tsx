@@ -38,7 +38,6 @@ import { useMovieMetadata } from "./movie-detail/useMovieMetadata";
 
 const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
-const KEYWORD_STOP_WORDS = new Set(["phim", "the", "and", "movie", "season", "part"]);
 const RELATED_FALLBACK_CATEGORY_SLUGS = ["hanh-dong", "tam-ly", "tinh-cam", "hoat-hinh"];
 
 type OfflineEpisodeOption = {
@@ -60,30 +59,6 @@ function chunkEpisodes<T>(items: T[], chunkSize: number): T[][] {
     result.push(items.slice(index, index + chunkSize));
   }
   return result;
-}
-
-function generateMovieKeywords(input: {
-  title: string;
-  originTitle: string;
-  categories: string[];
-  countries: string[];
-  actors: string[];
-}): string[] {
-  const pool = [
-    ...input.categories,
-    ...input.countries,
-    ...input.actors.slice(0, 4),
-    ...input.title.split(/\s+/),
-    ...input.originTitle.split(/\s+/),
-  ];
-
-  const normalized = pool
-    .map((item) => decodeUnicode(item).trim())
-    .map((item) => item.replace(/[()[\],.:;!?]/g, ""))
-    .filter((item) => item.length >= 3)
-    .filter((item) => !KEYWORD_STOP_WORDS.has(item.toLocaleLowerCase("vi")));
-
-  return Array.from(new Set(normalized)).slice(0, 8);
 }
 
 function generateRelatedSearchQueries(input: { title: string; originTitle: string; actors: string[] }): string[] {
@@ -371,17 +346,6 @@ export function MovieDetailPage() {
   const showTranslationBadge = Boolean(translatedDescription);
   const currentMovieSlug = detail?.movie?.slug || "";
   const heroBackdrop = movie?.thumb_url || poster;
-  const relatedKeywords = useMemo(
-    () =>
-      generateMovieKeywords({
-        title: decodeUnicode(movie?.name || ""),
-        originTitle,
-        categories: (movie?.category || []).map((item) => item.name),
-        countries: (movie?.country || []).map((item) => item.name),
-        actors: actorList,
-      }),
-    [movie?.name, movie?.category, movie?.country, originTitle, actorList]
-  );
   const tracker = movie?.slug ? getEpisodeTrackerEntry(movie.slug) : null;
   const statusMeta = getMovieStatusMeta(movie?.current_episode || movie?.episode_current, movie?.total_episodes);
   const relatedSearchQueries = useMemo(
@@ -796,9 +760,7 @@ export function MovieDetailPage() {
         <div className="cp-detail-section p-4">
           <MovieMetadataSections
             people={movieMetadata.people}
-            keywords={movieMetadata.keywords}
             actorFallback={actorList}
-            keywordFallback={relatedKeywords}
             trailerUrl={movie.trailer_url}
             actorHref={getActorSearchHref}
           />
@@ -1032,9 +994,7 @@ export function MovieDetailPage() {
             {!isAndroidCompact && (
               <MovieMetadataSections
                 people={movieMetadata.people}
-                keywords={movieMetadata.keywords}
                 actorFallback={actorList}
-                keywordFallback={relatedKeywords}
                 trailerUrl={movie.trailer_url}
                 actorHref={getActorSearchHref}
               />

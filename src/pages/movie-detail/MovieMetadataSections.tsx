@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
-import type { MovieKeyword, MoviePerson } from "../../types/phimapi";
+import type { MoviePerson } from "../../types/phimapi";
 
 interface MovieMetadataSectionsProps {
   people: MoviePerson[];
-  keywords: MovieKeyword[];
   actorFallback: string[];
-  keywordFallback: string[];
   trailerUrl?: string;
   actorHref?: (name: string) => string;
-  keywordHref?: (name: string) => string;
 }
 
 function safeHttpUrl(value?: string): string | null {
@@ -59,12 +57,9 @@ function getTrailerErrorMessage(errorCode?: number): string {
 
 export function MovieMetadataSections({
   people,
-  keywords,
   actorFallback,
-  keywordFallback,
   trailerUrl,
   actorHref = (name) => `/dien-vien/${encodeURIComponent(name)}`,
-  keywordHref = (name) => `/tu-khoa/${encodeURIComponent(name)}`,
 }: MovieMetadataSectionsProps) {
   const trailer = safeHttpUrl(trailerUrl);
   const youtubeEmbedUrl = getYouTubeEmbedUrl(trailer);
@@ -72,8 +67,6 @@ export function MovieMetadataSections({
   const [trailerError, setTrailerError] = useState("");
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const visiblePeople: MoviePerson[] = people.length > 0 ? people : actorFallback.map((name) => ({ name }));
-  const visibleKeywords = (keywords.length > 0 ? keywords : keywordFallback.map((name) => ({ name, nameVn: name })))
-    .filter((keyword) => !visiblePeople.some((person) => person.name === keyword.name));
 
   useEffect(() => {
     if (!isTrailerOpen) return;
@@ -128,7 +121,7 @@ export function MovieMetadataSections({
             {trailer && (
               <button
                 type="button"
-                className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]"
+                className={UI_CLASSNAMES.compactGhostButton}
                 onClick={openTrailer}
               >
                 Xem trailer
@@ -154,18 +147,6 @@ export function MovieMetadataSections({
         </div>
       )}
 
-      {visibleKeywords.length > 0 && (
-        <div>
-          <h2 className="mb-2 text-lg font-semibold text-white">Khám phá theo từ khóa</h2>
-          <div className="flex flex-wrap gap-2">
-            {visibleKeywords.slice(0, 12).map((keyword) => {
-              const label = keyword.nameVn || keyword.name;
-              return <Link key={`${keyword.name}-${keyword.nameVn}`} to={keywordHref(keyword.name)} className="cp-chip transition hover:border-cinema-accent/60 hover:text-white">{label}</Link>;
-            })}
-          </div>
-        </div>
-      )}
-
       {isTrailerOpen && youtubeEmbedUrl && (
         <div
           role="dialog"
@@ -183,7 +164,7 @@ export function MovieMetadataSections({
               <button
                 type="button"
                 aria-label="Đóng trailer"
-                className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]"
+                className={UI_CLASSNAMES.compactGhostButton}
                 onClick={() => setIsTrailerOpen(false)}
               >
                 Đóng
@@ -194,7 +175,7 @@ export function MovieMetadataSections({
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <p className="text-sm text-slate-300">{trailerError}</p>
                   {trailer && (
-                    <a href={trailer} target="_blank" rel="noreferrer" className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]">
+                    <a href={trailer} target="_blank" rel="noreferrer" className={UI_CLASSNAMES.compactGhostButton}>
                       Mở trên YouTube
                     </a>
                   )}
