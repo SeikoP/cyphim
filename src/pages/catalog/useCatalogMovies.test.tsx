@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { searchMovies } from "../../services/phimapi/search";
 import { useCatalogMovies } from "./useCatalogMovies";
+
+vi.mock("../../services/phimapi/search", () => ({
+  searchMovies: vi.fn(),
+  isLikelyPersonQuery: (keyword: string) => keyword.trim().split(/\s+/).length >= 2,
+}));
 
 function response(slug: string, page = 3, totalItems = 130) {
   return new Response(JSON.stringify({ data: {
@@ -13,6 +19,31 @@ function response(slug: string, page = 3, totalItems = 130) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("useCatalogMovies", () => {
+  it("uses actor-aware search for Android keyword searches", async () => {
+    vi.mocked(searchMovies).mockResolvedValue([
+      {
+        slug: "tom-cruise-movie",
+        name: "Mission: Impossible",
+        actor: ["Tom Cruise"],
+        searchMatchKind: "actor",
+        searchMatchedPerson: "Tom Cruise",
+      },
+      { slug: "wrong-title", name: "Tom Cruise" },
+    ]);
+
+    const { result } = renderHook(() => useCatalogMovies({
+      keyword: "Tom Cruise",
+      page: 1,
+      actorAwareSearch: true,
+    }));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(searchMovies).toHaveBeenCalledWith("Tom Cruise");
+    expect(result.current.movies.map((movie) => movie.slug)).toEqual(["tom-cruise-movie"]);
+    expect(result.current.totalPages).toBe(1);
+  });
+
   it("forwards every keyword filter and uses the server page count without local slicing", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response("ma"));
     const { result } = renderHook(() => useCatalogMovies({

@@ -86,6 +86,7 @@ vi.mock("../services/phimapi/catalog", () => ({
 
 vi.mock("../services/phimapi/search", () => ({
   searchMovies: apiMock.searchMovies,
+  isLikelyPersonQuery: (keyword: string) => keyword.trim().split(/\s+/).length >= 2,
 }));
 
 vi.mock("../services/text", () => ({

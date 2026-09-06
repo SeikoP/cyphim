@@ -77,6 +77,7 @@ vi.mock("../services/phimapi/search", () => ({
   searchMovies: vi.fn().mockResolvedValue([
     { slug: "one-piece", _id: "1", name: "One Piece", origin_name: "One Piece", poster_url: "poster.jpg", current_episode: "Tập 1120", total_episodes: 1500, category: [{ slug: "phieu-luu", name: "Phiêu lưu" }], tmdb: { vote_average: 8.8 } },
   ]),
+  isLikelyPersonQuery: (keyword: string) => keyword.trim().split(/\s+/).length >= 2,
 }));
 
 vi.mock("../services/text", () => ({

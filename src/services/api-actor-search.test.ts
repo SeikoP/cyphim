@@ -192,4 +192,30 @@ describe("actor filmography search", () => {
 
     expect(results.map((movie) => movie.slug)).toEqual(expect.arrayContaining(["actor-credit", "direct-title"]));
   });
+
+  it("excludes self and guest appearances from an actor filmography", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({ results: [{ id: 42, name: "Tom Cruise", popularity: 10, known_for_department: "Acting" }] });
+      }
+      if (url.pathname === "/3/person/42") return jsonResponse({ also_known_as: [] });
+      if (url.pathname === "/3/person/42/combined_credits") {
+        return jsonResponse({ cast: [
+          { id: 100, title: "Real Film", media_type: "movie", character: "Hero", popularity: 10 },
+          { id: 101, name: "Conan", media_type: "tv", character: "Self - Guest", popularity: 100 },
+        ] });
+      }
+      if (url.pathname === "/tmdb/movie/100") {
+        return jsonResponse({ movie: { slug: "real-film", name: "Real Film", tmdb: { id: 100, type: "movie" } } });
+      }
+      if (url.pathname === "/v1/api/tim-kiem") return jsonResponse(searchPayload([]));
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("Tom Cruise");
+
+    expect(results.map((movie) => movie.slug)).toEqual(["real-film"]);
+  });
 });

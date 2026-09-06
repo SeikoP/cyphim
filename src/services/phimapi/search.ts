@@ -114,7 +114,7 @@ function mergeSearchResults(movies: Movie[]): Movie[] {
   return merged;
 }
 
-function isLikelyPersonQuery(keyword: string): boolean {
+export function isLikelyPersonQuery(keyword: string): boolean {
   const words = keyword.trim().split(/\s+/).filter(Boolean);
   if (words.length < 2 || words.length > 5) return false;
   const normalized = normalizeText(keyword);
@@ -136,6 +136,12 @@ function getTmdbCreditYear(credit: TmdbMovie | TmdbPersonCredit): number | undef
   return year ? Number(year) : undefined;
 }
 
+function isSearchablePersonCredit(credit: TmdbPersonCredit): boolean {
+  const role = normalizeText(credit.character || "");
+  if (/\b(self|himself|herself|themselves|guest|host)\b/.test(role)) return false;
+  return credit.media_type === "movie" || Boolean(role);
+}
+
 // TODO: move actor enrichment into its own service when this hotfix is no longer urgent.
 function selectPersonCredits(credits: TmdbPersonCredit[]): TmdbPersonCredit[] {
   const key = (credit: TmdbPersonCredit) => `${credit.media_type ?? "title"}-${credit.id}`;
@@ -151,7 +157,7 @@ function pickPersonCreditTitleRefs(input: {
 }): PersonCreditTitleRef[] {
   const credits = selectPersonCredits([
     ...(input.person.known_for ?? []),
-    ...input.credits,
+    ...input.credits.filter(isSearchablePersonCredit),
   ].filter((credit) => credit.media_type === "movie" || credit.media_type === "tv" || !credit.media_type));
 
   const refs: PersonCreditTitleRef[] = [];

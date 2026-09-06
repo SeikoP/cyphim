@@ -190,6 +190,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   // TODO: extract the remaining browse controls from this oversized page.
   const { movies, loading, error, totalPages } = useCatalogMovies({
     keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
+    actorAwareSearch: isAndroidCompact,
   });
 
   useEffect(() => {

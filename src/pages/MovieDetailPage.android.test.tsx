@@ -172,6 +172,7 @@ vi.mock("../services/phimapi/detail", () => ({
 
 vi.mock("../services/phimapi/search", () => ({
   searchMovies: vi.fn().mockResolvedValue([{ slug: "related-1", _id: "r1", name: "Related One", poster_url: "related.jpg" }]),
+  isLikelyPersonQuery: (keyword: string) => keyword.trim().split(/\s+/).length >= 2,
 }));
 
 describe("MovieDetailPage android compact", () => {
