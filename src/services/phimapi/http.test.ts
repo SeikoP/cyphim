@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CyphimRuntimeError } from "../../runtime/core/errors";
+
+const tauriMocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  isTauri: vi.fn(() => false),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => tauriMocks.invoke(...args),
+  isTauri: () => tauriMocks.isTauri(),
+}));
+
 import { requestPhimApi } from "./http";
 
 function jsonResponse(body: string): Response {
@@ -11,6 +22,9 @@ function jsonResponse(body: string): Response {
 }
 
 afterEach(() => {
+  tauriMocks.invoke.mockReset();
+  tauriMocks.isTauri.mockReset();
+  tauriMocks.isTauri.mockReturnValue(false);
   vi.restoreAllMocks();
 });
 
@@ -30,6 +44,24 @@ describe("requestPhimApi response envelopes", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(JSON.stringify(body))));
 
     await expect(requestPhimApi("/test")).resolves.toEqual(body);
+  });
+
+  it("uses the native Tauri request when WebView fetch is blocked", async () => {
+    tauriMocks.isTauri.mockReturnValue(true);
+    tauriMocks.invoke.mockResolvedValue({
+      status: 200,
+      statusText: "OK",
+      body: { success: true, data: { items: [] } },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    await expect(requestPhimApi("/v1/api/tim-kiem?keyword=test&page=1")).resolves.toEqual({
+      success: true,
+      data: { items: [] },
+    });
+    expect(tauriMocks.invoke).toHaveBeenCalledWith("phimapi_native_request", {
+      path: "/v1/api/tim-kiem?keyword=test&page=1",
+    });
   });
 
   it("rejects malformed JSON with a typed runtime error", async () => {

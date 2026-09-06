@@ -26,7 +26,7 @@ function error(message) {
 
 function probeUrl(url) {
   return new Promise((resolve, reject) => {
-    const request = http.request(url, { method: "HEAD", timeout: 2000 }, (response) => {
+    const request = http.request(url, { method: "GET", timeout: 2000 }, (response) => {
       const statusCode = response.statusCode || 0;
       response.resume();
       resolve(statusCode >= 200 && statusCode < 500);

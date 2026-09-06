@@ -1,8 +1,15 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getOptionalEnv } from "../../lib/env";
 import { CyphimRuntimeError } from "../../runtime/core/errors";
 
 const PHIMAPI_BASE = (getOptionalEnv("VITE_PHIMAPI_BASE_URL") || "https://phimapi.com").replace(/\/+$/, "");
 const PHIMAPI_BASE_CANDIDATES = Array.from(new Set([PHIMAPI_BASE, "https://phimapi.com"]));
+
+interface NativePhimApiResponse {
+  status: number;
+  statusText: string;
+  body: unknown;
+}
 
 export async function requestPhimApi<T>(path: string): Promise<T> {
   let lastError: Error | null = null;
@@ -46,6 +53,40 @@ export async function requestPhimApi<T>(path: string): Promise<T> {
           code: "phimapi-status-error",
           message: "PhimAPI status error",
           context: { path, base },
+        });
+      }
+      return data as T;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+
+  if (isTauri() && !(lastError instanceof CyphimRuntimeError)) {
+    try {
+      const response = await invoke<NativePhimApiResponse>("phimapi_native_request", { path });
+      if (response.status < 200 || response.status >= 300) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "phimapi-http",
+          message: `PhimAPI lỗi ${response.status}`,
+          context: { status: response.status, path, base: PHIMAPI_BASE },
+        });
+      }
+      if (!response.body || typeof response.body !== "object" || Array.isArray(response.body)) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "phimapi-json-response",
+          message: "PhimAPI trả về JSON không hợp lệ",
+          context: { path, base: PHIMAPI_BASE },
+        });
+      }
+      const data = response.body as Record<string, unknown>;
+      if (data.status === "error" || data.status === false || data.success === false) {
+        throw new CyphimRuntimeError({
+          kind: "api",
+          code: "phimapi-status-error",
+          message: "PhimAPI status error",
+          context: { path, base: PHIMAPI_BASE },
         });
       }
       return data as T;

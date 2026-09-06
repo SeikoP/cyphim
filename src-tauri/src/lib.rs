@@ -1,6 +1,7 @@
 mod android_updater;
 mod immersive_mode;
 mod offline;
+mod phimapi;
 mod tmdb;
 
 #[cfg(target_os = "android")]
@@ -35,6 +36,7 @@ pub fn run() {
             offline::resolve_offline_playback_path,
             offline::inspect_offline_media_kind,
             tmdb::tmdb_native_request,
+            phimapi::phimapi_native_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
