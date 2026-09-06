@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { loadYouTubePlayerApi } from "../../services/youtube-player";
 import type { MovieKeyword, MoviePerson } from "../../types/phimapi";
 
 interface MovieMetadataSectionsProps {
@@ -34,9 +35,26 @@ function getYouTubeEmbedUrl(value?: string | null): string | null {
       ? url.searchParams.get("v") || url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1]
       : null;
 
-  return videoId && /^[A-Za-z0-9_-]{3,}$/.test(videoId)
-    ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`
-    : null;
+  if (!videoId || !/^[A-Za-z0-9_-]{3,}$/.test(videoId)) return null;
+
+  const params = new URLSearchParams({
+    autoplay: "1",
+    rel: "0",
+    cc_load_policy: "1",
+    cc_lang_pref: "vi",
+    hl: "vi",
+    enablejsapi: "1",
+  });
+  if (typeof window !== "undefined" && window.location.origin) {
+    params.set("origin", window.location.origin);
+  }
+  return `https://www.youtube-nocookie.com/embed/${videoId}?${params.toString()}`;
+}
+
+function getTrailerErrorMessage(errorCode?: number): string {
+  if (errorCode === 100) return "Trailer không còn khả dụng hoặc đã bị xóa.";
+  if (errorCode === 101 || errorCode === 150) return "Trailer bị giới hạn khu vực hoặc không cho phép nhúng.";
+  return "Trailer không thể phát trong ứng dụng.";
 }
 
 export function MovieMetadataSections({
@@ -51,6 +69,8 @@ export function MovieMetadataSections({
   const trailer = safeHttpUrl(trailerUrl);
   const youtubeEmbedUrl = getYouTubeEmbedUrl(trailer);
   const [isTrailerOpen, setIsTrailerOpen] = useState(false);
+  const [trailerError, setTrailerError] = useState("");
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const visiblePeople: MoviePerson[] = people.length > 0 ? people : actorFallback.map((name) => ({ name }));
   const visibleKeywords = (keywords.length > 0 ? keywords : keywordFallback.map((name) => ({ name, nameVn: name })))
     .filter((keyword) => !visiblePeople.some((person) => person.name === keyword.name));
@@ -64,8 +84,35 @@ export function MovieMetadataSections({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isTrailerOpen]);
 
+  useEffect(() => {
+    if (!isTrailerOpen || !youtubeEmbedUrl || !iframeRef.current) return;
+    let disposed = false;
+    let player: { destroy: () => void } | undefined;
+
+    loadYouTubePlayerApi()
+      .then((api) => {
+        if (disposed || !iframeRef.current) return;
+        player = new api.Player(iframeRef.current, {
+          events: {
+            onError: (event) => {
+              if (!disposed) setTrailerError(getTrailerErrorMessage(event.data));
+            },
+          },
+        });
+      })
+      .catch(() => {
+        if (!disposed) setTrailerError(getTrailerErrorMessage());
+      });
+
+    return () => {
+      disposed = true;
+      player?.destroy();
+    };
+  }, [isTrailerOpen, youtubeEmbedUrl]);
+
   const openTrailer = () => {
     if (youtubeEmbedUrl) {
+      setTrailerError("");
       setIsTrailerOpen(true);
       return;
     }
@@ -143,13 +190,27 @@ export function MovieMetadataSections({
               </button>
             </div>
             <div className="aspect-video bg-black">
-              <iframe
-                title="Trailer"
-                src={youtubeEmbedUrl}
-                className="h-full w-full"
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-              />
+              {trailerError ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                  <p className="text-sm text-slate-300">{trailerError}</p>
+                  {trailer && (
+                    <a href={trailer} target="_blank" rel="noreferrer" className="cp-btn cp-btn-ghost min-h-9 min-w-0 px-3 py-1 text-[11px]">
+                      Mở trên YouTube
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <iframe
+                  ref={iframeRef}
+                  title="Trailer"
+                  src={youtubeEmbedUrl}
+                  className="h-full w-full"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  onError={() => setTrailerError(getTrailerErrorMessage())}
+                  allowFullScreen
+                />
+              )}
             </div>
           </div>
         </div>

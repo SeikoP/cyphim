@@ -1,9 +1,27 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { MovieMetadataSections } from "./MovieMetadataSections";
+
+const loadYouTubePlayerApi = vi.hoisted(() => vi.fn());
+vi.mock("../../services/youtube-player", () => ({ loadYouTubePlayerApi }));
+
+type PlayerOptions = { events?: { onError?: (event: { data: number }) => void } };
+let playerOptions: PlayerOptions | undefined;
+class MockYouTubePlayer {
+  constructor(_iframe: HTMLIFrameElement, options: PlayerOptions) {
+    playerOptions = options;
+  }
+
+  destroy() {}
+}
+
+beforeEach(() => {
+  playerOptions = undefined;
+  loadYouTubePlayerApi.mockResolvedValue({ Player: MockYouTubePlayer });
+});
 
 describe("MovieMetadataSections", () => {
   it("renders API people, keyword labels, and a safe trailer action", () => {
@@ -42,12 +60,30 @@ describe("MovieMetadataSections", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
 
     expect(screen.getByRole("dialog", { name: "Trailer" })).toBeTruthy();
-    expect(screen.getByTitle("Trailer").getAttribute("src")).toBe(
-      "https://www.youtube-nocookie.com/embed/abc?autoplay=1&rel=0"
-    );
+    const embedUrl = new URL(screen.getByTitle("Trailer").getAttribute("src") || "");
+    expect(embedUrl.origin + embedUrl.pathname).toBe("https://www.youtube-nocookie.com/embed/abc");
+    expect(embedUrl.searchParams.get("autoplay")).toBe("1");
+    expect(embedUrl.searchParams.get("cc_load_policy")).toBe("1");
+    expect(embedUrl.searchParams.get("cc_lang_pref")).toBe("vi");
+    expect(embedUrl.searchParams.get("hl")).toBe("vi");
 
     fireEvent.click(screen.getByRole("button", { name: "Đóng trailer" }));
     expect(screen.queryByRole("dialog", { name: "Trailer" })).toBeNull();
+  });
+
+  it("shows a YouTube fallback when the embedded player fails", async () => {
+    render(
+      <MemoryRouter>
+        <MovieMetadataSections people={[]} keywords={[]} actorFallback={[]} keywordFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
+    await waitFor(() => expect(playerOptions).toBeTruthy());
+    playerOptions?.events?.onError?.({ data: 150 });
+
+    await waitFor(() => expect(screen.getByText("Trailer bị giới hạn khu vực hoặc không cho phép nhúng.")).toBeTruthy());
+    expect(screen.getByRole("link", { name: "Mở trên YouTube" }).getAttribute("href")).toBe("https://www.youtube.com/watch?v=abc");
   });
 
   it("does not render unsafe trailer URLs", () => {
