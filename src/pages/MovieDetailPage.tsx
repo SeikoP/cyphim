@@ -701,63 +701,77 @@ export function MovieDetailPage() {
 
   if (isAndroidCompact) {
     return (
-      <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
-        <div className="cp-reveal" style={{ animationDelay: "10ms" }}>
+      <section className="cp-detail-android mx-auto w-full max-w-7xl space-y-4 pb-5">
+        <div className="cp-detail-android-hero cp-reveal" style={{ animationDelay: "10ms" }}>
+          {heroBackdrop && (
+            <img src={heroBackdrop} alt="" className="h-full w-full object-cover" aria-hidden="true" />
+          )}
           <button
             type="button"
             onClick={() => navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)}
-            className="cp-btn cp-btn-ghost min-h-11 text-sm"
+            className="cp-detail-android-back cp-btn min-h-11 text-sm"
           >
             Quay lại
           </button>
         </div>
-        <div className="cp-detail-section cp-reveal p-4">
-          <div className="flex gap-3">
-            <div className="h-32 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#1b2130]">
-              {poster ? (
-                <img src={poster} alt={decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)} className="h-full w-full object-cover" loading="lazy" />
-              ) : (
-                <div className="flex h-full items-center justify-center text-xs text-slate-500">CyPhim</div>
-              )}
-            </div>
+        <div className="cp-detail-android-info cp-reveal px-5" style={{ animationDelay: "20ms" }}>
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="cp-eyebrow">Xem phim</p>
-              <h1 className="mt-2 line-clamp-2 text-xl font-semibold text-white">
+              <p className="cp-eyebrow">Nổi bật trên CyPhim</p>
+              <h1 className="mt-1 line-clamp-2 text-2xl font-extrabold tracking-tight text-white">
                 {decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)}
               </h1>
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-slate-400">
-                {movie.year && <span className="cp-chip">{movie.year}</span>}
-                {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
-                <span className="cp-chip">{statusMeta.statusLabel}</span>
-              </div>
-              <p className="mt-3 line-clamp-3 text-sm text-slate-300">
-                {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
-              </p>
+              {originTitle && <p className="mt-1 truncate text-xs text-slate-400">{originTitle}</p>}
             </div>
+            <span className="cp-imdb-badge shrink-0">
+              IMDb {typeof movie.imdb?.vote_average === "number" ? movie.imdb.vote_average.toFixed(1) : "—"}
+            </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+            {movie.year && <span>{movie.year}</span>}
+            <span>•</span>
+            <span>{statusMeta.statusLabel}</span>
+            {statusMeta.totalEpisodesLabel && <><span>•</span><span>{statusMeta.totalEpisodesLabel}</span></>}
+            {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
+          </div>
+
+          {(movie.category || []).length > 0 && (
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              {(movie.category || []).map((category) => <span key={category.slug} className="cp-chip shrink-0">{decodeUnicode(category.name)}</span>)}
+            </div>
+          )}
+
+          <div className="mt-4">
             {firstPlayableEpisodeTarget ? (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-btn-primary min-h-12 justify-center text-sm"
+                className="cp-btn cp-detail-btn-primary min-h-12 w-full justify-center text-sm"
               >
-                Xem ngay
+                Xem phim ngay
               </Link>
             ) : (
-              <span className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm opacity-60">Chưa có nguồn phát</span>
+              <span className="cp-btn cp-btn-ghost min-h-12 w-full justify-center text-sm opacity-60">Chưa có nguồn phát</span>
             )}
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-2">
             <button
               type="button"
               onClick={() => onToggleFavorite()}
-              className="cp-btn cp-btn-ghost min-h-12 justify-center text-sm"
+              className="cp-btn cp-btn-ghost min-h-11 justify-center text-xs"
             >
               {favorite ? "Bỏ lưu" : "Lưu phim"}
             </button>
+            <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost min-h-11 justify-center text-xs">Tập phim</a>
           </div>
+
+          <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-300">
+            {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
+          </p>
         </div>
 
-        <div className="cp-detail-section p-4">
+        <div className="cp-detail-section mx-4 p-4">
           <MovieMetadataSections
             people={movieMetadata.people}
             actorFallback={actorList}
@@ -779,7 +793,7 @@ export function MovieDetailPage() {
           buildEpisodePlayerHref={buildEpisodePlayerHref}
         />
 
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
+        <div className="cp-detail-section cp-reveal mx-4 p-4" style={{ animationDelay: "80ms" }}>
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="cp-eyebrow">Xem tiếp theo</p>

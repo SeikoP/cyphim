@@ -3979,6 +3979,64 @@ select optgroup {
     -webkit-backdrop-filter: blur(12px);
   }
 
+  .cp-detail-android {
+    overflow: hidden;
+    background: var(--cp-bg-0);
+  }
+
+  .cp-detail-android-hero {
+    position: relative;
+    aspect-ratio: 16 / 11;
+    max-height: 23.75rem;
+    overflow: hidden;
+    background: var(--cp-surface-media);
+  }
+
+  .cp-detail-android-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(9, 11, 16, 0.12) 30%, var(--cp-bg-0) 100%),
+      linear-gradient(90deg, rgba(9, 11, 16, 0.45), transparent 55%);
+    pointer-events: none;
+  }
+
+  .cp-detail-android-back {
+    position: absolute;
+    z-index: 1;
+    top: 1rem;
+    left: 1rem;
+    border: 1px solid var(--cp-border-strong);
+    background: rgba(9, 11, 16, 0.72);
+    color: var(--cp-text-strong);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .cp-detail-android-info {
+    position: relative;
+    z-index: 1;
+    margin-top: -3.5rem;
+  }
+
+  .cp-detail-android-info .cp-imdb-badge {
+    border: 0;
+    border-radius: 0.55rem;
+    background: #F5C518;
+    color: var(--cp-bg-0);
+  }
+
+  .cp-detail-android > #danh-sach-tap {
+    margin-inline: 1rem;
+  }
+
+  .cp-detail-android .cp-detail-section {
+    border-color: var(--cp-border);
+    background: var(--cp-bg-1);
+    box-shadow: none;
+  }
+
   .cp-stacked-backdrop {
     position: relative;
   }
