@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MovieDetailPage } from "./MovieDetailPage";
 import { getMovieDetail } from "../services/phimapi/detail";
@@ -159,7 +159,7 @@ vi.mock("../services/phimapi/catalog", () => ({
 
 vi.mock("../services/phimapi/detail", () => ({
   getMovieDetail: vi.fn().mockResolvedValue({
-      movie: { slug: "movie-1", name: "Movie One", origin_name: "Movie One", poster_url: "poster.jpg", thumb_url: "thumb.jpg", content: "Noi dung phim", year: 2024, quality: "FHD", current_episode: "Tập 3", total_episodes: 12, category: [], country: [], actor: ["Nguyễn Văn A"], casts: ["Nguyễn Văn An"], imdb: { vote_average: 9.1, vote_count: 84000 } },
+      movie: { slug: "movie-1", name: "Movie One", origin_name: "Movie One", poster_url: "poster.jpg", thumb_url: "thumb.jpg", trailer_url: "https://youtu.be/trailer123", content: "Noi dung phim", year: 2024, quality: "FHD", current_episode: "Tập 3", total_episodes: 12, category: [], country: [], actor: ["Nguyễn Văn A"], casts: ["Nguyễn Văn An"], imdb: { vote_average: 9.1, vote_count: 84000 } },
     episodes: [
       { server_name: "Tự động · Ưu tiên nguồn tốt nhất", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1", link_m3u8: "https://stream.example/1.m3u8" }, { name: "Tập 2", slug: "tap-2", link_embed: "https://embed.example/2", link_m3u8: "https://stream.example/2.m3u8" }] },
       { server_name: "PhimAPI · Vietsub", items: [{ name: "Tập 1", slug: "tap-1", link_embed: "https://embed.example/1b", link_m3u8: "https://stream.example/1b.m3u8" }] },
@@ -210,6 +210,7 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
     expect(screen.queryByText("Tải offline")).toBeNull();
     expect(screen.queryByText("Chọn tất cả tập có thể tải")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Diễn viên" }));
     expect(screen.getByRole("link", { name: "Nguyễn Văn A" }).getAttribute("href")).toBe(
       "/tim-kiem?keyword=Nguy%E1%BB%85n+V%C4%83n+A&actor=Nguy%E1%BB%85n+V%C4%83n+A"
     );
@@ -232,6 +233,31 @@ describe("MovieDetailPage android compact", () => {
     expect(document.querySelector(".cp-detail-android-hero img")?.getAttribute("src")).toBe("thumb.jpg");
     expect(screen.getByRole("link", { name: "Xem phim ngay" })).toBeTruthy();
     expect(screen.getByText("IMDb 9.1")).toBeTruthy();
+  });
+
+  it("opens the trailer and switches between detail tabs", async () => {
+    render(
+      <MemoryRouter initialEntries={["/phim/movie-1"]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Xem trailer" })).toBeTruthy());
+    expect(screen.getByRole("tab", { name: "Tập phim" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("region", { name: "Danh sách tập" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
+    expect(screen.getByRole("dialog", { name: "Trailer" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đóng trailer" }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Diễn viên" }));
+    expect(screen.getByText("Nguyễn Văn A")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Danh sách tập" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tương tự" }));
+    await waitFor(() => expect(screen.getByText("Related One")).toBeTruthy());
   });
 
   it("uses the large episode navigator for very long series", async () => {

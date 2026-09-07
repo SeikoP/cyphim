@@ -31,7 +31,9 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { AndroidMovieDetailTabs } from "./movie-detail/AndroidMovieDetailTabs";
 import { MovieMetadataSections } from "./movie-detail/MovieMetadataSections";
+import { MovieTrailerButton } from "./movie-detail/MovieTrailerButton";
 import { SourceServerSelector } from "./movie-detail/SourceServerSelector";
 import { choosePreferredSourceServerName } from "./movie-detail/source-server-groups";
 import { useMovieMetadata } from "./movie-detail/useMovieMetadata";
@@ -713,6 +715,7 @@ export function MovieDetailPage() {
           >
             Quay lại
           </button>
+          <MovieTrailerButton trailerUrl={movie.trailer_url} className="cp-detail-trailer-button" />
         </div>
         <div className="cp-detail-android-info cp-reveal px-5" style={{ animationDelay: "20ms" }}>
           <div className="flex items-start justify-between gap-3">
@@ -771,54 +774,35 @@ export function MovieDetailPage() {
           </p>
         </div>
 
-        <div className="cp-detail-section mx-4 p-4">
-          <MovieMetadataSections
+        <AndroidMovieDetailTabs
+          episodes={<AndroidEpisodeSelector
+            servers={servers}
+            selectedServerName={selectedAndroidServerName}
+            totalPlayableEpisodes={totalPlayableEpisodes}
+            downloadMessage={downloadMessage}
+            windowStart={androidEpisodeWindowStart}
+            jumpInput={androidEpisodeJumpInput}
+            onSelectServer={setSelectedAndroidServerName}
+            onWindowStartChange={setAndroidEpisodeWindowStart}
+            onJumpInputChange={setAndroidEpisodeJumpInput}
+            buildEpisodePlayerHref={buildEpisodePlayerHref}
+          />}
+          cast={<div className="cp-detail-section p-4"><MovieMetadataSections
             people={movieMetadata.people}
             actorFallback={actorList}
-            trailerUrl={movie.trailer_url}
             actorHref={getActorSearchHref}
-          />
-        </div>
-
-        <AndroidEpisodeSelector
-          servers={servers}
-          selectedServerName={selectedAndroidServerName}
-          totalPlayableEpisodes={totalPlayableEpisodes}
-          downloadMessage={downloadMessage}
-          windowStart={androidEpisodeWindowStart}
-          jumpInput={androidEpisodeJumpInput}
-          onSelectServer={setSelectedAndroidServerName}
-          onWindowStartChange={setAndroidEpisodeWindowStart}
-          onJumpInputChange={setAndroidEpisodeJumpInput}
-          buildEpisodePlayerHref={buildEpisodePlayerHref}
+          /></div>}
+          similar={<div className="cp-detail-section p-4">
+            <h2 className="cp-title-section">Có thể bạn cũng thích</h2>
+            {isRelatedLoading ? (
+              <div className="mt-4 grid grid-cols-2 gap-3">{Array.from({ length: 4 }).map((_, index) => <LoadingSkeleton key={index} rows={4} />)}</div>
+            ) : relatedMovies.length > 0 ? (
+              <div className="mt-4 grid grid-cols-2 gap-3">{relatedMovies.map((relatedMovie) => <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} compact />)}</div>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">Chưa lấy được gợi ý phù hợp.</div>
+            )}
+          </div>}
         />
-
-        <div className="cp-detail-section cp-reveal mx-4 p-4" style={{ animationDelay: "80ms" }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="cp-eyebrow">Xem tiếp theo</p>
-              <h2 className="cp-title-section mt-1">Có thể bạn cũng thích</h2>
-            </div>
-          </div>
-
-          {isRelatedLoading ? (
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <LoadingSkeleton key={index} rows={4} />
-              ))}
-            </div>
-          ) : relatedMovies.length > 0 ? (
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {relatedMovies.map((relatedMovie) => (
-                <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} compact />
-              ))}
-            </div>
-          ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-              Chưa lấy được gợi ý phù hợp.
-            </div>
-          )}
-        </div>
 
       </section>
     );

@@ -1,0 +1,34 @@
+import { useState, type ReactNode } from "react";
+
+type DetailTab = "episodes" | "cast" | "similar";
+
+interface AndroidMovieDetailTabsProps {
+  episodes: ReactNode;
+  cast: ReactNode;
+  similar: ReactNode;
+}
+
+const TABS: Array<{ id: DetailTab; label: string }> = [
+  { id: "episodes", label: "Tập phim" },
+  { id: "cast", label: "Diễn viên" },
+  { id: "similar", label: "Tương tự" },
+];
+
+export function AndroidMovieDetailTabs({ episodes, cast, similar }: AndroidMovieDetailTabsProps) {
+  const [activeTab, setActiveTab] = useState<DetailTab>("episodes");
+  const content = activeTab === "episodes" ? episodes : activeTab === "cast" ? cast : similar;
+
+  return <div className="cp-detail-tabs">
+    <div role="tablist" aria-label="Nội dung phim" className="cp-detail-tabs__list">
+      {TABS.map((tab) => <button
+        key={tab.id}
+        type="button"
+        role="tab"
+        aria-selected={activeTab === tab.id}
+        className={activeTab === tab.id ? "is-active" : ""}
+        onClick={() => setActiveTab(tab.id)}
+      >{tab.label}</button>)}
+    </div>
+    <div role="tabpanel" className="pt-4">{content}</div>
+  </div>;
+}
