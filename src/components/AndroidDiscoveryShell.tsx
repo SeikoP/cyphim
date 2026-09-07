@@ -16,6 +16,7 @@ interface AndroidDiscoveryShellProps {
   searchButtonLabel?: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: FormEventHandler<HTMLFormElement>;
+  headerActions?: ReactNode;
   suggestions?: AndroidDiscoverySuggestion[];
   controls?: ReactNode;
   sessionTitle?: string;
@@ -33,6 +34,7 @@ export function AndroidDiscoveryShell({
   searchButtonLabel = "Tìm",
   onSearchChange,
   onSearchSubmit,
+  headerActions,
   controls,
   children,
 }: AndroidDiscoveryShellProps) {
@@ -41,8 +43,11 @@ export function AndroidDiscoveryShell({
       <div className="cp-android-sticky-controls cp-reveal" style={{ animationDelay: "20ms" }}>
         <div className="cp-android-discovery-search">
           <div className="cp-android-discovery-search__head">
-            <h1>{title}</h1>
-            <p>{summary}</p>
+            <div className="min-w-0">
+              <h1>{title}</h1>
+              <p>{summary}</p>
+            </div>
+            {headerActions}
           </div>
           <form onSubmit={onSearchSubmit} className="flex items-center gap-2">
             <div className="cp-search-command__input-wrap flex-1">

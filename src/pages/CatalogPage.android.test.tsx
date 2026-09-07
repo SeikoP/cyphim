@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogPage } from "./CatalogPage";
 
@@ -195,6 +195,10 @@ describe("CatalogPage android flow", () => {
     expect(browseControl).toBeTruthy();
     expect(document.querySelectorAll(".cp-android-browse-control")).toHaveLength(1);
     expect(browseControl?.textContent).toContain("Mới cập nhật");
+    const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
+    expect(searchMode.parentElement?.className).toContain("cp-android-discovery-search__head");
+    expect(within(searchMode).getByRole("button", { name: "Phim" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(searchMode).getByRole("button", { name: "Diễn viên" }).getAttribute("aria-pressed")).toBe("false");
     expect(browseControl?.textContent).toContain("Trang 1/3");
     expect((screen.getByRole("button", { name: "Trang trước" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
@@ -302,6 +306,26 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
   });
 
+  it("submits an Android search as an actor when the actor switch is selected", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      { slug: "tony-leung", name: "In the Mood for Love", actor: ["Tony Leung"], searchMatchKind: "actor" },
+    ]);
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-bo"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<><CatalogPage /><LocationProbe /></>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Diễn viên" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Tony Leung" } });
+    fireEvent.submit(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }).closest("form") as HTMLFormElement);
+
+    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung"));
+    expect(screen.getByLabelText("Current location").textContent).toContain("actor=Tony+Leung");
+  });
+
   it("clears an old actor filter when submitting a new title", async () => {
     apiMock.searchMovies.mockResolvedValue([{ slug: "actor-match", name: "Actor Match", actor: ["Tony Leung"] }]);
     apiMock.searchMoviePage.mockResolvedValue({
@@ -314,6 +338,7 @@ describe("CatalogPage android flow", () => {
     </MemoryRouter>);
     expect(await screen.findByText("Actor Match")).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "Phim" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Hero" } });
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 

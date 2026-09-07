@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
@@ -18,6 +18,7 @@ import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSor
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 import { useCatalogMovies } from "./catalog/useCatalogMovies";
 import { useReleaseYears } from "./catalog/useReleaseYears";
+import "./movie-detail/SourceServerSelector.css";
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -166,10 +167,15 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const searchKeyword = isAndroidCompact ? session.keyword : urlKeyword;
   const language = isAndroidCompact ? session.language : (forcedFilters?.language || (searchParams.get("sort_lang") as CatalogLanguage | null) || undefined);
   const [searchInput, setSearchInput] = useState(searchKeyword);
+  const [searchMode, setSearchMode] = useState<"movie" | "actor">(actor ? "actor" : "movie");
 
   useEffect(() => {
     setSearchInput(searchKeyword);
   }, [searchKeyword]);
+
+  useEffect(() => {
+    setSearchMode(actor ? "actor" : "movie");
+  }, [actor]);
 
   const appliedFilters = useMemo<CatalogBrowseFilters>(
     () => ({
@@ -190,7 +196,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   // TODO: extract the remaining browse controls from this oversized page.
   const { movies, loading, error, totalPages } = useCatalogMovies({
     keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
-    actorAwareSearch: isAndroidCompact,
   });
 
   useEffect(() => {
@@ -867,7 +872,15 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 title={androidTitle}
                 summary={`${LIST_TYPE_LABELS[listType]} · ${movies.length} phim · Trang ${page}/${totalPages}`}
                 searchValue={searchInput}
+                searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
+                headerActions={(
+                  <div className="cp-source-switch cp-search-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-source-count": 2, "--cp-source-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
+                    <span className="cp-source-switch-indicator" aria-hidden="true" />
+                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>Phim</button>
+                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>Diễn viên</button>
+                  </div>
+                )}
                 onSearchSubmit={(event) => {
                   event.preventDefault();
                   const next = searchInput.trim();
@@ -886,6 +899,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   if (forcedCountry) params.set("country", forcedCountry);
                   if (forcedFilters?.language) params.set("sort_lang", forcedFilters.language);
                   params.set("keyword", next);
+                  if (searchMode === "actor") params.set("actor", next);
+                  else params.delete("actor");
                   params.set("page", "1");
                   setSearchParams(params, { replace: true });
                 }}
