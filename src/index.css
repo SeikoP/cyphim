@@ -3986,7 +3986,7 @@ select optgroup {
 
   .cp-detail-android-hero {
     position: relative;
-    aspect-ratio: 16 / 11;
+    aspect-ratio: 16 / 9;
     max-height: 23.75rem;
     overflow: hidden;
     background: var(--cp-surface-media);
@@ -4038,6 +4038,39 @@ select optgroup {
     transform: translateX(0.1rem);
   }
 
+  .cp-detail-action {
+    display: flex;
+    min-height: 4.5rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    border-radius: var(--cp-radius-lg);
+    background: var(--cp-bg-1);
+    color: var(--cp-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .cp-detail-action svg {
+    display: block;
+    width: 1.4rem;
+    height: 1.4rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
+  .cp-detail-action.is-active {
+    color: #ffb4aa;
+  }
+
+  .cp-detail-action.is-active svg {
+    fill: currentColor;
+  }
+
   .cp-detail-android-info {
     position: relative;
     z-index: 1;
@@ -4053,11 +4086,11 @@ select optgroup {
 
   .cp-detail-tabs {
     margin-inline: 1rem;
+    width: calc(100% - 2rem);
   }
 
   .cp-detail-tabs__list {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
     border-bottom: 1px solid var(--cp-border);
   }
 
@@ -4070,12 +4103,62 @@ select optgroup {
     color: var(--cp-muted);
     font-size: 0.82rem;
     font-weight: 800;
+    white-space: nowrap;
+    justify-content: center;
+    text-align: center;
   }
 
   .cp-detail-tabs__list button.is-active {
     border-color: #ffb4aa;
     background: transparent;
     color: #ffb4aa;
+  }
+
+  .cp-trailer-player {
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--cp-bg-0);
+  }
+
+  .cp-trailer-inline {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--cp-bg-0);
+  }
+
+  .cp-trailer-player__close {
+    position: absolute;
+    z-index: 1;
+    top: max(1rem, env(safe-area-inset-top));
+    right: 1rem;
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--cp-bg-2);
+    color: var(--cp-text);
+    font-size: 1.75rem;
+  }
+
+  .cp-trailer-player__video {
+    display: grid;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    place-items: center;
+    background: #000;
+  }
+
+  .cp-trailer-player__video iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
   }
 
   .cp-detail-android .cp-detail-section {

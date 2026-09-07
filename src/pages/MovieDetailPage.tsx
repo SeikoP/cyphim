@@ -715,7 +715,7 @@ export function MovieDetailPage() {
           >
             Quay lại
           </button>
-          <MovieTrailerButton trailerUrl={movie.trailer_url} className="cp-detail-trailer-button" />
+          <MovieTrailerButton trailerUrl={movie.trailer_url} className="cp-detail-trailer-button" inline />
         </div>
         <div className="cp-detail-android-info cp-reveal px-5" style={{ animationDelay: "20ms" }}>
           <div className="flex items-start justify-between gap-3">
@@ -762,11 +762,15 @@ export function MovieDetailPage() {
             <button
               type="button"
               onClick={() => onToggleFavorite()}
-              className="cp-btn cp-btn-ghost min-h-11 justify-center text-xs"
+              className={`cp-detail-action${favorite ? " is-active" : ""}`}
             >
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21V4.75Z" /></svg>
               {favorite ? "Bỏ lưu" : "Lưu phim"}
             </button>
-            <a href="#danh-sach-tap" className="cp-btn cp-btn-ghost min-h-11 justify-center text-xs">Tập phim</a>
+            <a href="#danh-sach-tap" className="cp-detail-action">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6.5h16v12H4zM8 3.5h8M9.5 10l5 2.5-5 2.5v-5Z" /></svg>
+              Tập phim
+            </a>
           </div>
 
           <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-300">

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
@@ -71,7 +71,7 @@ describe("MovieMetadataSections", () => {
     expect(screen.queryByRole("dialog", { name: "Trailer" })).toBeNull();
   });
 
-  it("shows a YouTube fallback when the embedded player fails", async () => {
+  it("keeps trailer failures inside the app", async () => {
     render(
       <MemoryRouter>
         <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="https://www.youtube.com/watch?v=abc" />
@@ -80,16 +80,26 @@ describe("MovieMetadataSections", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
     await waitFor(() => expect(playerOptions).toBeTruthy());
-    playerOptions?.events?.onError?.({ data: 150 });
+    act(() => playerOptions?.events?.onError?.({ data: 150 }));
 
     await waitFor(() => expect(screen.getByText("Trailer bị giới hạn khu vực hoặc không cho phép nhúng.")).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Mở trên YouTube" }).getAttribute("href")).toBe("https://www.youtube.com/watch?v=abc");
+    expect(screen.queryByRole("link", { name: "Mở trên YouTube" })).toBeNull();
   });
 
   it("does not render unsafe trailer URLs", () => {
     render(
       <MemoryRouter>
         <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="javascript:alert(1)" />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("button", { name: "Xem trailer" })).toBeNull();
+  });
+
+  it("does not open non-embeddable trailers outside the app", () => {
+    render(
+      <MemoryRouter>
+        <MovieMetadataSections people={[]} actorFallback={[]} trailerUrl="https://example.com/trailer" />
       </MemoryRouter>
     );
 

@@ -25,7 +25,8 @@ export function AndroidMovieDetailTabs({ episodes, cast, similar }: AndroidMovie
         type="button"
         role="tab"
         aria-selected={activeTab === tab.id}
-        className={activeTab === tab.id ? "is-active" : ""}
+        className={`flex-1 justify-center text-center${activeTab === tab.id ? " is-active" : ""}`}
+        style={{ flex: "1 1 0", textAlign: "center" }}
         onClick={() => setActiveTab(tab.id)}
       >{tab.label}</button>)}
     </div>

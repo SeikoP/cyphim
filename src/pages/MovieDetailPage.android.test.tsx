@@ -248,8 +248,13 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.getByRole("tab", { name: "Tập phim" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("region", { name: "Danh sách tập" })).toBeTruthy();
 
+    expect(screen.getByRole("button", { name: "Lưu phim" }).querySelector("svg")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tập phim" }).querySelector("svg")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
-    expect(screen.getByRole("dialog", { name: "Trailer" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Trailer" }).closest(".cp-detail-android-hero")).toBeTruthy();
+    fireEvent.error(screen.getByTitle("Trailer"));
+    expect(screen.queryByRole("link", { name: "Mở trên YouTube" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Đóng trailer" }));
 
     fireEvent.click(screen.getByRole("tab", { name: "Diễn viên" }));

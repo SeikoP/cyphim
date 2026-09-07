@@ -1,20 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
 
 interface MovieTrailerButtonProps {
   trailerUrl?: string;
   className?: string;
-}
-
-function getSafeHttpUrl(value?: string): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
+  inline?: boolean;
 }
 
 function getYouTubeEmbedUrl(value?: string): string | null {
@@ -43,9 +35,8 @@ function getTrailerErrorMessage(errorCode?: number): string {
   return "Trailer không thể phát trong ứng dụng.";
 }
 
-export function MovieTrailerButton({ trailerUrl, className }: MovieTrailerButtonProps) {
-  const safeTrailerUrl = getSafeHttpUrl(trailerUrl);
-  const embedUrl = getYouTubeEmbedUrl(safeTrailerUrl || undefined);
+export function MovieTrailerButton({ trailerUrl, className, inline = false }: MovieTrailerButtonProps) {
+  const embedUrl = getYouTubeEmbedUrl(trailerUrl);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -68,17 +59,17 @@ export function MovieTrailerButton({ trailerUrl, className }: MovieTrailerButton
     return () => { disposed = true; player?.destroy(); };
   }, [embedUrl, open]);
 
-  if (!safeTrailerUrl) return null;
-  const openTrailer = () => embedUrl ? (setError(""), setOpen(true)) : window.open(safeTrailerUrl, "_blank", "noopener,noreferrer");
+  if (!embedUrl) return null;
+  const openTrailer = () => { setError(""); setOpen(true); };
+  const player = <>
+    <button type="button" aria-label="Đóng trailer" className="cp-trailer-player__close" onClick={() => setOpen(false)}>×</button>
+    <div className="cp-trailer-player__video" onClick={(event) => event.stopPropagation()}>
+      {error ? <p className="px-6 text-center text-sm text-slate-300">{error}</p> : <iframe ref={iframeRef} title="Trailer" src={embedUrl} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" onError={() => setError(getTrailerErrorMessage())} allowFullScreen />}
+    </div>
+  </>;
   return <>
     <button type="button" className={className || UI_CLASSNAMES.compactGhostButton} onClick={openTrailer}>Xem trailer</button>
-    {open && embedUrl && (
-      <div role="dialog" aria-modal="true" aria-label="Trailer" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
-        <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-slate-950 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><p className="text-sm font-semibold">Trailer</p><button type="button" aria-label="Đóng trailer" className={UI_CLASSNAMES.compactGhostButton} onClick={() => setOpen(false)}>Đóng</button></div>
-          <div className="aspect-video bg-black">{error ? <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-300"><p>{error}</p><a href={safeTrailerUrl} target="_blank" rel="noreferrer" className={UI_CLASSNAMES.compactGhostButton}>Mở trên YouTube</a></div> : <iframe ref={iframeRef} title="Trailer" src={embedUrl} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" onError={() => setError(getTrailerErrorMessage())} allowFullScreen />}</div>
-        </div>
-      </div>
-    )}
+    {open && inline && <div role="region" aria-label="Trailer" className="cp-trailer-inline">{player}</div>}
+    {open && !inline && createPortal(<div role="dialog" aria-modal="true" aria-label="Trailer" className="cp-trailer-player" onClick={() => setOpen(false)}>{player}</div>, document.body)}
   </>;
 }
