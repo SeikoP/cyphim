@@ -1,7 +1,7 @@
 import { matchPath } from "react-router-dom";
 
 export type AppChromeVariant = "desktop" | "android";
-export type AndroidNavDestination = "home" | "discover" | "downloads" | "favorites";
+export type AndroidNavDestination = "home" | "discover" | "downloads" | "profile";
 export type MobileFilterSheetState = "closed" | "type" | "filters" | "sort";
 
 export interface AppChromeRouteState {
@@ -25,7 +25,7 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
     matchPath("/tim-kiem", pathname) || matchPath("/tu-khoa/:keyword", pathname)
   );
   const isDownloadsRoute = Boolean(matchPath("/tai-xuong", pathname));
-  const isFavoritesRoute = Boolean(matchPath("/danh-sach-xem", pathname));
+  const isProfileRoute = Boolean(matchPath("/tai-khoan", pathname));
   const isHomeRoute = Boolean(matchPath("/", pathname));
 
   return {
@@ -39,8 +39,8 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
         ? "discover"
         : isDownloadsRoute
           ? "downloads"
-          : isFavoritesRoute
-            ? "favorites"
+          : isProfileRoute
+            ? "profile"
             : null,
   };
 }

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountHubPage } from "./AccountHubPage";
 
 const authState = {
   user: null as { id: string; email: string; app_metadata?: Record<string, string> } | null,
+  signOut: vi.fn(),
 };
 const watchHistorySyncState = vi.hoisted(() => ({
   status: {
@@ -89,6 +90,8 @@ vi.mock("../components/AppVersionSection", () => ({
 describe("AccountHubPage", () => {
   beforeEach(() => {
     authState.user = null;
+    authState.signOut.mockReset();
+    authState.signOut.mockResolvedValue(undefined);
     sharedFavoritesSpy.mockReset();
     syncCloudLibrarySpy.mockReset();
     userSettingsSubscribers.clear();
@@ -117,7 +120,7 @@ describe("AccountHubPage", () => {
     };
   });
 
-  it("renders the guest state and the shared collection", async () => {
+  it("renders a compact guest profile with the essential shortcuts", async () => {
     render(
       <MemoryRouter>
         <AccountHubPage />
@@ -125,31 +128,15 @@ describe("AccountHubPage", () => {
     );
 
     expect(screen.getByRole("link", { name: "Đăng nhập" }).getAttribute("href")).toBe("/auth");
-    expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
-
-    await waitFor(() => {
-      expect(screen.getByText("Shared Movie")).toBeTruthy();
-    });
-
-    expect(screen.getByText("12 lượt yêu thích")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Yêu thích/i }).getAttribute("href")).toBe("/danh-sach-xem");
+    expect(screen.getByRole("link", { name: /Tải xuống/i }).getAttribute("href")).toBe("/tai-xuong");
+    expect(screen.getByRole("link", { name: /Lịch sử/i }).getAttribute("href")).toBe("/lich-su");
+    expect(screen.getByText("Tùy chọn")).toBeTruthy();
+    expect(screen.queryByText("Phim nổi bật")).toBeNull();
+    expect(screen.queryByTestId("android-app-version-section")).toBeNull();
   });
 
-  it("places Android app updates immediately after quick access", async () => {
-    render(
-      <MemoryRouter>
-        <AccountHubPage />
-      </MemoryRouter>
-    );
-
-    const quickAccess = screen.getByText("Thư viện của bạn").closest(".cp-detail-section");
-    const updater = screen.getByTestId("android-app-version-section").closest(".cp-detail-section");
-
-    expect(quickAccess).toBeTruthy();
-    expect(updater).toBeTruthy();
-    expect(quickAccess?.nextElementSibling).toBe(updater);
-  });
-
-  it("renders the logged-in state with sync controls", async () => {
+  it("renders the logged-in profile and signs out", async () => {
     authState.user = { id: "user-1", email: "user@example.com" };
 
     render(
@@ -159,16 +146,13 @@ describe("AccountHubPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Đồng bộ" })).toBeTruthy();
+      expect(screen.getByText("user@example.com")).toBeTruthy();
     });
 
     expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
-    expect(screen.getByText("Shared Movie")).toBeTruthy();
-    expect(screen.getByText("Tài khoản")).toBeTruthy();
-    expect(screen.getByText("user@example.com")).toBeTruthy();
-    expect(screen.getAllByText("Đã đồng bộ").length).toBeGreaterThan(0);
-    expect(screen.getByText("Thư viện của bạn")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    expect(authState.signOut).toHaveBeenCalledOnce();
   });
 
   it("shows the admin shortcut only for admin accounts", async () => {
@@ -180,32 +164,7 @@ describe("AccountHubPage", () => {
       </MemoryRouter>
     );
 
-    const adminLink = await screen.findByRole("link", { name: "Admin" });
+    const adminLink = await screen.findByRole("link", { name: "Quản trị" });
     expect(adminLink.getAttribute("href")).toBe("/admin");
-  });
-
-  it("keeps the watch-history cloud badge stable during transient pending sync", async () => {
-    authState.user = { id: "user-1", email: "user@example.com" };
-    watchHistorySyncState.status = {
-      phase: "pending",
-      lastSuccessfulSyncAt: new Date("2026-04-28T11:00:00.000Z").getTime(),
-      lastAttemptAt: new Date("2026-04-28T11:00:10.000Z").getTime(),
-      lastError: null,
-      pendingCount: 1,
-      enrichingKeys: [],
-      cloudUserId: "user-1",
-      cloudEnabled: true,
-    };
-
-    render(
-      <MemoryRouter>
-        <AccountHubPage />
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("Lịch sử đã lên cloud")).toBeTruthy();
-    });
-    expect(screen.queryByText("1 mục chờ ghi DB")).toBeNull();
   });
 });
