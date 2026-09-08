@@ -31,6 +31,7 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { IconPlay } from "../features/player/components/PlayerIcons";
 import { AndroidMovieDetailTabs } from "./movie-detail/AndroidMovieDetailTabs";
 import { MovieMetadataSections } from "./movie-detail/MovieMetadataSections";
 import { MovieTrailerButton } from "./movie-detail/MovieTrailerButton";
@@ -749,8 +750,9 @@ export function MovieDetailPage() {
             {firstPlayableEpisodeTarget ? (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-detail-btn-primary min-h-12 w-full justify-center text-sm"
+                className="cp-btn cp-btn-primary min-h-12 w-full justify-center text-sm"
               >
+                <IconPlay className="cp-btn-icon" />
                 Xem phim ngay
               </Link>
             ) : (
@@ -833,7 +835,7 @@ export function MovieDetailPage() {
             {firstPlayableEpisodeTarget && (
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-detail-btn-primary w-full"
+                className="cp-btn cp-btn-primary w-full"
               >
                 Xem ngay {formatEpisodeLabel(firstPlayableEpisodeTarget.episode.name || "Tập đầu")}
               </Link>
@@ -841,7 +843,7 @@ export function MovieDetailPage() {
             <button
               type="button"
               onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className="cp-btn cp-detail-btn-outline w-full justify-center"
+              className="cp-btn cp-btn-outline w-full justify-center"
             >
               Chọn tập để xem
             </button>
@@ -850,7 +852,7 @@ export function MovieDetailPage() {
               aria-pressed={favorite}
               aria-label={favorite ? "Bỏ yêu thích phim này" : "Thêm phim này vào danh sách yêu thích"}
               onClick={onToggleFavorite}
-              className="cp-btn cp-detail-btn-ghost w-full"
+              className="cp-btn cp-btn-ghost w-full"
             >
               {favorite ? "Đã yêu thích" : "Thêm vào yêu thích"}
             </button>
@@ -869,7 +871,7 @@ export function MovieDetailPage() {
                 <button
                   type="button"
                   onClick={onAddToWatchlist}
-                  className="cp-btn cp-detail-btn-outline w-full"
+                  className="cp-btn cp-btn-outline w-full"
                 >
                   Thêm vào danh sách
                 </button>
@@ -911,14 +913,14 @@ export function MovieDetailPage() {
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
                 to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-detail-btn-primary text-sm"
+                className="cp-btn cp-btn-primary text-sm"
               >
                 Xem ngay
               </Link>
               <button
                 type="button"
                 onClick={() => document.getElementById("danh-sach-tap")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                className="cp-btn cp-detail-btn-outline text-sm"
+                className="cp-btn cp-btn-outline text-sm"
               >
                 Danh sách tập
               </button>

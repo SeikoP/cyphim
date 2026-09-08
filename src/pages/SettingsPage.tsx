@@ -37,6 +37,14 @@ const ANDROID_SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: strin
   { id: "notifications", label: "Tài khoản", desc: "Đăng nhập và đồng bộ thư viện cá nhân." },
 ];
 
+const TAB_ICONS: Record<SettingsTab, string> = {
+  playback: "play_circle",
+  browse: "palette",
+  device: "download",
+  notifications: "person",
+  advanced: "settings",
+};
+
 const SORT_OPTIONS: Array<{ value: `${CatalogSortField}:${CatalogSortType}`; label: string }> = [
   { value: "modified.time:desc", label: "Mới cập nhật" },
   { value: "_id:desc", label: "Mới thêm" },
@@ -102,19 +110,24 @@ function SettingsSection({
   children,
   action,
   sectionId,
+  compact,
 }: {
   title: string;
   eyebrow?: string;
   children: ReactNode;
   action?: ReactNode;
   sectionId?: string;
+  compact?: boolean;
 }) {
   return (
-    <div id={sectionId} className="cp-detail-section cp-reveal p-4 sm:p-5">
+    <div
+      id={sectionId}
+      className={compact ? "rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4" : "cp-detail-section cp-reveal p-4 sm:p-5"}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {eyebrow && <p className="cp-eyebrow">{eyebrow}</p>}
-          <h2 className="cp-title-section mt-1">{title}</h2>
+          <h2 className={compact ? "mt-1 text-base font-semibold text-white" : "cp-title-section mt-1"}>{title}</h2>
         </div>
         {action}
       </div>
@@ -403,7 +416,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) ?? visibleTabs[0];
 
   const renderPlaybackTab = () => (
-    <SettingsSection title="Tùy chọn phát lại" eyebrow="Phát lại">
+    <SettingsSection compact={isAndroidCompact} title="Tùy chọn phát lại" eyebrow="Phát lại">
       <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
         Các cài đặt này tác động trực tiếp tới cách player mở phim, tiếp tục từ mốc cũ và tự chuyển tập kế tiếp.
       </div>
@@ -413,7 +426,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   const renderBrowseTab = () => (
     <div className="space-y-4">
-      <SettingsSection title="Tông màu ứng dụng" eyebrow="Giao diện">
+      <SettingsSection compact={isAndroidCompact} title="Tông màu ứng dụng" eyebrow="Giao diện">
         <div className="grid gap-3 lg:grid-cols-2">
           {APP_TONE_OPTIONS.map((option) => (
             <PreferencePill
@@ -674,7 +687,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   const renderNotificationsTab = () => (
     <div className="space-y-4">
-      <SettingsSection title={isAndroidCompact ? "Tài khoản hiện tại" : "Đồng bộ Cloud"} eyebrow="Tài khoản">
+      <SettingsSection compact={isAndroidCompact} title={isAndroidCompact ? "Tài khoản hiện tại" : "Đồng bộ Cloud"} eyebrow="Tài khoản">
         {isAndroidCompact ? (
           <div className="space-y-3">
             <div className="cp-settings-account-card relative overflow-hidden rounded-2xl border border-white/10 bg-cinema-surface p-4 shadow-panel">
@@ -849,7 +862,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   const renderDeviceTab = () => (
     <div className="space-y-4">
-      <SettingsSection title={isAndroidCompact ? "Tải xuống trên thiết bị này" : "Thiết bị hiện tại"} eyebrow={isAndroidCompact ? "Tải xuống" : "Runtime gọn"}>
+      <SettingsSection compact={isAndroidCompact} title={isAndroidCompact ? "Tải xuống trên thiết bị này" : "Thiết bị hiện tại"} eyebrow={isAndroidCompact ? "Tải xuống" : "Runtime gọn"}>
         {isAndroidCompact ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-300">
@@ -878,11 +891,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         )}
       </SettingsSection>
 
-      <SettingsSection title="Cập nhật ứng dụng" eyebrow="Phiên bản">
+      <SettingsSection compact={isAndroidCompact} title="Cập nhật ứng dụng" eyebrow="Phiên bản">
         <AppVersionSection />
       </SettingsSection>
 
-      <SettingsSection title="Cache phát video" eyebrow="Dữ liệu cục bộ">
+      <SettingsSection compact={isAndroidCompact} title="Cache phát video" eyebrow="Dữ liệu cục bộ">
         <p className="mb-3 text-sm text-slate-400">
           Dùng khi mục xem tiếp hoặc lịch sử mở lại bằng nguồn cũ và phát lỗi. Tác vụ này sẽ xóa cache nguồn phát đã lưu và buộc app lấy link mới từ API.
         </p>
@@ -1065,11 +1078,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   return (
     <section className={`mx-auto w-full max-w-7xl space-y-4 sm:px-8 ${isAndroidCompact ? "px-3 py-4" : "px-4 py-6"}`}>
-      <div className="cp-detail-section cp-reveal p-5 sm:p-6">
+      <div className={isAndroidCompact ? "rounded-2xl border border-white/10 bg-white/[0.03] p-4" : "cp-detail-section cp-reveal p-5 sm:p-6"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="cp-title-page">Cài đặt</h1>
-            <p className="cp-subtitle mt-1">
+            <h1 className={isAndroidCompact ? "font-sora text-xl font-bold text-white" : "cp-title-page"}>Cài đặt</h1>
+            <p className={isAndroidCompact ? "mt-1 text-sm text-cinema-muted" : "cp-subtitle mt-1"}>
               Tinh chỉnh trải nghiệm phát lại, cá nhân hóa cách duyệt phim và gom toàn bộ công cụ nâng cao vào một nơi gọn gàng hơn.
             </p>
           </div>
@@ -1092,8 +1105,8 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         </div>
       </div>
 
-      <div className="cp-detail-section cp-reveal p-3 sm:p-4" style={{ animationDelay: "15ms" }}>
-          <div role="tablist" aria-label="Nhóm cài đặt" className={isAndroidCompact ? "grid grid-cols-2 gap-2" : "flex gap-2 overflow-x-auto pb-1"}>
+      <div className={isAndroidCompact ? "rounded-2xl border border-white/10 bg-white/[0.03] p-2" : "cp-detail-section cp-reveal p-3 sm:p-4"} style={{ animationDelay: "15ms" }}>
+        <div role="tablist" aria-label="Nhóm cài đặt" className={isAndroidCompact ? "grid grid-cols-4 gap-1.5" : "flex gap-2"}>
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
@@ -1101,12 +1114,20 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
               aria-selected={activeTab === tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`cp-btn text-sm ${isAndroidCompact ? "w-full" : "shrink-0"} ${activeTab === tab.id ? "cp-btn-primary" : "cp-btn-ghost"}`}
+              className={isAndroidCompact
+                ? `flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center text-[11px] font-semibold transition ${activeTab === tab.id ? "border-white/15 bg-white/[0.12] text-white" : "border-white/10 bg-white/[0.03] text-cinema-muted hover:border-white/20 hover:bg-white/[0.06]"}`
+                : `cp-btn min-w-0 flex-1 text-sm text-center ${activeTab === tab.id ? "cp-btn-primary" : "cp-btn-ghost"}`}
             >
-              {tab.label}
+              {isAndroidCompact && (
+                <span aria-hidden="true" className={`material-symbols-outlined text-[16px] leading-none ${activeTab === tab.id ? "text-white" : "text-cinema-muted"}`}>{TAB_ICONS[tab.id]}</span>
+              )}
+              <span className="truncate">{tab.label}</span>
             </button>
           ))}
         </div>
+        {isAndroidCompact && (
+          <p className="mt-2 px-1 text-xs leading-5 text-cinema-muted">{activeTabMeta.desc}</p>
+        )}
       </div>
 
       {!isAndroidCompact && <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "20ms" }}>

@@ -12,9 +12,10 @@ interface MovieCardProps {
   movie: Movie;
   compact?: boolean;
   showNewEpisodeBadge?: boolean;
+  glow?: boolean;
 }
 
-export function MovieCard({ movie, compact = false, showNewEpisodeBadge }: MovieCardProps) {
+export function MovieCard({ movie, compact = false, showNewEpisodeBadge, glow = false }: MovieCardProps) {
   const location = useLocation();
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || "Không rõ tên");
   const poster = getPosterUrl(movie);
@@ -33,8 +34,17 @@ export function MovieCard({ movie, compact = false, showNewEpisodeBadge }: Movie
       state={{ androidOrigin }}
       className={`group block transition-transform duration-200 ${compact ? "hover:-translate-y-0.5" : "hover:-translate-y-1"}`}
     >
-      <article className={`cp-editorial-card ${compact ? "p-2" : "p-2.5"}`}>
-      <div className={`cp-movie-card-poster relative w-full ${compact ? "aspect-[11/15]" : "aspect-[2/3]"}`}>
+      <article
+      className={`${glow ? UI_CLASSNAMES.glowCard : ""} cp-editorial-card ${compact ? "p-2" : "p-2.5"}`}
+    >
+      {glow && (
+        <>
+          <div aria-hidden="true" className="cp-glow-blob cp-glow-blob--tr" />
+          <div aria-hidden="true" className="cp-glow-blob cp-glow-blob--bl" />
+        </>
+      )}
+      <div className={`${glow ? "cp-glow-ring cp-glow-ring--poster" : ""} relative w-full ${compact ? "aspect-[11/15]" : "aspect-[2/3]"}`}>
+        <div className={`cp-movie-card-poster relative h-full w-full`}>
         {poster ? (
           <img
             src={poster}
@@ -61,6 +71,7 @@ export function MovieCard({ movie, compact = false, showNewEpisodeBadge }: Movie
               {year}
             </span>
           )}
+        </div>
         </div>
       </div>
 

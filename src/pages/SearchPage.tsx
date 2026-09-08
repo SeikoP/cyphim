@@ -208,7 +208,6 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     : "Tìm kiếm dùng để tới đích nhanh. Khám phá là nơi bạn đi vòng, đổi gu, lọc theo quốc gia, thể loại, năm và nhịp cập nhật như đang dạo một thư viện phim.";
 
   const androidTitle = androidDiscoveryPreset?.title || "Khám phá phim";
-  const androidSummary = androidDiscoveryPreset?.summary || "Chỉ nhập tên phim để mở nhanh. Bộ lọc sâu nằm ở luồng Khám phá.";
 
   useAndroidBackHandler(Boolean(isAndroidCompact), () => navigateBackWithFallback(navigate, defaultCatalogHref));
 
@@ -219,7 +218,6 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
       {isAndroidCompact ? (
         <AndroidDiscoveryShell
           title={androidTitle}
-          summary={androidSummary}
           searchValue={inputKeyword}
           onSearchChange={setInputKeyword}
           onSearchSubmit={onSubmit}

@@ -1,20 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AppVersionSection } from "../components/AppVersionSection";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/text";
-import { syncCloudLibrary } from "../services/cloud";
+import { cloudRemoveFavorite, cloudUpsertFavorite, syncCloudLibrary } from "../services/cloud";
 import { useCloudSyncStatus } from "../services/cloud-sync-status";
-import { getContinueWatching, getFavorites, onLibraryUpdated } from "../services/library";
-import { getOfflineDownloads, onOfflineDownloadsUpdated } from "../services/offline-downloads";
+import {
+  getContinueWatching,
+  getFavorites,
+  onLibraryUpdated,
+  toggleFavorite,
+  type ContinueWatchingItem,
+} from "../services/library";
+import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import { getSharedFavorites } from "../services/shared-favorites";
 import { formatEpisodeLabel } from "../services/text";
 import { subscribeToUserSettingsSync } from "../services/user-settings";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
-import type { SharedFavoriteMovie } from "../types/movie";
+import AccountHubCompactProfile from "./account-hub/AccountHubCompactProfile";
+import type { Movie, SharedFavoriteMovie } from "../types/movie";
 
 function formatRelativeTime(value?: string): string {
   if (!value) return "vừa cập nhật";
@@ -57,20 +63,25 @@ export function AccountHubPage() {
     }
     return false;
   });
-  const [continueCount, setContinueCount] = useState(() => getContinueWatching().length);
-  const [favoriteCount, setFavoriteCount] = useState(() => getFavorites().length);
-  const [downloadCount, setDownloadCount] = useState(() => getOfflineDownloads().length);
+  const [favorites, setFavorites] = useState<Movie[]>(() => getFavorites());
+  const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>(() => getContinueWatching());
+  const [downloads, setDownloads] = useState<OfflineDownloadItem[]>(() => getOfflineDownloads());
   const [sharedFavorites, setSharedFavorites] = useState<SharedFavoriteMovie[]>([]);
   const [loadingSharedFavorites, setLoadingSharedFavorites] = useState(true);
   const [sharedFavoritesError, setSharedFavoritesError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [lastSettingsSyncAt, setLastSettingsSyncAt] = useState<number | null>(null);
+  const [activeLibraryTab, setActiveLibraryTab] = useState<"favorites" | "downloads" | "history">("favorites");
+
+  const favoriteCount = favorites.length;
+  const continueCount = continueItems.length;
+  const downloadCount = downloads.length;
 
   useEffect(() => {
     const syncLocalState = () => {
-      setContinueCount(getContinueWatching().length);
-      setFavoriteCount(getFavorites().length);
+      setFavorites(getFavorites());
+      setContinueItems(getContinueWatching());
     };
 
     syncLocalState();
@@ -79,7 +90,7 @@ export function AccountHubPage() {
 
   useEffect(() => {
     const syncDownloads = () => {
-      setDownloadCount(getOfflineDownloads().length);
+      setDownloads(getOfflineDownloads());
     };
 
     syncDownloads();
@@ -158,6 +169,16 @@ export function AccountHubPage() {
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleRemoveFavorite = (movie: Movie) => {
+    const added = toggleFavorite(movie);
+    if (added) {
+      cloudUpsertFavorite(movie).catch(() => {});
+    } else {
+      cloudRemoveFavorite(movie.slug).catch(() => {});
+    }
+    setFavorites(getFavorites());
   };
 
   const heroSummary = user
@@ -277,53 +298,31 @@ export function AccountHubPage() {
     ];
   }, [cloudSyncHealthLabel, isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus, user]);
 
-  if (isAndroidCompact) {
+if (isAndroidCompact) {
     return (
-      <section className="mx-auto w-full max-w-3xl space-y-3 px-3 py-3">
-        <div className="cp-detail-section cp-reveal p-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-cinema-accent/30 bg-cinema-accent/10 text-xl font-black text-white">
-              {accountInitial}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="cp-eyebrow">Hồ sơ</p>
-              <h1 className="truncate text-lg font-bold text-white">{accountIdentity}</h1>
-              <p className="mt-1 truncate text-xs text-slate-400">{cloudStatusLabel}</p>
-            </div>
-            {!user && <Link to="/auth" className="cp-btn cp-btn-primary min-h-10 px-4 text-sm">Đăng nhập</Link>}
-          </div>
-        </div>
-
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "30ms" }}>
-          <h2 className="cp-title-section">Thư viện</h2>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <Link to="/danh-sach-xem" className="cp-btn cp-btn-ghost min-h-16 flex-col justify-center gap-1 text-xs">
-              <span className="text-lg font-bold text-white">{favoriteCount}</span>Yêu thích
-            </Link>
-            <Link to="/tai-xuong" className="cp-btn cp-btn-ghost min-h-16 flex-col justify-center gap-1 text-xs">
-              <span className="text-lg font-bold text-white">{downloadCount}</span>Tải xuống
-            </Link>
-            <Link to="/lich-su" className="cp-btn cp-btn-ghost min-h-16 flex-col justify-center gap-1 text-xs">
-              <span className="text-lg font-bold text-white">{continueCount}</span>Lịch sử
-            </Link>
-          </div>
-        </div>
-
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "45ms" }}>
-          <h2 className="cp-title-section">Tùy chọn</h2>
-          <div className="mt-3 space-y-2">
-            <Link to="/cai-dat" className="cp-btn cp-btn-ghost min-h-12 w-full justify-between text-sm">
-              <span>Cài đặt ứng dụng</span><span aria-hidden="true">›</span>
-            </Link>
-            <Link to="/xep-hang" className="cp-btn cp-btn-ghost min-h-12 w-full justify-between text-sm">
-              <span>Bảng xếp hạng</span><span aria-hidden="true">›</span>
-            </Link>
-            {isAdminUser && <Link to="/admin" className="cp-btn cp-btn-ghost min-h-12 w-full justify-between text-sm"><span>Quản trị</span><span aria-hidden="true">›</span></Link>}
-          </div>
-        </div>
-
-        {user && <button type="button" onClick={() => void signOut().catch(() => window.alert("Không thể đăng xuất lúc này."))} className="cp-btn cp-btn-ghost min-h-12 w-full justify-center text-sm text-red-200">Đăng xuất</button>}
-      </section>
+      <AccountHubCompactProfile
+        isLoggedIn={Boolean(user)}
+        isAdminUser={isAdminUser}
+        accountIdentity={accountIdentity}
+        accountInitial={accountInitial}
+        lastSyncLabel={lastSyncLabel}
+        syncing={syncing}
+        syncMessage={syncMessage}
+        onManualSync={() => void handleManualSync()}
+        cloudStatusLabel={cloudStatusLabel}
+        cloudStatusClassName={cloudStatusClassName}
+        cloudSyncHealthLabel={cloudSyncHealthLabel}
+        cloudSyncHealthClassName={cloudSyncHealthClassName}
+        watchHistorySyncLabel={watchHistorySyncLabel}
+        watchHistorySyncClassName={watchHistorySyncClassName}
+        favorites={favorites}
+        downloads={downloads}
+        continueItems={continueItems}
+        activeLibraryTab={activeLibraryTab}
+        onActiveLibraryTabChange={setActiveLibraryTab}
+        onRemoveFavorite={handleRemoveFavorite}
+        onSignOut={() => void signOut().catch(() => window.alert("Không thể đăng xuất lúc này."))}
+      />
     );
   }
 

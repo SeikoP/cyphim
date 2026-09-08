@@ -148,7 +148,7 @@ const finalReadiness = await waitForReadiness("Wait ready");
 if (!finalReadiness.usable) {
   error(`HMR/dev server chua san sang sau ${readinessTimeoutMs}ms. ${formatReadiness(finalReadiness)}`);
   if (finalReadiness.httpOk && !finalReadiness.hmrOk && requireHmrReady) {
-    error("Frontend still served, HMR dead. Thu chay lai `pnpm run android:dev` de script don stale Vite va attach lai.");
+    error("Frontend still served, HMR dead. Thu chay lai `pnpm run android:test` de script don stale Vite va attach lai.");
   }
   process.exit(1);
 }

@@ -18,7 +18,7 @@ import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSor
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
 import { useCatalogMovies } from "./catalog/useCatalogMovies";
 import { useReleaseYears } from "./catalog/useReleaseYears";
-import "./movie-detail/SourceServerSelector.css";
+
 
 const LIST_TYPE_LABELS: Record<CatalogListType, string> = {
   "phim-moi-cap-nhat": "Mới cập nhật",
@@ -99,6 +99,7 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
   const badge = episode || year || getAndroidMovieTypeLabel(movie);
+  const genre = movie.category?.[0]?.name || getAndroidMovieTypeLabel(movie);
   const posterCandidates = getMoviePosterCandidates(movie);
   const poster = posterCandidates[0] || "";
 
@@ -119,7 +120,10 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
         )}
         <div className="cp-android-discovery-poster-card__shade" />
         {badge && <span className="cp-android-discovery-poster-card__badge">{badge}</span>}
-        <h3>{title}</h3>
+        <div className="cp-android-discovery-poster-card__info">
+          <h3>{title}</h3>
+          {genre && <p className="cp-android-discovery-poster-card__genre">{genre}</p>}
+        </div>
       </div>
     </Link>
   );
@@ -469,7 +473,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     countryOptions.find((item) => item.slug === country)?.name,
     year ? `Năm ${year}` : "",
   ].filter(Boolean) as string[];
-  const androidFilterSummary = activeFilterLabels.length > 0 ? activeFilterLabels.join(" · ") : "Đang duyệt rộng";
   const catalogSummary = isAndroidCompact
     ? "Vào thẳng các lối duyệt nhanh theo gu rồi tinh tiếp bằng chip thể loại, quốc gia và năm."
     : "Đi theo nhịp thư viện điện ảnh: chọn một lối vào hợp gu, rồi tinh bằng quốc gia, thể loại và năm phát hành thay vì bắt đầu từ một ô tìm kiếm trống.";
@@ -500,7 +503,33 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     next.set("year", year);
     return `${pathname}?${next.toString()}`;
   }, [androidDiscoveryPreset, category, country, listType, sortField, sortType, year]);
-  const androidTitle = androidDiscoveryPreset?.title || LIST_TYPE_LABELS[listType];
+  const androidTitle = androidDiscoveryPreset?.title || (listType === "phim-moi-cap-nhat" ? "Khám Phá Phim Mới" : LIST_TYPE_LABELS[listType]);
+  const androidFastChips = useMemo(() => {
+    const listChips: Array<{ key: string; kind: "list"; value: CatalogListType; label: string }> = [
+      { key: "phim-moi-cap-nhat", kind: "list", value: "phim-moi-cap-nhat", label: "Mới cập nhật" },
+      { key: "phim-bo", kind: "list", value: "phim-bo", label: "Phim bộ" },
+      { key: "phim-le", kind: "list", value: "phim-le", label: "Phim lẻ" },
+      { key: "hoat-hinh", kind: "list", value: "hoat-hinh", label: "Hoạt hình / 3D" },
+    ];
+    const categoryChips: Array<{ key: string; kind: "category"; value: string; label: string }> = categoryOptions
+      .filter((item) => ["co-trang", "vien-tuong"].includes(item.slug))
+      .map((item) => ({ key: `category:${item.slug}`, kind: "category" as const, value: item.slug, label: item.name }));
+    return [...listChips, ...categoryChips];
+  }, [categoryOptions]);
+  const isAndroidChipActive = (chip: (typeof androidFastChips)[number]) => (chip.kind === "list" ? listType === chip.value : category === chip.value);
+  const handleAndroidChipClick = (chip: (typeof androidFastChips)[number]) => {
+    if (chip.kind === "list") {
+      if (listType === chip.value) return;
+      patchSession({ listType: chip.value });
+      navigate(`/danh-sach/${chip.value}`);
+      const next = new URLSearchParams(searchParams);
+      next.set("page", "1");
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    if (category === chip.value) return;
+    setFilterParams({ category: chip.value });
+  };
   const isForcedCategory = Boolean(forcedCategory);
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
@@ -868,17 +897,46 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
         <div className="min-w-0">
           {isAndroidCompact && (
             <>
-              <AndroidDiscoveryShell
+<AndroidDiscoveryShell
                 title={androidTitle}
-                summary={`${LIST_TYPE_LABELS[listType]} · ${movies.length} phim · Trang ${page}/${totalPages}`}
                 searchValue={searchInput}
                 searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
-                headerActions={(
-                  <div className="cp-source-switch cp-search-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-source-count": 2, "--cp-source-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
-                    <span className="cp-source-switch-indicator" aria-hidden="true" />
-                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>Phim</button>
-                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>Diễn viên</button>
+                modeSwitch={(
+                  <div className="cp-android-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-android-mode-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
+                    <span className="cp-android-mode-switch__indicator" aria-hidden="true" />
+                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>
+                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
+                        <path d="M8 5v14" />
+                        <path d="M16 5v14" />
+                      </svg>
+                      Phim
+                    </button>
+                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>
+                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="9" cy="8" r="3" />
+                        <path d="M3 20a6 6 0 0 1 12 0" />
+                        <circle cx="17" cy="9" r="2.2" />
+                        <path d="M16.5 20a4.8 4.8 0 0 1 4.5-4.8" />
+                      </svg>
+                      Diễn viên
+                    </button>
+                  </div>
+                )}
+                chips={(
+                  <div className="cp-android-discover-chips__row" role="group" aria-label="Lối duyệt nhanh">
+                    {androidFastChips.map((chip) => (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        aria-pressed={isAndroidChipActive(chip)}
+                        onClick={() => handleAndroidChipClick(chip)}
+                        className={`cp-android-discover-chip ${isAndroidChipActive(chip) ? "is-active" : ""}`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
                   </div>
                 )}
                 onSearchSubmit={(event) => {
@@ -914,7 +972,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               movieCount={movies.length}
               page={page}
               totalPages={totalPages}
-              summary={`${sortLabel} · ${androidFilterSummary}`}
               activeFilterCount={activeFilterCount}
               onOpenFilters={() => setMobileSheetState("filters")}
               onPreviousPage={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
@@ -973,7 +1030,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           )}
 
           {!loading && movies.length > 0 && (
-            <div className={`cp-catalog-gallery ${isAndroidCompact ? "cp-catalog-gallery--android" : ""}`}>
+            <div className={isAndroidCompact ? "cp-android-discovery-gallery" : "cp-catalog-gallery"}>
               {!isAndroidCompact && (
                 <div className="cp-catalog-gallery__head">
                   <>
@@ -1043,6 +1100,39 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {isAndroidCompact && !loading && !error && movies.length > 0 && (
+            <div className="cp-android-load-more">
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setFilterParams({ page: String(page + 1) })}
+                className="cp-android-load-more__action"
+              >
+                <span className="cp-android-load-more__icon" aria-hidden="true">⟳</span>
+                Tải thêm phim tiếp theo
+              </button>
+              <div className="cp-android-bottom-pager">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
+                  className="cp-btn cp-btn-ghost"
+                >
+                  Trang trước
+                </button>
+                <span className="cp-android-bottom-pager__current">Trang {page} / {totalPages}</span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setFilterParams({ page: String(page + 1) })}
+                  className="cp-btn cp-btn-primary"
+                >
+                  Trang sau
+                </button>
+              </div>
             </div>
           )}
         </div>

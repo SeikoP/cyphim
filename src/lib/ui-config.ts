@@ -13,9 +13,12 @@ export const UI_CLASSNAMES = {
     segmented: "cp-surface-segmented",
     segmentedOptionIdle: "cp-segmented-option-idle",
     segmentedOptionActive: "cp-segmented-option-active",
+    glowCard: "cp-glow-card",
     compactInfoCard: "cp-compact-info-card",
     subtleMetaText: "cp-meta-subtle",
     compactGhostButton: "cp-btn cp-btn-ghost min-h-8 min-w-0 px-2 py-0.5 text-[10px]",
+    buttonCompact: "cp-btn cp-btn--compact",
+    buttonIcon: "cp-btn cp-btn--icon",
 };
 
 export const HOME_QUICK_LINKS = [

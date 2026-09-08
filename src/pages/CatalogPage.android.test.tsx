@@ -183,6 +183,7 @@ describe("CatalogPage android flow", () => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
     expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
+    expect(document.querySelector(".cp-android-discover-search__icon.material-symbols-outlined")).toBeTruthy();
     expect(screen.getByLabelText("Điều khiển lượt duyệt")).toBeTruthy();
     expect(document.querySelector(".cp-android-discovery-poster-grid")).toBeTruthy();
     expect(document.querySelector(".cp-android-discovery-result-list")).toBeNull();
@@ -195,14 +196,20 @@ describe("CatalogPage android flow", () => {
     expect(browseControl).toBeTruthy();
     expect(document.querySelectorAll(".cp-android-browse-control")).toHaveLength(1);
     expect(browseControl?.textContent).toContain("Mới cập nhật");
-    const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
-    expect(searchMode.parentElement?.className).toContain("cp-android-discovery-search__head");
+const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
+    expect(searchMode.parentElement?.className).toContain("cp-android-discover-mode");
     expect(within(searchMode).getByRole("button", { name: "Phim" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(searchMode).getByRole("button", { name: "Diễn viên" }).getAttribute("aria-pressed")).toBe("false");
-    expect(browseControl?.textContent).toContain("Trang 1/3");
-    expect((screen.getByRole("button", { name: "Trang trước" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(browseControl?.textContent).toContain("Trang 1 / 3");
+    expect((within(browseControl as HTMLElement).getByRole("button", { name: "Trang trước" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(browseControl as HTMLElement).getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
     expect(document.querySelector(".cp-android-browse-pager")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Khám Phá Phim Mới" })).toBeTruthy();
+    const chips = screen.getByRole("group", { name: "Lối duyệt nhanh" });
+    expect(within(chips).getByRole("button", { name: "Mới cập nhật" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(chips).getByRole("button", { name: "Phim bộ" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Tải thêm phim tiếp theo" })).toBeTruthy();
+    expect(document.querySelector(".cp-android-bottom-pager")?.textContent).toContain("Trang 1 / 3");
 
     fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
     expect(screen.getByText("Bộ lọc lượt duyệt")).toBeTruthy();
@@ -284,12 +291,12 @@ describe("CatalogPage android flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 
     expect(await screen.findByText("Stephen Chow 1")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+    fireEvent.click(within(screen.getByLabelText("Điều khiển lượt duyệt")).getByRole("button", { name: "Trang sau" }));
 
     expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
     expect(apiMock.searchMoviePage).toHaveBeenLastCalledWith("Stephen Chow", 2, expect.anything());
     expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2);
-    expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Trang 2/3");
+    expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Trang 2 / 3");
   });
 
   it("retains exact actor enrichment for explicit actor links", async () => {

@@ -35,8 +35,10 @@ function HomeFavoriteCard({
   return (
     <article role="listitem" className="cp-home-favorite-rail-card">
       <Link to={`/phim/${movie.slug}`} className="cp-home-favorite-rail-card__link">
-        <span className="cp-home-favorite-rail-card__poster">
+        <span className="cp-glow-card cp-home-favorite-rail-card__poster">
           <img src={getPosterUrl(movie)} alt={title} loading="lazy" />
+          <div aria-hidden="true" className="cp-glow-blob cp-glow-blob--tr" />
+          <div aria-hidden="true" className="cp-glow-blob cp-glow-blob--bl" />
         </span>
         <span className="cp-home-favorite-rail-card__copy">
           <strong>{title}</strong>

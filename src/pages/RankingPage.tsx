@@ -517,7 +517,7 @@ export function RankingPage() {
                 key={movie.id}
                 type="button"
                 onClick={() => handleSearch(movie)}
-                className="cp-reveal group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cinema-accent rounded-xl"
+                className="cp-reveal cp-android-profile-card-effect group rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cinema-accent"
                 style={{ animationDelay: `${60 + index * 30}ms` }}
                 aria-label={`Tìm phim ${title}`}
               >

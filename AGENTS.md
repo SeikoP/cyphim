@@ -9,9 +9,11 @@ CyPhim is a Vite + React + TypeScript web app packaged with Tauri 2 for desktop 
 - `src-tauri/android/` is the source-of-truth overlay for custom Android files.
 - `src-tauri/gen/android/` is generated and ignored. Do not rely on edits there unless the matching source script or overlay is also updated.
 - `scripts/` contains project automation for Tauri, Android generation, local environment setup, signing, and asset sync.
+- `supabase/` contains the Supabase schema/seed config for the cloud sync backend.
+- `workers/tmdb-proxy/` is a Cloudflare Worker that proxies TMDB (used when TMDB is blocked directly).
 - `dist/`, `node_modules/`, `src-tauri/target/`, `src-tauri/gen/android/`, logs, temp files, and local env folders are generated or local-only and should not be committed.
 
-Keep reusable UI and utilities close to the feature they support when practical. Add tests next to the code they cover as `*.test.*` / `*.spec.*`, or follow an existing test directory if one is introduced.
+Keep reusable UI and utilities close to the feature they support. Keep behavior tests next to the code they cover as `*.test.*` / `*.spec.*`.
 
 ## Build, Test, and Development Commands
 This repo uses pnpm with `pnpm-lock.yaml`. Do not mix package managers or add another lockfile.
@@ -83,6 +85,18 @@ Follow nearby TypeScript, React, Rust, Kotlin, and script style.
 
 Keep formatting automated through the project’s configured tools. Add comments only when they clarify non-obvious logic.
 
+### Product & UI Conventions (from `.github/copilot-instructions.md`)
+These violate framework defaults and are easy to get wrong — honor them:
+
+- **All user-facing UI text (labels, errors, placeholders, tooltips) must be in Vietnamese.** Comments may be Vietnamese or English; identifiers/routes stay English.
+- Routing must use **`HashRouter`**, never `BrowserRouter`.
+- Desktop/Android-only: do not write web-only/SSR code (`next/headers`, `cookies()`, server components).
+- Data source is **PhimAPI only** (`https://phimapi.com`, override via `VITE_PHIMAPI_BASE_URL`). TMDB is used for metadata/ranking via a proxy (`/__cyphim_tmdb` dev proxy or `workers/tmdb-proxy`).
+- Use React Context + hooks, **not Redux**.
+- Supabase Auth uses `@supabase/supabase-js` (browser client), not `@supabase/ssr`.
+- **Anti-hardcode design system**: before adding new arbitrary color/surface/border/radius/shadow/spacing values or repeating UI arrays (links, tabs, chips, menus), reuse the semantic classes in `src/index.css` and constants in `src/lib/ui-config.ts`. Record a pattern in centralized config once it appears in 2+ places.
+- Every cloud/API call should handle errors (`.catch()` or equivalent) so cloud failures never block UX.
+
 ## Architecture Rules v2
 These rules apply to application source unless an exception is stated.
 
@@ -93,6 +107,8 @@ The canonical architecture layers are mandatory for new modules. For existing co
 - `src/contexts/`, UI state hooks, and view-model-like adapters are treated as `/state`.
 - `src/services/`, `src/runtime/` integrations, and network/storage adapters are treated as `/services`.
 - `src/types/` and domain type-only files are treated as `/models`.
+- `src/domain/` (e.g. `playback`, `media`) holds pure domain logic and is treated as `/models`-adjacent.
+- `src/features/` groups cohesive feature modules (e.g. `player`, `android-design-system`); mirror the layer rules within each feature's subfolders.
 - Pure helpers under `src/lib/`, pure `src/runtime/*` helpers, and feature-local pure helpers are treated as `/utils`.
 - App-wide constants should live in explicit constants files, not mixed into UI or service modules.
 
@@ -181,7 +197,11 @@ Do not create a new module for a single utility.
 - Test files still follow the 500-line hard limit.
 
 ## Testing Guidelines
-Add or update tests for behavior changes, bug fixes, and easy-to-regress edge cases. Prefer testing observable behavior over implementation details.
+Add or update tests for logic changes, behavior changes, bug fixes, and easy-to-regress edge cases. Prefer observable behavior over implementation details.
+
+Tests live next to the code they cover as `*.test.{ts,tsx}` (Vitest via `src/test/setup.ts`).
+
+Pure UI changes—layout, spacing, colors, typography, icons, visual effects, responsive presentation, and user-facing copy—do not require creating or updating test files. Verify them with the narrowest useful static check and visual inspection on the affected target. Add a test only when the UI change also alters behavior, state, routing, data flow, accessibility semantics, or fixes a regression that can be asserted reliably.
 
 Before handing off changes:
 
@@ -218,48 +238,3 @@ Pull requests should include:
 Inspect existing files before editing and preserve user changes. Prefer minimal patches. Never use destructive git commands unless explicitly requested. Work with any existing uncommitted changes instead of reverting them.
 
 Use `rg` / `rg --files` for searches when available. Prefer `apply_patch` for manual edits. Do not edit generated output as the only fix when a source script, template, or overlay controls it.
-
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
-
-This project is indexed by GitNexus as **cyphim** (4031 symbols, 10278 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
-
-> Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `pnpm dlx gitnexus analyze`.
-
-## Always Do
-
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows. For regression review, compare against the default branch: `detect_changes({scope: "compare", base_ref: "main"})`.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `query({search_query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `context({name: "symbolName"})`.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
-
-## Never Do
-
-- NEVER edit a function, class, or method without first running `impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit changes without running `detect_changes()` to check affected scope.
-
-## Resources
-
-| Resource | Use for |
-|----------|---------|
-| `gitnexus://repo/cyphim/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/cyphim/clusters` | All functional areas |
-| `gitnexus://repo/cyphim/processes` | All execution flows |
-| `gitnexus://repo/cyphim/process/{name}` | Step-by-step execution trace |
-
-## CLI
-
-| Task | Read this skill file |
-|------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
-
-<!-- gitnexus:end -->

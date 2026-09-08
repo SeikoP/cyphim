@@ -1,0 +1,6 @@
+appId: com.cyphim.app.dev
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Khám phá"
+    timeout: 30000

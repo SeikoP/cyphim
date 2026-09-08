@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
+import { IconPlay } from "../features/player/components/PlayerIcons";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { createAndroidNavigationOrigin, getLocationHref } from "../lib/android-navigation";
 import { buildResumePlayerLink } from "./player-route";
@@ -448,7 +449,7 @@ export function HomePage() {
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
                     to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
-                    className="cp-soft-row cp-android-primary-list-item flex items-center gap-3 p-3"
+                    className="cp-soft-row cp-android-primary-list-item cp-android-profile-card-effect flex items-center gap-3 p-3"
                   >
                     <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
                       {poster ? (
@@ -467,7 +468,7 @@ export function HomePage() {
                         {formatUpdatedTime(item.updatedAt)} · {completed ? "Hoàn thành" : progress === null ? "Đang đồng bộ tiến trình" : `${Math.round(progress)}% tiến trình`}
                       </p>
                     </div>
-                    <span className="cp-btn cp-btn-primary px-3 py-2 text-xs">Mở</span>
+                    <span className="cp-btn cp-btn-primary px-3 py-2 text-xs"><IconPlay className="cp-btn-icon" />Mở</span>
                   </Link>
                 );
               })}
@@ -558,7 +559,7 @@ export function HomePage() {
             </div>
           ) : trendingRows.length > 0 ? (
             <div className="mt-4 space-y-3">
-              {trendingRows.slice(0, 6).map((movie) => (
+              {trendingRows.slice(0, 6).map((movie, index) => (
                 <button
                   key={movie.id}
                   type="button"
@@ -567,9 +568,10 @@ export function HomePage() {
                       .then((href) => navigate(href))
                       .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
                   }}
-                  className="cp-soft-row flex w-full items-center gap-3 p-3 text-left"
+                  className={`cp-home-ranking-row cp-soft-row flex w-full items-center gap-3 p-3 text-left ${index < 3 ? `cp-home-ranking-row--top-${index + 1}` : ""}`}
                 >
-                  <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
+                  <span className="cp-home-ranking-row__rank" aria-label={`Hạng ${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>
+                  <div className={`cp-home-ranking-row__poster h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130] ${index === 0 ? "cp-home-ranking-row__poster--hero" : ""}`}>
                     {getTrendingThumbnailUrl(movie) ? (
                       <img
                         src={getTrendingThumbnailUrl(movie)}
@@ -582,12 +584,18 @@ export function HomePage() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-sm font-semibold text-white">{getTmdbTitle(movie)}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="line-clamp-2 text-sm font-semibold text-white">{getTmdbTitle(movie)}</p>
+                      <span className="shrink-0 text-xs font-bold text-amber-200">★ {movie.vote_average.toFixed(1)}</span>
+                    </div>
                     <p className="mt-1 text-xs text-slate-400">
                       {movie.media_type === "tv" ? "Phim bộ" : "Phim lẻ"}
                       {movie.release_date ? ` · ${movie.release_date.slice(0, 4)}` : ""}
+                      {movie.vote_count ? ` · ${movie.vote_count.toLocaleString("vi-VN")} lượt` : ""}
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500">Mở tìm kiếm để xem ngay trong kho phim.</p>
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-cinema-accent to-cinema-amber" style={{ width: `${Math.min(100, Math.max(8, movie.vote_average * 10))}%` }} />
+                    </div>
                   </div>
                 </button>
               ))}
@@ -635,7 +643,14 @@ export function HomePage() {
                   to={heroContinueSpotlight ? buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin }) : "/lich-su"}
                   className="cp-btn cp-btn-primary min-h-12 justify-center whitespace-nowrap text-sm"
                 >
-                  {heroContinueSpotlight ? isHeroContinueCompleted ? "Xem lại" : "Xem tiếp" : "Lịch sử"}
+                  {heroContinueSpotlight ? (
+                    <>
+                      <IconPlay className="cp-btn-icon" />
+                      {isHeroContinueCompleted ? "Xem lại" : "Xem tiếp"}
+                    </>
+                  ) : (
+                    "Lịch sử"
+                  )}
                 </Link>
                 <Link to={defaultCatalogHref} className="cp-btn cp-btn-ghost min-h-12 justify-center whitespace-nowrap text-sm">
                   Khám phá
@@ -776,6 +791,7 @@ export function HomePage() {
                       to={buildResumePlayerLink(heroContinueSpotlight, { posterUrl: getContinuePoster(heroContinueSpotlight), origin: androidOrigin })}
                       className="cp-btn cp-btn-primary"
                     >
+                      <IconPlay className="cp-btn-icon" />
                       {isHeroContinueCompleted ? "Xem lại" : "Xem tiếp ngay"}
                     </Link>
                   ) : (
@@ -846,7 +862,7 @@ export function HomePage() {
                   <Link
                     key={`${item.movieSlug}_${item.episodeName}`}
                     to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
-                    className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
+className="cp-home-list-row group flex gap-4 p-4 transition-colors hover:bg-white/[0.04]"
                   >
                     <div className="relative h-[96px] w-[66px] shrink-0 overflow-hidden rounded-lg bg-[#1b2130]">
                       {poster ? (

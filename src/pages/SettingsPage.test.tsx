@@ -129,7 +129,7 @@ describe("SettingsPage", () => {
     expect(html).toContain("Tài khoản");
     expect(html).not.toContain("Khám phá");
     expect(html).not.toContain("Nâng cao");
-    expect(html).toContain("grid-cols-2");
+    expect(html).toContain("grid-cols-4");
     expect(html).not.toContain("cp-stat-grid");
   });
 

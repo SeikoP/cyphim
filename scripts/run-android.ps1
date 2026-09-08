@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "android-test-device.ps1")
 
 function Resolve-AndroidStudioExecutable {
   $candidates = @(
@@ -61,38 +62,7 @@ function Resolve-ConnectedAndroidDevice {
     return $null
   }
 
-  $deviceLines = & $AdbExecutable devices | Select-String "`tdevice$"
-  if (-not $deviceLines) {
-    return $null
-  }
-
-  $devices = @($deviceLines | ForEach-Object { $_.ToString().Split("`t")[0].Trim() } | Where-Object { $_ })
-  if ($devices.Count -eq 0) {
-    return $null
-  }
-
-  if ($env:ANDROID_SERIAL) {
-    if ($devices -contains $env:ANDROID_SERIAL) {
-      return $env:ANDROID_SERIAL
-    }
-
-    throw "ANDROID_SERIAL='$env:ANDROID_SERIAL' khong nam trong danh sach thiet bi dang ket noi: $($devices -join ', ')"
-  }
-
-  $physicalDevices = @($devices | Where-Object { $_ -notmatch '^emulator-' })
-  if ($physicalDevices.Count -eq 1) {
-    return $physicalDevices[0]
-  }
-
-  if ($physicalDevices.Count -gt 1) {
-    throw "Tim thay nhieu dien thoai dang ket noi qua USB: $($physicalDevices -join ', '). Hay dat ANDROID_SERIAL de chon thiet bi."
-  }
-
-  if ($devices.Count -eq 1) {
-    return $devices[0]
-  }
-
-  throw "Tim thay nhieu thiet bi Android: $($devices -join ', '). Hay dat ANDROID_SERIAL de chon thiet bi."
+  try { return Resolve-AndroidTestDevice -AdbExecutable $AdbExecutable } catch { return $null }
 }
 
 function Assert-AndroidDeviceReady {
@@ -112,7 +82,7 @@ function Assert-AndroidDeviceReady {
 
   $state = (& $AdbExecutable -s $DeviceSerial get-state 2>$null | Out-String).Trim()
   if ($LASTEXITCODE -ne 0 -or $state -ne "device") {
-    throw "Thiet bi USB '$DeviceSerial' chua san sang. Ket qua adb get-state: '$state'"
+    throw "Thiet bi ADB '$DeviceSerial' chua san sang. Ket qua adb get-state: '$state'"
   }
 }
 
@@ -384,8 +354,7 @@ $connectedDevice = Resolve-ConnectedAndroidDevice -AdbExecutable $realAdbPath
 
 if (-not $connectedDevice) {
   throw @"
-Khong tim thay dung 1 thiet bi Android qua USB.
-Lenh pnpm run android:dev hien duoc khoa o che do USB-only de tranh Tauri fallback sang Android Studio.
+Khong tim thay dien thoai Android qua USB.
 
 Hay kiem tra:
   1. Dien thoai da bat USB debugging
@@ -578,12 +547,12 @@ Push-Location $projectRoot
 try {
   Write-AndroidDevLogLine "[phase:bootstrap] Android USB fail-fast mode is ON"
   Write-AndroidDevLogLine "[android:dev] Log file: $androidDevLog"
-  Write-AndroidDevLogLine "[phase:bootstrap] Connected USB device: $connectedDevice"
+  Write-AndroidDevLogLine "[phase:bootstrap] Connected ADB device: $connectedDevice"
   Write-AndroidDevLogLine "[phase:bootstrap] adb get-state: device"
   Write-AndroidDevLogLine "[phase:bootstrap] Frontend devUrl: $env:CY_PHIM_VITE_URL"
   Write-AndroidDevLogLine "[phase:bootstrap] HMR websocket: ws://$env:CY_PHIM_VITE_HMR_HOST`:$env:CY_PHIM_VITE_HMR_PORT"
   Write-AndroidDevLogLine "[phase:bootstrap] Frontend changes = hot-reload, script/Tauri/native changes = can restart android:dev"
-  $staleViteStopped = Stop-StaleProjectViteServer -ProjectRoot $projectRoot -Port 1420
+  $staleViteStopped = if ($env:CY_PHIM_REUSE_VITE -eq "1") { $false } else { Stop-StaleProjectViteServer -ProjectRoot $projectRoot -Port 1420 }
   if ($staleViteStopped) {
     Write-AndroidDevLogLine "[phase:bootstrap] Da dung vite cu cua project tren port 1420 de khoi dong lai sach"
   } else {

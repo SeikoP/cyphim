@@ -11,6 +11,11 @@ module.exports = {
       "2xl": "1536px"
     },
     extend: {
+      fontFamily: {
+        sora: ["Sora", "Manrope", "sans-serif"],
+        jakarta: ["Plus Jakarta Sans", "Manrope", "sans-serif"],
+        "badge-tech": ["JetBrains Mono", "ui-monospace", "monospace"]
+      },
       colors: {
         cinema: {
           bg: "#090c14",

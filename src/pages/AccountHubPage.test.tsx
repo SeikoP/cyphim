@@ -131,7 +131,7 @@ describe("AccountHubPage", () => {
     expect(screen.getByRole("link", { name: /Yêu thích/i }).getAttribute("href")).toBe("/danh-sach-xem");
     expect(screen.getByRole("link", { name: /Tải xuống/i }).getAttribute("href")).toBe("/tai-xuong");
     expect(screen.getByRole("link", { name: /Lịch sử/i }).getAttribute("href")).toBe("/lich-su");
-    expect(screen.getByText("Tùy chọn")).toBeTruthy();
+    expect(screen.getByText("Tùy chọn & Hệ thống")).toBeTruthy();
     expect(screen.queryByText("Phim nổi bật")).toBeNull();
     expect(screen.queryByTestId("android-app-version-section")).toBeNull();
   });
@@ -151,7 +151,7 @@ describe("AccountHubPage", () => {
 
     expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    fireEvent.click(screen.getByRole("button", { name: /Đăng xuất/ }));
     expect(authState.signOut).toHaveBeenCalledOnce();
   });
 
@@ -164,7 +164,7 @@ describe("AccountHubPage", () => {
       </MemoryRouter>
     );
 
-    const adminLink = await screen.findByRole("link", { name: "Quản trị" });
+    const adminLink = await screen.findByRole("link", { name: /Quản trị/ });
     expect(adminLink.getAttribute("href")).toBe("/admin");
   });
 });

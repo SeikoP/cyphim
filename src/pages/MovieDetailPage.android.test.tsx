@@ -205,7 +205,8 @@ describe("MovieDetailPage android compact", () => {
     expect(document.querySelector("#danh-sach-tap .cp-soft-row")).toBeNull();
     const watchNowLink = screen.getByRole("link", { name: "Xem phim ngay" });
     expect(screen.getAllByRole("link", { name: "Xem phim ngay" })).toHaveLength(1);
-    expect(watchNowLink.classList.contains("cp-detail-btn-primary")).toBe(true);
+    expect(watchNowLink.classList.contains("cp-btn-primary")).toBe(true);
+    expect(watchNowLink.querySelector("svg")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tập" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
     expect(screen.queryByText("Tải offline")).toBeNull();

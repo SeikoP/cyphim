@@ -1,72 +1,67 @@
 import type { FormEventHandler, ReactNode } from "react";
 
-interface AndroidDiscoverySuggestion {
-  label: string;
-  onClick: () => void;
-}
-
 interface AndroidDiscoveryShellProps {
   eyebrow?: string;
+  version?: string;
   title: string;
-  summary: string;
-  heroPosterUrl?: string;
-  heroMeta?: string[];
   searchValue: string;
   searchPlaceholder?: string;
   searchButtonLabel?: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: FormEventHandler<HTMLFormElement>;
-  headerActions?: ReactNode;
-  suggestions?: AndroidDiscoverySuggestion[];
-  controls?: ReactNode;
-  sessionTitle?: string;
-  sessionSummary?: string;
-  sessionChips?: string[];
-  activeFilters?: ReactNode;
+  modeSwitch?: ReactNode;
+  chips?: ReactNode;
   children?: ReactNode;
 }
 
 export function AndroidDiscoveryShell({
+  eyebrow = "CINEMA LIBRARY",
+  version = "Bản v2.4",
   title,
-  summary,
   searchValue,
-  searchPlaceholder = "Tên Việt hoặc tên gốc...",
+  searchPlaceholder = "Tìm tên phim, diễn viên, đạo diễn...",
   searchButtonLabel = "Tìm",
   onSearchChange,
   onSearchSubmit,
-  headerActions,
-  controls,
+  modeSwitch,
+  chips,
   children,
 }: AndroidDiscoveryShellProps) {
   return (
     <>
-      <div className="cp-android-sticky-controls cp-reveal" style={{ animationDelay: "20ms" }}>
-        <div className="cp-android-discovery-search">
-          <div className="cp-android-discovery-search__head">
-            <div className="min-w-0">
-              <h1>{title}</h1>
-              <p>{summary}</p>
-            </div>
-            {headerActions}
-          </div>
-          <form onSubmit={onSearchSubmit} className="flex items-center gap-2">
-            <div className="cp-search-command__input-wrap flex-1">
-              <span className="cp-search-command__icon">⌕</span>
-              <input
-                value={searchValue}
-                onChange={(event) => onSearchChange(event.target.value)}
-                placeholder={searchPlaceholder}
-                className="cp-input cp-search-command__input"
-                aria-label="Từ khóa tìm kiếm"
-              />
-            </div>
-            <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-4">
-              {searchButtonLabel}
-            </button>
-          </form>
-
-          {controls && <div className="mt-2">{controls}</div>}
+      <header className="cp-android-discover-hero cp-reveal">
+        <div className="cp-android-discover-hero__copy">
+          <p className="cp-android-discover-hero__eyebrow">
+            <span>{eyebrow}</span>
+            <span className="cp-android-discover-hero__dot" aria-hidden="true" />
+            <span className="cp-android-discover-hero__version">{version}</span>
+          </p>
+          <h1>{title}</h1>
         </div>
+        <div className="cp-android-discover-hero__status">
+          <span className="cp-android-discover-hero__ping" aria-hidden="true" />
+          <span>Đã đồng bộ</span>
+        </div>
+      </header>
+
+      <div className="cp-android-discover-suite cp-reveal" style={{ animationDelay: "20ms" }}>
+        <form onSubmit={onSearchSubmit} className="cp-android-discover-search">
+          <span className="cp-android-discover-search__icon material-symbols-outlined" aria-hidden="true">search</span>
+          <input
+            value={searchValue}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder={searchPlaceholder}
+            className="cp-input cp-android-discover-search__input"
+            aria-label="Từ khóa tìm kiếm"
+          />
+          <button type="submit" aria-label="Tìm kiếm" className="cp-android-discover-search__submit">
+            <span className="material-symbols-outlined" aria-hidden="true">search</span>
+            {searchButtonLabel}
+          </button>
+        </form>
+
+        {modeSwitch && <div className="cp-android-discover-mode">{modeSwitch}</div>}
+        {chips && <div className="cp-android-discover-chips">{chips}</div>}
       </div>
 
       {children}
