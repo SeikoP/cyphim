@@ -152,6 +152,9 @@ describe("SettingsPage", () => {
     expect(notificationHtml).toContain("user@example.com");
     expect(notificationHtml).toContain("Đã đồng bộ");
     expect(notificationHtml).toContain("Cache thiết bị dự phòng");
+    expect(notificationHtml).toContain("cp-settings-account-card");
+    expect(notificationHtml).toContain("cp-settings-account-avatar");
+    expect(notificationHtml).toContain('aria-label="Đồng bộ tài khoản"');
     expect(deviceHtml).toContain("Tải xuống trên thiết bị này");
     expect(deviceHtml).toContain("Cập nhật ứng dụng");
     expect(deviceHtml).not.toContain("Quản trị cache runtime");

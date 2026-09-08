@@ -103,9 +103,11 @@ describe("Header android shell", () => {
     expect(screen.getByText("Khám phá")).toBeTruthy();
     expect(screen.getByText("Tải xuống")).toBeTruthy();
     expect(screen.getByText("Hồ sơ")).toBeTruthy();
-    expect(screen.getByText("user")).toBeTruthy();
-    expect(screen.getByText("Đã đồng bộ")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Hồ sơ/i }).getAttribute("href")).toBe("/tai-khoan");
+    expect(screen.getByRole("link", { name: "Mở hồ sơ" }).getAttribute("href")).toBe("/tai-khoan");
+    expect(screen.queryByText("user")).toBeNull();
+    expect(screen.queryByText("Đã đồng bộ")).toBeNull();
+    expect(screen.queryByText("Cinema Library")).toBeNull();
+    expect(screen.getByRole("link", { name: "Hồ sơ" }).getAttribute("href")).toBe("/tai-khoan");
     expect(screen.queryByText("Thư viện")).toBeNull();
     expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();

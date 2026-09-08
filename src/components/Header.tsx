@@ -977,23 +977,19 @@ export function Header() {
                   <span className="cp-brand-wordmark">
                     <span className="cp-brand-wordmark__accent">Cy</span>Phim
                   </span>
-                  <span className="cp-brand-submark">Cinema Library</span>
                 </span>
               </Link>
 
               <div className="flex items-center gap-2">
-                <Link to={user ? "/tai-khoan" : "/auth"} className="cp-btn cp-btn-ghost cp-android-account-button">
+                <Link
+                  to={user ? "/tai-khoan" : "/auth"}
+                  aria-label={user ? "Mở hồ sơ" : undefined}
+                  className={`cp-btn cp-btn-ghost ${user ? "cp-android-appbar-button" : "cp-android-account-button"}`}
+                >
                   <span className="cp-android-account-badge" aria-hidden="true">
                     {user?.email?.[0]?.toUpperCase() || "C"}
                   </span>
-                  <span className="flex min-w-0 flex-col items-start leading-tight">
-                    <span>{compactAccountLabel}</span>
-                    {user ? (
-                      <span className={`text-[10px] ${runtimeStatus?.config.cloudEnabled ? "text-emerald-300" : "text-amber-300"}`}>
-                        {runtimeStatus?.config.cloudEnabled ? "Đã đồng bộ" : "Cache máy"}
-                      </span>
-                    ) : null}
-                  </span>
+                  {!user && <span>{compactAccountLabel}</span>}
                 </Link>
               </div>
             </div>

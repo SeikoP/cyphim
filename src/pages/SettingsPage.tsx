@@ -677,23 +677,42 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       <SettingsSection title={isAndroidCompact ? "Tài khoản hiện tại" : "Đồng bộ Cloud"} eyebrow="Tài khoản">
         {isAndroidCompact ? (
           <div className="space-y-3">
-            <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cinema-accent/80">Tài khoản đang dùng</p>
-              {user ? (
-                <>
-                  <p className="mt-2 text-lg font-semibold text-white">{decodeUnicode(user.email || "Đã đăng nhập")}</p>
-                  <p className="mt-1 text-sm text-slate-300">
-                    {isAndroidCloudAuthoritative
-                      ? "Dữ liệu cá nhân đã đồng bộ; cache thiết bị hỗ trợ mở nhanh và fallback."
-                      : "Thiết bị này đang liên kết với thư viện cloud cá nhân của bạn."}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="mt-2 text-lg font-semibold text-white">Chưa đăng nhập</p>
-                  <p className="mt-1 text-sm text-slate-300">Hiện app chỉ lưu lịch sử, yêu thích và cài đặt trên đúng thiết bị này.</p>
-                </>
-              )}
+            <div className="cp-settings-account-card relative overflow-hidden rounded-2xl border border-white/10 bg-cinema-surface p-4 shadow-panel">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-cinema-accent/15 blur-3xl" />
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="cp-settings-account-avatar flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-cinema-amber via-cinema-accent to-white/70 p-[2px]">
+                    <span className="flex h-full w-full items-center justify-center rounded-full bg-cinema-bg text-xl font-black text-white">
+                      {user?.email?.[0]?.toUpperCase() || "C"}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-lg font-bold text-white">
+                      {user ? decodeUnicode(user.email || "Đã đăng nhập") : "Chưa đăng nhập"}
+                    </p>
+                    <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-cinema-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber-100">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[12px]">workspace_premium</span>
+                      {user ? "Đã đăng nhập" : "Khách"}
+                    </p>
+                    <p className="mt-1.5 truncate text-xs text-cinema-muted">
+                      {user
+                        ? isAndroidCloudAuthoritative ? "Dữ liệu cá nhân đang đồng bộ qua cloud" : "Đang dùng cache trên thiết bị"
+                        : "Dữ liệu chỉ được lưu trên thiết bị này"}
+                    </p>
+                  </div>
+                </div>
+                {user && (
+                  <button
+                    type="button"
+                    onClick={handleManualSync}
+                    disabled={syncing || (runtimeStatus ? !runtimeStatus.config.cloudEnabled : false)}
+                    aria-label="Đồng bộ tài khoản"
+                    className="cp-btn cp-btn-ghost min-h-9 min-w-9 shrink-0 rounded-full p-0"
+                  >
+                    <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${syncing ? "animate-spin" : ""}`}>sync</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="rounded-[1.35rem] border border-white/10 bg-white/[0.03] p-4">
