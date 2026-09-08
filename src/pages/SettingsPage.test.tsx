@@ -124,10 +124,24 @@ describe("SettingsPage", () => {
     const html = renderPage();
 
     expect(html).toContain("Phát lại");
+    expect(html).toContain("Giao diện");
     expect(html).toContain("Tải xuống");
     expect(html).toContain("Tài khoản");
     expect(html).not.toContain("Khám phá");
     expect(html).not.toContain("Nâng cao");
+    expect(html).toContain("grid-cols-2");
+    expect(html).not.toContain("cp-stat-grid");
+  });
+
+  it("renders the desktop theme choices in the Android appearance tab", () => {
+    const html = renderPage("browse");
+
+    expect(html).toContain("Tông màu ứng dụng");
+    expect(html).toContain("Lục bảo điện ảnh");
+    expect(html).toContain("Hổ phách");
+    expect(html).toContain("Xanh lam");
+    expect(html).toContain("Ngọc lục");
+    expect(html).not.toContain("Trang chủ cho riêng bạn");
   });
 
   it("renders the correct content for notifications and playback tabs", () => {

@@ -32,6 +32,7 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
 
 const ANDROID_SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
   { id: "playback", label: "Phát lại", desc: "Chất lượng, âm lượng, resume và autoplay." },
+  { id: "browse", label: "Giao diện", desc: "Chọn tông màu hiển thị trên thiết bị này." },
   { id: "device", label: "Tải xuống", desc: "Quản lý cache phát lại và tải xuống trên thiết bị này." },
   { id: "notifications", label: "Tài khoản", desc: "Đăng nhập và đồng bộ thư viện cá nhân." },
 ];
@@ -44,7 +45,7 @@ const SORT_OPTIONS: Array<{ value: `${CatalogSortField}:${CatalogSortType}`; lab
 ];
 
 const APP_TONE_OPTIONS: Array<{ value: AppTone; label: string; description: string }> = [
-  { value: "ember", label: "Đỏ điện ảnh", description: "Tông mặc định, ấm và gần tinh thần streaming hiện tại." },
+  { value: "ember", label: "Lục bảo điện ảnh", description: "Tông mặc định OLED với điểm nhấn xanh lục bảo." },
   { value: "gold", label: "Hổ phách", description: "Sang hơn, dịu hơn, hợp kiểu thư viện phim cổ điển." },
   { value: "ocean", label: "Xanh lam", description: "Mát hơn, sáng rõ hơn ở các điểm nhấn và nút chính." },
   { value: "jade", label: "Ngọc lục", description: "Êm hơn, hiện đại hơn, giảm cảm giác đỏ gắt toàn trang." },
@@ -426,6 +427,8 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         </div>
       </SettingsSection>
 
+      {!isAndroidCompact && (
+        <>
       <SettingsSection title="Trang chủ cho riêng bạn" eyebrow="Cá nhân hóa">
         <div className="grid gap-3 lg:grid-cols-2">
           <PreferencePill
@@ -664,6 +667,8 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
           <span className="mt-3 block overflow-x-auto font-mono text-xs text-slate-400">{defaultCatalogHref}</span>
         </div>
       </SettingsSection>
+        </>
+      )}
     </div>
   );
 
@@ -1040,7 +1045,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
   };
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 sm:px-8">
+    <section className={`mx-auto w-full max-w-7xl space-y-4 sm:px-8 ${isAndroidCompact ? "px-3 py-4" : "px-4 py-6"}`}>
       <div className="cp-detail-section cp-reveal p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -1049,7 +1054,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
               Tinh chỉnh trải nghiệm phát lại, cá nhân hóa cách duyệt phim và gom toàn bộ công cụ nâng cao vào một nơi gọn gàng hơn.
             </p>
           </div>
-          {runtimeStatus && (
+          {runtimeStatus && !isAndroidCompact && (
             <div className="cp-stat-grid min-w-[280px]">
               <article className="cp-stat-card">
                 <p className="cp-stat-label">Cloud</p>
@@ -1069,7 +1074,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       </div>
 
       <div className="cp-detail-section cp-reveal p-3 sm:p-4" style={{ animationDelay: "15ms" }}>
-          <div role="tablist" aria-label="Nhóm cài đặt" className="flex gap-2 overflow-x-auto pb-1">
+          <div role="tablist" aria-label="Nhóm cài đặt" className={isAndroidCompact ? "grid grid-cols-2 gap-2" : "flex gap-2 overflow-x-auto pb-1"}>
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
@@ -1077,7 +1082,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
               aria-selected={activeTab === tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`cp-btn shrink-0 text-sm ${activeTab === tab.id ? "cp-btn-primary" : "cp-btn-ghost"}`}
+              className={`cp-btn text-sm ${isAndroidCompact ? "w-full" : "shrink-0"} ${activeTab === tab.id ? "cp-btn-primary" : "cp-btn-ghost"}`}
             >
               {tab.label}
             </button>
@@ -1085,7 +1090,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
         </div>
       </div>
 
-      <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "20ms" }}>
+      {!isAndroidCompact && <div className="cp-detail-section cp-reveal p-4 sm:p-5" style={{ animationDelay: "20ms" }}>
         <p className="cp-eyebrow">Tab hiện tại</p>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -1100,7 +1105,7 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       {renderActiveTab()}
     </section>
