@@ -30,9 +30,8 @@ This repo uses pnpm with `pnpm-lock.yaml`. Do not mix package managers or add an
 - `pnpm run test:watch` starts Vitest in watch mode.
 - `pnpm run android:prepare` ensures the generated Android project exists and syncs overlays/icons.
 - `pnpm run android:init` force-regenerates the Android project, then reapplies repo patches and icon sync.
-- `pnpm run android:dev` runs the Android development workflow.
-- `pnpm run android:fast` ensures a reusable Vite dev server is ready, refreshes and verifies `adb reverse` for ports `1420` and `1421`, and reuses an already-running Android dev APK session without rebuilding, reinstalling, or launching the app.
-- `pnpm run android:logs -- <logcat args...>` streams `adb logcat` from the selected Android device and forwards any extra logcat arguments after `--`.
+- `pnpm run android:test` runs the USB Android workflow. It reuses an installed debug APK by default, prepares Vite/HMR and `adb reverse`, opens `scrcpy`, records logcat, queues the Maestro smoke flow, and launches the app.
+- `pnpm run android:test -- --Rebuild` runs the same workflow but rebuilds/reinstalls the debug APK first.
 - `pnpm run android:build` builds Android through Tauri.
 - `pnpm run android:build:release` builds release APK targets.
 - `pnpm run android:signing:setup` patches the generated Android app for release signing and runtime version env vars.
@@ -42,7 +41,7 @@ This repo uses pnpm with `pnpm-lock.yaml`. Do not mix package managers or add an
 - `pnpm run version:sync -- <x.y.z>` syncs the app version across `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
 - `pnpm run updater:configure` writes updater endpoint/public key settings into `src-tauri/tauri.conf.json` from `CYPHIM_UPDATER_*` env vars.
 - `pnpm run run:desktop` runs the helper PowerShell desktop workflow, including prerequisite checks and optional release binary execution.
-- `pnpm run run:android` is an alias for the Android PowerShell workflow.
+- `pnpm run run:android` is an alias for `android:test`.
 - `powershell -ExecutionPolicy Bypass -File .\scripts\run-desktop.ps1 -Release` smoke-runs the desktop release binary, building it first only when `src-tauri\target\release\CyPhim.exe` is missing.
 
 Check `package.json` before adding or changing commands.
@@ -55,18 +54,18 @@ For Android changes, prefer editing the durable source:
 - Prefer `pnpm run tauri -- <args>` over invoking `tauri` directly so the repo wrapper can inject the expected Cargo PATH and Android NDK linker environment.
 - Run `pnpm run android:prepare` after Android generation changes and verify the generated output. This script is also responsible for reapplying generated-project patches such as buildSrc wrapper fixes, Media3 dependencies, debug `applicationIdSuffix`, native-lib extraction, and launcher icon sync.
 - `pnpm run android:prepare` also restores the debug Android variant to install as `com.cyphim.app.dev`, so adb/package checks should target the `.dev` package for debug sessions.
-- `pnpm run android:dev` uses an adb proxy wrapper so Tauri launch requests that still target `com.cyphim.app/.MainActivity` are redirected to the installed debug package `com.cyphim.app.dev/com.cyphim.app.MainActivity`.
+- When a rebuild is requested, `scripts/run-android-test.ps1` delegates to `scripts/run-android.ps1`, whose adb proxy redirects Tauri launch requests from `com.cyphim.app/.MainActivity` to `com.cyphim.app.dev/com.cyphim.app.MainActivity`.
 - Run `pnpm run android:init` instead of editing `src-tauri/gen/android/` manually when the generated Android project needs to be recreated from scratch.
 - Use `pnpm run android:icons:sync` when launcher assets under `src-tauri/icons/android/` change and you only need to resync generated Android resources without a full regenerate.
 - Use `pnpm run android:signing:setup` after `pnpm run android:init` when release signing or Android version env wiring must be restored in the generated Gradle project.
 - On Windows, `powershell -ExecutionPolicy Bypass -File .\scripts\setup-android.ps1 -CheckOnly` is the repo's manual Android prerequisite check; it treats Android Studio as optional when exactly one USB device is ready, but still requires Android Studio when no USB target is available for `tauri android dev`.
 - Use `powershell -ExecutionPolicy Bypass -File .\scripts\create-android-keystore.ps1 -Password "<password>"` to create the local Android release keystore plus the matching `.base64.txt` payload for CI secrets.
 - Vite hot reload only applies to the React WebView bundle. Native Android changes in Kotlin, XML layouts, drawables, manifests, Gradle files, or Tauri plugins require syncing overlays and reinstalling the debug app before they are visible on a USB device or emulator.
-- Use `pnpm run android:fast` after `pnpm run android:dev` has already started the debug APK and only React/WebView files changed; it reuses or starts Vite and refreshes `adb reverse` for ports `1420` and `1421` without launching the app. If the app is no longer running, use `pnpm run android:dev` again so Tauri starts the Android dev runtime correctly.
+- For React/WebView-only changes, rerun `pnpm run android:test`; it reuses the installed debug APK while refreshing Vite/HMR and `adb reverse` without rebuilding.
 - The Vite readiness helper probes both `/` and `/@vite/client`; during Android flows it also requires HMR on port `1421`, and it may spawn `pnpm run vite:dev` in the background when no reusable dev server is ready.
-- For native Android UI verification on a connected device, run `pnpm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `pnpm run android:dev` or the relevant Gradle `install*Debug` task before taking screenshots.
-- `pnpm run android:dev` is USB-only fail-fast: it requires exactly one ready device unless `ANDROID_SERIAL` is set, sets `adb reverse` for ports `1420` and `1421`, reuses or respawns the Vite dev server as needed, and mirrors session logs into `.tmp/logs/android-dev*.log` plus `.tmp/logs/android-dev.latest.log`.
-- Use `pnpm run android:logs` in a separate terminal for runtime `adb logcat` output while `pnpm run android:dev` is running.
+- For native Android UI verification on a connected device, run `pnpm run android:prepare`, a targeted Gradle resource/compile task, then reinstall with `pnpm run android:test -- --Rebuild` or the relevant Gradle `install*Debug` task before taking screenshots.
+- `pnpm run android:test` is USB-only fail-fast: it requires exactly one physical device unless `ANDROID_SERIAL` is set, prepares ports `1420` and `1421`, and writes logcat to `.tmp/logs/android-test.log`.
+- For additional runtime logs, use `adb -s <serial> logcat` in a separate terminal.
 - When a phone is connected over USB, prefer adb for Android verification that does not require a rebuild, such as checking installed packages, activity stacks, logcat, screenshots, and force-stopping/relaunching the current installed app.
 - For Android source troubleshooting, `pnpm run android:probe:download -- <slug...>` can quickly check whether upstream episode sources resolve to direct media URLs that the native player can consume.
 - Keep `src-tauri/tauri.conf.json` as the source for the app identifier, product name, dev URL, and bundle settings.
@@ -192,7 +191,7 @@ Before handing off changes:
 - Run `pnpm run lint` when touching code style or React/TypeScript source broadly.
 - For Android generation changes, run `pnpm run android:prepare`.
 - Do not run Android builds just to check WebView-only changes. Prefer static checks, `pnpm run android:prepare`, targeted Gradle compile tasks, and adb-based inspection on a USB-connected phone when available.
-- For native Android UI/resources/Kotlin changes that must be visually verified on USB or emulator, rebuild/reinstall the debug app with `pnpm run android:dev` or a targeted Gradle `install*Debug` task before screenshot comparison. Only run `pnpm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build artifact.
+- For native Android UI/resources/Kotlin changes that must be visually verified on USB, rebuild/reinstall the debug app with `pnpm run android:test -- --Rebuild` or a targeted Gradle `install*Debug` task before screenshot comparison. Only run `pnpm run android:build` / release builds when an APK artifact is needed or the user explicitly asks for a build artifact.
 
 If a command cannot be run, state exactly what was not verified and why.
 
