@@ -14,6 +14,8 @@ src-tauri/target/
 .offline-resolver/
 .secrets/
 .claude/
+.kiro/
+.codebase-memory/
 .codex-tools/
 .playwright-mcp/
 .superpowers/
