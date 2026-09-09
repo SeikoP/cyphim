@@ -13,7 +13,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 const cacheMock = vi.hoisted(() => ({
   values: new Map<string, unknown>(),
-  readRuntimeCache: vi.fn((key: string) => cacheMock.values.get(key) ?? null),
+  readRuntimeCache: vi.fn((...args: [string, number?]) => cacheMock.values.get(args[0]) ?? null),
   writeRuntimeCache: vi.fn((key: string, value: unknown) => cacheMock.values.set(key, value)),
 }));
 const runtimeState = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ vi.mock("../runtime/status/runtime-status", () => ({
 }));
 
 vi.mock("../runtime/cache/runtime-cache", () => ({
-  readRuntimeCache: (key: string) => cacheMock.readRuntimeCache(key),
+  readRuntimeCache: (key: string, ttlMs: number) => cacheMock.readRuntimeCache(key, ttlMs),
   writeRuntimeCache: (key: string, value: unknown) => cacheMock.writeRuntimeCache(key, value),
 }));
 
@@ -121,14 +121,11 @@ describe("CatalogPage android flow", () => {
     apiMock.searchMoviePage.mockReset();
   });
 
-  it("ignores stale cached movie data and always refreshes discovery from the API", async () => {
-    cacheMock.values.set(
-      "legacy_discovery_catalog_phim-moi-cap-nhat_1_modified.time_desc_all_all_all_browse",
-      {
-        items: [{ slug: "cached-movie", _id: "cached", name: "Cached Movie", poster_url: "cached.jpg" }],
-        totalPages: 1,
-      }
-    );
+  it("restores valid cached movie data without another API request", async () => {
+    cacheMock.readRuntimeCache.mockReturnValueOnce({
+      movies: [{ slug: "cached-movie", _id: "cached", name: "Cached Movie", poster_url: "cached.jpg" }],
+      totalPages: 1,
+    });
 
     render(
       <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
@@ -138,14 +135,16 @@ describe("CatalogPage android flow", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByAltText("Movie One")).toBeTruthy();
-    expect(screen.queryByAltText("Cached Movie")).toBeNull();
-    expect(apiMock.getCatalogMovies).toHaveBeenCalledTimes(1);
-    expect(cacheMock.readRuntimeCache).not.toHaveBeenCalled();
-    expect(cacheMock.writeRuntimeCache).not.toHaveBeenCalled();
+    expect(await screen.findByAltText("Cached Movie")).toBeTruthy();
+    expect(screen.queryByAltText("Movie One")).toBeNull();
+    expect(apiMock.getCatalogMovies).not.toHaveBeenCalled();
+    expect(cacheMock.readRuntimeCache).toHaveBeenCalledWith(
+      expect.stringContaining("phimapi_catalog_v1_"),
+      expect.any(Number)
+    );
   });
 
-  it("refreshes an Android keyword search after remounting discovery", async () => {
+  it("reuses an Android keyword search after remounting discovery", async () => {
     apiMock.searchMoviePage.mockResolvedValue({ items: [
       { slug: "cached-hero", _id: "hero", name: "Cached Hero", poster_url: "hero.jpg" },
     ], pagination: { currentPage: 1, totalPages: 3 } });
@@ -166,8 +165,8 @@ describe("CatalogPage android flow", () => {
     renderCatalog();
 
     expect(await screen.findByAltText("Cached Hero")).toBeTruthy();
-    await waitFor(() => expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2));
-    expect(cacheMock.writeRuntimeCache).not.toHaveBeenCalled();
+    expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(1);
+    expect(cacheMock.writeRuntimeCache).toHaveBeenCalled();
   });
 
   it("keeps the Android discovery surface search-first without visible filter tags", async () => {
@@ -196,7 +195,7 @@ describe("CatalogPage android flow", () => {
     expect(browseControl).toBeTruthy();
     expect(document.querySelectorAll(".cp-android-browse-control")).toHaveLength(1);
     expect(browseControl?.textContent).toContain("Mới cập nhật");
-const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
+    const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
     expect(searchMode.parentElement?.className).toContain("cp-android-discover-mode");
     expect(within(searchMode).getByRole("button", { name: "Phim" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(searchMode).getByRole("button", { name: "Diễn viên" }).getAttribute("aria-pressed")).toBe("false");
@@ -205,9 +204,11 @@ const searchMode = screen.getByRole("group", { name: "Tìm kiếm theo" });
     expect((within(browseControl as HTMLElement).getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
     expect(document.querySelector(".cp-android-browse-pager")).toBeNull();
     expect(screen.getByRole("heading", { name: "Khám Phá Phim Mới" })).toBeTruthy();
-    const chips = screen.getByRole("group", { name: "Lối duyệt nhanh" });
-    expect(within(chips).getByRole("button", { name: "Mới cập nhật" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(chips).getByRole("button", { name: "Phim bộ" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("region", { name: "Preset khám phá" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Phim bộ châu Á/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cài đặt preset khám phá" }).getAttribute("href")).toBe("/cai-dat?tab=browse&section=catalog-defaults");
+    expect(document.querySelector(".cp-catalog-quick-card__artwork")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Lối duyệt nhanh" })).toBeNull();
     expect(screen.getByRole("button", { name: "Tải thêm phim tiếp theo" })).toBeTruthy();
     expect(document.querySelector(".cp-android-bottom-pager")?.textContent).toContain("Trang 1 / 3");
 

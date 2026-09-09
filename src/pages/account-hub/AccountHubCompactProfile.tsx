@@ -163,26 +163,28 @@ export default function AccountHubCompactProfile({
       </div>
 
       <section className="mt-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex gap-0.5 rounded-full border border-white/10 bg-black/25 p-1" role="tablist" aria-label="Thư viện">
-            <button type="button" role="tab" aria-selected={activeLibraryTab === "favorites"} onClick={() => onActiveLibraryTabChange("favorites")} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${activeLibraryTab === "favorites" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
+        <div className="flex items-center justify-between gap-3 px-1">
+          <h2 className="font-sora text-[15px] font-semibold text-white">Thư viện của bạn</h2>
+          <Link
+            to={activeLibraryTab === "favorites" ? "/danh-sach-xem" : activeLibraryTab === "downloads" ? "/tai-xuong" : "/lich-su"}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-cinema-accent active:opacity-75"
+          >
+            Xem tất cả
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">arrow_forward</span>
+          </Link>
+        </div>
+        <div className="mt-2 grid w-full grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1" role="tablist" aria-label="Thư viện">
+            <button type="button" role="tab" aria-selected={activeLibraryTab === "favorites"} onClick={() => onActiveLibraryTabChange("favorites")} className={`flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg px-2 text-center text-[11px] font-semibold leading-tight transition ${activeLibraryTab === "favorites" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
               Danh sách của tôi
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-cinema-accent px-1 font-badge-tech text-[9px] text-white">{favorites.length}</span>
             </button>
-            <button type="button" role="tab" aria-selected={activeLibraryTab === "downloads"} onClick={() => onActiveLibraryTabChange("downloads")} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${activeLibraryTab === "downloads" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
+            <button type="button" role="tab" aria-selected={activeLibraryTab === "downloads"} onClick={() => onActiveLibraryTabChange("downloads")} className={`flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg px-2 text-center text-[11px] font-semibold leading-tight transition ${activeLibraryTab === "downloads" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
               Đã tải xuống
               <span className="font-badge-tech text-[10px] text-cinema-muted">{downloadCount}</span>
             </button>
-            <button type="button" role="tab" aria-selected={activeLibraryTab === "history"} onClick={() => onActiveLibraryTabChange("history")} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${activeLibraryTab === "history" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
+            <button type="button" role="tab" aria-selected={activeLibraryTab === "history"} onClick={() => onActiveLibraryTabChange("history")} className={`min-h-10 min-w-0 rounded-lg px-2 text-center text-[11px] font-semibold leading-tight transition ${activeLibraryTab === "history" ? "bg-white/[0.12] text-white shadow-sm" : "text-cinema-muted"}`}>
               Lịch sử xem
             </button>
-          </div>
-          <Link
-            to={activeLibraryTab === "favorites" ? "/danh-sach-xem" : activeLibraryTab === "downloads" ? "/tai-xuong" : "/lich-su"}
-            className="shrink-0 rounded-full text-[11px] font-semibold text-cinema-accent active:opacity-75"
-          >
-            Xem tất cả
-          </Link>
         </div>
 
         {activeLibraryTab === "favorites" && (

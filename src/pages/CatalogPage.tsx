@@ -16,6 +16,7 @@ import { formatEpisodeLabel } from "../services/text";
 import type { Movie } from "../types/movie";
 import type { CatalogBrowseFilters, CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 import { AndroidBrowseControlCard } from "./catalog/AndroidBrowseControlCard";
+import { CatalogQuickPresets } from "./catalog/CatalogQuickPresets";
 import { useCatalogMovies } from "./catalog/useCatalogMovies";
 import { useReleaseYears } from "./catalog/useReleaseYears";
 
@@ -161,7 +162,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     lockedCategory: forcedCategory,
     lockedCountry: forcedCountry,
     keyword: urlKeyword,
-  });
+  }, location.key);
   const listType: CatalogListType = isAndroidCompact ? session.listType : (androidDiscoveryPreset?.listType || (isValidListType(slug) ? slug : "phim-moi-cap-nhat"));
   const sortField = isAndroidCompact ? session.sortField : ((searchParams.get("sort_field") as CatalogSortField | null) || "modified.time");
   const sortType = isAndroidCompact ? session.sortType : ((searchParams.get("sort_type") as CatalogSortType | null) || "desc");
@@ -402,6 +403,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   ), [category, country, listType, sortField, sortType, year]);
   const defaultCountryLabel = countryOptions.find((item) => item.slug === defaultCatalogPreset.country)?.name || "";
   const defaultCategoryLabel = categoryOptions.find((item) => item.slug === defaultCatalogPreset.category)?.name || "";
+  const quickBrowseArtwork = useMemo(
+    () => movies.slice(0, 4).map((movie) => getMoviePosterCandidates(movie)[0] || ""),
+    [movies]
+  );
   const quickBrowseCards = useMemo(() => [
     {
       id: "fresh",
@@ -418,6 +423,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       ].filter(Boolean),
       href: buildQuickBrowseHref(defaultCatalogPreset),
       active: isQuickBrowsePresetActive(defaultCatalogPreset),
+      artworkUrl: quickBrowseArtwork[0],
     },
     {
       id: "asia-series",
@@ -430,6 +436,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       summary: ["Phim bộ", "Trung Quốc"],
       href: buildQuickBrowseHref({ listType: "phim-bo", country: "trung-quoc" }),
       active: isQuickBrowsePresetActive({ listType: "phim-bo", country: "trung-quoc" }),
+      artworkUrl: quickBrowseArtwork[1],
     },
     {
       id: "movie-night",
@@ -442,6 +449,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       summary: ["Phim lẻ", "Một lần xem"],
       href: buildQuickBrowseHref({ listType: "phim-le" }),
       active: isQuickBrowsePresetActive({ listType: "phim-le" }),
+      artworkUrl: quickBrowseArtwork[2],
     },
     {
       id: "new-year",
@@ -454,6 +462,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       summary: [`Năm ${currentYear}`, "Mặc định mới nhất"],
       href: buildQuickBrowseHref({ listType, sortField, sortType, year: String(currentYear), category, country }),
       active: year === String(currentYear),
+      artworkUrl: quickBrowseArtwork[3],
     },
   ], [
     category,
@@ -464,6 +473,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     defaultCountryLabel,
     isQuickBrowsePresetActive,
     listType,
+    quickBrowseArtwork,
     sortField,
     sortType,
     year,
@@ -504,32 +514,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
     return `${pathname}?${next.toString()}`;
   }, [androidDiscoveryPreset, category, country, listType, sortField, sortType, year]);
   const androidTitle = androidDiscoveryPreset?.title || (listType === "phim-moi-cap-nhat" ? "Khám Phá Phim Mới" : LIST_TYPE_LABELS[listType]);
-  const androidFastChips = useMemo(() => {
-    const listChips: Array<{ key: string; kind: "list"; value: CatalogListType; label: string }> = [
-      { key: "phim-moi-cap-nhat", kind: "list", value: "phim-moi-cap-nhat", label: "Mới cập nhật" },
-      { key: "phim-bo", kind: "list", value: "phim-bo", label: "Phim bộ" },
-      { key: "phim-le", kind: "list", value: "phim-le", label: "Phim lẻ" },
-      { key: "hoat-hinh", kind: "list", value: "hoat-hinh", label: "Hoạt hình / 3D" },
-    ];
-    const categoryChips: Array<{ key: string; kind: "category"; value: string; label: string }> = categoryOptions
-      .filter((item) => ["co-trang", "vien-tuong"].includes(item.slug))
-      .map((item) => ({ key: `category:${item.slug}`, kind: "category" as const, value: item.slug, label: item.name }));
-    return [...listChips, ...categoryChips];
-  }, [categoryOptions]);
-  const isAndroidChipActive = (chip: (typeof androidFastChips)[number]) => (chip.kind === "list" ? listType === chip.value : category === chip.value);
-  const handleAndroidChipClick = (chip: (typeof androidFastChips)[number]) => {
-    if (chip.kind === "list") {
-      if (listType === chip.value) return;
-      patchSession({ listType: chip.value });
-      navigate(`/danh-sach/${chip.value}`);
-      const next = new URLSearchParams(searchParams);
-      next.set("page", "1");
-      setSearchParams(next, { replace: true });
-      return;
-    }
-    if (category === chip.value) return;
-    setFilterParams({ category: chip.value });
-  };
   const isForcedCategory = Boolean(forcedCategory);
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
@@ -690,33 +674,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </Link>
           </div>
         </div>
-        <div className="cp-catalog-quick-grid mt-4">
-          {quickBrowseCards.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigateToQuickBrowse(item.href)}
-              className={`cp-catalog-quick-card cp-catalog-quick-card--${item.tone} text-left ${item.active ? "cp-catalog-quick-card--active" : ""}`}
-            >
-              <div className="cp-catalog-quick-card__topline">
-                <span className="cp-catalog-quick-card__eyebrow">{item.eyebrow}</span>
-                <span className={`cp-catalog-quick-card__state ${item.active ? "cp-catalog-quick-card__state--active" : ""}`}>
-                  {item.active ? "Đang mở" : item.stateLabel || "Preset"}
-                </span>
-              </div>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-              <div className="cp-catalog-quick-card__chips">
-                {item.summary.map((chip, index) => (
-                  <span key={`${item.id}-${index}`} className="cp-catalog-quick-card__chip">{chip}</span>
-                ))}
-              </div>
-              <div className="cp-catalog-quick-card__footer">
-                <span className="cp-catalog-quick-card__cta">{item.actionLabel}</span>
-                <span className="cp-catalog-quick-card__arrow" aria-hidden="true">→</span>
-              </div>
-            </button>
-          ))}
+        <div className="mt-4">
+          <CatalogQuickPresets items={quickBrowseCards} onSelect={navigateToQuickBrowse} />
         </div>
       </div>
       )}
@@ -924,21 +883,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     </button>
                   </div>
                 )}
-                chips={(
-                  <div className="cp-android-discover-chips__row" role="group" aria-label="Lối duyệt nhanh">
-                    {androidFastChips.map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        aria-pressed={isAndroidChipActive(chip)}
-                        onClick={() => handleAndroidChipClick(chip)}
-                        className={`cp-android-discover-chip ${isAndroidChipActive(chip) ? "is-active" : ""}`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 onSearchSubmit={(event) => {
                   event.preventDefault();
                   const next = searchInput.trim();
@@ -963,6 +907,19 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                   setSearchParams(params, { replace: true });
                 }}
               />
+              <div className="cp-android-quick-presets cp-reveal">
+                <div className="cp-android-quick-presets__head">
+                  <div>
+                    <span>Preset khám phá</span>
+                    <small>Chọn nhanh theo nhu cầu xem</small>
+                  </div>
+                  <Link to="/cai-dat?tab=browse&section=catalog-defaults" aria-label="Cài đặt preset khám phá">
+                    <span className="material-symbols-outlined" aria-hidden="true">tune</span>
+                    Cài đặt
+                  </Link>
+                </div>
+                <CatalogQuickPresets items={quickBrowseCards} compact onSelect={navigateToQuickBrowse} />
+              </div>
             </>
           )}
 

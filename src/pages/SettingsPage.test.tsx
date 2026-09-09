@@ -124,16 +124,15 @@ describe("SettingsPage", () => {
     const html = renderPage();
 
     expect(html).toContain("Phát lại");
-    expect(html).toContain("Giao diện");
+    expect(html).toContain("Giao diện &amp; preset");
     expect(html).toContain("Tải xuống");
     expect(html).toContain("Tài khoản");
-    expect(html).not.toContain("Khám phá");
     expect(html).not.toContain("Nâng cao");
     expect(html).toContain("grid-cols-4");
     expect(html).not.toContain("cp-stat-grid");
   });
 
-  it("renders the desktop theme choices in the Android appearance tab", () => {
+  it("renders theme and discovery preset settings in the Android appearance tab", () => {
     const html = renderPage("browse");
 
     expect(html).toContain("Tông màu ứng dụng");
@@ -141,6 +140,11 @@ describe("SettingsPage", () => {
     expect(html).toContain("Hổ phách");
     expect(html).toContain("Xanh lam");
     expect(html).toContain("Ngọc lục");
+    expect(html).toContain("Tím điện ảnh");
+    expect(html).toContain("Đỏ rượu vang");
+    expect(html).toContain("Trắng đen OLED");
+    expect(html).toContain("Điểm vào Khám phá mặc định");
+    expect(html).toContain("Bắt đầu từ đâu");
     expect(html).not.toContain("Trang chủ cho riêng bạn");
   });
 

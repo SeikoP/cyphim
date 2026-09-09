@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { filterAndroidDiscoverySearchResults } from "../../lib/android-discovery-search";
+import { readRuntimeCache, writeRuntimeCache } from "../../runtime/cache/runtime-cache";
 import { getCatalogMovies, getCategoryMovies, searchMoviePage } from "../../services/phimapi/catalog";
 import { isLikelyPersonQuery, searchMovies } from "../../services/phimapi/search";
 import type { Movie, PaginatedResponse } from "../../types/movie";
@@ -14,6 +15,24 @@ interface CatalogMoviesOptions {
   actor?: string;
   actorAwareSearch?: boolean;
   enabled?: boolean;
+}
+
+interface CatalogMoviesState {
+  movies: Movie[];
+  loading: boolean;
+  error: string;
+  totalPages: number;
+}
+
+const CATALOG_CACHE_TTL = 5 * 60 * 1000;
+
+function catalogCacheKey(options: CatalogMoviesOptions): string {
+  const { keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat", browseSourceKey = "catalog", actor = "", actorAwareSearch = false } = options;
+  return `phimapi_catalog_v1_${JSON.stringify([
+    keyword.trim(), page, listType, browseSourceKey, actor.trim(), actorAwareSearch,
+    filters.category || "", filters.country || "", filters.year || "",
+    filters.sortField || "", filters.sortType || "", filters.language || "", filters.limit || "",
+  ])}`;
 }
 
 async function loadMovies({ keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat",
@@ -54,17 +73,29 @@ async function loadMovies({ keyword = "", page, filters = {}, listType = "phim-m
 
 export function useCatalogMovies({ keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat",
   browseSourceKey = "catalog", actor = "", actorAwareSearch = false, enabled = true }: CatalogMoviesOptions) {
-  const [state, setState] = useState({ movies: [] as Movie[], loading: enabled, error: "", totalPages: 1 });
+  const [state, setState] = useState<CatalogMoviesState>({ movies: [], loading: enabled, error: "", totalPages: 1 });
   const { category, country, year, sortField, sortType, language, limit } = filters;
   useEffect(() => {
     let cancelled = false;
-    setState({ movies: [], loading: enabled, error: "", totalPages: 1 });
-    if (!enabled) return;
-    loadMovies({ keyword, page, listType, browseSourceKey, actor, actorAwareSearch,
-      filters: { category, country, year, sortField, sortType, language, limit } })
+    if (!enabled) {
+      setState({ movies: [], loading: false, error: "", totalPages: 1 });
+      return;
+    }
+    const options = { keyword, page, listType, browseSourceKey, actor, actorAwareSearch,
+      filters: { category, country, year, sortField, sortType, language, limit } };
+    const key = catalogCacheKey(options);
+    const cached = readRuntimeCache<Omit<CatalogMoviesState, "loading" | "error">>(key, CATALOG_CACHE_TTL);
+    if (cached) {
+      setState({ ...cached, loading: false, error: "" });
+      return;
+    }
+    setState({ movies: [], loading: true, error: "", totalPages: 1 });
+    loadMovies(options)
       .then((payload) => {
-        if (!cancelled) setState({ movies: payload.items ?? [], loading: false, error: "",
-          totalPages: Math.max(1, payload.pagination?.totalPages ?? page) });
+        if (cancelled) return;
+        const next = { movies: payload.items ?? [], totalPages: Math.max(1, payload.pagination?.totalPages ?? page) };
+        writeRuntimeCache(key, next);
+        setState({ ...next, loading: false, error: "" });
       })
       .catch((error: unknown) => {
         if (!cancelled) setState({ movies: [], loading: false, totalPages: 1,

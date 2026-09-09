@@ -32,7 +32,7 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
 
 const ANDROID_SETTINGS_TABS: Array<{ id: SettingsTab; label: string; desc: string }> = [
   { id: "playback", label: "Phát lại", desc: "Chất lượng, âm lượng, resume và autoplay." },
-  { id: "browse", label: "Giao diện", desc: "Chọn tông màu hiển thị trên thiết bị này." },
+  { id: "browse", label: "Giao diện & preset", desc: "Chọn tông màu và điểm vào Khám phá mặc định." },
   { id: "device", label: "Tải xuống", desc: "Quản lý cache phát lại và tải xuống trên thiết bị này." },
   { id: "notifications", label: "Tài khoản", desc: "Đăng nhập và đồng bộ thư viện cá nhân." },
 ];
@@ -57,6 +57,9 @@ const APP_TONE_OPTIONS: Array<{ value: AppTone; label: string; description: stri
   { value: "gold", label: "Hổ phách", description: "Sang hơn, dịu hơn, hợp kiểu thư viện phim cổ điển." },
   { value: "ocean", label: "Xanh lam", description: "Mát hơn, sáng rõ hơn ở các điểm nhấn và nút chính." },
   { value: "jade", label: "Ngọc lục", description: "Êm hơn, hiện đại hơn, giảm cảm giác đỏ gắt toàn trang." },
+  { value: "violet", label: "Tím điện ảnh", description: "Tím sâu với điểm sáng dịu cho cảm giác màn ảnh đêm." },
+  { value: "wine", label: "Đỏ rượu vang", description: "Đỏ trầm, ấm và đậm chất phòng chiếu cổ điển." },
+  { value: "mono", label: "Trắng đen OLED", description: "Tối giản đơn sắc, tương phản rõ trên màn hình OLED." },
 ];
 
 const FEATURED_BROWSE_COUNTRY_SLUGS = ["han-quoc", "trung-quoc", "nhat-ban", "au-my", "thai-lan", "viet-nam"];
@@ -441,7 +444,6 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
       </SettingsSection>
 
       {!isAndroidCompact && (
-        <>
       <SettingsSection title="Trang chủ cho riêng bạn" eyebrow="Cá nhân hóa">
         <div className="grid gap-3 lg:grid-cols-2">
           <PreferencePill
@@ -470,11 +472,13 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
           />
         </div>
       </SettingsSection>
+      )}
 
       <SettingsSection
         title="Điểm vào Khám phá mặc định"
         eyebrow="Duyệt phim"
         sectionId="catalog-defaults"
+        compact={isAndroidCompact}
       >
         <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
           <article className="rounded-[1.45rem] border border-cinema-accent/20 bg-[linear-gradient(145deg,rgba(229,9,20,0.14),rgba(15,23,42,0.9)_58%,rgba(15,23,42,0.98))] p-5">
@@ -680,8 +684,6 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
           <span className="mt-3 block overflow-x-auto font-mono text-xs text-slate-400">{defaultCatalogHref}</span>
         </div>
       </SettingsSection>
-        </>
-      )}
     </div>
   );
 

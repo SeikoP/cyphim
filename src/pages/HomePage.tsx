@@ -23,6 +23,7 @@ import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/per
 import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
 import { HomeFavoritesSection } from "../components/HomeFavoritesSection";
 import { HomeLatestSection } from "./home/HomeLatestSection";
+import { AndroidRankingList } from "./ranking/AndroidRankingList";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
@@ -558,47 +559,16 @@ export function HomePage() {
               ))}
             </div>
           ) : trendingRows.length > 0 ? (
-            <div className="mt-4 space-y-3">
-              {trendingRows.slice(0, 6).map((movie, index) => (
-                <button
-                  key={movie.id}
-                  type="button"
-                  onClick={() => {
-                    resolveTmdbMovieHref(movie)
-                      .then((href) => navigate(href))
-                      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
-                  }}
-                  className={`cp-home-ranking-row cp-soft-row flex w-full items-center gap-3 p-3 text-left ${index < 3 ? `cp-home-ranking-row--top-${index + 1}` : ""}`}
-                >
-                  <span className="cp-home-ranking-row__rank" aria-label={`Hạng ${index + 1}`}>{String(index + 1).padStart(2, "0")}</span>
-                  <div className={`cp-home-ranking-row__poster h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130] ${index === 0 ? "cp-home-ranking-row__poster--hero" : ""}`}>
-                    {getTrendingThumbnailUrl(movie) ? (
-                      <img
-                        src={getTrendingThumbnailUrl(movie)}
-                        alt={getTmdbTitle(movie)}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-[10px] text-slate-500">Top</div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="line-clamp-2 text-sm font-semibold text-white">{getTmdbTitle(movie)}</p>
-                      <span className="shrink-0 text-xs font-bold text-amber-200">★ {movie.vote_average.toFixed(1)}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {movie.media_type === "tv" ? "Phim bộ" : "Phim lẻ"}
-                      {movie.release_date ? ` · ${movie.release_date.slice(0, 4)}` : ""}
-                      {movie.vote_count ? ` · ${movie.vote_count.toLocaleString("vi-VN")} lượt` : ""}
-                    </p>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
-                      <div className="h-full rounded-full bg-gradient-to-r from-cinema-accent to-cinema-amber" style={{ width: `${Math.min(100, Math.max(8, movie.vote_average * 10))}%` }} />
-                    </div>
-                  </div>
-                </button>
-              ))}
+            <div className="mt-4">
+              <AndroidRankingList
+                movies={trendingRows.slice(0, 6)}
+                getImageUrl={getTrendingThumbnailUrl}
+                onSelect={(movie) => {
+                  resolveTmdbMovieHref(movie)
+                    .then((href) => navigate(href))
+                    .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
+                }}
+              />
             </div>
           ) : (
             <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">

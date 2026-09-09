@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { IconPlay } from "../../features/player/components/PlayerIcons";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
 
@@ -68,7 +69,9 @@ export function MovieTrailerButton({ trailerUrl, className, inline = false }: Mo
     </div>
   </>;
   return <>
-    <button type="button" className={className || UI_CLASSNAMES.compactGhostButton} onClick={openTrailer}>Xem trailer</button>
+    <button type="button" aria-label="Xem trailer" className={className || UI_CLASSNAMES.compactGhostButton} onClick={openTrailer}>
+      {inline ? <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" /> : "Xem trailer"}
+    </button>
     {open && inline && <div role="region" aria-label="Trailer" className="cp-trailer-inline">{player}</div>}
     {open && !inline && createPortal(<div role="dialog" aria-modal="true" aria-label="Trailer" className="cp-trailer-player" onClick={() => setOpen(false)}>{player}</div>, document.body)}
   </>;

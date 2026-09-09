@@ -68,7 +68,7 @@ export const DEFAULT_USER_SETTINGS: Omit<UserSettings, 'user_id'> = {
 
 const RESUME_BEHAVIORS = new Set(['auto', 'restart']);
 const AUTOPLAY_COUNTDOWN_SECONDS = new Set([5, 10, 15]);
-const APP_TONES = new Set(['ember', 'gold', 'ocean', 'jade']);
+const APP_TONES = new Set(['ember', 'gold', 'ocean', 'jade', 'violet', 'wine', 'mono']);
 const HOME_SPOTLIGHT_SOURCES = new Set(['continue', 'favorites']);
 const HOME_PREVIEW_DENSITIES = new Set(['compact', 'comfortable']);
 const CATALOG_LIST_TYPES = new Set(['phim-moi-cap-nhat', 'phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows', 'subteam']);

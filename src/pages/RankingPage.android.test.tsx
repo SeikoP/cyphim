@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RankingPage } from "./RankingPage";
@@ -68,7 +68,7 @@ describe("RankingPage android compact", () => {
     ]);
   });
 
-  it("removes the Android discovery block and shows inline tag filters", async () => {
+  it("shows rich ranking cards and opens filters in an Android overlay", async () => {
     render(
       <MemoryRouter initialEntries={["/xep-hang"]}>
         <Routes>
@@ -80,6 +80,9 @@ describe("RankingPage android compact", () => {
     expect(screen.queryByText("Khám phá xu hướng")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Tìm phim xếp hạng" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lọc" })).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /Bộ lọc bảng xếp hạng/i }));
+    expect(screen.getByRole("dialog", { name: "Bộ lọc bảng xếp hạng" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Tất cả" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Phim lẻ" })).toBeTruthy();
     expect(screen.getByText("Thời gian:")).toBeTruthy();
@@ -100,6 +103,9 @@ describe("RankingPage android compact", () => {
     await waitFor(() => {
       expect(screen.getByText("Trending One")).toBeTruthy();
     });
+    expect(screen.getByText("#01")).toBeTruthy();
+    expect(screen.getByText("800 lượt đánh giá")).toBeTruthy();
+    expect(screen.getByText("Độ phổ biến 100")).toBeTruthy();
   });
 
   it("passes the selected ranking filters to TMDB on Android", async () => {
@@ -116,6 +122,7 @@ describe("RankingPage android compact", () => {
     });
     getTmdbRankingSpy.mockClear();
 
+    fireEvent.click(screen.getByRole("button", { name: /Bộ lọc bảng xếp hạng/i }));
     fireEvent.click(screen.getByRole("button", { name: "Ngày" }));
     fireEvent.click(screen.getByRole("button", { name: "Điểm cao" }));
     fireEvent.click(screen.getByRole("button", { name: "Hành động" }));
@@ -147,6 +154,25 @@ describe("RankingPage android compact", () => {
     });
 
     expect(window.__CP_HANDLE_ANDROID_BACK__?.()).toBe(false);
+  });
+
+  it("closes the ranking filter overlay before navigating back", async () => {
+    render(
+      <MemoryRouter initialEntries={["/xep-hang"]}>
+        <Routes>
+          <Route path="/xep-hang" element={<RankingPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Bộ lọc bảng xếp hạng/i }));
+    expect(screen.getByRole("dialog", { name: "Bộ lọc bảng xếp hạng" })).toBeTruthy();
+    let handled = false;
+    act(() => { handled = window.__CP_HANDLE_ANDROID_BACK__?.() ?? false; });
+    expect(handled).toBe(true);
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')?.getAttribute("aria-hidden")).toBe("true");
+    });
   });
 
   it("lets Android users refresh the ranking after a transient fetch failure", async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { readNavigationEntryState, writeNavigationEntryState } from "../runtime/navigation/navigation-state";
 import type { TmdbMediaType, TmdbRankingSort, TmdbRatingThreshold, TmdbTimeWindow, TmdbVoteCountThreshold } from "../services/tmdb-ranking";
 import type { CatalogLanguage, CatalogListType, CatalogSortField, CatalogSortType } from "../types/phimapi";
 
@@ -58,7 +59,7 @@ export interface AndroidDiscoverySessionHydration {
   rankingVoteCount?: TmdbVoteCountThreshold;
 }
 
-const STORAGE_KEY = "cp_android_discovery_session_v2";
+const STATE_NAMESPACE = "android-discovery";
 
 export const DEFAULT_ANDROID_DISCOVERY_SESSION: AndroidDiscoverySessionState = {
   keyword: "",
@@ -87,28 +88,9 @@ function normalizeYear(value: string | number | undefined): string {
   return value ? String(value) : "";
 }
 
-function loadStoredSession(): AndroidDiscoverySessionState {
-  if (typeof window === "undefined") return DEFAULT_ANDROID_DISCOVERY_SESSION;
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ANDROID_DISCOVERY_SESSION;
-    const parsed = JSON.parse(raw) as Partial<AndroidDiscoverySessionState>;
-    return {
-      ...DEFAULT_ANDROID_DISCOVERY_SESSION,
-      ...parsed,
-    };
-  } catch {
-    return DEFAULT_ANDROID_DISCOVERY_SESSION;
-  }
-}
-
-function persistSession(state: AndroidDiscoverySessionState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore persistence failures on constrained webviews
-  }
+function loadStoredSession(entryKey: string): AndroidDiscoverySessionState | null {
+  const stored = readNavigationEntryState<Partial<AndroidDiscoverySessionState>>(entryKey, STATE_NAMESPACE);
+  return stored ? { ...DEFAULT_ANDROID_DISCOVERY_SESSION, ...stored } : null;
 }
 
 function enforceLockedFilters(state: AndroidDiscoverySessionState): AndroidDiscoverySessionState {
@@ -255,7 +237,8 @@ export function resetAndroidDiscoverySession(
 
 export function useAndroidDiscoverySession(
   enabled: boolean,
-  hydration: AndroidDiscoverySessionHydration
+  hydration: AndroidDiscoverySessionHydration,
+  entryKey = "default"
 ) {
   const {
     category,
@@ -280,13 +263,14 @@ export function useAndroidDiscoverySession(
     year,
   } = hydration;
   const [session, setSession] = useState<AndroidDiscoverySessionState>(() => {
-    const base = loadStoredSession();
-    return enabled ? hydrateAndroidDiscoverySession(base, hydration) : base;
+    const base = loadStoredSession(entryKey);
+    if (!enabled) return DEFAULT_ANDROID_DISCOVERY_SESSION;
+    return base ?? hydrateAndroidDiscoverySession(DEFAULT_ANDROID_DISCOVERY_SESSION, hydration);
   });
 
   useEffect(() => {
     if (!enabled) return;
-    setSession((previous) => hydrateAndroidDiscoverySession(previous, {
+    setSession(() => loadStoredSession(entryKey) ?? hydrateAndroidDiscoverySession(DEFAULT_ANDROID_DISCOVERY_SESSION, {
       category,
       country,
       language,
@@ -311,6 +295,7 @@ export function useAndroidDiscoverySession(
   }, [
     category,
     country,
+    entryKey,
     language,
     enabled,
     keyword,
@@ -334,8 +319,8 @@ export function useAndroidDiscoverySession(
 
   useEffect(() => {
     if (!enabled) return;
-    persistSession(session);
-  }, [enabled, session]);
+    writeNavigationEntryState(entryKey, STATE_NAMESPACE, session);
+  }, [enabled, entryKey, session]);
 
   const patchSession = useCallback((patch: Partial<AndroidDiscoverySessionState>) => {
     setSession((previous) => patchAndroidDiscoverySession(previous, patch));

@@ -353,6 +353,17 @@ describe('User Settings Service - Local Storage', () => {
   });
 
   describe('Personalization And Playback Defaults', () => {
+    it('should preserve supported cinematic app tones', () => {
+      ['violet', 'wine', 'mono'].forEach((appTone) => {
+        localStorage.setItem(getScopedStorageKey(SETTINGS_STORAGE_KEY), JSON.stringify({
+          ...DEFAULT_USER_SETTINGS,
+          app_tone: appTone,
+        }));
+
+        expect(getLocalUserSettings().app_tone).toBe(appTone);
+      });
+    });
+
     it('should update catalog default preferences and home personalization', () => {
       updateLocalUserSetting('home_spotlight_source', 'favorites');
       updateLocalUserSetting('app_tone', 'ocean');
@@ -379,7 +390,7 @@ describe('User Settings Service - Local Storage', () => {
         ...DEFAULT_USER_SETTINGS,
         resume_behavior: 'later',
         autoplay_countdown_seconds: 8,
-        app_tone: 'violet',
+        app_tone: 'neon',
         home_spotlight_source: 'trending',
         home_preview_density: 'dense',
         catalog_default_list_type: 'unknown',

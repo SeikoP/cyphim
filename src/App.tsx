@@ -12,6 +12,7 @@ import { getAppChromeRouteState } from "./lib/app-chrome";
 import { startAppRuntimeServices } from "./runtime/bootstrap/app-bootstrap";
 import { runtimeLogger } from "./runtime/core/logger";
 import { useRuntimeStatus } from "./runtime/status/runtime-status";
+import { RouteScrollRestoration } from "./runtime/navigation/RouteScrollRestoration";
 
 const Header = lazy(() => importWithRetry("Header", () => import("./components/Header")).then((module) => ({ default: module.Header })));
 const HomePage = lazy(() => importWithRetry("HomePage", () => import("./pages/HomePage")).then((module) => ({ default: module.HomePage })));
@@ -152,6 +153,7 @@ export function AppShell() {
       className={`min-h-screen bg-transparent ${isAndroidCompact ? "cp-app-shell cp-app-shell--android" : "cp-app-shell cp-app-shell--desktop"} ${useAndroidDesignSystem ? "cp-app-shell--android-design" : ""} ${showBottomNav ? "cp-app-shell--bottom-nav" : ""}`}
       style={shellStyle}
     >
+      <RouteScrollRestoration />
       {bootstrapWarning ? (
         <div style={{ padding: "10px 16px", background: "rgba(92,51,24,.82)", color: "#f8ddb0", borderBottom: "1px solid rgba(216,162,76,.25)", fontSize: 13 }}>
           {bootstrapWarning} Cần có đầy đủ các biến: {REQUIRED_APP_ENV_KEYS.join(", ")}

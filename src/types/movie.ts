@@ -105,7 +105,7 @@ export interface PaginatedResponse<T> {
 
 export type VideoQuality = 'auto' | '360p' | '480p' | '720p' | '1080p' | '2160p';
 export type Theme = 'dark';
-export type AppTone = 'ember' | 'gold' | 'ocean' | 'jade';
+export type AppTone = 'ember' | 'gold' | 'ocean' | 'jade' | 'violet' | 'wine' | 'mono';
 export type ResumeBehavior = 'auto' | 'restart';
 export type AutoplayCountdownSeconds = 5 | 10 | 15;
 export type HomeSpotlightSource = 'continue' | 'favorites';

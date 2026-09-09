@@ -108,7 +108,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const { patchSession } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (androidDiscoveryPreset?.keyword ? "keyword" : "search"),
     keyword,
-  });
+  }, location.key);
 
   const activeType = isAndroidCompact ? "tat-ca" : desktopActiveType;
   const sortBy = isAndroidCompact ? "lien-quan" : desktopSortBy;

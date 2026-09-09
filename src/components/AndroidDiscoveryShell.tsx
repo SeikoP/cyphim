@@ -1,4 +1,5 @@
 import type { FormEventHandler, ReactNode } from "react";
+import packageInfo from "../../package.json";
 
 interface AndroidDiscoveryShellProps {
   eyebrow?: string;
@@ -16,7 +17,7 @@ interface AndroidDiscoveryShellProps {
 
 export function AndroidDiscoveryShell({
   eyebrow = "CINEMA LIBRARY",
-  version = "Bản v2.4",
+  version = `Bản v${packageInfo.version}`,
   title,
   searchValue,
   searchPlaceholder = "Tìm tên phim, diễn viên, đạo diễn...",

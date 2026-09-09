@@ -22,6 +22,7 @@ import {
 import { normalizeDescription } from "../services/text";
 import { resolveTmdbMovieHref } from "../services/playable-movie";
 import { translateToVietnamese } from "../services/translation";
+import { AndroidRankingList } from "./ranking/AndroidRankingList";
 
 type Tab = { label: string; mediaType: TmdbMediaType };
 
@@ -103,6 +104,10 @@ function saveCache(key: string, items: TmdbMovie[]) {
   } catch { /* bỏ qua */ }
 }
 
+function rankingChipClass(active: boolean) {
+  return `cp-chip cp-ranking-filter-chip ${active ? "is-active" : ""}`;
+}
+
 export function RankingPage() {
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
@@ -120,6 +125,7 @@ export function RankingPage() {
   const [partialWarning, setPartialWarning] = useState<string | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [translatedOverviews, setTranslatedOverviews] = useState<Record<number, string>>({});
+  const [rankingFiltersOpen, setRankingFiltersOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { session, patchSession } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
@@ -132,7 +138,7 @@ export function RankingPage() {
     rankingGenreId: "",
     rankingRating: DEFAULT_RATING,
     rankingVoteCount: DEFAULT_VOTE_COUNT,
-  });
+  }, location.key);
   const activeTab = isAndroidCompact ? session.rankingMediaType : desktopActiveTab;
   const region = isAndroidCompact ? session.rankingRegion : desktopRegion;
   const year = isAndroidCompact ? session.rankingYear : desktopYear;
@@ -151,13 +157,26 @@ export function RankingPage() {
     rating ||
     voteCount
   );
+  const activeFilterCount = [activeTab !== "all", Boolean(region), Boolean(year), timeWindow !== DEFAULT_TIME_WINDOW, sortBy !== DEFAULT_SORT_BY, Boolean(genreId), Boolean(rating), Boolean(voteCount)]
+    .filter(Boolean).length;
 
-  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
-    navigateBackWithFallback(navigate, "/xep-hang", {
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => {
+    if (rankingFiltersOpen) {
+      setRankingFiltersOpen(false);
+      return true;
+    }
+    return navigateBackWithFallback(navigate, "/xep-hang", {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,
-    })
-  );
+    });
+  });
+
+  useEffect(() => {
+    if (!rankingFiltersOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [rankingFiltersOpen]);
 
   const patchRankingFilter = (patch: Partial<{
     mediaType: TmdbMediaType;
@@ -306,7 +325,50 @@ export function RankingPage() {
         </div>
       )}
 
-      <div className={`cp-reveal cp-panel ${isAndroidCompact ? "mb-5" : "mb-8"} p-4`} style={{ animationDelay: "40ms" }}>
+      {isAndroidCompact && (
+        <header className="cp-android-ranking__header cp-reveal">
+          <div>
+            <p className="cp-android-ranking__eyebrow">TMDB · CẬP NHẬT LIÊN TỤC</p>
+            <h1>Bảng xếp hạng</h1>
+          </div>
+          <span>{movies.length} phim</span>
+        </header>
+      )}
+
+      {isAndroidCompact && (
+        <button type="button" className="cp-ranking-filter-trigger cp-reveal" onClick={() => setRankingFiltersOpen(true)}>
+          <span className="material-symbols-outlined" aria-hidden="true">tune</span>
+          <span>
+            <strong>Bộ lọc bảng xếp hạng</strong>
+            <small>{activeFilterCount ? `${activeFilterCount} tùy chọn đang áp dụng` : "Toàn cầu · Tuần · Phổ biến"}</small>
+          </span>
+          <span className="cp-ranking-filter-trigger__count">{activeFilterCount || "Mặc định"}</span>
+        </button>
+      )}
+
+      {isAndroidCompact && rankingFiltersOpen && (
+        <div className="cp-ranking-filter-backdrop" role="presentation" onClick={() => setRankingFiltersOpen(false)} />
+      )}
+
+      <div
+        className={isAndroidCompact ? `cp-ranking-filter-overlay ${rankingFiltersOpen ? "is-open" : ""}` : "cp-reveal cp-panel mb-8 p-4"}
+        style={{ animationDelay: "40ms" }}
+        role={isAndroidCompact ? "dialog" : undefined}
+        aria-modal={isAndroidCompact ? true : undefined}
+        aria-label={isAndroidCompact ? "Bộ lọc bảng xếp hạng" : undefined}
+        aria-hidden={isAndroidCompact ? !rankingFiltersOpen : undefined}
+      >
+        {isAndroidCompact && (
+          <div className="cp-ranking-filter-overlay__head">
+            <div>
+              <p className="cp-eyebrow">Tùy chỉnh dữ liệu</p>
+              <h2>Bộ lọc bảng xếp hạng</h2>
+            </div>
+            <button type="button" onClick={() => setRankingFiltersOpen(false)} aria-label="Đóng bộ lọc bảng xếp hạng">
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+        )}
         {/* Tabs loại phim */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lọc theo loại phim">
@@ -342,10 +404,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ timeWindow: item.value })}
                 aria-pressed={timeWindow === item.value}
-                className={`cp-chip cursor-pointer transition ${timeWindow === item.value
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(timeWindow === item.value)}
               >
                 {item.label}
               </button>
@@ -362,10 +421,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ sortBy: item.value })}
                 aria-pressed={sortBy === item.value}
-                className={`cp-chip cursor-pointer transition ${sortBy === item.value
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(sortBy === item.value)}
               >
                 {item.label}
               </button>
@@ -383,10 +439,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ region: r.code })}
                 aria-pressed={region === r.code}
-                className={`cp-chip cursor-pointer transition ${region === r.code
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(region === r.code)}
               >
                 {r.label}
               </button>
@@ -403,10 +456,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ genreId: genre.id })}
                 aria-pressed={genreId === genre.id}
-                className={`cp-chip cursor-pointer transition ${genreId === genre.id
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(genreId === genre.id)}
               >
                 {genre.label}
               </button>
@@ -422,10 +472,7 @@ export function RankingPage() {
               type="button"
               onClick={() => patchRankingFilter({ year: 0 })}
               aria-pressed={year === 0}
-              className={`cp-chip cursor-pointer transition ${year === 0
-                ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                : "hover:border-white/25 hover:text-white"
-                }`}
+              className={rankingChipClass(year === 0)}
             >
               Tất cả
             </button>
@@ -435,10 +482,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ year: y })}
                 aria-pressed={year === y}
-                className={`cp-chip cursor-pointer transition ${year === y
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(year === y)}
               >
                 {y}
               </button>
@@ -455,10 +499,7 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ rating: item.value })}
                 aria-pressed={rating === item.value}
-                className={`cp-chip cursor-pointer transition ${rating === item.value
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(rating === item.value)}
               >
                 {item.label}
               </button>
@@ -475,16 +516,20 @@ export function RankingPage() {
                 type="button"
                 onClick={() => patchRankingFilter({ voteCount: item.value })}
                 aria-pressed={voteCount === item.value}
-                className={`cp-chip cursor-pointer transition ${voteCount === item.value
-                  ? "border-[rgba(229,9,20,0.6)] bg-[rgba(229,9,20,0.22)] text-white"
-                  : "hover:border-white/25 hover:text-white"
-                  }`}
+                className={rankingChipClass(voteCount === item.value)}
               >
                 {item.label}
               </button>
             ))}
           </div>
         </div>
+        {isAndroidCompact && (
+          <div className="cp-ranking-filter-overlay__footer">
+            <button type="button" className="cp-btn cp-btn-primary w-full justify-center" onClick={() => setRankingFiltersOpen(false)}>
+              Xong
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -507,6 +552,8 @@ export function RankingPage() {
 
       {isLoading ? (
         <LoadingSkeleton rows={5} className="mb-3" />
+      ) : isAndroidCompact ? (
+        <AndroidRankingList movies={movies} translatedOverviews={translatedOverviews} onSelect={handleSearch} />
       ) : (
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
           {movies.map((movie, index) => {
