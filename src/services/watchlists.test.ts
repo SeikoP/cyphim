@@ -419,6 +419,25 @@ describe("watchlists sync", () => {
     expect(state.cloudWatchlists.find((item) => item.id === first!.id)?.sort_order).toBe(2);
   });
 
+
+  it("flushes one cloud sync for a multi-item copy", async () => {
+    const source = await cloudCreateWatchlist("Bulk Source");
+    const target = await cloudCreateWatchlist("Bulk Target");
+    await addMovieToWatchlist(source!.id, MOVIE);
+    await addMovieToWatchlist(source!.id, { ...MOVIE, slug: "movie-2", name: "Movie 2" });
+
+    authGetUserSpy.mockClear();
+    await copyWatchlistItems({
+      fromWatchlistId: source!.id,
+      toWatchlistId: target!.id,
+      movieSlugs: [MOVIE.slug, "movie-2"],
+      copy: true,
+    });
+
+    expect(authGetUserSpy).toHaveBeenCalledTimes(1);
+    expect(state.cloudItems.filter((item) => item.watchlist_id === target!.id)).toHaveLength(2);
+  });
+
   it("moves, copies, and reorders items without losing metadata", async () => {
     const source = await cloudCreateWatchlist("Source");
     const target = await cloudCreateWatchlist("Target");
