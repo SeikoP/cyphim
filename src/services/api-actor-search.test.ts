@@ -218,4 +218,70 @@ describe("actor filmography search", () => {
 
     expect(results.map((movie) => movie.slug)).toEqual(["real-film"]);
   });
+
+  it("does not let an unrelated TMDB person hijack an exact movie-title search", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    let creditRequests = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({ results: [{ id: 700, name: "Love Lee", popularity: 99, known_for_department: "Acting" }] });
+      }
+      if (url.pathname === "/3/person/700") {
+        return jsonResponse({ also_known_as: ["Lee Love"] });
+      }
+      if (url.pathname === "/3/person/700/combined_credits") {
+        creditRequests += 1;
+        return jsonResponse({ cast: [{ id: 701, title: "Wrong Actor Film", media_type: "movie" }] });
+      }
+      if (url.pathname === "/v1/api/tim-kiem") {
+        return jsonResponse(searchPayload([{
+          slug: "in-the-mood-for-love",
+          name: "In the Mood for Love",
+          origin_name: "In the Mood for Love",
+          year: 2000,
+        }]));
+      }
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("In the Mood for Love");
+
+    expect(results.map((movie) => movie.slug)).toEqual(["in-the-mood-for-love"]);
+    expect(creditRequests).toBe(0);
+  });
+
+  it("preserves separate TV seasons that share the same TMDB series id", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") return jsonResponse({ results: [] });
+      if (url.pathname === "/v1/api/tim-kiem") {
+        return jsonResponse(searchPayload([
+          {
+            slug: "series-name-season-1",
+            name: "Series Name Season 1",
+            origin_name: "Series Name",
+            tmdb: { id: 900, type: "tv", season: 1 },
+          },
+          {
+            slug: "series-name-season-2",
+            name: "Series Name Season 2",
+            origin_name: "Series Name",
+            tmdb: { id: 900, type: "tv", season: 2 },
+          },
+        ]));
+      }
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("Series Name");
+
+    expect(results.map((movie) => movie.slug)).toEqual(expect.arrayContaining([
+      "series-name-season-1",
+      "series-name-season-2",
+    ]));
+    expect(results).toHaveLength(2);
+  });
+
 });
