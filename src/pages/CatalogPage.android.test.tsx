@@ -25,6 +25,13 @@ function LocationProbe() {
   return <output aria-label="Current location">{`${location.pathname}${location.search}`}</output>;
 }
 
+function SeasonStateProbe() {
+  const location = useLocation();
+  const seasons = (location.state as { seriesSeasons?: Array<{ slug?: string }> } | null)?.seriesSeasons ?? [];
+  return <output aria-label="Series seasons state">{seasons.map((movie) => movie.slug).join(",")}</output>;
+}
+
+
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
   return {
@@ -298,6 +305,45 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMoviePage).toHaveBeenLastCalledWith("Stephen Chow", 2, expect.anything());
     expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Đã tải tới trang 2 / 3");
+  });
+
+  it("shows direct season choices on grouped Android series cards and carries them into detail navigation", async () => {
+    apiMock.getCatalogMovies.mockResolvedValueOnce({
+      items: [
+        {
+          slug: "show-season-1",
+          name: "Show Mùa 1",
+          origin_name: "Show",
+          poster_url: "s1.jpg",
+          tmdb: { id: 900, type: "tv", season: 1 },
+        },
+        {
+          slug: "show-season-2",
+          name: "Show Mùa 2",
+          origin_name: "Show",
+          poster_url: "s2.jpg",
+          tmdb: { id: 900, type: "tv", season: 2 },
+        },
+      ],
+      pagination: { currentPage: 1, totalPages: 1 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+          <Route path="/phim/:slug" element={<SeasonStateProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const chooser = await screen.findByRole("navigation", { name: "Chọn mùa Show" });
+    expect(within(chooser).getByRole("link", { name: "Mùa 1" }).getAttribute("href")).toBe("/phim/show-season-1");
+    const seasonTwo = within(chooser).getByRole("link", { name: "Mùa 2" });
+    expect(seasonTwo.getAttribute("href")).toBe("/phim/show-season-2");
+
+    fireEvent.click(seasonTwo);
+    expect(await screen.findByLabelText("Series seasons state")).toHaveTextContent("show-season-1,show-season-2");
   });
 
   it("retains exact actor enrichment for explicit actor links", async () => {
