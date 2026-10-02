@@ -1,4 +1,14 @@
 use serde::Serialize;
+use std::{sync::LazyLock, time::Duration};
+
+static TMDB_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .user_agent("CyPhim/0.2 Android TMDB fallback")
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("failed to build TMDB native client")
+});
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,10 +27,7 @@ pub(crate) async fn tmdb_native_request(
     if !trimmed_path.starts_with('/') || trimmed_path.starts_with("//") {
         return Err("TMDB path không hợp lệ.".to_string());
     }
-    let response = reqwest::Client::builder()
-        .user_agent("CyPhim/0.2 Android TMDB fallback")
-        .build()
-        .map_err(|e| format!("Không thể tạo TMDB native client: {e}"))?
+    let response = TMDB_CLIENT
         .get(format!("https://api.themoviedb.org/3{trimmed_path}"))
         .bearer_auth(token.trim())
         .header("Accept", "application/json")
