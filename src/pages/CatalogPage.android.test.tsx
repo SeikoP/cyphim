@@ -181,7 +181,7 @@ describe("CatalogPage android flow", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
-    expect(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" })).toBeTruthy();
     expect(document.querySelector(".cp-android-discover-search__icon.material-symbols-outlined")).toBeTruthy();
     expect(screen.getByLabelText("Điều khiển lượt duyệt")).toBeTruthy();
     expect(document.querySelector(".cp-android-discovery-poster-grid")).toBeTruthy();
@@ -254,7 +254,7 @@ describe("CatalogPage android flow", () => {
       expect(screen.getAllByText("Movie One").length).toBeGreaterThan(0);
     });
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }), {
       target: { value: "Hero" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
@@ -284,7 +284,7 @@ describe("CatalogPage android flow", () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }), {
       target: { value: "Stephen Chow" },
     });
     expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
@@ -327,8 +327,8 @@ describe("CatalogPage android flow", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Diễn viên" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Tony Leung" } });
-    fireEvent.submit(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }).closest("form") as HTMLFormElement);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Tony Leung" } });
+    fireEvent.submit(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }).closest("form") as HTMLFormElement);
 
     await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung", { mode: "actor" }));
     expect(screen.getByLabelText("Current location").textContent).toContain("actor=Tony+Leung");
@@ -347,7 +347,7 @@ describe("CatalogPage android flow", () => {
     expect(await screen.findByText("Actor Match")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Phim" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Hero" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Hero" } });
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 
     expect(await screen.findByText("Hero")).toBeTruthy();
@@ -368,7 +368,7 @@ describe("CatalogPage android flow", () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }), {
       target: { value: "Hero" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
@@ -378,11 +378,11 @@ describe("CatalogPage android flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xóa lọc" }));
 
     await waitFor(() => {
-      expect((screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
+      expect((screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
       expect(screen.getByLabelText("Current location").textContent).toBe("/danh-sach/phim-bo?page=1");
     });
     await new Promise((resolve) => window.setTimeout(resolve, 80));
-    expect((screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
+    expect((screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" }) as HTMLInputElement).value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
     expect((screen.getByLabelText("Lọc theo năm phát hành") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Lọc theo thể loại") as HTMLSelectElement).value).toBe("");
