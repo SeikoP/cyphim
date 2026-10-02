@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { IconPlay } from "../features/player/components/PlayerIcons";
+import { AndroidPillButton } from "../features/android-design-system/AndroidAction";
+import { AndroidSearchField } from "../features/android-design-system/AndroidSearchField";
+import { AndroidSegmentedControl } from "../features/android-design-system/AndroidSegmentedControl";
 import { HOME_QUICK_LINKS, HOME_REGION_BUTTON_CLASS, HOME_TRENDING_PREVIEW_LIMIT, UI_CLASSNAMES } from "../lib/ui-config";
 import { createAndroidNavigationOrigin, getLocationHref } from "../lib/android-navigation";
 import { buildResumePlayerLink } from "./player-route";
@@ -486,16 +489,16 @@ export function HomePage() {
           <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
           <form onSubmit={onSearch} className="mt-4">
             <div className="flex items-center gap-2">
-              <input
+              <AndroidSearchField
                 value={searchKeyword}
                 onChange={(event) => setSearchKeyword(event.target.value)}
-                className="cp-input h-12 flex-1 px-4"
+                className="h-12 flex-1 px-4"
                 placeholder="Tìm phim hoặc diễn viên..."
                 aria-label="Tìm phim"
               />
-              <button type="submit" className="cp-btn cp-btn-primary shrink-0 px-4">
+              <AndroidPillButton type="submit" variant="primary" className="shrink-0 px-4">
                 Tìm
-              </button>
+              </AndroidPillButton>
             </div>
           </form>
 
@@ -527,22 +530,15 @@ export function HomePage() {
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
-            <div className={`flex items-center gap-1 rounded-lg p-1 ${UI_CLASSNAMES.segmented}`}>
-              <button
-                type="button"
-                onClick={() => setTrendingType("tv")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "tv" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
-              >
-                Series
-              </button>
-              <button
-                type="button"
-                onClick={() => setTrendingType("movie")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "movie" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
-              >
-                Phim lẻ
-              </button>
-            </div>
+            <AndroidSegmentedControl
+              label="Loại nội dung nổi bật"
+              value={trendingType}
+              options={[
+                { value: "tv", label: "Series" },
+                { value: "movie", label: "Phim lẻ" },
+              ]}
+              onChange={setTrendingType}
+            />
             <div className="cp-android-chip-row">
               {QUICK_REGIONS.map((item) => (
                 <button key={item.code || "global"} type="button" onClick={() => setRegion(item.code)} className={regionButtonClass(item.code)}>
