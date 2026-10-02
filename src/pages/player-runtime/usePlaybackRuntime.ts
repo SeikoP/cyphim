@@ -30,6 +30,7 @@ import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
+import { resolveCurrentPlaybackSourcePreference, resolveRoutePlaybackUrls } from "./route-playback-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { useSourceAttachmentController } from "./source-attachment-controller";
@@ -62,24 +63,6 @@ interface JumpToEpisodeOptions {
 
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 const RESUME_RESOLVE_TIMEOUT_MS = 1200;
-
-function resolveRoutePlaybackUrls(routeState: PlaybackRouteState) {
-  const prefersEmbed = routeState.sourcePreference === "embed" && Boolean(routeState.embedUrl);
-  return {
-    resolvedEmbedUrl: routeState.embedUrl,
-    resolvedM3u8Url: prefersEmbed ? "" : routeState.m3u8Url,
-    resolvedMpegtsUrl: prefersEmbed ? "" : routeState.mpegtsUrl,
-    resolvedMediaUrl: prefersEmbed ? "" : routeState.mediaUrl,
-  };
-}
-
-function resolveCurrentPlaybackSourcePreference(
-  routeState: PlaybackRouteState,
-  playerKind: PlaybackRuntimeState["playerKind"]
-): PlaybackSourcePreference {
-  if (playerKind === "embed") return "embed";
-  return routeState.sourcePreference || "direct";
-}
 
 const createInitialState = (
   routeState: PlaybackRouteState,
