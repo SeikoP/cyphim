@@ -109,6 +109,7 @@ export function HomePage() {
   const [isScheduleLoading, setIsScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [androidSearchMode, setAndroidSearchMode] = useState<"movie" | "actor">("movie");
   const [trendingType, setTrendingType] = useState<TrendingType>("tv");
   const [region, setRegion] = useState("");
   const [trending, setTrending] = useState<TmdbMovie[]>([]);
@@ -300,7 +301,11 @@ export function HomePage() {
     event.preventDefault();
     const trimmed = searchKeyword.trim();
     if (!trimmed) return;
-    navigate(`/tim-kiem?keyword=${encodeURIComponent(trimmed)}`);
+    const params = new URLSearchParams({ keyword: trimmed });
+    if (isAndroidCompact && androidSearchMode === "actor") {
+      params.set("actor", trimmed);
+    }
+    navigate(`/tim-kiem?${params.toString()}`);
   };
 
   const regionButtonClass = (value: string) =>
@@ -487,13 +492,24 @@ export function HomePage() {
         <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
           <p className="cp-eyebrow">Tìm nhanh</p>
           <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
-          <form onSubmit={onSearch} className="mt-4">
+          <AndroidSegmentedControl
+            label="Tìm kiếm theo"
+            value={androidSearchMode}
+            options={[
+              { value: "movie", label: "Phim" },
+              { value: "actor", label: "Diễn viên" },
+            ]}
+            onChange={setAndroidSearchMode}
+            className="mt-3"
+          />
+
+          <form onSubmit={onSearch} className="mt-3">
             <div className="flex items-center gap-2">
               <AndroidSearchField
                 value={searchKeyword}
                 onChange={(event) => setSearchKeyword(event.target.value)}
                 className="h-12 flex-1 px-4"
-                placeholder="Tìm phim hoặc diễn viên..."
+                placeholder={androidSearchMode === "actor" ? "Tên diễn viên..." : "Tên phim Việt hoặc tên gốc..."}
                 aria-label="Tìm phim"
               />
               <AndroidPillButton type="submit" variant="primary" className="shrink-0 px-4">
