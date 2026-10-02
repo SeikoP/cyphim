@@ -13,6 +13,7 @@ interface CatalogMoviesOptions {
   listType?: CatalogListType;
   browseSourceKey?: string;
   actor?: string;
+  actorId?: number;
   actorAwareSearch?: boolean;
   enabled?: boolean;
 }
@@ -27,18 +28,18 @@ interface CatalogMoviesState {
 const CATALOG_CACHE_TTL = 5 * 60 * 1000;
 
 function catalogCacheKey(options: CatalogMoviesOptions): string {
-  const { keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat", browseSourceKey = "catalog", actor = "", actorAwareSearch = false } = options;
+  const { keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat", browseSourceKey = "catalog", actor = "", actorId, actorAwareSearch = false } = options;
   return `phimapi_catalog_v1_${JSON.stringify([
-    keyword.trim(), page, listType, browseSourceKey, actor.trim(), actorAwareSearch,
+    keyword.trim(), page, listType, browseSourceKey, actor.trim(), actorId ?? "", actorAwareSearch,
     filters.category || "", filters.country || "", filters.year || "",
     filters.sortField || "", filters.sortType || "", filters.language || "", filters.limit || "",
   ])}`;
 }
 
 async function loadMovies({ keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat",
-  browseSourceKey = "catalog", actor = "", actorAwareSearch = false }: CatalogMoviesOptions): Promise<PaginatedResponse<Movie>> {
+  browseSourceKey = "catalog", actor = "", actorId, actorAwareSearch = false }: CatalogMoviesOptions): Promise<PaginatedResponse<Movie>> {
   if (keyword.trim() && actor.trim()) {
-    const result = filterAndroidDiscoverySearchResults(await searchMovies(keyword.trim(), { mode: "actor" }), {
+    const result = filterAndroidDiscoverySearchResults(await searchMovies(keyword.trim(), { mode: "actor", personId: actorId }), {
       listType, page, actor, sortField: filters.sortField ?? "modified.time", sortType: filters.sortType ?? "desc",
       year: String(filters.year ?? ""), category: filters.category ?? "", country: filters.country ?? "",
       // Actor enrichment is a local result set; PhimAPI search has no actor parameter.
@@ -72,7 +73,7 @@ async function loadMovies({ keyword = "", page, filters = {}, listType = "phim-m
 }
 
 export function useCatalogMovies({ keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat",
-  browseSourceKey = "catalog", actor = "", actorAwareSearch = false, enabled = true }: CatalogMoviesOptions) {
+  browseSourceKey = "catalog", actor = "", actorId, actorAwareSearch = false, enabled = true }: CatalogMoviesOptions) {
   const [state, setState] = useState<CatalogMoviesState>({ movies: [], loading: enabled, error: "", totalPages: 1 });
   const { category, country, year, sortField, sortType, language, limit } = filters;
   useEffect(() => {
@@ -81,7 +82,7 @@ export function useCatalogMovies({ keyword = "", page, filters = {}, listType = 
       setState({ movies: [], loading: false, error: "", totalPages: 1 });
       return;
     }
-    const options = { keyword, page, listType, browseSourceKey, actor, actorAwareSearch,
+    const options = { keyword, page, listType, browseSourceKey, actor, actorId, actorAwareSearch,
       filters: { category, country, year, sortField, sortType, language, limit } };
     const key = catalogCacheKey(options);
     const cached = readRuntimeCache<Omit<CatalogMoviesState, "loading" | "error">>(key, CATALOG_CACHE_TTL);
@@ -102,6 +103,6 @@ export function useCatalogMovies({ keyword = "", page, filters = {}, listType = 
           error: error instanceof Error ? error.message : "Không thể tải danh sách phim." });
       });
     return () => { cancelled = true; };
-  }, [keyword, page, listType, browseSourceKey, actor, actorAwareSearch, enabled, category, country, year, sortField, sortType, language, limit]);
+  }, [keyword, page, listType, browseSourceKey, actor, actorId, actorAwareSearch, enabled, category, country, year, sortField, sortType, language, limit]);
   return state;
 }
