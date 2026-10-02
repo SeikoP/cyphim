@@ -12,6 +12,7 @@ import {
   resolveAndroidOriginFromLocationState,
   useAndroidBackHandler,
 } from "../lib/android-navigation";
+import { resolveSeasonEpisodeKey } from "../lib/episode-identity";
 import { mediaRuntime } from "../runtime";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode } from "../services/text";
@@ -517,6 +518,8 @@ export function MovieDetailPage() {
       m3u8Url: episode.link_m3u8 || "",
       movieSlug: movie.slug,
       canonicalMovieKey: movie.canonicalMovieKey || "",
+      seasonNumber: Number.isInteger(movie.tmdb?.season) ? String(movie.tmdb?.season) : "",
+      episodeKey: resolveSeasonEpisodeKey(episode.name, episode.slug, movie.tmdb?.season),
       episodeName: episode.name,
       episodeSlug: episode.slug || "",
       movieName: movie.name || movie.origin_name || movie.original_name || slug,
