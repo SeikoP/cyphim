@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
-import { AndroidSegmentedControl } from "../features/android-design-system/AndroidSegmentedControl";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { getSeriesDisplayTitle, groupMoviesBySeries, type MovieSeriesGroup } from "../lib/series-grouping";
@@ -104,6 +103,14 @@ interface CatalogPageProps {
   };
 }
 
+function getSeasonButtonLabel(movie: Movie, index: number): string {
+  const season = movie.tmdb?.season;
+  if (typeof season === "number" && Number.isFinite(season)) {
+    return season === 0 ? "Đặc biệt" : `Mùa ${season}`;
+  }
+  return `Mùa ${index + 1}`;
+}
+
 function AndroidCatalogMoviePoster({ group, eager = false }: { group: MovieSeriesGroup; eager?: boolean }) {
   const movie = group.primary;
   const title = decodeUnicode(getSeriesDisplayTitle(group));
@@ -113,30 +120,54 @@ function AndroidCatalogMoviePoster({ group, eager = false }: { group: MovieSerie
   const genre = movie.category?.[0]?.name || getAndroidMovieTypeLabel(movie);
   const posterCandidates = getMoviePosterCandidates(movie);
   const poster = posterCandidates[0] || "";
+  const navigationState = group.isSeries && group.seasons.length > 1
+    ? { seriesSeasons: group.seasons }
+    : undefined;
 
   return (
-    <Link to={`/phim/${movie.slug}`} className="cp-android-discovery-poster-card group">
-      <div className="cp-android-discovery-poster-card__media">
-        {poster ? (
-          <img
-            src={poster}
-            alt={title}
-            loading={eager ? "eager" : "lazy"}
-            decoding="async"
-            data-poster-index="0"
-            onError={(event) => handleMoviePosterError(event, posterCandidates)}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center px-2 text-center text-[10px] text-slate-500">Không có ảnh</div>
-        )}
-        <div className="cp-android-discovery-poster-card__shade" />
-        {badge && <span className="cp-android-discovery-poster-card__badge">{badge}</span>}
-        <div className="cp-android-discovery-poster-card__info">
-          <h3>{title}</h3>
-          {genre && <p className="cp-android-discovery-poster-card__genre">{genre}</p>}
+    <article className="cp-android-discovery-series-card">
+      <Link
+        to={`/phim/${movie.slug}`}
+        state={navigationState}
+        className="cp-android-discovery-poster-card group"
+      >
+        <div className="cp-android-discovery-poster-card__media">
+          {poster ? (
+            <img
+              src={poster}
+              alt={title}
+              loading={eager ? "eager" : "lazy"}
+              decoding="async"
+              data-poster-index="0"
+              onError={(event) => handleMoviePosterError(event, posterCandidates)}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center px-2 text-center text-[10px] text-slate-500">Không có ảnh</div>
+          )}
+          <div className="cp-android-discovery-poster-card__shade" />
+          {badge && <span className="cp-android-discovery-poster-card__badge">{badge}</span>}
+          <div className="cp-android-discovery-poster-card__info">
+            <h3>{title}</h3>
+            {genre && <p className="cp-android-discovery-poster-card__genre">{genre}</p>}
+          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+
+      {group.isSeries && group.seasons.length > 1 && (
+        <nav className="cp-android-series-season-links" aria-label={`Chọn mùa ${title}`}>
+          {group.seasons.map((seasonMovie, index) => (
+            <Link
+              key={seasonMovie.slug}
+              to={`/phim/${seasonMovie.slug}`}
+              state={{ seriesSeasons: group.seasons }}
+              className="cp-android-series-season-link"
+            >
+              {getSeasonButtonLabel(seasonMovie, index)}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </article>
   );
 }
 
@@ -865,16 +896,26 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
                 modeSwitch={(
-                  <AndroidSegmentedControl
-                    label="Tìm kiếm theo"
-                    value={searchMode}
-                    options={[
-                      { value: "movie", label: "Phim" },
-                      { value: "actor", label: "Diễn viên" },
-                    ]}
-                    onChange={setSearchMode}
-                    className="cp-android-mode-switch"
-                  />
+                  <div className="cp-android-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-android-mode-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
+                    <span className="cp-android-mode-switch__indicator" aria-hidden="true" />
+                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>
+                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
+                        <path d="M8 5v14" />
+                        <path d="M16 5v14" />
+                      </svg>
+                      Phim
+                    </button>
+                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>
+                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="9" cy="8" r="3" />
+                        <path d="M3 20a6 6 0 0 1 12 0" />
+                        <circle cx="17" cy="9" r="2.2" />
+                        <path d="M16.5 20a4.8 4.8 0 0 1 4.5-4.8" />
+                      </svg>
+                      Diễn viên
+                    </button>
+                  </div>
                 )}
                 onSearchSubmit={(event) => {
                   event.preventDefault();
