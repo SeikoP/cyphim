@@ -50,6 +50,7 @@ import {
   selectHydratedCloudHistoryRepairs,
   shouldPreferWatchCheckpoint,
   shouldTreatWatchCheckpointAsReplayReset,
+  type WatchCheckpointCompareOptions,
 } from "./watch-history-reconcile";
 
 // TODO(architecture): Split watch history, favorites, settings, and watchlist sync into separate service modules.
