@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
+import { normalizeText } from "../services/fuzzySearch";
 import { decodeUnicode } from "../services/text";
 import { searchMovies } from "../services/phimapi/search";
 import type { Movie } from "../types/movie";
@@ -34,10 +35,11 @@ export function ActorPage() {
       setLoading(true);
       setError("");
       try {
-        const results = await searchMovies(actorName);
+        const results = await searchMovies(actorName, { mode: "actor" });
         if (cancelled) return;
+        const expectedName = normalizeText(actorName);
         const filtered = results.filter((movie) =>
-          collectPeople(movie).some((person) => person.toLocaleLowerCase("vi").includes(actorName.toLocaleLowerCase("vi")))
+          collectPeople(movie).some((person) => normalizeText(person) === expectedName)
         );
         setMovies(filtered.length > 0 ? filtered : results);
       } catch (err) {
