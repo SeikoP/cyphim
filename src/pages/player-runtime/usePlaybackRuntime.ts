@@ -30,7 +30,7 @@ import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
-import { resolveCurrentPlaybackSourcePreference, resolveRoutePlaybackUrls } from "./route-playback-policy";
+import { createInitialPlaybackState, resolveCurrentPlaybackSourcePreference } from "./route-playback-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { useSourceAttachmentController } from "./source-attachment-controller";
@@ -64,50 +64,6 @@ interface JumpToEpisodeOptions {
 type MobileGestureMode = "none" | "seek" | "volume" | "brightness";
 const RESUME_RESOLVE_TIMEOUT_MS = 1200;
 
-const createInitialState = (
-  routeState: PlaybackRouteState,
-  isAndroidCompact: boolean,
-  initialResumeAt = routeState.resumeAt,
-  resumeResolutionStatus: PlaybackRuntimeState["resumeResolutionStatus"] = "idle"
-): PlaybackRuntimeState => ({
-  phase: "idle",
-  startupIssue: null,
-  playerError: null,
-  ...resolveRoutePlaybackUrls(routeState),
-  isResolvingSource: false,
-  episodeMetadataStatus: routeState.movieSlug && routeState.movieSlug !== "unknown" ? "loading" : "idle",
-  resumeResolutionStatus,
-  effectiveResumeAt: initialResumeAt > 0 ? initialResumeAt : 0,
-  availableServers: [],
-  resolvedServerName: routeState.serverName,
-  autoplayCountdown: 0,
-  nextEpisode: null,
-  playerKind: "none",
-  playbackSurface: "none",
-  qualityOptions: [],
-  selectedQualityLevel: -1,
-  sidebarOpen: !isAndroidCompact,
-  isTheaterMode: isAndroidCompact,
-  isLightsOff: false,
-  isFullscreen: false,
-  fullscreenOrientationMode: "landscape",
-  isAutoRotateEnabled: false,
-  playerAspectMode: "contain",
-  controlsVisible: true,
-  isPointerInsidePlayer: false,
-  isPlayerLocked: false,
-  isCompactControlMenuOpen: false,
-  isPlaying: true,
-  playbackTime: initialResumeAt > 0 ? initialResumeAt : 0,
-  playbackDuration: 0,
-  isSeekingSlider: false,
-  brightnessLevel: 1,
-  sleepTimerMinutes: 0,
-  sleepTimerRemainingSeconds: 0,
-  gestureHud: null,
-  seekFlash: null,
-});
-
 export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const { routeState, searchParams, setSearchParams, runtimeStatus, preferNativeDirectPlayback = false, settings, updateVolume } = options;
   const isAndroidCompact = isAndroidCompactRuntime(runtimeStatus);
@@ -134,7 +90,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     [settings.autoplay_countdown_seconds]
   );
   const [store] = useState(() => createSessionStore<PlaybackRuntimeState>(
-    createInitialState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus)
+    createInitialPlaybackState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus)
   ));
   const state = useSessionStoreValue(store);
 
