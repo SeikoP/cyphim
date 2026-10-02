@@ -27,6 +27,8 @@ export interface PlaybackRouteState {
   resumeAt: number;
   movieSlug: string;
   canonicalMovieKey: string;
+  seasonNumber: number | undefined;
+  episodeKey: string;
   movieName: string;
   posterUrl: string;
   thumbUrl: string;
@@ -52,6 +54,8 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     resumeAt: Number(searchParams.get("resumeAt") || "0"),
     movieSlug: searchParams.get("movieSlug") || "unknown",
     canonicalMovieKey: searchParams.get("canonicalMovieKey") || "",
+    seasonNumber: searchParams.has("seasonNumber") ? Number(searchParams.get("seasonNumber")) : undefined,
+    episodeKey: searchParams.get("episodeKey") || "",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
     posterUrl: searchParams.get("posterUrl") || "",
     thumbUrl: searchParams.get("thumbUrl") || "",
