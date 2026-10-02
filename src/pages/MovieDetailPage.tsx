@@ -169,6 +169,13 @@ export function MovieDetailPage() {
     () => resolveAndroidOriginFromLocationState(location.state),
     [location.state]
   );
+  const seededSeriesSeasons = useMemo(() => {
+    const value = (location.state as { seriesSeasons?: unknown } | null)?.seriesSeasons;
+    if (!Array.isArray(value)) return [];
+    return value.filter((candidate): candidate is Movie =>
+      Boolean(candidate && typeof candidate === "object" && "slug" in candidate)
+    );
+  }, [location.state]);
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -336,7 +343,7 @@ export function MovieDetailPage() {
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
   const movie = detail?.movie;
-  const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact));
+  const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact), seededSeriesSeasons);
   const poster = movie ? getPosterUrl(movie) : "";
   const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
   const actorList = useMemo(
