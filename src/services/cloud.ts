@@ -993,11 +993,9 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
     if (!error) return;
     if (!isMissingWatchIdentityColumnError(error)) throw error;
 
-    const {
-      canonical_movie_key: _canonicalMovieKey,
-      season_number: _seasonNumber,
-      ...legacyPayload
-    } = payload;
+    const legacyPayload = { ...payload } as Record<string, unknown>;
+    delete legacyPayload.canonical_movie_key;
+    delete legacyPayload.season_number;
     const { error: legacyError } = await supabase
       .from("watch_history")
       .upsert(legacyPayload, { onConflict: "user_id,movie_slug,episode_key" });
