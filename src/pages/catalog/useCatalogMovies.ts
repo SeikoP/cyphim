@@ -39,7 +39,8 @@ function catalogCacheKey(options: CatalogMoviesOptions): string {
 async function loadMovies({ keyword = "", page, filters = {}, listType = "phim-moi-cap-nhat",
   browseSourceKey = "catalog", actor = "", actorId, actorAwareSearch = false }: CatalogMoviesOptions): Promise<PaginatedResponse<Movie>> {
   if (keyword.trim() && actor.trim()) {
-    const result = filterAndroidDiscoverySearchResults(await searchMovies(keyword.trim(), { mode: "actor", personId: actorId }), {
+    const actorSearchOptions = actorId ? { mode: "actor" as const, personId: actorId } : { mode: "actor" as const };
+    const result = filterAndroidDiscoverySearchResults(await searchMovies(keyword.trim(), actorSearchOptions), {
       listType, page, actor, sortField: filters.sortField ?? "modified.time", sortType: filters.sortType ?? "desc",
       year: String(filters.year ?? ""), category: filters.category ?? "", country: filters.country ?? "",
       // Actor enrichment is a local result set; PhimAPI search has no actor parameter.
