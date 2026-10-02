@@ -766,6 +766,7 @@ export function MovieDetailPage() {
           <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-2">
             <button
               type="button"
+              aria-pressed={favorite}
               onClick={() => onToggleFavorite()}
               className={`cp-detail-action${favorite ? " is-active" : ""}`}
             >
@@ -778,9 +779,21 @@ export function MovieDetailPage() {
             </a>
           </div>
 
-          <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-300">
-            {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
-          </p>
+          <div className="mt-4">
+            <p className={`text-sm leading-6 text-slate-300${showCollapsedDescription ? " line-clamp-3" : ""}`}>
+              {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
+            </p>
+            {shouldCollapseDescription && (
+              <button
+                type="button"
+                onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+                className="cp-detail-description-toggle mt-2"
+                aria-expanded={descriptionExpanded}
+              >
+                {descriptionExpanded ? "Thu gọn" : "Xem thêm"}
+              </button>
+            )}
+          </div>
         </div>
 
         <AndroidSeasonSelector
