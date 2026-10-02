@@ -1,3 +1,4 @@
+import { readRuntimeCache, writeRuntimeCache } from "../../runtime/cache/runtime-cache";
 import type { Movie } from "../../types/movie";
 import { calculateWordMatchPercentage, matchAbbreviation, normalizeText, VIETNAMESE_SYNONYMS } from "../fuzzySearch";
 import { decodeUnicode } from "../text";
@@ -54,6 +55,13 @@ interface PersonCreditTitleRef {
 
 export interface SearchMoviesOptions {
   mode?: "auto" | "actor";
+}
+
+const ACTOR_SEARCH_CACHE_PREFIX = "phimapi_actor_search_v1_";
+const ACTOR_SEARCH_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+function actorSearchCacheKey(keyword: string): string {
+  return `${ACTOR_SEARCH_CACHE_PREFIX}${normalizeText(keyword).replace(/\s+/g, " ").trim()}`;
 }
 
 export async function searchMovies(keyword: string, options: SearchMoviesOptions = {}): Promise<Movie[]> {
@@ -300,6 +308,10 @@ async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
 async function searchActorRelatedMovies(keyword: string, force = false): Promise<Movie[]> {
   if (!force && !isLikelyPersonQuery(keyword)) return [];
 
+  const cacheKey = actorSearchCacheKey(keyword);
+  const cached = readRuntimeCache<Movie[]>(cacheKey, ACTOR_SEARCH_CACHE_TTL);
+  if (cached?.length) return cached;
+
   try {
     const personQueries = Array.from(new Set([keyword, normalizeText(keyword)]))
       .map((query) => query.trim())
@@ -336,7 +348,7 @@ async function searchActorRelatedMovies(keyword: string, force = false): Promise
       mapInBatches(titleRefs, 8, searchMovieCredit),
       searchActorTaggedMovies(aliases),
     ]);
-    return mergeSearchResults([
+    const results = mergeSearchResults([
       ...taggedMovies,
       ...titleResults.flat(),
     ])
@@ -346,6 +358,9 @@ async function searchActorRelatedMovies(keyword: string, force = false): Promise
         searchMatchedPerson: keyword,
         actor: Array.from(new Set([...(Array.isArray(movie.actor) ? movie.actor : []), person.name, keyword])),
       }));
+
+    if (results.length > 0) writeRuntimeCache(cacheKey, results);
+    return results;
   } catch {
     return [];
   }
