@@ -20,12 +20,17 @@ const {
     deleteShouldFail: false,
     selectError: null as { message: string } | null,
     upsertShouldFail: false,
+    identityColumnsMissing: false,
     localItems: [] as ContinueWatchingItem[],
   };
 
   const authGetUserSpy = vi.fn(async (): Promise<{ data: { user: { id: string } | null }; error?: unknown }> => ({ data: { user: { id: "user-1" } } }));
   const upsertSpy = vi.fn(async (payload?: unknown, options?: unknown) => {
     void options;
+    const row = payload as Record<string, unknown> | null;
+    if (state.identityColumnsMissing && row && ("canonical_movie_key" in row || "season_number" in row)) {
+      return { error: { code: "PGRST204", message: "Could not find the canonical_movie_key column in the schema cache" } };
+    }
     if ((payload as { deleted_at?: unknown } | null)?.deleted_at && state.deleteShouldFail) {
       return { error: { message: "delete failed" } };
     }
@@ -162,9 +167,39 @@ describe("cloud watch history sync", () => {
     state.deleteShouldFail = false;
     state.selectError = null;
     state.upsertShouldFail = false;
+    state.identityColumnsMissing = false;
     state.localItems = [];
     clearActiveWatchProgressSession();
     clearWatchHistorySyncStatus();
+  });
+
+  it("falls back to the legacy watch-history payload before the identity migration is applied", async () => {
+    state.identityColumnsMissing = true;
+    const item: ContinueWatchingItem = {
+      movieSlug: "show-season-2",
+      canonicalMovieKey: "tmdb:900",
+      seasonNumber: 2,
+      movieName: "Show",
+      posterUrl: "poster.jpg",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      episodeKey: "season-2:tap-1",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1200,
+      updatedAt: Date.parse("2026-10-02T03:00:00.000Z"),
+    };
+
+    await cloudUpsertWatchHistory(item);
+
+    expect(upsertSpy).toHaveBeenCalledTimes(2);
+    expect(upsertSpy.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
+      canonical_movie_key: "tmdb:900",
+      season_number: 2,
+      episode_key: "season-2:tap-1",
+    }));
+    expect(upsertSpy.mock.calls[1]?.[0]).not.toHaveProperty("canonical_movie_key");
+    expect(upsertSpy.mock.calls[1]?.[0]).not.toHaveProperty("season_number");
   });
 
   it("uses a supplied user id without calling Supabase Auth again", async () => {
