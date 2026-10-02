@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { buildPlaybackRecoveryKey } from "../../runtime/recovery/playback-recovery";
-import { resolveSeasonEpisodeKey } from "../../lib/episode-identity";
+import { normalizeEpisodeKey, resolveSeasonEpisodeKey } from "../../lib/episode-identity";
 import { mediaRuntime } from "../../runtime";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
