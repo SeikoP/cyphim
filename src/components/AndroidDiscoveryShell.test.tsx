@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AndroidDiscoveryShell } from "./AndroidDiscoveryShell";
 
 describe("AndroidDiscoveryShell", () => {
   it("uses Android search primitives and preserves submit behavior", () => {
     const onSearchChange = vi.fn();
-    const onSearchSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => event.preventDefault());
+    const onSearchSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => event.preventDefault());
 
     render(
       <AndroidDiscoveryShell
