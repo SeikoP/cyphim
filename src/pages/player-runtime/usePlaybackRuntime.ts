@@ -901,7 +901,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [setSessionState, showGestureHud]);
 
   useEffect(() => {
-    const nextState = createInitialState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
+    const nextState = createInitialPlaybackState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
     const shouldPreserveFullscreen = document.fullscreenElement === playerContainerRef.current || stateRef.current.isFullscreen;
     const preservedOrientation = isAndroidCompact ? "landscape" : stateRef.current.fullscreenOrientationMode;
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
