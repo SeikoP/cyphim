@@ -1,4 +1,4 @@
-use futures_util::{future::BoxFuture, StreamExt};
+use futures_util::{future::BoxFuture, stream, StreamExt};
 use std::{fs, io::Write, path::Path};
 
 use super::hls_manifest::{
@@ -12,6 +12,7 @@ use super::hls_progress::{
 const MAX_PLAYLIST_DEPTH: usize = 5;
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const MAX_PLAYLIST_PROBE_BYTES: usize = 1024;
+const MAX_CONCURRENT_ASSETS: usize = 4;
 
 async fn read_response_limited(
     response: reqwest::Response,
@@ -96,68 +97,35 @@ fn download_playlist_tree<'a>(
         register_tasks(&progress, asset_count)?;
         complete_task(app, download_id, &progress, 0.0);
 
-        let mut rewritten = Vec::new();
-        let mut index = 0usize;
-        for original in body.lines() {
-            let line = original.trim();
-            if line.is_empty() {
-                rewritten.push(String::new());
-            } else if line.starts_with('#') {
-                rewritten.push(
-                    download_tag_asset(
-                        client,
-                        playlist_url,
-                        line,
-                        output_dir,
-                        depth,
-                        index,
-                        app,
-                        download_id,
-                        &progress,
-                    )
-                    .await?,
-                );
-                if line.contains("URI=\"") {
-                    index += 1;
-                }
-            } else {
-                let absolute = resolve_url(playlist_url, line)?;
-                if is_child_playlist(client, &absolute).await {
-                    let child_dir_name = format!("pl_{index:04}_{}", short_hash(&absolute));
-                    let child_dir = output_dir.join(&child_dir_name);
-                    fs::create_dir_all(&child_dir)
-                        .map_err(|e| format!("Không tạo được thư mục playlist con: {e}"))?;
-                    let child_manifest = download_playlist_tree(
-                        client,
-                        &absolute,
-                        &child_dir,
-                        depth + 1,
-                        app,
-                        download_id,
-                        progress.clone(),
-                    )
-                    .await?;
-                    rewritten.push(format!("{child_dir_name}/{child_manifest}"));
-                } else {
-                    let name = format!(
-                        "seg_{index:05}_{}.{}",
-                        short_hash(&absolute),
-                        file_extension(&absolute, "ts")
-                    );
-                    download_asset(
-                        client,
-                        &absolute,
-                        &output_dir.join(&name),
-                        app,
-                        download_id,
-                        &progress,
-                    )
-                    .await?;
-                    rewritten.push(name);
-                }
-                index += 1;
+        let mut next_index = 0usize;
+        let indexed_lines = body.lines().map(|original| {
+            let line = original.trim().to_string();
+            let index = next_index;
+            if (!line.is_empty() && !line.starts_with('#')) || line.contains("URI=\"") {
+                next_index += 1;
             }
-        }
+            (line, index)
+        }).collect::<Vec<_>>();
+
+        let rewritten = stream::iter(indexed_lines)
+            .map(|(line, index)| {
+                rewrite_playlist_line(
+                    client,
+                    playlist_url,
+                    line,
+                    output_dir,
+                    depth,
+                    index,
+                    app,
+                    download_id,
+                    progress.clone(),
+                )
+            })
+            .buffered(MAX_CONCURRENT_ASSETS)
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
 
         let manifest_name = if depth == 0 {
             "index.m3u8".to_string()
@@ -168,6 +136,71 @@ fn download_playlist_tree<'a>(
             .map_err(|e| format!("Không ghi được manifest offline: {e}"))?;
         Ok(manifest_name)
     })
+}
+
+async fn rewrite_playlist_line(
+    client: &reqwest::Client,
+    playlist_url: &str,
+    line: String,
+    output_dir: &Path,
+    depth: usize,
+    index: usize,
+    app: &tauri::AppHandle,
+    download_id: &str,
+    progress: SharedProgress,
+) -> Result<String, String> {
+    if line.is_empty() {
+        return Ok(String::new());
+    }
+    if line.starts_with('#') {
+        return download_tag_asset(
+            client,
+            playlist_url,
+            &line,
+            output_dir,
+            depth,
+            index,
+            app,
+            download_id,
+            &progress,
+        )
+        .await;
+    }
+
+    let absolute = resolve_url(playlist_url, &line)?;
+    if is_child_playlist(client, &absolute).await {
+        let child_dir_name = format!("pl_{index:04}_{}", short_hash(&absolute));
+        let child_dir = output_dir.join(&child_dir_name);
+        fs::create_dir_all(&child_dir)
+            .map_err(|e| format!("Không tạo được thư mục playlist con: {e}"))?;
+        let child_manifest = download_playlist_tree(
+            client,
+            &absolute,
+            &child_dir,
+            depth + 1,
+            app,
+            download_id,
+            progress,
+        )
+        .await?;
+        return Ok(format!("{child_dir_name}/{child_manifest}"));
+    }
+
+    let name = format!(
+        "seg_{index:05}_{}.{}",
+        short_hash(&absolute),
+        file_extension(&absolute, "ts")
+    );
+    download_asset(
+        client,
+        &absolute,
+        &output_dir.join(&name),
+        app,
+        download_id,
+        &progress,
+    )
+    .await?;
+    Ok(name)
 }
 
 async fn download_tag_asset(
