@@ -517,9 +517,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
     if (isMobileSheetOpen) {
       closeMobileSheet();
-      return;
+      return true;
     }
-    navigateBackWithFallback(navigate, browseRootHref, {
+    return navigateBackWithFallback(navigate, browseRootHref, {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,
     });
