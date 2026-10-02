@@ -15,7 +15,13 @@ export function MovieMetadataSections({
   trailerUrl,
   actorHref = (name) => `/dien-vien/${encodeURIComponent(name)}`,
 }: MovieMetadataSectionsProps) {
-  const visiblePeople: MoviePerson[] = people.length > 0 ? people : actorFallback.map((name) => ({ name }));
+  const actingPeople = people.filter((person) => {
+    const department = String(person.department || "").trim().toLocaleLowerCase("en");
+    return Boolean(person.character) || department === "acting" || department === "actors" || department === "cast";
+  });
+  const visiblePeople: MoviePerson[] = actingPeople.length > 0
+    ? actingPeople
+    : actorFallback.map((name) => ({ name }));
 
   return (
     <div className="space-y-4" data-testid="movie-metadata">
