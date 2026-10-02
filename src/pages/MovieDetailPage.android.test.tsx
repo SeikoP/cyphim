@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MovieDetailPage } from "./MovieDetailPage";
-import { getMovieDetail } from "../services/phimapi/detail";
+import { getMovieDetail, getMoviePeople } from "../services/phimapi/detail";
 
 const runtimeConfig = vi.hoisted(() => ({
   uiProfile: "android-compact",
@@ -222,6 +222,76 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.getByRole("link", { name: "Nguyễn Văn An" }).getAttribute("href")).toBe(
       "/tim-kiem?keyword=Nguy%E1%BB%85n+V%C4%83n+An&actor=Nguy%E1%BB%85n+V%C4%83n+An"
     );
+  });
+
+  it("links a cast member to actor search with the exact TMDB person id", async () => {
+    vi.mocked(getMoviePeople).mockResolvedValueOnce([
+      {
+        name: "Hyun Bin",
+        tmdbId: 777,
+        character: "Lead",
+        department: "Acting",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/phim/movie-1"]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Movie One" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("tab", { name: "Diễn viên" }));
+
+    expect(screen.getByRole("link", { name: "Hyun Bin" }).getAttribute("href")).toBe(
+      "/tim-kiem?keyword=Hyun+Bin&actor=Hyun+Bin&actor_id=777"
+    );
+  });
+
+  it("shows season choices immediately when discovery passes the grouped series state", async () => {
+    vi.mocked(getMovieDetail).mockResolvedValueOnce({
+      movie: {
+        slug: "show-season-2",
+        name: "Show Mùa 2",
+        origin_name: "Show",
+        poster_url: "poster.jpg",
+        thumb_url: "thumb.jpg",
+        content: "Series",
+        year: 2024,
+        quality: "FHD",
+        current_episode: "Tập 2",
+        total_episodes: 12,
+        category: [],
+        country: [],
+        tmdb: { id: 900, type: "tv", season: 2 },
+      },
+      episodes: [{
+        server_name: "VIP",
+        items: [{ name: "Tập 1", slug: "tap-1", link_m3u8: "https://stream.example/1.m3u8" }],
+      }],
+    });
+
+    render(
+      <MemoryRouter initialEntries={[{
+        pathname: "/phim/show-season-2",
+        state: {
+          seriesSeasons: [
+            { slug: "show-season-1", name: "Show Mùa 1", origin_name: "Show", tmdb: { id: 900, type: "tv", season: 1 } },
+            { slug: "show-season-2", name: "Show Mùa 2", origin_name: "Show", tmdb: { id: 900, type: "tv", season: 2 } },
+          ],
+        },
+      }]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const chooser = await screen.findByRole("region", { name: "Chọn mùa" });
+    expect(within(chooser).getByRole("link", { name: "Mùa 1" }).getAttribute("href")).toBe("/phim/show-season-1");
+    expect(within(chooser).getByRole("link", { name: "Mùa 2" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("renders the cinematic Android movie hero", async () => {
