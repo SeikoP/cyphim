@@ -44,3 +44,11 @@ function normalizeEpisodeKeyPart(value: string): string {
 export function normalizeEpisodeKey(name?: string, slug?: string): string {
   return normalizeEpisodeKeyPart(slug || "") || normalizeEpisodeKeyPart(name || "");
 }
+
+
+export function resolveSeasonEpisodeKey(name?: string, slug?: string, seasonNumber?: number): string {
+  const episodeKey = normalizeEpisodeKey(name, slug);
+  if (!episodeKey) return "";
+  if (!Number.isInteger(seasonNumber) || (seasonNumber ?? -1) < 0) return episodeKey;
+  return `season-${seasonNumber}:${episodeKey}`;
+}
