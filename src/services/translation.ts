@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "../lib/fetch-timeout";
 import { readRuntimeCache, writeRuntimeCache } from "../runtime/cache/runtime-cache";
 import { looksLikeEnglishText, normalizeDescription } from "./text";
 
@@ -54,7 +55,7 @@ export async function translateToVietnamese(text: string): Promise<string> {
   url.searchParams.set("dt", "t");
   url.searchParams.set("q", normalized);
 
-  const response = await fetch(url.toString(), {
+  const response = await fetchWithTimeout(url.toString(), {
     headers: {
       Accept: "application/json, text/plain, */*",
     },

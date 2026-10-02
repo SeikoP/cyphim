@@ -208,7 +208,7 @@ describe("CatalogPage android flow", () => {
     expect(screen.getByRole("link", { name: "Cài đặt preset khám phá" }).getAttribute("href")).toBe("/cai-dat?tab=browse&section=catalog-defaults");
     expect(document.querySelector(".cp-catalog-quick-card__artwork")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Lối duyệt nhanh" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Tải thêm phim" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Trang tiếp" })).toBeTruthy();
     expect(document.querySelector(".cp-android-bottom-pager")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
@@ -291,7 +291,7 @@ describe("CatalogPage android flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 
     expect(await screen.findByText("Stephen Chow 1")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tải thêm phim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trang tiếp" }));
 
     expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
     expect(screen.getByText("Stephen Chow 1")).toBeTruthy();

@@ -1065,7 +1065,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 className="cp-android-load-more__action"
               >
                 <span className="cp-android-load-more__icon" aria-hidden="true">⟳</span>
-                {loading ? "Đang tải thêm..." : "Tải thêm phim"}
+                {loading ? "Đang chuyển trang..." : "Trang tiếp"}
               </button>
             </div>
           )}
