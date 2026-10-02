@@ -170,16 +170,12 @@ function scheduleRuntimeServicesStart(config: ReturnType<typeof getAppRuntimeCon
 
     const cleanups: RuntimeServiceCleanup[] = [];
 
-    const [{ startAutoSync, stopAutoSync }, episodeNotifierModule, appUpdateModule] = await Promise.all([
-      import("../../services/auto-sync"),
+    const [episodeNotifierModule, appUpdateModule] = await Promise.all([
       config.device !== "android"
         ? import("../../services/episode-notifier")
         : Promise.resolve(null),
       import("../updates/app-updates"),
     ]);
-
-    startAutoSync();
-    cleanups.push(stopAutoSync);
 
     if (episodeNotifierModule) {
       const { startEpisodeNotifier, stopEpisodeNotifier } = episodeNotifierModule;
