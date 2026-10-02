@@ -18,7 +18,7 @@ describe("AndroidBottomSheet", () => {
       </AndroidBottomSheet>
     );
 
-    expect(screen.getByRole("button", { name: "Đóng Bộ lọc phim" })).toHaveFocus();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Đóng Bộ lọc phim" }));
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Bộ lọc phim" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
 
