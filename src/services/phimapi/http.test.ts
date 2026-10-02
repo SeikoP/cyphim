@@ -70,4 +70,21 @@ describe("requestPhimApi response envelopes", () => {
     await expect(requestPhimApi("/test")).rejects.toBeInstanceOf(CyphimRuntimeError);
     await expect(requestPhimApi("/test")).rejects.toMatchObject({ code: "phimapi-json-response" });
   });
+  it("deduplicates concurrent requests for the same path", async () => {
+    let resolveFetch: ((value: Response) => void) | undefined;
+    const fetchSpy = vi.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const first = requestPhimApi("/same");
+    const second = requestPhimApi("/same");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveFetch?.(jsonResponse(JSON.stringify({ success: true, data: { id: 1 } })));
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { success: true, data: { id: 1 } },
+      { success: true, data: { id: 1 } },
+    ]);
+  });
 });

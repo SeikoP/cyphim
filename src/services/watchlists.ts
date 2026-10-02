@@ -1002,7 +1002,17 @@ export async function reorderWatchlists(orderedWatchlistIds: string[]): Promise<
   }
 }
 
-export async function addMovieToWatchlist(watchlistId: string, movie: Movie, options?: { note?: string }): Promise<void> {
+async function flushPendingWatchlistSync(): Promise<void> {
+  const userId = await resolveCloudUserId();
+  if (!userId) return;
+  try {
+    await syncWatchlistsWithCloud({ userId });
+  } catch {
+    // Không chặn UX nếu cloud lỗi.
+  }
+}
+
+export async function addMovieToWatchlist(watchlistId: string, movie: Movie, options?: { note?: string; deferSync?: boolean }): Promise<void> {
   if (!watchlistId || !movie.slug) return;
 
   const state = getLocalWatchlistsState();
@@ -1027,18 +1037,16 @@ export async function addMovieToWatchlist(watchlistId: string, movie: Movie, opt
     ops = enqueueUpsertWatchlist(ops, watchlist);
   }
   writePendingOps(enqueueAddMovie(ops, watchlistId, buildWatchlistItemSnapshot(createdItem)));
-  const userId = await resolveCloudUserId();
-  if (!userId) {
-    return;
-  }
-  try {
-    await syncWatchlistsWithCloud({ userId });
-  } catch {
-    // Không chặn UX nếu cloud lỗi.
+  if (!options?.deferSync) {
+    await flushPendingWatchlistSync();
   }
 }
 
-export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: string): Promise<void> {
+export async function removeMovieFromWatchlist(
+  watchlistId: string,
+  movieSlug: string,
+  options?: { deferSync?: boolean },
+): Promise<void> {
   if (!watchlistId || !movieSlug) return;
 
   const state = getLocalWatchlistsState();
@@ -1062,21 +1070,16 @@ export async function removeMovieFromWatchlist(watchlistId: string, movieSlug: s
     ops = enqueueUpsertWatchlist(ops, watchlist);
   }
   writePendingOps(enqueueRemoveMovie(ops, watchlistId, movieSlug, isFavoritesWatchlist));
-  const userId = await resolveCloudUserId();
-  if (!userId) {
-    return;
-  }
-  try {
-    await syncWatchlistsWithCloud({ userId });
-  } catch {
-    // Không chặn UX nếu cloud lỗi.
+  if (!options?.deferSync) {
+    await flushPendingWatchlistSync();
   }
 }
 
 export async function removeWatchlistItems(watchlistId: string, movieSlugs: string[]): Promise<void> {
   for (const movieSlug of movieSlugs) {
-    await removeMovieFromWatchlist(watchlistId, movieSlug);
+    await removeMovieFromWatchlist(watchlistId, movieSlug, { deferSync: true });
   }
+  await flushPendingWatchlistSync();
 }
 
 export async function copyWatchlistItems(options: MoveWatchlistItemsOptions): Promise<void> {
@@ -1098,11 +1101,16 @@ export async function copyWatchlistItems(options: MoveWatchlistItemsOptions): Pr
       episode_current: sourceItem.episode_current,
       year: sourceItem.year,
     };
-    await addMovieToWatchlist(toWatchlistId, asMovie, { note: sourceItem.note || "" });
+    await addMovieToWatchlist(toWatchlistId, asMovie, {
+      note: sourceItem.note || "",
+      deferSync: true,
+    });
   }
   if (!options.copy) {
     await removeWatchlistItems(fromWatchlistId, sourceItems.map((item) => item.movie_slug));
+    return;
   }
+  await flushPendingWatchlistSync();
 }
 
 export async function moveWatchlistItems(options: MoveWatchlistItemsOptions): Promise<void> {

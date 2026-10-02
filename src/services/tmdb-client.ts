@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getOptionalEnv } from "../lib/env";
+import { fetchWithTimeout } from "../lib/fetch-timeout";
 import { CyphimRuntimeError } from "../runtime/core/errors";
 import { DEFAULT_TMDB_PROXY_URL } from "../runtime/config/tmdb-proxy";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_DEV_PROXY_PREFIX = "/__cyphim_tmdb";
+const inFlightRequests = new Map<string, Promise<unknown>>();
 
 interface NativeTmdbResponse {
   status: number;
@@ -12,7 +14,7 @@ interface NativeTmdbResponse {
   body: unknown;
 }
 
-export async function requestTmdb<T>(path: string): Promise<T> {
+async function performTmdbRequest<T>(path: string): Promise<T> {
   const token = getOptionalEnv("VITE_TMDB_TOKEN");
   const workerProxyUrl = getTmdbWorkerProxyUrl(path);
   if (!token && !workerProxyUrl) {
@@ -26,7 +28,7 @@ export async function requestTmdb<T>(path: string): Promise<T> {
   }
 
   const fetchTmdb = async (url: string, headers: HeadersInit) => {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       headers,
     });
 
@@ -88,6 +90,21 @@ export async function requestTmdb<T>(path: string): Promise<T> {
   throw createTmdbNetworkError(path, fallbackError);
 }
 
+
+export function requestTmdb<T>(path: string): Promise<T> {
+  const existing = inFlightRequests.get(path);
+  if (existing) return existing as Promise<T>;
+
+  const request = performTmdbRequest<T>(path)
+    .finally(() => {
+      if (inFlightRequests.get(path) === request) {
+        inFlightRequests.delete(path);
+      }
+    });
+  inFlightRequests.set(path, request);
+  return request;
+}
+
 export async function requestTmdbSchedule<T>(ids: number[]): Promise<T> {
   const origin = getTmdbScheduleWorkerOrigin();
 
@@ -95,7 +112,7 @@ export async function requestTmdbSchedule<T>(ids: number[]): Promise<T> {
     ids: ids.join(","),
     language: "vi-VN",
   });
-  const response = await fetch(`${origin}/schedule?${params.toString()}`, {
+  const response = await fetchWithTimeout(`${origin}/schedule?${params.toString()}`, {
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
