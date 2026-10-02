@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
+import { AndroidSegmentedControl } from "../features/android-design-system/AndroidSegmentedControl";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
@@ -862,26 +863,16 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
                 modeSwitch={(
-                  <div className="cp-android-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-android-mode-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
-                    <span className="cp-android-mode-switch__indicator" aria-hidden="true" />
-                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>
-                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
-                        <path d="M8 5v14" />
-                        <path d="M16 5v14" />
-                      </svg>
-                      Phim
-                    </button>
-                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>
-                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="9" cy="8" r="3" />
-                        <path d="M3 20a6 6 0 0 1 12 0" />
-                        <circle cx="17" cy="9" r="2.2" />
-                        <path d="M16.5 20a4.8 4.8 0 0 1 4.5-4.8" />
-                      </svg>
-                      Diễn viên
-                    </button>
-                  </div>
+                  <AndroidSegmentedControl
+                    label="Tìm kiếm theo"
+                    value={searchMode}
+                    options={[
+                      { value: "movie", label: "Phim" },
+                      { value: "actor", label: "Diễn viên" },
+                    ]}
+                    onChange={setSearchMode}
+                    className="cp-android-mode-switch"
+                  />
                 )}
                 onSearchSubmit={(event) => {
                   event.preventDefault();
