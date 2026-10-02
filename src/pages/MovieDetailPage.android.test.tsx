@@ -313,6 +313,49 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.queryByText("Tập 61")).toBeNull();
   });
 
+
+  it("lets Android users expand and collapse long movie descriptions", async () => {
+    const longDescription = "Đây là mô tả dài của bộ phim. ".repeat(16);
+    vi.mocked(getMovieDetail).mockResolvedValueOnce({
+      movie: {
+        slug: "movie-long-description",
+        name: "Movie Long",
+        origin_name: "Movie Long",
+        poster_url: "poster.jpg",
+        thumb_url: "thumb.jpg",
+        content: longDescription,
+        year: 2024,
+        quality: "FHD",
+        current_episode: "Tập 1",
+        total_episodes: 12,
+        category: [],
+        country: [],
+      },
+      episodes: [{
+        server_name: "VIP",
+        items: [{ name: "Tập 1", slug: "tap-1", link_m3u8: "https://stream.example/1.m3u8" }],
+      }],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/phim/movie-long-description"]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const expand = await screen.findByRole("button", { name: "Xem thêm" });
+    const description = screen.getByText(longDescription.trim());
+    expect(description.className).toContain("line-clamp-3");
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(expand);
+
+    expect(description.className).not.toContain("line-clamp-3");
+    expect(screen.getByRole("button", { name: "Thu gọn" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("groups desktop language variants and hides the automatic source", async () => {
     runtimeConfig.uiProfile = "desktop";
     runtimeConfig.device = "desktop";
