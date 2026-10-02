@@ -911,13 +911,11 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           {isAndroidCompact ? (
             <AndroidBrowseControlCard
               listTypeLabel={LIST_TYPE_LABELS[listType]}
-              movieCount={movies.length}
+              movieCount={displayedMovies.length}
               page={page}
               totalPages={totalPages}
               activeFilterCount={activeFilterCount}
               onOpenFilters={() => setMobileSheetState("filters")}
-              onPreviousPage={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-              onNextPage={() => setFilterParams({ page: String(page + 1) })}
             />
           ) : (
             <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
@@ -955,7 +953,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {loading && (
+          {loading && displayedMovies.length === 0 && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, index) => (
                 <LoadingSkeleton key={index} rows={4} />
@@ -963,15 +961,18 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {error && <p className="cp-error mb-4">{error}</p>}
+          {error && displayedMovies.length === 0 && <p className="cp-error mb-4">{error}</p>}
+          {error && displayedMovies.length > 0 && (
+            <p className="cp-error mb-4">Không tải thêm được kết quả. Danh sách đã tải vẫn được giữ lại.</p>
+          )}
 
-          {!loading && !error && movies.length === 0 && (
+          {!loading && !error && displayedMovies.length === 0 && (
             <div className="cp-detail-section p-5 text-sm text-slate-300">
               Không có phim nào khớp với bộ lọc hiện tại.
             </div>
           )}
 
-          {!loading && movies.length > 0 && (
+          {displayedMovies.length > 0 && (
             <div className={isAndroidCompact ? "cp-android-discovery-gallery" : "cp-catalog-gallery"}>
               {!isAndroidCompact && (
                 <div className="cp-catalog-gallery__head">
@@ -989,7 +990,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               )}
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-poster-grid">
-                  {movies.slice(0, androidVisibleCount).map((movie) => (
+                  {displayedMovies.map((movie) => (
                     <AndroidCatalogMoviePoster key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
                   ))}
                 </div>
@@ -1045,36 +1046,17 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {isAndroidCompact && !loading && !error && movies.length > 0 && (
+          {isAndroidCompact && displayedMovies.length > 0 && page < totalPages && (
             <div className="cp-android-load-more">
               <button
                 type="button"
-                disabled={page >= totalPages}
+                disabled={loading}
                 onClick={() => setFilterParams({ page: String(page + 1) })}
                 className="cp-android-load-more__action"
               >
                 <span className="cp-android-load-more__icon" aria-hidden="true">⟳</span>
-                Tải thêm phim tiếp theo
+                {loading ? "Đang tải thêm..." : "Tải thêm phim"}
               </button>
-              <div className="cp-android-bottom-pager">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-                  className="cp-btn cp-btn-ghost"
-                >
-                  Trang trước
-                </button>
-                <span className="cp-android-bottom-pager__current">Trang {page} / {totalPages}</span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setFilterParams({ page: String(page + 1) })}
-                  className="cp-btn cp-btn-primary"
-                >
-                  Trang sau
-                </button>
-              </div>
             </div>
           )}
         </div>
