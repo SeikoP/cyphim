@@ -19,3 +19,50 @@ export function resolveCurrentPlaybackSourcePreference(
   if (playerKind === "embed") return "embed";
   return routeState.sourcePreference || "direct";
 }
+
+
+export function createInitialPlaybackState(
+  routeState: PlaybackRouteState,
+  isAndroidCompact: boolean,
+  initialResumeAt = routeState.resumeAt,
+  resumeResolutionStatus: PlaybackRuntimeState["resumeResolutionStatus"] = "idle",
+): PlaybackRuntimeState {
+  return {
+    phase: "idle",
+    startupIssue: null,
+    playerError: null,
+    ...resolveRoutePlaybackUrls(routeState),
+    isResolvingSource: false,
+    episodeMetadataStatus: routeState.movieSlug && routeState.movieSlug !== "unknown" ? "loading" : "idle",
+    resumeResolutionStatus,
+    effectiveResumeAt: initialResumeAt > 0 ? initialResumeAt : 0,
+    availableServers: [],
+    resolvedServerName: routeState.serverName,
+    autoplayCountdown: 0,
+    nextEpisode: null,
+    playerKind: "none",
+    playbackSurface: "none",
+    qualityOptions: [],
+    selectedQualityLevel: -1,
+    sidebarOpen: !isAndroidCompact,
+    isTheaterMode: isAndroidCompact,
+    isLightsOff: false,
+    isFullscreen: false,
+    fullscreenOrientationMode: "landscape",
+    isAutoRotateEnabled: false,
+    playerAspectMode: "contain",
+    controlsVisible: true,
+    isPointerInsidePlayer: false,
+    isPlayerLocked: false,
+    isCompactControlMenuOpen: false,
+    isPlaying: true,
+    playbackTime: initialResumeAt > 0 ? initialResumeAt : 0,
+    playbackDuration: 0,
+    isSeekingSlider: false,
+    brightnessLevel: 1,
+    sleepTimerMinutes: 0,
+    sleepTimerRemainingSeconds: 0,
+    gestureHud: null,
+    seekFlash: null,
+  };
+}
