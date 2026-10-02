@@ -116,6 +116,21 @@ describe("SearchPage android flow", () => {
     ));
   });
 
+  it("preserves an exact TMDB actor id while redirecting Android search", async () => {
+    navigateSpy.mockReset();
+
+    render(
+      <MemoryRouter initialEntries={["/tim-kiem?keyword=Hyun%20Bin&actor=Hyun%20Bin&actor_id=777"]}>
+        <SearchPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
+      "/danh-sach/phim-moi-cap-nhat?keyword=Hyun+Bin&actor=Hyun+Bin&actor_id=777",
+      { replace: true }
+    ));
+  });
+
   it("uses URL filters and server pagination for desktop search", async () => {
     runtimeState.uiProfile = "default";
     searchMoviePageMock.mockResolvedValue({
