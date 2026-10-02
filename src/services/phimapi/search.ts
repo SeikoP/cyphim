@@ -411,7 +411,7 @@ async function searchActorRelatedMovies(keyword: string, force = false, personId
       .map((movie) => ({
         ...movie,
         searchMatchKind: "actor" as const,
-        searchMatchedPerson: canonicalPersonName,
+        searchMatchedPerson: keyword,
         actor: Array.from(new Set([
           ...(Array.isArray(movie.actor) ? movie.actor : []),
           canonicalPersonName,
