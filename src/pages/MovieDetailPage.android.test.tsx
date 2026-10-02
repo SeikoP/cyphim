@@ -346,7 +346,7 @@ describe("MovieDetailPage android compact", () => {
     );
 
     const expand = await screen.findByRole("button", { name: "Xem thêm" });
-    const description = screen.getByText(longDescription);
+    const description = screen.getByText(longDescription.trim());
     expect(description.className).toContain("line-clamp-3");
     expect(expand.getAttribute("aria-expanded")).toBe("false");
 
