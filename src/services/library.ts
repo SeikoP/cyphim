@@ -527,7 +527,7 @@ export function findContinueWatchingItem(
   const exact = items.find((item) =>
     isSameEpisode(item, movieSlug, episodeName, episodeSlug, episodeKey, canonicalMovieKey)
   );
-  if (exact || !episodeKey.includes(":")) return exact || null;
+  if (exact || !episodeKey || !episodeKey.includes(":")) return exact || null;
 
   const legacyEpisodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
   return items.find((item) =>
