@@ -1,4 +1,6 @@
 import type { FormEventHandler, ReactNode } from "react";
+import { AndroidPillButton } from "../features/android-design-system/AndroidAction";
+import { AndroidSearchField } from "../features/android-design-system/AndroidSearchField";
 import packageInfo from "../../package.json";
 
 interface AndroidDiscoveryShellProps {
@@ -48,17 +50,22 @@ export function AndroidDiscoveryShell({
       <div className="cp-android-discover-suite cp-reveal" style={{ animationDelay: "20ms" }}>
         <form onSubmit={onSearchSubmit} className="cp-android-discover-search">
           <span className="cp-android-discover-search__icon material-symbols-outlined" aria-hidden="true">search</span>
-          <input
+          <AndroidSearchField
             value={searchValue}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder={searchPlaceholder}
-            className="cp-input cp-android-discover-search__input"
+            className="cp-android-discover-search__input"
             aria-label="Từ khóa tìm kiếm"
           />
-          <button type="submit" aria-label="Tìm kiếm" className="cp-android-discover-search__submit">
+          <AndroidPillButton
+            type="submit"
+            variant="primary"
+            aria-label="Tìm kiếm"
+            className="cp-android-discover-search__submit"
+          >
             <span className="material-symbols-outlined" aria-hidden="true">search</span>
             {searchButtonLabel}
-          </button>
+          </AndroidPillButton>
         </form>
 
         {modeSwitch && <div className="cp-android-discover-mode">{modeSwitch}</div>}
