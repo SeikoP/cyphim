@@ -3,7 +3,7 @@ import {
   type ContinueWatchingItem,
 } from "./library";
 
-interface WatchCheckpointCompareOptions {
+export interface WatchCheckpointCompareOptions {
   allowProgressReset?: boolean;
 }
 
