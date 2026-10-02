@@ -523,13 +523,13 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgb(255 255 255 / 0.1);
+  border: 1px solid var(--cp-border);
   border-radius: 999px;
   background: var(--cp-android-secondary-surface);
   padding: 0 0.65rem;
   font-size: 0.68rem;
   font-weight: 700;
-  color: #cbd5e1;
+  color: var(--cp-muted);
   text-decoration: none;
 }
 
