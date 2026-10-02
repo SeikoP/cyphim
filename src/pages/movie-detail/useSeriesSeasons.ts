@@ -6,13 +6,14 @@ import type { Movie } from "../../types/movie";
 
 const SERIES_SEASONS_CACHE_TTL = 12 * 60 * 60 * 1000;
 const SERIES_SEASONS_CACHE_PREFIX = "series_seasons_v1_";
+const EMPTY_SERIES_SEASONS: Movie[] = [];
 
 interface SeriesSeasonsState {
   seasons: Movie[];
   loading: boolean;
 }
 
-export function useSeriesSeasons(movie: Movie | undefined, enabled: boolean, seededSeasons: Movie[] = []): SeriesSeasonsState {
+export function useSeriesSeasons(movie: Movie | undefined, enabled: boolean, seededSeasons: Movie[] = EMPTY_SERIES_SEASONS): SeriesSeasonsState {
   const [state, setState] = useState<SeriesSeasonsState>({ seasons: [], loading: false });
 
   useEffect(() => {
