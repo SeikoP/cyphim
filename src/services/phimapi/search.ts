@@ -65,13 +65,10 @@ export async function searchMovies(keyword: string, options: SearchMoviesOptions
     ? []
     : await searchPhimApiByVariants(trimmed, generateSearchVariants(trimmed));
 
-  // Avoid treating ordinary multi-word movie titles as people. Actor enrichment is
-  // only needed when the caller explicitly asks for it or when PhimAPI has no
-  // convincing title match for a person-shaped query.
-  const shouldTryActor = actorOnly || (
-    isLikelyPersonQuery(trimmed)
-    && !directResults.some((movie) => isMovieTitleMatch(movie, trimmed))
-  );
+  // Person-like queries still support the existing "title + actor" mixed result
+  // behavior. searchActorRelatedMovies validates the TMDB person's names/aliases
+  // before accepting actor results, so unrelated people cannot hijack a title query.
+  const shouldTryActor = actorOnly || isLikelyPersonQuery(trimmed);
   const actorResults = shouldTryActor ? await searchActorRelatedMovies(trimmed, actorOnly) : [];
 
   if (actorOnly) return rankSearchResults(mergeSearchResults(actorResults), trimmed);
@@ -206,6 +203,44 @@ function getPersonAliases(keyword: string, person: TmdbPersonSearchResult, detai
     .filter((value) => value.length >= 2)));
 }
 
+function personAliasMatchesQuery(keyword: string, person: TmdbPersonSearchResult, details?: TmdbPersonDetails): boolean {
+  const query = normalizeText(decodeUnicode(keyword)).trim();
+  if (!query) return false;
+  const queryWords = query.split(/\s+/).filter(Boolean);
+  return getPersonAliases("", person, details).some((alias) => {
+    const normalizedAlias = normalizeText(decodeUnicode(alias)).trim();
+    if (!normalizedAlias) return false;
+    if (normalizedAlias === query) return true;
+    if (queryWords.length < 2) return false;
+    const aliasWords = new Set(normalizedAlias.split(/\s+/).filter(Boolean));
+    return queryWords.every((word) => aliasWords.has(word));
+  });
+}
+
+async function resolvePersonCandidate(
+  keyword: string,
+  people: TmdbPersonSearchResult[],
+  force: boolean
+): Promise<{ person: TmdbPersonSearchResult; details?: TmdbPersonDetails } | null> {
+  const candidates = Array.from(new Map(
+    people
+      .filter((item) => item.known_for_department === "Acting" || (item.known_for ?? []).length > 0)
+      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+      .map((item) => [item.id, item])
+  ).values()).slice(0, 5);
+
+  if (candidates.length === 0) return null;
+
+  const enriched = await Promise.all(candidates.map(async (person) => ({
+    person,
+    details: await tmdbRequest<TmdbPersonDetails>(`/person/${person.id}?language=en-US`).catch(() => undefined),
+  })));
+
+  const matched = enriched.find(({ person, details }) => personAliasMatchesQuery(keyword, person, details));
+  if (matched) return matched;
+  return force ? enriched[0] : null;
+}
+
 function isMovieTitleMatch(movie: Movie, creditTitle: string): boolean {
   const target = normalizeText(decodeUnicode(creditTitle)).trim();
   if (target.length < 2) return false;
@@ -317,16 +352,13 @@ async function searchActorRelatedMovies(keyword: string, force = false): Promise
       }))
     );
     const people = personPayloads.flatMap((result) => result.status === "fulfilled" ? result.value.results ?? [] : []);
-    const person = people
-      .filter((item) => item.known_for_department === "Acting" || (item.known_for ?? []).length > 0)
-      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0];
+    const resolvedPerson = await resolvePersonCandidate(keyword, people, force);
+    if (!resolvedPerson || (resolvedPerson.person.popularity ?? 0) < 1) return [];
 
-    if (!person || (person.popularity ?? 0) < 1) return [];
-
-    const [detailsResult, creditsPayload] = await Promise.all([
-      tmdbRequest<TmdbPersonDetails>(`/person/${person.id}?language=en-US`).catch(() => undefined),
-      tmdbRequest<{ cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] }>(`/person/${person.id}/combined_credits?language=vi-VN`),
-    ]);
+    const { person, details: detailsResult } = resolvedPerson;
+    const creditsPayload = await tmdbRequest<{ cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] }>(
+      `/person/${person.id}/combined_credits?language=vi-VN`
+    );
     const aliases = getPersonAliases(keyword, person, detailsResult);
     const titleRefs = pickPersonCreditTitleRefs({
       person,
