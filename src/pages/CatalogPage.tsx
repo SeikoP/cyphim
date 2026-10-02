@@ -85,6 +85,13 @@ function handleMoviePosterError(event: SyntheticEvent<HTMLImageElement>, candida
   image.style.visibility = "hidden";
 }
 
+function getCatalogFeedMovieKey(movie: Movie): string {
+  const tmdbId = movie.tmdb?.id ? String(movie.tmdb.id) : "";
+  const season = movie.tmdb?.season;
+  if (tmdbId) return `tmdb:${tmdbId}${season !== undefined ? `:season:${season}` : ""}`;
+  return movie.slug || movie._id || `${movie.name}-${movie.year ?? ""}`;
+}
+
 interface CatalogPageProps {
   androidDiscoveryPreset?: {
     title?: string;
@@ -140,7 +147,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
-  const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
+  const [androidFeed, setAndroidFeed] = useState<{ key: string; items: Movie[] }>({ key: "", items: [] });
   const { years: releaseYears } = useReleaseYears();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
@@ -203,6 +210,22 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const { movies, loading, error, totalPages } = useCatalogMovies({
     keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
   });
+  const androidFeedKey = useMemo(() => JSON.stringify([
+    listType, browseSourceKey, searchKeyword, actor, sortField, sortType, year, category, country, language || "",
+  ]), [actor, browseSourceKey, category, country, language, listType, searchKeyword, sortField, sortType, year]);
+
+  useEffect(() => {
+    if (!isAndroidCompact || loading || error) return;
+
+    setAndroidFeed((previous) => {
+      const base = page === 1 || previous.key !== androidFeedKey ? [] : previous.items;
+      const merged = new Map(base.map((movie) => [getCatalogFeedMovieKey(movie), movie]));
+      movies.forEach((movie) => merged.set(getCatalogFeedMovieKey(movie), movie));
+      return { key: androidFeedKey, items: Array.from(merged.values()) };
+    });
+  }, [androidFeedKey, error, isAndroidCompact, loading, movies, page]);
+
+  const displayedMovies = isAndroidCompact ? androidFeed.items : movies;
 
   useEffect(() => {
     let cancelled = false;
@@ -236,39 +259,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       document.body.style.overflow = previousOverflow;
     };
   }, [isAndroidCompact, mobileSheetState]);
-
-  useEffect(() => {
-    if (!isAndroidCompact) {
-      setAndroidVisibleCount(movies.length);
-      return;
-    }
-
-    setAndroidVisibleCount(Math.min(12, movies.length));
-    if (movies.length <= 12) return;
-
-    let cancelled = false;
-    const schedule = "requestIdleCallback" in window
-      ? (callback: () => void) => {
-          const id = (window as Window & { requestIdleCallback: (cb: () => void, options?: { timeout: number }) => number })
-            .requestIdleCallback(callback, { timeout: 500 });
-          return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
-        }
-      : (callback: () => void) => {
-          const id = window.setTimeout(callback, 120);
-          return () => window.clearTimeout(id);
-        };
-
-    const cancel = schedule(() => {
-      if (!cancelled) {
-        setAndroidVisibleCount(movies.length);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      cancel();
-    };
-  }, [isAndroidCompact, movies]);
 
   const setFilterParams = (patch: Record<string, string>) => {
     if (isAndroidCompact) {
