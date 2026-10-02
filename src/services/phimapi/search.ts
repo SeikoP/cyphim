@@ -52,13 +52,28 @@ interface PersonCreditTitleRef {
   tmdbType?: "movie" | "tv";
 }
 
-export async function searchMovies(keyword: string): Promise<Movie[]> {
+export interface SearchMoviesOptions {
+  mode?: "auto" | "actor";
+}
+
+export async function searchMovies(keyword: string, options: SearchMoviesOptions = {}): Promise<Movie[]> {
   const trimmed = keyword.trim();
   if (!trimmed) return [];
-  const [directResults, actorResults] = await Promise.all([
-    searchPhimApiByVariants(trimmed, generateSearchVariants(trimmed)),
-    searchActorRelatedMovies(trimmed),
-  ]);
+
+  const actorOnly = options.mode === "actor";
+  const directResults = actorOnly
+    ? []
+    : await searchPhimApiByVariants(trimmed, generateSearchVariants(trimmed));
+
+  // Prefer an exact/convincing movie-title hit over speculative person lookup.
+  // Explicit actor mode still forces the person-credit flow.
+  const shouldTryActor = actorOnly || (
+    isLikelyPersonQuery(trimmed)
+    && !directResults.some((movie) => isMovieTitleMatch(movie, trimmed))
+  );
+  const actorResults = shouldTryActor ? await searchActorRelatedMovies(trimmed, actorOnly) : [];
+
+  if (actorOnly) return rankSearchResults(mergeSearchResults(actorResults), trimmed);
 
   const results = actorResults.length > 0
     ? [...actorResults, ...directResults.filter((movie) => isMovieTitleMatch(movie, trimmed))]
@@ -98,7 +113,10 @@ function mergeSearchResults(movies: Movie[]): Movie[] {
   const seen = new Map<string, number>();
   for (const movie of movies) {
     const tmdbId = movie.tmdb?.id ? String(movie.tmdb.id) : "";
-    const key = tmdbId ? `tmdb:${tmdbId}` : movie.slug || movie._id || `${movie.name}-${movie.origin_name}`;
+    const season = movie.tmdb?.season;
+    const key = tmdbId
+      ? `tmdb:${tmdbId}${season !== undefined ? `:season:${season}` : ""}`
+      : movie.slug || movie._id || `${movie.name}-${movie.origin_name}`;
     if (!key) continue;
     const existingIndex = seen.get(key);
     if (existingIndex !== undefined) {
@@ -279,8 +297,8 @@ async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
     .flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
 }
 
-async function searchActorRelatedMovies(keyword: string): Promise<Movie[]> {
-  if (!isLikelyPersonQuery(keyword)) return [];
+async function searchActorRelatedMovies(keyword: string, force = false): Promise<Movie[]> {
+  if (!force && !isLikelyPersonQuery(keyword)) return [];
 
   try {
     const personQueries = Array.from(new Set([keyword, normalizeText(keyword)]))
