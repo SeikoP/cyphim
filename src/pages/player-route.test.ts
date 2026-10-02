@@ -179,4 +179,24 @@ describe("player route helpers", () => {
 
     expect(params.get("sourcePreference")).toBe("embed");
   });
+  it("preserves season-aware episode identity in player routes", () => {
+    const params = createEpisodePlayerSearchParams({
+      movieSlug: "series-season-2",
+      canonicalMovieKey: "tmdb:999",
+      seasonNumber: 2,
+      episodeKey: "season-2:tap-1",
+      movieName: "Series",
+      posterUrl: "",
+      serverName: "VIP",
+      episode: {
+        name: "Tập 1",
+        slug: "tap-1",
+        link_m3u8: "https://stream.example/s2e1.m3u8",
+      },
+    });
+
+    expect(params.get("canonicalMovieKey")).toBe("tmdb:999");
+    expect(params.get("seasonNumber")).toBe("2");
+    expect(params.get("episodeKey")).toBe("season-2:tap-1");
+  });
 });

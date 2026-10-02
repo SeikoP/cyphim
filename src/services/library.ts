@@ -23,6 +23,7 @@ export type PlaybackProgressSource =
 export interface ContinueWatchingItem {
   movieSlug: string;
   canonicalMovieKey?: string;
+  seasonNumber?: number;
   movieName: string;
   posterUrl: string;
   thumbUrl?: string;
@@ -352,6 +353,7 @@ export function getLatestContinueWatchingByMovie(): ContinueWatchingItem[] {
 function areContinueWatchingItemsEqual(a: ContinueWatchingItem, b: ContinueWatchingItem): boolean {
   return a.movieSlug === b.movieSlug &&
     a.canonicalMovieKey === b.canonicalMovieKey &&
+    a.seasonNumber === b.seasonNumber &&
     a.movieName === b.movieName &&
     a.posterUrl === b.posterUrl &&
     a.thumbUrl === b.thumbUrl &&
@@ -431,6 +433,7 @@ export function mergeContinueWatching(localItems: ContinueWatchingItem[], cloudI
       episodeCurrent: item.episodeCurrent || existing?.episodeCurrent || "",
       movieName: item.movieName || existing?.movieName || item.movieSlug,
       canonicalMovieKey: item.canonicalMovieKey || existing?.canonicalMovieKey,
+      seasonNumber: item.seasonNumber ?? existing?.seasonNumber,
       episodeKey: item.episodeKey || existing?.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug),
       episodeSlug: item.episodeSlug || existing?.episodeSlug,
       embedUrl: item.embedUrl || existing?.embedUrl,
@@ -474,6 +477,7 @@ export function upsertContinueWatching(item: ContinueWatchingItem, options?: { f
     currentEpisode: item.currentEpisode || existing?.currentEpisode || "",
     episodeCurrent: item.episodeCurrent || existing?.episodeCurrent || "",
     canonicalMovieKey: item.canonicalMovieKey || existing?.canonicalMovieKey,
+    seasonNumber: item.seasonNumber ?? existing?.seasonNumber,
     embedUrl: item.embedUrl || existing?.embedUrl,
     m3u8Url: item.m3u8Url || existing?.m3u8Url,
     mediaUrl: item.mediaUrl || existing?.mediaUrl,
@@ -516,10 +520,20 @@ export function findContinueWatchingItem(
   movieSlug: string,
   episodeName: string,
   episodeSlug?: string,
-  canonicalMovieKey?: string
+  canonicalMovieKey?: string,
+  episodeKey?: string
 ): ContinueWatchingItem | null {
   const items = getContinueWatching();
-  return items.find((item) => isSameEpisode(item, movieSlug, episodeName, episodeSlug, undefined, canonicalMovieKey)) || null;
+  const exact = items.find((item) =>
+    isSameEpisode(item, movieSlug, episodeName, episodeSlug, episodeKey, canonicalMovieKey)
+  );
+  if (exact || !episodeKey || !episodeKey.includes(":")) return exact || null;
+
+  const legacyEpisodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
+  return items.find((item) =>
+    item.movieSlug === movieSlug
+    && (item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)) === legacyEpisodeKey
+  ) || null;
 }
 
 export function removeContinueWatching(movieSlug: string, episodeName: string, episodeSlug?: string) {

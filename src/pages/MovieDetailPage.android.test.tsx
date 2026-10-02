@@ -155,6 +155,10 @@ vi.mock("../services/api", () => ({
 vi.mock("../services/phimapi/catalog", () => ({
   getCategoryMovies: vi.fn().mockResolvedValue([]),
   getNewMovies: vi.fn().mockResolvedValue([]),
+  searchMoviePage: vi.fn().mockResolvedValue({
+    items: [{ slug: "related-1", _id: "r1", name: "Related One", poster_url: "related.jpg" }],
+    pagination: { currentPage: 1, totalPages: 1 },
+  }),
 }));
 
 vi.mock("../services/phimapi/detail", () => ({

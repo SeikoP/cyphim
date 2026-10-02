@@ -1,3 +1,4 @@
+import { resolveSeasonEpisodeKey } from "../lib/episode-identity";
 import { supabase } from "../lib/supabase";
 import { registerOperationFailure, registerOperationRecovery } from "../runtime/recovery/operation-recovery";
 import { safeLocalStorageGet, safeLocalStorageSet } from "../runtime/storage/local-store";
@@ -240,7 +241,7 @@ function isCompletedProgress(item: Pick<ContinueWatchingItem, "currentTime" | "d
 function normalizeWatchHistoryItem(item: ContinueWatchingItem, options: { sessionId?: string } = {}): ContinueWatchingItem {
   const sessionId = item.sessionId || options.sessionId || createWatchProgressSessionId();
   const now = Date.now();
-  const episodeKey = item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug);
+  const episodeKey = item.episodeKey || resolveSeasonEpisodeKey(item.episodeName, item.episodeSlug, item.seasonNumber);
   const sanitizedProgress = sanitizeWatchHistoryProgressFields(item);
   const completedAt = sanitizedProgress.completedAt || (isCompletedProgress(sanitizedProgress) ? now : undefined);
 
@@ -420,6 +421,8 @@ export interface CloudWatchRecord {
   id?: string;
   user_id?: string;
   movie_slug: string;
+  canonical_movie_key?: string;
+  season_number?: number;
   movie_name: string;
   poster_url: string;
   thumb_url?: string;
@@ -527,6 +530,13 @@ async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<C
 
     return {
       ...item,
+      canonicalMovieKey: item.canonicalMovieKey || detail.movie?.canonicalMovieKey,
+      seasonNumber: item.seasonNumber ?? detail.movie?.tmdb?.season,
+      episodeKey: item.episodeKey || resolveSeasonEpisodeKey(
+        item.episodeName,
+        item.episodeSlug || matchedEpisode?.slug,
+        item.seasonNumber ?? detail.movie?.tmdb?.season,
+      ),
       movieName: pickPreferredText(preferredExistingMovieName, detail.movie?.name, detail.movie?.origin_name, item.movieSlug),
       posterUrl: pickPreferredText(item.posterUrl, detail.movie?.poster_url, detail.movie?.thumb_url),
       thumbUrl: pickPreferredText(item.thumbUrl, detail.movie?.thumb_url, detail.movie?.poster_url),
@@ -544,13 +554,19 @@ async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<C
 }
 
 async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<ContinueWatchingItem> {
-  const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
+  const existing = findContinueWatchingItem(
+    item.movieSlug,
+    item.episodeName,
+    item.episodeSlug,
+    item.canonicalMovieKey,
+    item.episodeKey,
+  );
   const sanitizedItem = { ...item, ...sanitizeWatchHistoryProgressFields(item) };
   const sanitizedExisting = existing ? { ...existing, ...sanitizeWatchHistoryProgressFields(existing) } : undefined;
   const treatAsReplayReset = shouldTreatWatchCheckpointAsReplayReset(sanitizedItem, sanitizedExisting);
   const episodeKey = sanitizedItem.episodeKey ||
     sanitizedExisting?.episodeKey ||
-    resolveContinueEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug);
+    resolveSeasonEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug, sanitizedItem.seasonNumber);
   const snapshot = {
     ...sanitizedExisting,
     ...sanitizedItem,
@@ -619,6 +635,8 @@ function mapCloudWatchRecord(record: CloudWatchRecord): ContinueWatchingItem {
 
   return {
     movieSlug: record.movie_slug,
+    canonicalMovieKey: record.canonical_movie_key || undefined,
+    seasonNumber: typeof record.season_number === "number" ? record.season_number : undefined,
     movieName: record.movie_name,
     posterUrl: record.poster_url,
     thumbUrl: record.thumb_url || "",
@@ -924,6 +942,14 @@ function getRuntimeDeviceName(): string {
   return "Web";
 }
 
+function isMissingWatchIdentityColumnError(error: unknown): boolean {
+  const detail = error && typeof error === "object"
+    ? JSON.stringify(error)
+    : String(error || "");
+  return /canonical_movie_key|season_number/i.test(detail)
+    && /column|schema cache|PGRST204/i.test(detail);
+}
+
 async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
     const snapshot = await buildWatchHistorySnapshot(item);
@@ -931,6 +957,8 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
     const payload = {
       user_id: userId,
       movie_slug: snapshot.movieSlug,
+      canonical_movie_key: snapshot.canonicalMovieKey || null,
+      season_number: snapshot.seasonNumber ?? null,
       movie_name: snapshot.movieName,
       poster_url: snapshot.posterUrl,
       thumb_url: snapshot.thumbUrl || "",
@@ -962,7 +990,16 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
     };
 
     const { error } = await supabase.from("watch_history").upsert(payload, { onConflict: "user_id,movie_slug,episode_key" });
-    if (error) throw error;
+    if (!error) return;
+    if (!isMissingWatchIdentityColumnError(error)) throw error;
+
+    const legacyPayload = { ...payload } as Record<string, unknown>;
+    delete legacyPayload.canonical_movie_key;
+    delete legacyPayload.season_number;
+    const { error: legacyError } = await supabase
+      .from("watch_history")
+      .upsert(legacyPayload, { onConflict: "user_id,movie_slug,episode_key" });
+    if (legacyError) throw legacyError;
   });
 }
 
@@ -1215,24 +1252,33 @@ export async function cloudGetLatestWatchHistoryEntry(
   movieSlug: string,
   episodeName: string,
   episodeSlug?: string,
-  options: { userId?: string } = {}
+  options: { userId?: string; episodeKey?: string } = {}
 ): Promise<ContinueWatchingItem | null> {
   const userId = await resolveCloudUserId(options);
   if (!userId || !movieSlug || !episodeName) return null;
 
-  const query = supabase
-    .from("watch_history")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("movie_slug", movieSlug)
-    .eq("episode_key", resolveContinueEpisodeKey(episodeName, episodeSlug));
+  const legacyEpisodeKey = resolveContinueEpisodeKey(episodeName, episodeSlug);
+  const requestedEpisodeKey = options.episodeKey || legacyEpisodeKey;
+  const loadByEpisodeKey = async (episodeKey: string) => {
+    const { data, error } = await supabase
+      .from("watch_history")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("movie_slug", movieSlug)
+      .eq("episode_key", episodeKey)
+      .order("last_checkpoint_at", { ascending: false })
+      .limit(5);
+    if (error) throw error;
+    return (data as CloudWatchRecord[] | null)?.[0] || null;
+  };
 
-  const { data, error } = await query.order("last_checkpoint_at", { ascending: false }).limit(5);
-  if (error) throw error;
-  if (!data?.length) return null;
-
-  const latestRecord = (data as CloudWatchRecord[])[0];
-  if (latestRecord.deleted_at) return null;
+  const exactRecord = await loadByEpisodeKey(requestedEpisodeKey);
+  const latestRecord = exactRecord || (
+    requestedEpisodeKey !== legacyEpisodeKey
+      ? await loadByEpisodeKey(legacyEpisodeKey)
+      : null
+  );
+  if (!latestRecord || latestRecord.deleted_at) return null;
   return mapCloudWatchRecord(latestRecord);
 }
 

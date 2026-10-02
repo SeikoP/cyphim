@@ -39,6 +39,8 @@ export function createResumePlayerSearchParams(
     movieSlug: item.movieSlug,
     episodeName: item.episodeName,
     episodeSlug: item.episodeSlug || "",
+    episodeKey: item.episodeKey || "",
+    seasonNumber: typeof item.seasonNumber === "number" ? String(item.seasonNumber) : "",
     movieName: item.movieName,
     posterUrl: options?.posterUrl ?? item.posterUrl,
     resumeAt: String(isCompleted ? 0 : resumeTime),
@@ -79,6 +81,8 @@ export function createResumePlayerSearchParams(
 export interface EpisodePlayerRouteInput {
   movieSlug: string;
   canonicalMovieKey?: string;
+  seasonNumber?: number;
+  episodeKey?: string;
   movieName: string;
   posterUrl: string;
   thumbUrl?: string;
@@ -101,6 +105,8 @@ export function createEpisodePlayerSearchParams(input: EpisodePlayerRouteInput):
     posterUrl: input.posterUrl,
     episodeName: input.episode.name,
     episodeSlug: input.episode.slug || "",
+    episodeKey: input.episodeKey || input.episode.episodeKey || "",
+    seasonNumber: typeof input.seasonNumber === "number" ? String(input.seasonNumber) : "",
     serverName: input.serverName,
   });
 
