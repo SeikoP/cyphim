@@ -27,8 +27,8 @@ export interface PlaybackRouteState {
   resumeAt: number;
   movieSlug: string;
   canonicalMovieKey: string;
-  seasonNumber: number | undefined;
-  episodeKey: string;
+  seasonNumber?: number;
+  episodeKey?: string;
   movieName: string;
   posterUrl: string;
   thumbUrl: string;
