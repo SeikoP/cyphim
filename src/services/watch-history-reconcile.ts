@@ -13,6 +13,12 @@ function watchHistoryKey(
   return `${item.canonicalMovieKey || item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
 }
 
+function watchHistorySlugKey(
+  item: Pick<ContinueWatchingItem, "movieSlug" | "episodeName" | "episodeSlug" | "episodeKey">,
+): string {
+  return `${item.movieSlug}__${item.episodeKey || resolveContinueEpisodeKey(item.episodeName, item.episodeSlug)}`;
+}
+
 function getWatchCheckpoint(item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime">): number {
   return Math.max(item.resumeTime ?? 0, item.currentTime);
 }
@@ -84,7 +90,7 @@ export function selectAuthoritativeLocalWatchUpserts(
 
   const latestCloudItemByEpisode = new Map<string, ContinueWatchingItem>();
   for (const item of cloudItems) {
-    const key = watchHistoryKey(item);
+    const key = watchHistorySlugKey(item);
     const existing = latestCloudItemByEpisode.get(key);
     if (!existing || shouldPreferWatchCheckpoint(item, existing)) {
       latestCloudItemByEpisode.set(key, item);
@@ -92,7 +98,7 @@ export function selectAuthoritativeLocalWatchUpserts(
   }
 
   return localItems.filter((item) =>
-    shouldKeepAuthoritativeLocalWatchUpsert(item, latestCloudItemByEpisode.get(watchHistoryKey(item)))
+    shouldKeepAuthoritativeLocalWatchUpsert(item, latestCloudItemByEpisode.get(watchHistorySlugKey(item)))
   );
 }
 
