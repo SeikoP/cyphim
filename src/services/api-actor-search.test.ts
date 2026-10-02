@@ -168,7 +168,7 @@ describe("actor filmography search", () => {
     expect(phimApiRequests).toBeLessThanOrEqual(60);
   });
 
-  it("keeps direct title matches when a query also resolves to a person", async () => {
+  it("prefers an exact movie title unless actor mode is explicit", async () => {
     vi.stubEnv("VITE_TMDB_TOKEN", "token");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -188,9 +188,11 @@ describe("actor filmography search", () => {
       return jsonResponse(searchPayload([]));
     });
 
-    const results = await searchMovies("Shared Name");
+    const autoResults = await searchMovies("Shared Name");
+    const actorResults = await searchMovies("Shared Name", { mode: "actor" });
 
-    expect(results.map((movie) => movie.slug)).toEqual(expect.arrayContaining(["actor-credit", "direct-title"]));
+    expect(autoResults.map((movie) => movie.slug)).toEqual(["direct-title"]);
+    expect(actorResults.map((movie) => movie.slug)).toContain("actor-credit");
   });
 
   it("excludes self and guest appearances from an actor filmography", async () => {
