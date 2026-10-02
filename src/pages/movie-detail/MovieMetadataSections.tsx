@@ -34,7 +34,7 @@ export function MovieMetadataSections({
           <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
             {visiblePeople.length === 0 && <span className="text-sm text-slate-400">Đang cập nhật</span>}
             {visiblePeople.slice(0, 8).map((person) => (
-              <Link key={`${person.name}-${person.character || person.job || ""}`} to={actorHref(person)} className="cp-cast-avatar-item">
+              <Link key={`${person.name}-${person.character || person.job || ""}`} to={actorHref(person)} aria-label={person.name} className="cp-cast-avatar-item">
                 {person.profileUrl ? (
                   <img src={person.profileUrl} alt={person.name} className="cp-cast-avatar object-cover" loading="lazy" />
                 ) : (
