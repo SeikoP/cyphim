@@ -261,7 +261,7 @@ describe("cloud watch history sync", () => {
     expect(upsertPayload.episode_current).toBe("47/47");
     expect(upsertPayload.media_url).toBe("asset://episode.mp4");
     expect(upsertPayload.mpegts_url).toBe("asset://episode.ts");
-    expect(upsertPayload.episode_key).toBe("tap-1a");
+    expect(upsertPayload.episode_key).toBe("season-2:tap-1");
     expect(upsertPayload.last_checkpoint_at).toBe(new Date(1000).toISOString());
     expect(upsertOptions.onConflict).toBe("user_id,movie_slug,episode_key");
     expect(safeLocalStorageGet(WATCH_HISTORY_PENDING_OPS_KEY, [])).toEqual([]);
