@@ -53,7 +53,7 @@ describe("requestTmdb", () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(
       1,
       "https://tmdb-proxy.example/3/trending/all/week?language=vi-VN",
-      { headers: { Accept: "application/json" } },
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
     expect(tauriMocks.invoke).not.toHaveBeenCalled();
   });
@@ -73,7 +73,7 @@ describe("requestTmdb", () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(
       1,
       "https://cyphim-tmdb-proxy.cyphim-app.workers.dev/3/trending/tv/week?language=vi-VN",
-      { headers: { Accept: "application/json" } },
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
     expect(fetchSpy).not.toHaveBeenCalledWith(
       expect.stringContaining("/__cyphim_tmdb/"),
@@ -95,7 +95,7 @@ describe("requestTmdb", () => {
 
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://tmdb-proxy.example/3/trending/all/week",
-      { headers: { Accept: "application/json" } },
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
     expect(tauriMocks.invoke).not.toHaveBeenCalled();
   });
@@ -110,7 +110,7 @@ describe("requestTmdb", () => {
     await expect(requestTmdbSchedule([296206, 42])).resolves.toEqual({ results: [] });
     expect(fetch).toHaveBeenCalledWith(
       "https://tmdb-proxy.example/schedule?ids=296206%2C42&language=vi-VN",
-      { headers: { Accept: "application/json" } },
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
   });
 
@@ -123,7 +123,7 @@ describe("requestTmdb", () => {
     await expect(requestTmdbSchedule([296206])).resolves.toEqual({ results: [] });
     expect(fetch).toHaveBeenCalledWith(
       "https://cyphim-tmdb-proxy.cyphim-app.workers.dev/schedule?ids=296206&language=vi-VN",
-      { headers: { Accept: "application/json" } },
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
   });
 
@@ -138,5 +138,27 @@ describe("requestTmdb", () => {
 
     await expect(requestTmdb("/trending/movie/day?language=vi-VN")).rejects.toThrow("TMDB API lỗi 401: Unauthorized");
     expect(tauriMocks.invoke).not.toHaveBeenCalled();
+  });
+  it("deduplicates concurrent TMDB requests for the same path", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "");
+    vi.stubEnv("VITE_TMDB_PROXY_URL", "https://tmdb-proxy.example");
+    let resolveFetch: ((value: Response) => void) | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    }));
+
+    const first = requestTmdb<{ results: Array<{ id: number }> }>("/trending/all/day");
+    const second = requestTmdb<{ results: Array<{ id: number }> }>("/trending/all/day");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveFetch?.({
+      ok: true,
+      json: async () => ({ results: [{ id: 7 }] }),
+    } as Response);
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { results: [{ id: 7 }] },
+      { results: [{ id: 7 }] },
+    ]);
   });
 });
