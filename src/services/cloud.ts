@@ -942,6 +942,14 @@ function getRuntimeDeviceName(): string {
   return "Web";
 }
 
+function isMissingWatchIdentityColumnError(error: unknown): boolean {
+  const detail = error && typeof error === "object"
+    ? JSON.stringify(error)
+    : String(error || "");
+  return /canonical_movie_key|season_number/i.test(detail)
+    && /column|schema cache|PGRST204/i.test(detail);
+}
+
 async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem): Promise<void> {
   await withRetry(async () => {
     const snapshot = await buildWatchHistorySnapshot(item);
@@ -982,7 +990,18 @@ async function pushWatchHistoryEntry(userId: string, item: ContinueWatchingItem)
     };
 
     const { error } = await supabase.from("watch_history").upsert(payload, { onConflict: "user_id,movie_slug,episode_key" });
-    if (error) throw error;
+    if (!error) return;
+    if (!isMissingWatchIdentityColumnError(error)) throw error;
+
+    const {
+      canonical_movie_key: _canonicalMovieKey,
+      season_number: _seasonNumber,
+      ...legacyPayload
+    } = payload;
+    const { error: legacyError } = await supabase
+      .from("watch_history")
+      .upsert(legacyPayload, { onConflict: "user_id,movie_slug,episode_key" });
+    if (legacyError) throw legacyError;
   });
 }
 
