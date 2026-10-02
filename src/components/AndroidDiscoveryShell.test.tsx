@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AndroidDiscoveryShell } from "./AndroidDiscoveryShell";
 
 describe("AndroidDiscoveryShell", () => {
-  it("uses Android search primitives and preserves submit behavior", () => {
+  it("uses the compact discovery search controls and preserves submit behavior", () => {
     const onSearchChange = vi.fn();
     const onSearchSubmit = vi.fn((event: FormEvent<HTMLFormElement>) => event.preventDefault());
 
@@ -22,9 +22,9 @@ describe("AndroidDiscoveryShell", () => {
     const input = screen.getByRole("searchbox", { name: "Từ khóa tìm kiếm" });
     const submit = screen.getByRole("button", { name: "Tìm kiếm" });
 
-    expect(input.className).toContain("cp-android-search-field");
-    expect(submit.className).toContain("cp-android-pill");
-    expect(submit.className).toContain("cp-android-pill--primary");
+    expect(input.className).toContain("cp-input");
+    expect(input.className).toContain("cp-android-discover-search__input");
+    expect(submit.className).toContain("cp-android-discover-search__submit");
 
     fireEvent.change(input, { target: { value: "one piece" } });
     expect(onSearchChange).toHaveBeenCalledWith("one piece");
