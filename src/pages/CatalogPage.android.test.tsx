@@ -310,7 +310,7 @@ describe("CatalogPage android flow", () => {
     </MemoryRouter>);
     expect(await screen.findByText("Actor Match")).toBeTruthy();
     expect(screen.queryByText("Actor Other")).toBeNull();
-    expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung");
+    expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung", { mode: "actor" });
     expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
   });
 
@@ -330,7 +330,7 @@ describe("CatalogPage android flow", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }), { target: { value: "Tony Leung" } });
     fireEvent.submit(screen.getByRole("textbox", { name: "Từ khóa tìm kiếm" }).closest("form") as HTMLFormElement);
 
-    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung"));
+    await waitFor(() => expect(apiMock.searchMovies).toHaveBeenCalledWith("Tony Leung", { mode: "actor" }));
     expect(screen.getByLabelText("Current location").textContent).toContain("actor=Tony+Leung");
   });
 
