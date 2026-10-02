@@ -13,6 +13,7 @@ export interface CatalogBrowseFilters {
 export interface TaxonomyOption { name: string; slug: string; }
 export interface MoviePerson {
   name: string;
+  tmdbId?: number;
   profileUrl?: string;
   character?: string;
   job?: string;
