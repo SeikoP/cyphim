@@ -73,7 +73,12 @@ pub(super) fn emit_progress(
         (state.completed as f64 + fraction.clamp(0.0, 1.0)) / state.discovered.max(1) as f64;
     let computed = (ratio * f64::from(MAX_DOWNLOAD_PERCENT)).floor() as u8;
     let percent = computed.min(MAX_DOWNLOAD_PERCENT).max(state.last_percent);
+    if percent == state.last_percent {
+        return;
+    }
     state.last_percent = percent;
+    drop(state);
+
     let _ = app.emit(
         "download-progress",
         serde_json::json!({
