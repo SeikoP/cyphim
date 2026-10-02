@@ -17,20 +17,32 @@ import {
 import { resolveCloudUserId } from "./cloud-session";
 import { withRetry, type LibrarySyncMode } from "./cloud";
 import { getFavorites, removeFavoriteBySlug } from "./library";
+import {
+  DEFAULT_WATCHLIST_ACCENT,
+  DEFAULT_WATCHLIST_ICON,
+  DEFAULT_WATCHLIST_NAME,
+  buildCustomWatchlistAccent,
+  clampText,
+  createLocalWatchlistId,
+  getErrorMessage,
+  isCloudNewer,
+  isCloudWatchlistId,
+  isDeleted,
+  isUniqueViolation,
+  mutationTimestampMs,
+  normalizeWatchlist,
+  normalizeWatchlistItem,
+  nowIso,
+  sortWatchlistItems,
+  sortWatchlists,
+  timestampMs,
+  type LocalWatchlistState,
+} from "./watchlist-model";
 
 const WATCHLISTS_KEY = "cyphim_watchlists_v1";
 const WATCHLIST_ITEMS_KEY = "cyphim_watchlist_items_v1";
 const WATCHLIST_PENDING_OPS_KEY = "cyphim_watchlists_pending_ops_v1";
-const DEFAULT_WATCHLIST_NAME = "Yêu thích";
 const WATCHLISTS_GUEST_IMPORT_DOMAIN = "watchlists";
-const DEFAULT_WATCHLIST_ICON = "❤";
-const DEFAULT_WATCHLIST_ACCENT = "rose";
-const CUSTOM_WATCHLIST_ACCENTS = ["ember", "gold", "ocean", "jade", "rose", "violet"] as const;
-
-type LocalWatchlistState = {
-  watchlists: Watchlist[];
-  items: WatchlistItem[];
-};
 
 interface WatchlistSyncOptions {
   mode?: LibrarySyncMode;
@@ -102,107 +114,6 @@ type WatchlistPendingOp =
       remove_from_favorites?: boolean;
       removed_at?: string;
     };
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-function timestampMs(value: unknown): number {
-  if (typeof value !== "string" || !value.trim()) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function isCloudNewer(cloudUpdatedAt: unknown, localUpdatedAt: unknown): boolean {
-  const cloudMs = timestampMs(cloudUpdatedAt);
-  const localMs = timestampMs(localUpdatedAt);
-  return cloudMs > 0 && localMs > 0 && cloudMs > localMs;
-}
-
-function mutationTimestampMs(value: { updated_at?: string | null; added_at?: string | null; deleted_at?: string | null }): number {
-  return Math.max(timestampMs(value.deleted_at), timestampMs(value.updated_at), timestampMs(value.added_at));
-}
-
-function isDeleted(value: { deleted_at?: string | null }): boolean {
-  return timestampMs(value.deleted_at) > 0;
-}
-
-function clampText(value: string): string {
-  return value.trim();
-}
-
-function createLocalWatchlistId(): string {
-  return `local-watchlist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function isCloudWatchlistId(id: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-}
-
-function buildCustomWatchlistAccent(index: number): string {
-  return CUSTOM_WATCHLIST_ACCENTS[index % CUSTOM_WATCHLIST_ACCENTS.length];
-}
-
-function sortWatchlists(items: Watchlist[]): Watchlist[] {
-  return [...items].sort((left, right) => {
-    const leftOrder = left.sort_order ?? (left.list_type === "system" ? -1000 : Number.MAX_SAFE_INTEGER);
-    const rightOrder = right.sort_order ?? (right.list_type === "system" ? -1000 : Number.MAX_SAFE_INTEGER);
-    if (leftOrder !== rightOrder) return leftOrder - rightOrder;
-    return (right.updated_at || "").localeCompare(left.updated_at || "");
-  });
-}
-
-function sortWatchlistItems(items: WatchlistItem[]): WatchlistItem[] {
-  return [...items].sort((left, right) => {
-    if (left.watchlist_id !== right.watchlist_id) {
-      return left.watchlist_id.localeCompare(right.watchlist_id);
-    }
-    const leftOrder = left.sort_order ?? Number.MAX_SAFE_INTEGER;
-    const rightOrder = right.sort_order ?? Number.MAX_SAFE_INTEGER;
-    if (leftOrder !== rightOrder) return leftOrder - rightOrder;
-    return (right.updated_at || right.added_at || "").localeCompare(left.updated_at || left.added_at || "");
-  });
-}
-
-function normalizeWatchlist(watchlist: Watchlist, fallbackIndex: number): Watchlist {
-  const isDefaultFavorites = watchlist.name?.trim().toLowerCase() === DEFAULT_WATCHLIST_NAME.toLowerCase();
-  return {
-    ...watchlist,
-    description: watchlist.description || "",
-    is_private: Boolean(watchlist.is_private),
-    icon: watchlist.icon || (isDefaultFavorites ? DEFAULT_WATCHLIST_ICON : "🎬"),
-    accent: watchlist.accent || (isDefaultFavorites ? DEFAULT_WATCHLIST_ACCENT : buildCustomWatchlistAccent(fallbackIndex)),
-    sort_order: watchlist.sort_order ?? (isDefaultFavorites ? -1000 : fallbackIndex + 1),
-    list_type: watchlist.list_type || (isDefaultFavorites ? "system" : "custom"),
-  };
-}
-
-function normalizeWatchlistItem(item: WatchlistItem, fallbackIndex: number): WatchlistItem {
-  const savedAt = item.saved_at || item.added_at || nowIso();
-  return {
-    ...item,
-    poster_url: item.poster_url || item.thumb_url || "",
-    thumb_url: item.thumb_url || item.poster_url || "",
-    origin_name: item.origin_name || "",
-    current_episode: item.current_episode || "",
-    episode_current: item.episode_current || "",
-    saved_at: savedAt,
-    updated_at: item.updated_at || item.added_at || savedAt,
-    sort_order: item.sort_order ?? fallbackIndex + 1,
-    note: item.note || "",
-  };
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  const shapedError = error as { code?: string; message?: string } | null;
-  const message = String(shapedError?.message || error || "");
-  return shapedError?.code === "23505" || /duplicate key|unique constraint/i.test(message);
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String((error as { message?: unknown } | null)?.message || error || "");
-}
 
 function readLocalState(): LocalWatchlistState {
   const watchlists = safeLocalStorageGet<Watchlist[]>(getScopedStorageKey(WATCHLISTS_KEY), []);
