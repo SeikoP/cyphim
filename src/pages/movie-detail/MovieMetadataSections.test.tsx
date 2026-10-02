@@ -32,7 +32,7 @@ describe("MovieMetadataSections", () => {
           people={[{ name: "Actor One", profileUrl: "https://img.test/actor.jpg", character: "Hero" }]}
           actorFallback={[]}
           trailerUrl="https://www.youtube.com/watch?v=abc"
-          actorHref={(name) => `/dien-vien/${name}`}
+          actorHref={(person) => `/dien-vien/${person.name}`}
         />
       </MemoryRouter>
     );
