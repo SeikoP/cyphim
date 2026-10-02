@@ -103,7 +103,7 @@ interface CatalogPageProps {
   };
 }
 
-function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
+function AndroidCatalogMoviePoster({ movie, eager = false }: { movie: Movie; eager?: boolean }) {
   const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
@@ -119,7 +119,7 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
           <img
             src={poster}
             alt={title}
-            loading="eager"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             data-poster-index="0"
             onError={(event) => handleMoviePosterError(event, posterCandidates)}
@@ -990,8 +990,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               )}
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-poster-grid">
-                  {displayedMovies.map((movie) => (
-                    <AndroidCatalogMoviePoster key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
+                  {displayedMovies.map((movie, index) => (
+                    <AndroidCatalogMoviePoster
+                      key={`${movie.slug}-${movie._id ?? ""}`}
+                      movie={movie}
+                      eager={index < 6}
+                    />
                   ))}
                 </div>
               ) : (
