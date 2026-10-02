@@ -343,7 +343,7 @@ describe("CatalogPage android flow", () => {
     expect(seasonTwo.getAttribute("href")).toBe("/phim/show-season-2");
 
     fireEvent.click(seasonTwo);
-    expect(await screen.findByLabelText("Series seasons state")).toHaveTextContent("show-season-1,show-season-2");
+    expect((await screen.findByLabelText("Series seasons state")).textContent).toBe("show-season-1,show-season-2");
   });
 
   it("retains exact actor enrichment for explicit actor links", async () => {
