@@ -518,12 +518,16 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const isForcedCategory = Boolean(forcedCategory);
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
-  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => {
+    if (isMobileSheetOpen) {
+      closeMobileSheet();
+      return;
+    }
     navigateBackWithFallback(navigate, browseRootHref, {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,
-    })
-  );
+    });
+  });
 
   return (
     <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>
