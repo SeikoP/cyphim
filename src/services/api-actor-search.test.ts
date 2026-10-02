@@ -253,6 +253,97 @@ describe("actor filmography search", () => {
     expect(creditRequests).toBe(0);
   });
 
+
+  it("uses an exact TMDB person id from movie detail instead of guessing by name", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+    let personSearchRequests = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        personSearchRequests += 1;
+        return jsonResponse({ results: [] });
+      }
+      if (url.pathname === "/3/person/777") {
+        return jsonResponse({
+          id: 777,
+          name: "Hyun Bin",
+          also_known_as: ["현빈"],
+          known_for_department: "Acting",
+          popularity: 30,
+        });
+      }
+      if (url.pathname === "/3/person/777/combined_credits") {
+        return jsonResponse({
+          cast: [
+            { id: 501, title: "Actor Film", media_type: "movie", character: "Lead", popularity: 10 },
+            { id: 502, name: "Actor Series", media_type: "tv", character: "Lead", popularity: 9 },
+          ],
+        });
+      }
+      if (url.pathname === "/tmdb/movie/501") {
+        return jsonResponse({
+          movie: { slug: "actor-film", name: "Actor Film", tmdb: { id: 501, type: "movie" } },
+          episodes: [],
+        });
+      }
+      if (url.pathname === "/tmdb/tv/502") {
+        return jsonResponse({
+          movie: { slug: "actor-series", name: "Actor Series", tmdb: { id: 502, type: "tv", season: 1 } },
+          episodes: [],
+        });
+      }
+      if (url.pathname.includes("/v1/api/tim-kiem")) return jsonResponse(searchPayload([]));
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("Hyun Bin", { mode: "actor", personId: 777 });
+
+    expect(personSearchRequests).toBe(0);
+    expect(results.map((movie) => movie.slug)).toEqual(expect.arrayContaining(["actor-film", "actor-series"]));
+    expect(results.every((movie) => movie.searchMatchKind === "actor")).toBe(true);
+    expect(results.every((movie) => movie.searchMatchedPerson === "Hyun Bin")).toBe(true);
+  });
+
+  it("prefers an exact actor-name candidate over a more popular partial match", async () => {
+    vi.stubEnv("VITE_TMDB_TOKEN", "token");
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/3/search/person") {
+        return jsonResponse({
+          results: [
+            { id: 10, name: "Alex Kim", popularity: 4, known_for_department: "Acting" },
+            { id: 20, name: "Alex Kimson", popularity: 100, known_for_department: "Acting" },
+          ],
+        });
+      }
+      if (url.pathname === "/3/person/10") {
+        return jsonResponse({ id: 10, name: "Alex Kim", also_known_as: [], known_for_department: "Acting" });
+      }
+      if (url.pathname === "/3/person/10/combined_credits") {
+        return jsonResponse({
+          cast: [{ id: 601, title: "Exact Actor Film", media_type: "movie", character: "Lead" }],
+        });
+      }
+      if (url.pathname === "/tmdb/movie/601") {
+        return jsonResponse({
+          movie: { slug: "exact-actor-film", name: "Exact Actor Film", tmdb: { id: 601, type: "movie" } },
+          episodes: [],
+        });
+      }
+      if (url.pathname.startsWith("/3/person/20")) {
+        throw new Error("wrong person should not be selected");
+      }
+      if (url.pathname.includes("/v1/api/tim-kiem")) return jsonResponse(searchPayload([]));
+      return jsonResponse({});
+    });
+
+    const results = await searchMovies("Alex Kim", { mode: "actor" });
+
+    expect(results.map((movie) => movie.slug)).toContain("exact-actor-film");
+  });
+
   it("preserves separate TV seasons that share the same TMDB series id", async () => {
     vi.stubEnv("VITE_TMDB_TOKEN", "token");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
