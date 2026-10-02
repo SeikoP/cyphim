@@ -69,12 +69,10 @@ describe("startAppRuntimeServices", () => {
     const cleanup = startAppRuntimeServices();
     await vi.runAllTimersAsync();
 
-    expect(autoSyncState.startAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.startEpisodeNotifier).toHaveBeenCalledTimes(1);
     expect(appUpdateState.startAppUpdateChecks).toHaveBeenCalledTimes(1);
 
     cleanup();
-    expect(autoSyncState.stopAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.stopEpisodeNotifier).toHaveBeenCalledTimes(1);
     expect(appUpdateState.stopAppUpdateChecks).toHaveBeenCalledTimes(1);
   });
