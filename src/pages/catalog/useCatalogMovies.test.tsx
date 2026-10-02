@@ -39,7 +39,7 @@ describe("useCatalogMovies", () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(searchMovies).toHaveBeenCalledWith("Tom Cruise", { mode: "actor" });
+    expect(searchMovies).toHaveBeenCalledWith("Tom Cruise");
     expect(result.current.movies.map((movie) => movie.slug)).toEqual(["tom-cruise-movie"]);
     expect(result.current.totalPages).toBe(1);
   });
