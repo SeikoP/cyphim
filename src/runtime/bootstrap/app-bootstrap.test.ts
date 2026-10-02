@@ -6,11 +6,6 @@ const configState = vi.hoisted(() => ({
   device: "android" as "android" | "desktop",
 }));
 
-const autoSyncState = vi.hoisted(() => ({
-  startAutoSync: vi.fn(),
-  stopAutoSync: vi.fn(),
-}));
-
 const episodeNotifierState = vi.hoisted(() => ({
   startEpisodeNotifier: vi.fn(),
   stopEpisodeNotifier: vi.fn(),
@@ -30,7 +25,6 @@ vi.mock("../config/app-config", () => ({
   }),
 }));
 
-vi.mock("../../services/auto-sync", () => autoSyncState);
 vi.mock("../../services/episode-notifier", () => episodeNotifierState);
 vi.mock("../updates/app-updates", () => appUpdateState);
 vi.mock("../capabilities/app-capabilities", () => ({
@@ -49,30 +43,26 @@ describe("startAppRuntimeServices", () => {
     vi.resetModules();
     vi.useFakeTimers();
     configState.device = "android";
-    autoSyncState.startAutoSync.mockClear();
-    autoSyncState.stopAutoSync.mockClear();
     episodeNotifierState.startEpisodeNotifier.mockClear();
     episodeNotifierState.stopEpisodeNotifier.mockClear();
     appUpdateState.startAppUpdateChecks.mockClear();
     appUpdateState.stopAppUpdateChecks.mockClear();
   });
 
-  it("starts auto-sync on Android without starting the episode notifier", async () => {
+  it("starts Android runtime services without the desktop episode notifier", async () => {
     const { startAppRuntimeServices } = await import("./app-bootstrap");
 
     const cleanup = startAppRuntimeServices();
     await vi.runAllTimersAsync();
 
-    expect(autoSyncState.startAutoSync).toHaveBeenCalledTimes(1);
     expect(episodeNotifierState.startEpisodeNotifier).not.toHaveBeenCalled();
     expect(appUpdateState.startAppUpdateChecks).toHaveBeenCalledTimes(1);
 
     cleanup();
-    expect(autoSyncState.stopAutoSync).toHaveBeenCalledTimes(1);
     expect(appUpdateState.stopAppUpdateChecks).toHaveBeenCalledTimes(1);
   });
 
-  it("starts both auto-sync and episode notifier outside Android", async () => {
+  it("starts the episode notifier outside Android", async () => {
     configState.device = "desktop";
     const { startAppRuntimeServices } = await import("./app-bootstrap");
 
