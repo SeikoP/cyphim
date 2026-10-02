@@ -68,6 +68,8 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
   const page = Math.max(1, Number(params.get("page") || "1"));
   const keyword = androidDiscoveryPreset?.keyword ?? (params.get("keyword") || "");
   const actor = params.get("actor") || "";
+  const actorIdParam = params.get("actor_id") || "";
+  const actorId = /^\d+$/.test(actorIdParam) ? Number(actorIdParam) : undefined;
   const [inputKeyword, setInputKeyword] = useState(keyword);
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
@@ -97,9 +99,10 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     ["year", "category", "country", "sort_lang"].forEach((key) => next.delete(key));
     if (keyword.trim()) next.set("keyword", keyword.trim());
     if (actor.trim()) next.set("actor", actor.trim());
+    if (actorId) next.set("actor_id", String(actorId));
     const query = next.toString();
     return query ? `${pathname}?${query}` : pathname;
-  }, [actor, defaultCatalogHref, keyword]);
+  }, [actor, actorId, defaultCatalogHref, keyword]);
   const androidOrigin = useMemo(
     () => createAndroidNavigationOrigin("search", getLocationHref(location)),
     [location]
@@ -119,7 +122,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
     language: (params.get("sort_lang") as CatalogLanguage | null) || undefined,
   }), [params, sortBy]);
   // TODO: extract the remaining result presentation from this oversized page.
-  const { movies, loading, error, totalPages } = useMovieSearch(keyword, page, filters, !isAndroidCompact, actor);
+  const { movies, loading, error, totalPages } = useMovieSearch(keyword, page, filters, !isAndroidCompact, actor, actorId);
   const changePage = (nextPage: number) => {
     const next = new URLSearchParams(params);
     next.set("page", String(nextPage));
