@@ -530,6 +530,13 @@ async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<C
 
     return {
       ...item,
+      canonicalMovieKey: item.canonicalMovieKey || detail.movie?.canonicalMovieKey,
+      seasonNumber: item.seasonNumber ?? detail.movie?.tmdb?.season,
+      episodeKey: item.episodeKey || resolveSeasonEpisodeKey(
+        item.episodeName,
+        item.episodeSlug || matchedEpisode?.slug,
+        item.seasonNumber ?? detail.movie?.tmdb?.season,
+      ),
       movieName: pickPreferredText(preferredExistingMovieName, detail.movie?.name, detail.movie?.origin_name, item.movieSlug),
       posterUrl: pickPreferredText(item.posterUrl, detail.movie?.poster_url, detail.movie?.thumb_url),
       thumbUrl: pickPreferredText(item.thumbUrl, detail.movie?.thumb_url, detail.movie?.poster_url),
@@ -547,13 +554,19 @@ async function enrichWatchHistorySnapshot(item: ContinueWatchingItem): Promise<C
 }
 
 async function buildWatchHistorySnapshot(item: ContinueWatchingItem): Promise<ContinueWatchingItem> {
-  const existing = findContinueWatchingItem(item.movieSlug, item.episodeName, item.episodeSlug);
+  const existing = findContinueWatchingItem(
+    item.movieSlug,
+    item.episodeName,
+    item.episodeSlug,
+    item.canonicalMovieKey,
+    item.episodeKey,
+  );
   const sanitizedItem = { ...item, ...sanitizeWatchHistoryProgressFields(item) };
   const sanitizedExisting = existing ? { ...existing, ...sanitizeWatchHistoryProgressFields(existing) } : undefined;
   const treatAsReplayReset = shouldTreatWatchCheckpointAsReplayReset(sanitizedItem, sanitizedExisting);
   const episodeKey = sanitizedItem.episodeKey ||
     sanitizedExisting?.episodeKey ||
-    resolveContinueEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug);
+    resolveSeasonEpisodeKey(sanitizedItem.episodeName, sanitizedItem.episodeSlug, sanitizedItem.seasonNumber);
   const snapshot = {
     ...sanitizedExisting,
     ...sanitizedItem,
