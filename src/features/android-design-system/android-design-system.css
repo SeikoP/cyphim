@@ -471,3 +471,18 @@
     transition: none;
   }
 }
+
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-poster-grid {
+  grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-load-more__action {
+  min-height: var(--cp-android-control-height);
+  touch-action: manipulation;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-load-more__action:focus-visible {
+  outline: 2px solid rgb(var(--cp-accent-rgb));
+  outline-offset: 2px;
+}
