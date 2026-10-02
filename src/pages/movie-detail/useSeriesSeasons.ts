@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { groupMoviesBySeries } from "../../lib/series-grouping";
+import { readRuntimeCache, writeRuntimeCache } from "../../runtime/cache/runtime-cache";
 import { searchMoviePage } from "../../services/phimapi/catalog";
 import type { Movie } from "../../types/movie";
+
+const SERIES_SEASONS_CACHE_TTL = 12 * 60 * 60 * 1000;
+const SERIES_SEASONS_CACHE_PREFIX = "series_seasons_v1_";
 
 interface SeriesSeasonsState {
   seasons: Movie[];
@@ -15,6 +19,15 @@ export function useSeriesSeasons(movie: Movie | undefined, enabled: boolean): Se
     const tmdbId = movie?.tmdb?.type === "tv" && movie.tmdb.id ? String(movie.tmdb.id) : "";
     if (!enabled || !movie || !tmdbId) {
       setState({ seasons: movie ? [movie] : [], loading: false });
+      return;
+    }
+
+    const cacheKey = `${SERIES_SEASONS_CACHE_PREFIX}${tmdbId}`;
+    const cachedSeasons = readRuntimeCache<Movie[]>(cacheKey, SERIES_SEASONS_CACHE_TTL);
+    if (cachedSeasons?.length) {
+      const cachedCandidates = [movie, ...cachedSeasons.filter((candidate) => candidate.slug !== movie.slug)];
+      const cachedGroup = groupMoviesBySeries(cachedCandidates).find((item) => item.key === `series:tmdb:${tmdbId}`);
+      setState({ seasons: cachedGroup?.seasons.length ? cachedGroup.seasons : [movie], loading: false });
       return;
     }
 
@@ -39,7 +52,9 @@ export function useSeriesSeasons(movie: Movie | undefined, enabled: boolean): Se
         );
 
         const group = groupMoviesBySeries(candidates).find((item) => item.key === `series:tmdb:${tmdbId}`);
-        setState({ seasons: group?.seasons.length ? group.seasons : [movie], loading: false });
+        const seasons = group?.seasons.length ? group.seasons : [movie];
+        writeRuntimeCache(cacheKey, seasons);
+        setState({ seasons, loading: false });
       })
       .catch(() => {
         if (!cancelled) setState({ seasons: [movie], loading: false });
