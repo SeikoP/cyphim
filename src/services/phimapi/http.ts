@@ -1,9 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getOptionalEnv } from "../../lib/env";
+import { fetchWithTimeout } from "../../lib/fetch-timeout";
 import { CyphimRuntimeError } from "../../runtime/core/errors";
 
 const PHIMAPI_BASE = (getOptionalEnv("VITE_PHIMAPI_BASE_URL") || "https://phimapi.com").replace(/\/+$/, "");
 const PHIMAPI_BASE_CANDIDATES = Array.from(new Set([PHIMAPI_BASE, "https://phimapi.com"]));
+const inFlightRequests = new Map<string, Promise<unknown>>();
 
 interface NativePhimApiResponse {
   status: number;
@@ -11,13 +13,13 @@ interface NativePhimApiResponse {
   body: unknown;
 }
 
-export async function requestPhimApi<T>(path: string): Promise<T> {
+async function performPhimApiRequest<T>(path: string): Promise<T> {
   let lastError: Error | null = null;
 
   for (const base of PHIMAPI_BASE_CANDIDATES) {
     const url = `${base}${path}`;
     try {
-      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      const response = await fetchWithTimeout(url, { headers: { Accept: "application/json" } });
       const bodyText = await response.text();
       if (!response.ok) {
         throw new CyphimRuntimeError({
@@ -101,4 +103,19 @@ export async function requestPhimApi<T>(path: string): Promise<T> {
     message: "Không thể gọi PhimAPI.",
     context: { path },
   });
+}
+
+
+export function requestPhimApi<T>(path: string): Promise<T> {
+  const existing = inFlightRequests.get(path);
+  if (existing) return existing as Promise<T>;
+
+  const request = performPhimApiRequest<T>(path)
+    .finally(() => {
+      if (inFlightRequests.get(path) === request) {
+        inFlightRequests.delete(path);
+      }
+    });
+  inFlightRequests.set(path, request);
+  return request;
 }
