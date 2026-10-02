@@ -360,6 +360,24 @@ describe("CatalogPage android flow", () => {
     expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
   });
 
+  it("uses the exact actor id carried from Movie Detail", async () => {
+    apiMock.searchMovies.mockResolvedValue([
+      { slug: "hyun-bin-film", name: "Hyun Bin Film", actor: ["Hyun Bin"], poster_url: "actor.jpg", searchMatchKind: "actor" },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/danh-sach/phim-moi-cap-nhat?keyword=Hyun+Bin&actor=Hyun+Bin&actor_id=777"]}>
+        <Routes>
+          <Route path="/danh-sach/:slug" element={<CatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Hyun Bin Film")).toBeTruthy();
+    expect(apiMock.searchMovies).toHaveBeenCalledWith("Hyun Bin", { mode: "actor", personId: 777 });
+    expect(apiMock.searchMoviePage).not.toHaveBeenCalled();
+  });
+
   it("submits an Android search as an actor when the actor switch is selected", async () => {
     apiMock.searchMovies.mockResolvedValue([
       { slug: "tony-leung", name: "In the Mood for Love", actor: ["Tony Leung"], searchMatchKind: "actor" },
