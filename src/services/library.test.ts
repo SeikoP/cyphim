@@ -741,4 +741,51 @@ describe("library continue watching", () => {
     expect(listener).not.toHaveBeenCalled();
     window.removeEventListener(LIBRARY_UPDATED_EVENT, listener);
   });
+  it("keeps identical episode numbers separate across seasons", () => {
+    upsertContinueWatching({
+      movieSlug: "show-season-1",
+      canonicalMovieKey: "tmdb:900",
+      seasonNumber: 1,
+      movieName: "Show",
+      posterUrl: "",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      episodeKey: "season-1:tap-1",
+      currentTime: 120,
+      resumeTime: 120,
+      duration: 1200,
+      updatedAt: 1000,
+    });
+
+    upsertContinueWatching({
+      movieSlug: "show-season-2",
+      canonicalMovieKey: "tmdb:900",
+      seasonNumber: 2,
+      movieName: "Show",
+      posterUrl: "",
+      episodeName: "Tập 1",
+      episodeSlug: "tap-1",
+      episodeKey: "season-2:tap-1",
+      currentTime: 240,
+      resumeTime: 240,
+      duration: 1200,
+      updatedAt: 2000,
+    });
+
+    expect(getContinueWatching()).toHaveLength(2);
+    expect(findContinueWatchingItem(
+      "show-season-1",
+      "Tập 1",
+      "tap-1",
+      "tmdb:900",
+      "season-1:tap-1",
+    )?.resumeTime).toBe(120);
+    expect(findContinueWatchingItem(
+      "show-season-2",
+      "Tập 1",
+      "tap-1",
+      "tmdb:900",
+      "season-2:tap-1",
+    )?.resumeTime).toBe(240);
+  });
 });
