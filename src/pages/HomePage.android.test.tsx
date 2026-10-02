@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 
-import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "./HomePage";
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname}{location.search}</div>;
+}
 
 const cacheMocks = vi.hoisted(() => ({
   readRuntimeCache: vi.fn(),
@@ -185,7 +190,7 @@ describe("HomePage android compact", () => {
       </MemoryRouter>
     );
 
-    const search = screen.getByRole("textbox", { name: "Tìm phim" });
+    const search = screen.getByRole("searchbox", { name: "Tìm phim" });
     const divider = screen.getByTestId("android-home-search-schedule-divider");
     const schedule = await screen.findByText("Lịch chiếu của bạn");
 
@@ -264,4 +269,26 @@ describe("HomePage android compact", () => {
     const image = await screen.findByAltText("Backdrop Only");
     expect(image.getAttribute("src")).toBe("https://image.tmdb.org/t/p/w300/wide.jpg");
   });
+
+  it("supports explicit actor search from the Android home", async () => {
+    render(
+      <MemoryRouter>
+        <HomePage />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    const mode = screen.getByRole("group", { name: "Tìm kiếm theo" });
+    fireEvent.click(screen.getByRole("button", { name: "Diễn viên" }));
+    expect(mode.querySelector('[aria-pressed="true"]')?.textContent).toContain("Diễn viên");
+
+    const search = screen.getByRole("searchbox", { name: "Tìm phim" });
+    fireEvent.change(search, { target: { value: "Tony Leung" } });
+    fireEvent.submit(search.closest("form") as HTMLFormElement);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location-probe").textContent).toBe("/tim-kiem?keyword=Tony+Leung&actor=Tony+Leung");
+    });
+  });
+
 });
