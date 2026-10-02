@@ -42,7 +42,7 @@ export function AndroidSeasonSelector({
             <Link
               key={seasonMovie.slug}
               to={`/phim/${seasonMovie.slug}`}
-              state={androidOrigin ? { androidOrigin } : undefined}
+              state={{ ...(androidOrigin ? { androidOrigin } : {}), seriesSeasons: group.seasons }}
               aria-current={active ? "page" : undefined}
               className={`cp-android-chip cp-android-season-selector__chip${active ? " cp-chip-active" : ""}`}
             >

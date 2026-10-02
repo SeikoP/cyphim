@@ -35,7 +35,12 @@ interface TmdbPersonSearchResult {
 }
 
 interface TmdbPersonDetails {
+  id?: number;
+  name?: string;
+  original_name?: string;
   also_known_as?: string[];
+  known_for_department?: string;
+  popularity?: number;
 }
 
 interface TmdbPersonCredit extends Omit<TmdbMovie, "media_type"> {
@@ -55,13 +60,15 @@ interface PersonCreditTitleRef {
 
 export interface SearchMoviesOptions {
   mode?: "auto" | "actor";
+  personId?: number;
 }
 
-const ACTOR_SEARCH_CACHE_PREFIX = "phimapi_actor_search_v1_";
+const ACTOR_SEARCH_CACHE_PREFIX = "phimapi_actor_search_v2_";
 const ACTOR_SEARCH_CACHE_TTL = 6 * 60 * 60 * 1000;
 
-function actorSearchCacheKey(keyword: string): string {
-  return `${ACTOR_SEARCH_CACHE_PREFIX}${normalizeText(keyword).replace(/\s+/g, " ").trim()}`;
+function actorSearchCacheKey(keyword: string, personId?: number): string {
+  const normalized = normalizeText(keyword).replace(/\s+/g, " ").trim();
+  return `${ACTOR_SEARCH_CACHE_PREFIX}${personId ? `id:${personId}:` : ""}${normalized}`;
 }
 
 export async function searchMovies(keyword: string, options: SearchMoviesOptions = {}): Promise<Movie[]> {
@@ -79,7 +86,7 @@ export async function searchMovies(keyword: string, options: SearchMoviesOptions
     isLikelyPersonQuery(trimmed)
     && !directResults.some((movie) => isMovieTitleMatch(movie, trimmed))
   );
-  const actorResults = shouldTryActor ? await searchActorRelatedMovies(trimmed, actorOnly) : [];
+  const actorResults = shouldTryActor ? await searchActorRelatedMovies(trimmed, actorOnly, options.personId) : [];
 
   if (actorOnly) return rankSearchResults(mergeSearchResults(actorResults), trimmed);
 
@@ -213,6 +220,40 @@ function getPersonAliases(keyword: string, person: TmdbPersonSearchResult, detai
     .filter((value) => value.length >= 2)));
 }
 
+function personCandidateScore(person: TmdbPersonSearchResult, keyword: string): number {
+  const target = normalizeText(decodeUnicode(keyword)).replace(/\s+/g, " ").trim();
+  const names = [person.name, person.original_name]
+    .map((value) => normalizeText(decodeUnicode(value || "")).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  let score = person.known_for_department === "Acting" ? 200 : 0;
+  if ((person.known_for ?? []).length > 0) score += 50;
+  score += Math.min(100, Math.max(0, person.popularity ?? 0));
+
+  for (const name of names) {
+    if (name === target) score += 10_000;
+    else if (name.startsWith(target) || target.startsWith(name)) score += 2_000;
+    else {
+      const targetTokens = target.split(" ").filter(Boolean);
+      const nameTokens = new Set(name.split(" ").filter(Boolean));
+      const matchedTokens = targetTokens.filter((token) => nameTokens.has(token)).length;
+      if (targetTokens.length > 0) score += Math.round((matchedTokens / targetTokens.length) * 1_000);
+    }
+  }
+
+  return score;
+}
+
+function selectBestPersonCandidate(people: TmdbPersonSearchResult[], keyword: string): TmdbPersonSearchResult | undefined {
+  const unique = Array.from(new Map(people.map((person) => [person.id, person])).values());
+  return unique
+    .filter((item) => item.known_for_department === "Acting" || (item.known_for ?? []).length > 0)
+    .sort((left, right) => {
+      const scoreDelta = personCandidateScore(right, keyword) - personCandidateScore(left, keyword);
+      return scoreDelta || (right.popularity ?? 0) - (left.popularity ?? 0);
+    })[0];
+}
+
 function isMovieTitleMatch(movie: Movie, creditTitle: string): boolean {
   const target = normalizeText(decodeUnicode(creditTitle)).trim();
   if (target.length < 2) return false;
@@ -305,39 +346,53 @@ async function searchActorTaggedMovies(aliases: string[]): Promise<Movie[]> {
     .flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
 }
 
-async function searchActorRelatedMovies(keyword: string, force = false): Promise<Movie[]> {
-  if (!force && !isLikelyPersonQuery(keyword)) return [];
+async function searchActorRelatedMovies(keyword: string, force = false, personId?: number): Promise<Movie[]> {
+  if (!force && !personId && !isLikelyPersonQuery(keyword)) return [];
 
-  const cacheKey = actorSearchCacheKey(keyword);
+  const cacheKey = actorSearchCacheKey(keyword, personId);
   const cached = readRuntimeCache<Movie[]>(cacheKey, ACTOR_SEARCH_CACHE_TTL);
   if (cached?.length) return cached;
 
   try {
-    const personQueries = Array.from(new Set([keyword, normalizeText(keyword)]))
-      .map((query) => query.trim())
-      .filter((query) => query.length >= 2);
-    const personPayloads = await Promise.allSettled(
-      personQueries.flatMap((query) => ["vi-VN", "en-US"].map((language) => {
-        const params = new URLSearchParams({
-          query,
-          language,
-          include_adult: "false",
-          page: "1",
-        });
-        return tmdbRequest<{ results: TmdbPersonSearchResult[] }>(`/search/person?${params.toString()}`);
-      }))
+    let person: TmdbPersonSearchResult | undefined;
+    let detailsResult: TmdbPersonDetails | undefined;
+
+    if (personId) {
+      detailsResult = await tmdbRequest<TmdbPersonDetails>(`/person/${personId}?language=en-US`).catch(() => undefined);
+      person = {
+        id: personId,
+        name: detailsResult?.name || keyword,
+        original_name: detailsResult?.original_name,
+        known_for_department: detailsResult?.known_for_department || "Acting",
+        popularity: detailsResult?.popularity,
+      };
+    } else {
+      const personQueries = Array.from(new Set([keyword, normalizeText(keyword)]))
+        .map((query) => query.trim())
+        .filter((query) => query.length >= 2);
+      const personPayloads = await Promise.allSettled(
+        personQueries.flatMap((query) => ["vi-VN", "en-US"].map((language) => {
+          const params = new URLSearchParams({
+            query,
+            language,
+            include_adult: "false",
+            page: "1",
+          });
+          return tmdbRequest<{ results: TmdbPersonSearchResult[] }>(`/search/person?${params.toString()}`);
+        }))
+      );
+      const people = personPayloads.flatMap((result) => result.status === "fulfilled" ? result.value.results ?? [] : []);
+      person = selectBestPersonCandidate(people, keyword);
+      if (person) {
+        detailsResult = await tmdbRequest<TmdbPersonDetails>(`/person/${person.id}?language=en-US`).catch(() => undefined);
+      }
+    }
+
+    if (!person) return [];
+
+    const creditsPayload = await tmdbRequest<{ cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] }>(
+      `/person/${person.id}/combined_credits?language=vi-VN`
     );
-    const people = personPayloads.flatMap((result) => result.status === "fulfilled" ? result.value.results ?? [] : []);
-    const person = people
-      .filter((item) => item.known_for_department === "Acting" || (item.known_for ?? []).length > 0)
-      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0];
-
-    if (!person || (person.popularity ?? 0) < 1) return [];
-
-    const [detailsResult, creditsPayload] = await Promise.all([
-      tmdbRequest<TmdbPersonDetails>(`/person/${person.id}?language=en-US`).catch(() => undefined),
-      tmdbRequest<{ cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] }>(`/person/${person.id}/combined_credits?language=vi-VN`),
-    ]);
     const aliases = getPersonAliases(keyword, person, detailsResult);
     const titleRefs = pickPersonCreditTitleRefs({
       person,
@@ -348,6 +403,7 @@ async function searchActorRelatedMovies(keyword: string, force = false): Promise
       mapInBatches(titleRefs, 8, searchMovieCredit),
       searchActorTaggedMovies(aliases),
     ]);
+    const canonicalPersonName = detailsResult?.name || person.name || keyword;
     const results = mergeSearchResults([
       ...taggedMovies,
       ...titleResults.flat(),
@@ -356,7 +412,11 @@ async function searchActorRelatedMovies(keyword: string, force = false): Promise
         ...movie,
         searchMatchKind: "actor" as const,
         searchMatchedPerson: keyword,
-        actor: Array.from(new Set([...(Array.isArray(movie.actor) ? movie.actor : []), person.name, keyword])),
+        actor: Array.from(new Set([
+          ...(Array.isArray(movie.actor) ? movie.actor : []),
+          canonicalPersonName,
+          ...aliases,
+        ])),
       }));
 
     if (results.length > 0) writeRuntimeCache(cacheKey, results);

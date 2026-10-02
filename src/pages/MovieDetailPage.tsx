@@ -30,6 +30,7 @@ import { recordView } from "../services/trending";
 import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
+import type { MoviePerson } from "../types/phimapi";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
 import { AndroidSeasonSelector } from "./movie-detail/AndroidSeasonSelector";
 import { IconPlay } from "../features/player/components/PlayerIcons";
@@ -83,8 +84,9 @@ function normalizePeople(value?: string[] | string): string[] {
   return Array.isArray(value) ? value : [value];
 }
 
-function getActorSearchHref(actor: string): string {
-  const params = new URLSearchParams({ keyword: actor, actor });
+function getActorSearchHref(person: MoviePerson): string {
+  const params = new URLSearchParams({ keyword: person.name, actor: person.name });
+  if (person.tmdbId) params.set("actor_id", String(person.tmdbId));
   return `/tim-kiem?${params.toString()}`;
 }
 
@@ -167,6 +169,13 @@ export function MovieDetailPage() {
     () => resolveAndroidOriginFromLocationState(location.state),
     [location.state]
   );
+  const seededSeriesSeasons = useMemo(() => {
+    const value = (location.state as { seriesSeasons?: unknown } | null)?.seriesSeasons;
+    if (!Array.isArray(value)) return [];
+    return value.filter((candidate): candidate is Movie =>
+      Boolean(candidate && typeof candidate === "object" && "slug" in candidate)
+    );
+  }, [location.state]);
 
   useEffect(() => {
     const sync = () => setOfflineDownloads(getOfflineDownloads());
@@ -334,7 +343,7 @@ export function MovieDetailPage() {
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
   const movie = detail?.movie;
-  const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact));
+  const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact), seededSeriesSeasons);
   const poster = movie ? getPosterUrl(movie) : "";
   const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
   const actorList = useMemo(

@@ -64,8 +64,15 @@ export function parsePhimApiPeople(payload: Record<string, unknown>): MoviePerso
     const raw = value as Record<string, unknown>;
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
     if (!name) return [];
+    const rawTmdbId = raw.id ?? raw.tmdb_id;
+    const tmdbId = typeof rawTmdbId === "number"
+      ? rawTmdbId
+      : typeof rawTmdbId === "string" && /^\d+$/.test(rawTmdbId.trim())
+        ? Number(rawTmdbId)
+        : undefined;
     return [{
       name,
+      tmdbId,
       profileUrl: joinImageBase(base, raw.profile_path),
       character: typeof raw.character === "string" ? raw.character : undefined,
       job: typeof raw.job === "string" ? raw.job : undefined,
