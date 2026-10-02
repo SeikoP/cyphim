@@ -31,6 +31,7 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { AndroidSeasonSelector } from "./movie-detail/AndroidSeasonSelector";
 import { IconPlay } from "../features/player/components/PlayerIcons";
 import { AndroidMovieDetailTabs } from "./movie-detail/AndroidMovieDetailTabs";
 import { MovieMetadataSections } from "./movie-detail/MovieMetadataSections";
@@ -38,6 +39,7 @@ import { MovieTrailerButton } from "./movie-detail/MovieTrailerButton";
 import { SourceServerSelector } from "./movie-detail/SourceServerSelector";
 import { choosePreferredSourceServerName } from "./movie-detail/source-server-groups";
 import { useMovieMetadata } from "./movie-detail/useMovieMetadata";
+import { useSeriesSeasons } from "./movie-detail/useSeriesSeasons";
 
 const EPISODES_PER_GROUP = 24;
 const RELATED_MOVIES_LIMIT = 8;
@@ -332,6 +334,7 @@ export function MovieDetailPage() {
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
   const movie = detail?.movie;
+  const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact));
   const poster = movie ? getPosterUrl(movie) : "";
   const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
   const actorList = useMemo(
@@ -779,6 +782,12 @@ export function MovieDetailPage() {
             {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
           </p>
         </div>
+
+        <AndroidSeasonSelector
+          seasons={seriesSeasons.seasons}
+          currentSlug={movie.slug}
+          androidOrigin={androidOrigin}
+        />
 
         <AndroidMovieDetailTabs
           episodes={<AndroidEpisodeSelector
