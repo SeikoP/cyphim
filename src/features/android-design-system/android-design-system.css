@@ -471,3 +471,46 @@
     transition: none;
   }
 }
+
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-poster-grid {
+  grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-load-more__action {
+  min-height: var(--cp-android-control-height);
+  touch-action: manipulation;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-load-more__action:focus-visible {
+  outline: 2px solid rgb(var(--cp-accent-rgb));
+  outline-offset: 2px;
+}
+
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector {
+  display: grid;
+  gap: var(--cp-space-sm);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-sm);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__head > div {
+  min-width: 0;
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__row {
+  gap: var(--cp-space-xs);
+  padding-bottom: var(--cp-space-2xs);
+}
+
+.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__chip {
+  min-width: 4.5rem;
+  justify-content: center;
+}

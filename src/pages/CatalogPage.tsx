@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
+import { AndroidSegmentedControl } from "../features/android-design-system/AndroidSegmentedControl";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { getSeriesDisplayTitle, groupMoviesBySeries, type MovieSeriesGroup } from "../lib/series-grouping";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
@@ -84,6 +86,13 @@ function handleMoviePosterError(event: SyntheticEvent<HTMLImageElement>, candida
   image.style.visibility = "hidden";
 }
 
+function getCatalogFeedMovieKey(movie: Movie): string {
+  const tmdbId = movie.tmdb?.id ? String(movie.tmdb.id) : "";
+  const season = movie.tmdb?.season;
+  if (tmdbId) return `tmdb:${tmdbId}${season !== undefined ? `:season:${season}` : ""}`;
+  return movie.slug || movie._id || `${movie.name}-${movie.year ?? ""}`;
+}
+
 interface CatalogPageProps {
   androidDiscoveryPreset?: {
     title?: string;
@@ -95,11 +104,12 @@ interface CatalogPageProps {
   };
 }
 
-function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
-  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
+function AndroidCatalogMoviePoster({ group, eager = false }: { group: MovieSeriesGroup; eager?: boolean }) {
+  const movie = group.primary;
+  const title = decodeUnicode(getSeriesDisplayTitle(group));
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
-  const badge = episode || year || getAndroidMovieTypeLabel(movie);
+  const badge = group.isSeries && group.seasonCount > 1 ? `${group.seasonCount} mùa` : episode || year || getAndroidMovieTypeLabel(movie);
   const genre = movie.category?.[0]?.name || getAndroidMovieTypeLabel(movie);
   const posterCandidates = getMoviePosterCandidates(movie);
   const poster = posterCandidates[0] || "";
@@ -111,7 +121,7 @@ function AndroidCatalogMoviePoster({ movie }: { movie: Movie }) {
           <img
             src={poster}
             alt={title}
-            loading="eager"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             data-poster-index="0"
             onError={(event) => handleMoviePosterError(event, posterCandidates)}
@@ -139,7 +149,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
-  const [androidVisibleCount, setAndroidVisibleCount] = useState(12);
+  const [androidFeed, setAndroidFeed] = useState<{ key: string; items: Movie[] }>({ key: "", items: [] });
   const { years: releaseYears } = useReleaseYears();
   const runtimeStatus = useRuntimeStatus();
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
@@ -202,6 +212,26 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const { movies, loading, error, totalPages } = useCatalogMovies({
     keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
   });
+  const androidFeedKey = useMemo(() => JSON.stringify([
+    listType, browseSourceKey, searchKeyword, actor, sortField, sortType, year, category, country, language || "",
+  ]), [actor, browseSourceKey, category, country, language, listType, searchKeyword, sortField, sortType, year]);
+
+  useEffect(() => {
+    if (!isAndroidCompact || loading || error) return;
+
+    setAndroidFeed((previous) => {
+      const base = page === 1 || previous.key !== androidFeedKey ? [] : previous.items;
+      const merged = new Map(base.map((movie) => [getCatalogFeedMovieKey(movie), movie]));
+      movies.forEach((movie) => merged.set(getCatalogFeedMovieKey(movie), movie));
+      return { key: androidFeedKey, items: Array.from(merged.values()) };
+    });
+  }, [androidFeedKey, error, isAndroidCompact, loading, movies, page]);
+
+  const displayedMovies = isAndroidCompact ? androidFeed.items : movies;
+  const androidSeriesGroups = useMemo(
+    () => groupMoviesBySeries(displayedMovies),
+    [displayedMovies]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -235,39 +265,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       document.body.style.overflow = previousOverflow;
     };
   }, [isAndroidCompact, mobileSheetState]);
-
-  useEffect(() => {
-    if (!isAndroidCompact) {
-      setAndroidVisibleCount(movies.length);
-      return;
-    }
-
-    setAndroidVisibleCount(Math.min(12, movies.length));
-    if (movies.length <= 12) return;
-
-    let cancelled = false;
-    const schedule = "requestIdleCallback" in window
-      ? (callback: () => void) => {
-          const id = (window as Window & { requestIdleCallback: (cb: () => void, options?: { timeout: number }) => number })
-            .requestIdleCallback(callback, { timeout: 500 });
-          return () => (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
-        }
-      : (callback: () => void) => {
-          const id = window.setTimeout(callback, 120);
-          return () => window.clearTimeout(id);
-        };
-
-    const cancel = schedule(() => {
-      if (!cancelled) {
-        setAndroidVisibleCount(movies.length);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      cancel();
-    };
-  }, [isAndroidCompact, movies]);
 
   const setFilterParams = (patch: Record<string, string>) => {
     if (isAndroidCompact) {
@@ -517,12 +514,16 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const isForcedCategory = Boolean(forcedCategory);
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
-  useAndroidBackHandler(Boolean(isAndroidCompact), () =>
-    navigateBackWithFallback(navigate, browseRootHref, {
+  useAndroidBackHandler(Boolean(isAndroidCompact), () => {
+    if (isMobileSheetOpen) {
+      closeMobileSheet();
+      return true;
+    }
+    return navigateBackWithFallback(navigate, browseRootHref, {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,
-    })
-  );
+    });
+  });
 
   return (
     <section className={`mx-auto w-full max-w-7xl ${isAndroidCompact ? "cp-android-discovery-page px-3 py-3" : "px-4 py-6 sm:px-8"}`}>
@@ -862,26 +863,16 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                 searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
                 modeSwitch={(
-                  <div className="cp-android-mode-switch" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-android-mode-index": searchMode === "actor" ? 1 : 0 } as CSSProperties}>
-                    <span className="cp-android-mode-switch__indicator" aria-hidden="true" />
-                    <button type="button" aria-pressed={searchMode === "movie"} onClick={() => setSearchMode("movie")}>
-                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
-                        <path d="M8 5v14" />
-                        <path d="M16 5v14" />
-                      </svg>
-                      Phim
-                    </button>
-                    <button type="button" aria-pressed={searchMode === "actor"} onClick={() => setSearchMode("actor")}>
-                      <svg className="cp-android-mode-switch__icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="9" cy="8" r="3" />
-                        <path d="M3 20a6 6 0 0 1 12 0" />
-                        <circle cx="17" cy="9" r="2.2" />
-                        <path d="M16.5 20a4.8 4.8 0 0 1 4.5-4.8" />
-                      </svg>
-                      Diễn viên
-                    </button>
-                  </div>
+                  <AndroidSegmentedControl
+                    label="Tìm kiếm theo"
+                    value={searchMode}
+                    options={[
+                      { value: "movie", label: "Phim" },
+                      { value: "actor", label: "Diễn viên" },
+                    ]}
+                    onChange={setSearchMode}
+                    className="cp-android-mode-switch"
+                  />
                 )}
                 onSearchSubmit={(event) => {
                   event.preventDefault();
@@ -926,13 +917,11 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           {isAndroidCompact ? (
             <AndroidBrowseControlCard
               listTypeLabel={LIST_TYPE_LABELS[listType]}
-              movieCount={movies.length}
+              movieCount={androidSeriesGroups.length}
               page={page}
               totalPages={totalPages}
               activeFilterCount={activeFilterCount}
               onOpenFilters={() => setMobileSheetState("filters")}
-              onPreviousPage={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-              onNextPage={() => setFilterParams({ page: String(page + 1) })}
             />
           ) : (
             <div className="cp-detail-section cp-reveal mb-4 flex flex-wrap items-center justify-between gap-3 p-4" style={{ animationDelay: "60ms" }}>
@@ -970,7 +959,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {loading && (
+          {loading && displayedMovies.length === 0 && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, index) => (
                 <LoadingSkeleton key={index} rows={4} />
@@ -978,15 +967,18 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {error && <p className="cp-error mb-4">{error}</p>}
+          {error && displayedMovies.length === 0 && <p className="cp-error mb-4">{error}</p>}
+          {error && displayedMovies.length > 0 && (
+            <p className="cp-error mb-4">Không tải thêm được kết quả. Danh sách đã tải vẫn được giữ lại.</p>
+          )}
 
-          {!loading && !error && movies.length === 0 && (
+          {!loading && !error && displayedMovies.length === 0 && (
             <div className="cp-detail-section p-5 text-sm text-slate-300">
               Không có phim nào khớp với bộ lọc hiện tại.
             </div>
           )}
 
-          {!loading && movies.length > 0 && (
+          {displayedMovies.length > 0 && (
             <div className={isAndroidCompact ? "cp-android-discovery-gallery" : "cp-catalog-gallery"}>
               {!isAndroidCompact && (
                 <div className="cp-catalog-gallery__head">
@@ -1004,8 +996,12 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               )}
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-poster-grid">
-                  {movies.slice(0, androidVisibleCount).map((movie) => (
-                    <AndroidCatalogMoviePoster key={`${movie.slug}-${movie._id ?? ""}`} movie={movie} />
+                  {androidSeriesGroups.map((group, index) => (
+                    <AndroidCatalogMoviePoster
+                      key={group.key}
+                      group={group}
+                      eager={index < 6}
+                    />
                   ))}
                 </div>
               ) : (
@@ -1060,36 +1056,17 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
             </div>
           )}
 
-          {isAndroidCompact && !loading && !error && movies.length > 0 && (
+          {isAndroidCompact && displayedMovies.length > 0 && page < totalPages && (
             <div className="cp-android-load-more">
               <button
                 type="button"
-                disabled={page >= totalPages}
+                disabled={loading}
                 onClick={() => setFilterParams({ page: String(page + 1) })}
                 className="cp-android-load-more__action"
               >
                 <span className="cp-android-load-more__icon" aria-hidden="true">⟳</span>
-                Tải thêm phim tiếp theo
+                {loading ? "Đang tải thêm..." : "Tải thêm phim"}
               </button>
-              <div className="cp-android-bottom-pager">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setFilterParams({ page: String(Math.max(1, page - 1)) })}
-                  className="cp-btn cp-btn-ghost"
-                >
-                  Trang trước
-                </button>
-                <span className="cp-android-bottom-pager__current">Trang {page} / {totalPages}</span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setFilterParams({ page: String(page + 1) })}
-                  className="cp-btn cp-btn-primary"
-                >
-                  Trang sau
-                </button>
-              </div>
             </div>
           )}
         </div>

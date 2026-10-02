@@ -199,9 +199,8 @@ describe("CatalogPage android flow", () => {
     expect(searchMode.parentElement?.className).toContain("cp-android-discover-mode");
     expect(within(searchMode).getByRole("button", { name: "Phim" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(searchMode).getByRole("button", { name: "Diễn viên" }).getAttribute("aria-pressed")).toBe("false");
-    expect(browseControl?.textContent).toContain("Trang 1 / 3");
-    expect((within(browseControl as HTMLElement).getByRole("button", { name: "Trang trước" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(browseControl as HTMLElement).getByRole("button", { name: "Trang sau" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(browseControl?.textContent).toContain("Đã tải tới trang 1 / 3");
+    expect(browseControl?.textContent).toContain("1 phim đã tải");
     expect(document.querySelector(".cp-android-browse-pager")).toBeNull();
     expect(screen.getByRole("heading", { name: "Khám Phá Phim Mới" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Preset khám phá" })).toBeTruthy();
@@ -209,8 +208,8 @@ describe("CatalogPage android flow", () => {
     expect(screen.getByRole("link", { name: "Cài đặt preset khám phá" }).getAttribute("href")).toBe("/cai-dat?tab=browse&section=catalog-defaults");
     expect(document.querySelector(".cp-catalog-quick-card__artwork")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Lối duyệt nhanh" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Tải thêm phim tiếp theo" })).toBeTruthy();
-    expect(document.querySelector(".cp-android-bottom-pager")?.textContent).toContain("Trang 1 / 3");
+    expect(screen.getByRole("button", { name: "Tải thêm phim" })).toBeTruthy();
+    expect(document.querySelector(".cp-android-bottom-pager")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
     expect(screen.getByText("Bộ lọc lượt duyệt")).toBeTruthy();
@@ -270,7 +269,7 @@ describe("CatalogPage android flow", () => {
     expect(window.location.pathname).not.toBe("/tim-kiem");
   });
 
-  it("requests the next server page instead of slicing a merged Android search result", async () => {
+  it("appends the next Android search page instead of replacing loaded results", async () => {
     apiMock.searchMoviePage
       .mockResolvedValueOnce({ items: [{ slug: "stephen-1", name: "Stephen Chow 1", poster_url: "poster.jpg" }],
         pagination: { currentPage: 1, totalPages: 3 } })
@@ -292,12 +291,13 @@ describe("CatalogPage android flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
 
     expect(await screen.findByText("Stephen Chow 1")).toBeTruthy();
-    fireEvent.click(within(screen.getByLabelText("Điều khiển lượt duyệt")).getByRole("button", { name: "Trang sau" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tải thêm phim" }));
 
     expect(await screen.findByText("Stephen Chow 25")).toBeTruthy();
+    expect(screen.getByText("Stephen Chow 1")).toBeTruthy();
     expect(apiMock.searchMoviePage).toHaveBeenLastCalledWith("Stephen Chow", 2, expect.anything());
     expect(apiMock.searchMoviePage).toHaveBeenCalledTimes(2);
-    expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Trang 2 / 3");
+    expect(screen.getByLabelText("Điều khiển lượt duyệt").textContent).toContain("Đã tải tới trang 2 / 3");
   });
 
   it("retains exact actor enrichment for explicit actor links", async () => {
