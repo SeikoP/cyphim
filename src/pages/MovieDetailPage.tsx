@@ -17,9 +17,8 @@ import { mediaRuntime } from "../runtime";
 import { getEpisodeTrackerEntry, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { decodeUnicode } from "../services/text";
 import { getPosterUrl } from "../services/poster";
-import { getCategoryMovies, getNewMovies } from "../services/phimapi/catalog";
+import { getCategoryMovies, getNewMovies, searchMoviePage } from "../services/phimapi/catalog";
 import { getMovieDetail } from "../services/phimapi/detail";
-import { searchMovies } from "../services/phimapi/search";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
 import { isFavorite, onLibraryUpdated, toggleFavorite } from "../services/library";
@@ -383,15 +382,18 @@ export function MovieDetailPage() {
           return;
         }
 
-        const categorySlugs = (currentMovie.category || []).map((item) => item.slug).filter(Boolean).slice(0, 3);
-        const countrySlugs = (currentMovie.country || []).map((item) => item.slug).filter(Boolean).slice(0, 2);
-        const fallbackCategorySlugs = RELATED_FALLBACK_CATEGORY_SLUGS.filter((categorySlug) => !categorySlugs.includes(categorySlug)).slice(0, 2);
+        const categorySlugs = (currentMovie.category || []).map((item) => item.slug).filter(Boolean).slice(0, 1);
+        const countrySlugs = (currentMovie.country || []).map((item) => item.slug).filter(Boolean).slice(0, 1);
+        const fallbackCategorySlugs = categorySlugs.length === 0
+          ? RELATED_FALLBACK_CATEGORY_SLUGS.slice(0, 1)
+          : [];
 
         const categoryPromises = categorySlugs.map((categorySlug) => getCategoryMovies("the-loai", categorySlug, 1));
         const fallbackCategoryPromises = fallbackCategorySlugs.map((categorySlug) => getCategoryMovies("the-loai", categorySlug, 1));
         const countryPromises = countrySlugs.map((countrySlug) => getCategoryMovies("quoc-gia", countrySlug, 1));
-        const searchPromises = relatedSearchQueries.slice(0, 3).map((query) => searchMovies(query));
-        const latestMoviesPromises = [getNewMovies(1), getNewMovies(2), getNewMovies(3)];
+        const searchPromises = relatedSearchQueries.slice(0, 1)
+          .map((query) => searchMoviePage(query, 1, { limit: 24 }));
+        const latestMoviesPromises = [getNewMovies(1)];
 
         const settledResults = await Promise.allSettled([
           ...categoryPromises,
