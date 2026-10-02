@@ -177,6 +177,8 @@ describe("cloud watch history sync", () => {
   it("flushes a queued upsert before hydrating the cloud snapshot", async () => {
     const item: ContinueWatchingItem = {
       movieSlug: "nguoi-phan-xu",
+      canonicalMovieKey: "tmdb:777",
+      seasonNumber: 2,
       movieName: "Người Phán Xử",
       posterUrl: "poster-local.jpg",
       thumbUrl: "thumb-local.jpg",
@@ -250,6 +252,8 @@ describe("cloud watch history sync", () => {
     ]);
     const upsertPayload = upsertSpy.mock.calls[0]?.[0] as Record<string, unknown>;
     const upsertOptions = upsertSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(upsertPayload.canonical_movie_key).toBe("tmdb:777");
+    expect(upsertPayload.season_number).toBe(2);
     expect(upsertPayload.thumb_url).toBe("thumb-local.jpg");
     expect(upsertPayload.origin_name).toBe("The Arbitrator");
     expect(upsertPayload.year).toBe(2017);
