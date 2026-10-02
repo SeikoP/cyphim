@@ -159,6 +159,8 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const forcedCountry = forcedFilters?.country ? String(forcedFilters.country) : "";
   const urlKeyword = searchParams.get("keyword") || "";
   const actor = searchParams.get("actor") || "";
+  const actorIdParam = searchParams.get("actor_id") || "";
+  const actorId = /^\d+$/.test(actorIdParam) ? Number(actorIdParam) : undefined;
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
   const { session, patchSession, clearUnlocked } = useAndroidDiscoverySession(Boolean(isAndroidCompact), {
     sourceKind: androidDiscoveryPreset?.sourceKind || (forcedFilters?.category ? "category" : forcedFilters?.country ? "country" : "catalog"),
@@ -210,11 +212,11 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
       : "catalog";
   // TODO: extract the remaining browse controls from this oversized page.
   const { movies, loading, error, totalPages } = useCatalogMovies({
-    keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor,
+    keyword: searchKeyword, page, filters: appliedFilters, listType, browseSourceKey, actor, actorId,
   });
   const androidFeedKey = useMemo(() => JSON.stringify([
-    listType, browseSourceKey, searchKeyword, actor, sortField, sortType, year, category, country, language || "",
-  ]), [actor, browseSourceKey, category, country, language, listType, searchKeyword, sortField, sortType, year]);
+    listType, browseSourceKey, searchKeyword, actor, actorId ?? "", sortField, sortType, year, category, country, language || "",
+  ]), [actor, actorId, browseSourceKey, category, country, language, listType, searchKeyword, sortField, sortType, year]);
 
   useEffect(() => {
     if (!isAndroidCompact || loading || error) return;
@@ -886,7 +888,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
                     language: forcedFilters?.language,
                   });
                   const params = new URLSearchParams(searchParams);
-                  ["actor", "year", "category", "country", "sort_lang"].forEach((key) => params.delete(key));
+                  ["actor", "actor_id", "year", "category", "country", "sort_lang"].forEach((key) => params.delete(key));
                   if (forcedFilters?.year) params.set("year", String(forcedFilters.year));
                   if (forcedCategory) params.set("category", forcedCategory);
                   if (forcedCountry) params.set("country", forcedCountry);
