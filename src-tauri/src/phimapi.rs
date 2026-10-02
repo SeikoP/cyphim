@@ -1,4 +1,14 @@
 use serde::Serialize;
+use std::{sync::LazyLock, time::Duration};
+
+static PHIMAPI_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .user_agent("CyPhim/0.2 PhimAPI native")
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("failed to build PhimAPI native client")
+});
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,10 +25,7 @@ pub(crate) async fn phimapi_native_request(path: String) -> Result<NativePhimApi
         return Err("PhimAPI path không hợp lệ.".to_string());
     }
 
-    let response = reqwest::Client::builder()
-        .user_agent("CyPhim/0.2 PhimAPI native")
-        .build()
-        .map_err(|error| format!("Không thể tạo PhimAPI native client: {error}"))?
+    let response = PHIMAPI_CLIENT
         .get(format!("https://phimapi.com{trimmed_path}"))
         .header("Accept", "application/json")
         .send()
