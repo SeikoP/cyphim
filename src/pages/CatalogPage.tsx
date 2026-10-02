@@ -5,6 +5,7 @@ import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { AndroidSegmentedControl } from "../features/android-design-system/AndroidSegmentedControl";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { getSeriesDisplayTitle, groupMoviesBySeries, type MovieSeriesGroup } from "../lib/series-grouping";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import type { MobileFilterSheetState } from "../lib/app-chrome";
 import { useSettings } from "../contexts/SettingsContext";
@@ -103,11 +104,12 @@ interface CatalogPageProps {
   };
 }
 
-function AndroidCatalogMoviePoster({ movie, eager = false }: { movie: Movie; eager?: boolean }) {
-  const title = decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug);
+function AndroidCatalogMoviePoster({ group, eager = false }: { group: MovieSeriesGroup; eager?: boolean }) {
+  const movie = group.primary;
+  const title = decodeUnicode(getSeriesDisplayTitle(group));
   const episode = formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
   const year = getMovieDisplayYear(movie);
-  const badge = episode || year || getAndroidMovieTypeLabel(movie);
+  const badge = group.isSeries && group.seasonCount > 1 ? `${group.seasonCount} mùa` : episode || year || getAndroidMovieTypeLabel(movie);
   const genre = movie.category?.[0]?.name || getAndroidMovieTypeLabel(movie);
   const posterCandidates = getMoviePosterCandidates(movie);
   const poster = posterCandidates[0] || "";
@@ -226,6 +228,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   }, [androidFeedKey, error, isAndroidCompact, loading, movies, page]);
 
   const displayedMovies = isAndroidCompact ? androidFeed.items : movies;
+  const androidSeriesGroups = useMemo(
+    () => groupMoviesBySeries(displayedMovies),
+    [displayedMovies]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -911,7 +917,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
           {isAndroidCompact ? (
             <AndroidBrowseControlCard
               listTypeLabel={LIST_TYPE_LABELS[listType]}
-              movieCount={displayedMovies.length}
+              movieCount={androidSeriesGroups.length}
               page={page}
               totalPages={totalPages}
               activeFilterCount={activeFilterCount}
@@ -990,10 +996,10 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
               )}
               {isAndroidCompact ? (
                 <div className="cp-android-discovery-poster-grid">
-                  {displayedMovies.map((movie, index) => (
+                  {androidSeriesGroups.map((group, index) => (
                     <AndroidCatalogMoviePoster
-                      key={`${movie.slug}-${movie._id ?? ""}`}
-                      movie={movie}
+                      key={group.key}
+                      group={group}
                       eager={index < 6}
                     />
                   ))}
