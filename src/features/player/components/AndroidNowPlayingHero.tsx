@@ -89,7 +89,7 @@ export function AndroidNowPlayingHero({
             {infoChips.slice(0, 3).map((chip) => (
               <span key={chip} className="cp-chip cp-chip--overlay">{chip}</span>
             ))}
-            <span className="cp-chip cp-chip--overlay">{Math.floor(progressPercent)}%</span>
+            {progressPercent >= 1 && <span className="cp-chip cp-chip--overlay">{Math.floor(progressPercent)}%</span>}
           </div>
           {nextEpisodeLabel && (
             <p className="mt-2 line-clamp-1 text-[11px] text-amber-200/90">

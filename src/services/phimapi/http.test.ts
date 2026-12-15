@@ -64,6 +64,24 @@ describe("requestPhimApi response envelopes", () => {
     });
   });
 
+  it("falls back to the native request when WebView gets a blocking HTML or 403 response", async () => {
+    tauriMocks.isTauri.mockReturnValue(true);
+    tauriMocks.invoke.mockResolvedValue({ status: 200, statusText: "OK", body: { success: true, data: {} } });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse("<html>blocked</html>")));
+
+    await expect(requestPhimApi("/blocked")).resolves.toEqual({ success: true, data: {} });
+    expect(tauriMocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not use the native fallback for a genuine 404", async () => {
+    tauriMocks.isTauri.mockReturnValue(true);
+    tauriMocks.invoke.mockReset();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+
+    await expect(requestPhimApi("/missing")).rejects.toMatchObject({ code: "phimapi-http" });
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed JSON with a typed runtime error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse("not json")));
 

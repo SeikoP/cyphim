@@ -39,7 +39,6 @@ export function PlayerPage() {
   const runtimeStatus = useRuntimeStatus();
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMessage, setDownloadMessage] = useState("");
-  const [embedResumeHintDismissed, setEmbedResumeHintDismissed] = useState(false);
   const [embedResumeMessage, setEmbedResumeMessage] = useState("");
   const [offlineDownloads, setOfflineDownloads] = useState(() => getOfflineDownloads());
   const [completedResumeMessage, setCompletedResumeMessage] = useState("");
@@ -154,7 +153,8 @@ export function PlayerPage() {
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
   const canOpenCurrentOfflineItem = currentOfflineItem?.status === "completed";
   const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
-  const showEmbedResumeHint = playerKind === "embed" && rememberedEmbedResumeTime > 0 && !embedResumeHintDismissed;
+  // Player nhúng tự nhớ vị trí xem, nên không hiện "Mốc xem lại" thủ công nữa.
+  const showEmbedResumeHint = false;
   const detailHref = movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/";
   const androidBackLabel = isFullscreen ? "Thoát toàn màn hình" : "Quay lại";
   const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
@@ -220,7 +220,6 @@ export function PlayerPage() {
   }, [isAndroidCompact, syncPlayerViewport]);
 
   useEffect(() => {
-    setEmbedResumeHintDismissed(false);
     setEmbedResumeMessage("");
     setCompletedResumeMessage("");
   }, [movieSlug, episodeName, episodeSlug]);
@@ -266,7 +265,6 @@ export function PlayerPage() {
   const clearPlaybackRecoveryUi = useCallback(() => {
     setCompletedResumeMessage("");
     setEmbedResumeMessage("");
-    setEmbedResumeHintDismissed(false);
   }, []);
 
   const handleRestartCurrentEpisode = useCallback(() => {
@@ -421,7 +419,7 @@ export function PlayerPage() {
         onBeginSliderSeek={beginSliderSeek}
         onFinishSliderSeek={finishSliderSeek}
         onSetEmbedResumeMessage={setEmbedResumeMessage}
-        onDismissEmbedResumeHint={() => setEmbedResumeHintDismissed(true)}
+        onDismissEmbedResumeHint={() => undefined}
         onToggleSidebar={toggleDesktopSidebar}
         onToggleFullscreen={onToggleFullscreen}
         onToggleLightsOff={toggleDesktopLightsOff}
@@ -726,7 +724,7 @@ export function PlayerPage() {
                     onToggleFullscreen={onToggleFullscreen}
                     onOpenSidebarSheet={openSidebarSheet}
                     onSetEmbedResumeMessage={setEmbedResumeMessage}
-                    onDismissEmbedResumeHint={() => setEmbedResumeHintDismissed(true)}
+                    onDismissEmbedResumeHint={() => undefined}
                   />
                 ) : renderDesktopPlayerOverlay({ embed: true })}
                 <iframe

@@ -28,6 +28,7 @@ import { buildPlaybackSwitchSessionPatch } from "./episode-switch-state";
 import { useFullscreenController } from "./fullscreen-controller";
 import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
+import { useEmbedWatchTracker } from "./embed-watch-tracker";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
 import { createInitialPlaybackState, resolveCurrentPlaybackSourcePreference } from "./route-playback-policy";
@@ -444,6 +445,21 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     controller: resumeController,
     createPayload: createWatchProgressPayload,
   }), [createWatchProgressPayload, resumeController]);
+
+  // Embed không có <video>: chỉ ghi nhận tập đang xem (không đụng tới mốc xem lại của player nhúng).
+  const trackEmbedEpisodeVisit = useCallback(() => {
+    const seed = Math.max(1, routeState.resumeAt || 0, stateRef.current.effectiveResumeAt || 0);
+    void progressWriter.persistSnapshot(
+      { currentTime: seed, duration: 0, resumeTime: seed },
+      { forceKeep: true, forceCloud: true }
+    )?.catch(() => {});
+  }, [progressWriter, routeState.resumeAt]);
+
+  useEmbedWatchTracker({
+    enabled: state.playerKind === "embed" && state.resumeResolutionStatus !== "pending",
+    identityKey: `${routeState.movieSlug}::${routeState.episodeKey || routeState.episodeName}`,
+    onTrack: trackEmbedEpisodeVisit,
+  });
 
   const persistPlaybackProgress = useCallback((persistOptions?: { forceKeep?: boolean; forceCloud?: boolean }) => {
     if (!isVideoPlayerKind(state.playerKind)) return;
