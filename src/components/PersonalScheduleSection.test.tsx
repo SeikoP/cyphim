@@ -19,10 +19,8 @@ describe("PersonalScheduleSection", () => {
   });
 
   it("shows the next episode date for a personal TV series", () => {
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-      .map((part) => String(part).padStart(2, "0"))
-      .join("-");
+    // Component tính "hôm nay" theo giờ Việt Nam, test dùng cùng múi giờ để không phụ thuộc giờ máy.
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
     render(
       <MemoryRouter>
         <PersonalScheduleSection
