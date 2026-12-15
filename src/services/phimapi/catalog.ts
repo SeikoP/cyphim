@@ -49,7 +49,8 @@ export async function getNewMovies(page: number): Promise<PaginatedResponse<Movi
 export async function getReleaseYears(): Promise<number[]> {
   const payload = await requestPhimApi<Record<string, unknown>>("/nam-phat-hanh");
   const items = ((payload.data as Record<string, unknown> | undefined)?.items ?? []) as Array<{ year?: unknown }>;
-  return items.map((item) => Number(item.year)).filter((year) => Number.isInteger(year));
+  const years = items.map((item) => Number(item.year)).filter((year) => Number.isInteger(year));
+  return Array.from(new Set(years));
 }
 
 export async function searchMoviePage(

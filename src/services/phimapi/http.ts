@@ -13,6 +13,18 @@ interface NativePhimApiResponse {
   body: unknown;
 }
 
+// Native request có header/mạng khác WebView: thử lại khi WebView bị chặn (CORS, 403, 5xx, trang HTML chặn bot),
+// nhưng không thử khi API trả lỗi nghiệp vụ hoặc 404 (không tìm thấy thật).
+function shouldTryNativePhimApiFallback(error: Error | null): boolean {
+  if (!(error instanceof CyphimRuntimeError)) return true;
+  if (error.code === "phimapi-html-response" || error.code === "phimapi-json-response") return true;
+  if (error.code === "phimapi-http") {
+    const status = Number(error.context.status);
+    return status !== 404 && status !== 410;
+  }
+  return false;
+}
+
 async function performPhimApiRequest<T>(path: string): Promise<T> {
   let lastError: Error | null = null;
 
@@ -63,7 +75,7 @@ async function performPhimApiRequest<T>(path: string): Promise<T> {
     }
   }
 
-  if (isTauri() && !(lastError instanceof CyphimRuntimeError)) {
+  if (isTauri() && shouldTryNativePhimApiFallback(lastError)) {
     try {
       const response = await invoke<NativePhimApiResponse>("phimapi_native_request", { path });
       if (response.status < 200 || response.status >= 300) {
