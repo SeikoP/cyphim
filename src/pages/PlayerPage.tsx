@@ -704,13 +704,15 @@ export function PlayerPage() {
               </div>
             ) : resolvedEmbedUrl ? (
               <div className="cp-player-media-frame">
-                {controlsVisible && (
+                {!controlsVisible && (
                   <button
                     type="button"
-                    className="cp-player-embed-dismiss"
-                    onClick={() => hideControls()}
-                    aria-label="Ẩn điều khiển phát"
-                  />
+                    className="cp-player-embed-reveal"
+                    onClick={() => revealControls()}
+                    aria-label="Hiện điều khiển phát"
+                  >
+                    <span aria-hidden="true">⋯</span>
+                  </button>
                 )}
                 {isAndroidCompact ? (
                   <AndroidEmbedOverlay

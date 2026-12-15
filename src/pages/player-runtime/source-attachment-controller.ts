@@ -139,6 +139,11 @@ export function useSourceAttachmentController({
           setSessionState({ playerKind: "media", playbackSurface: "native", phase: "ready" });
         } else if (resolvedMpegtsUrl) {
           setSessionState({ playerKind: "mpegts", playbackSurface: "native", phase: "ready" });
+        } else if (resolvedEmbedUrl) {
+          // Nguồn chỉ có embed thì không có <video>: vẫn phải đánh dấu là embed để điều khiển/lưu tiến độ đúng.
+          setSessionState({ playerKind: "embed", playbackSurface: "web", phase: "ready" });
+        } else {
+          setSessionState({ playerKind: "none", playbackSurface: "none", phase: "idle" });
         }
         return;
       }

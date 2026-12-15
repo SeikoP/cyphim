@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
+  checkForAppUpdate,
   installAvailableDesktopUpdate,
   openAppUpdateReleasePage,
   openAndroidUpdateDownload,
@@ -19,6 +21,7 @@ function formatUpdateDate(value: string): string {
 }
 
 function getPrimaryActionLabel(state: AppUpdateState): string {
+  if (state.phase === "error") return "Thử lại";
   if (state.platform === "android") {
     if (state.phase === "downloading") return `Đang tải ${state.downloadProgress}%`;
     if (state.phase === "verifying") return "Đang xác minh...";
@@ -34,6 +37,7 @@ function getPrimaryActionLabel(state: AppUpdateState): string {
 
 export function AppUpdatePrompt() {
   const updateState = useAppUpdateStatus();
+  const runtimeStatus = useRuntimeStatus();
   const [dismissedVersion, setDismissedVersion] = useState("");
   const shouldShow =
     updateState.phase === "available" ||
@@ -42,7 +46,9 @@ export function AppUpdatePrompt() {
     updateState.phase === "ready" ||
     updateState.phase === "installing" ||
     updateState.phase === "permission-required" ||
-    updateState.phase === "installed";
+    updateState.phase === "installed" ||
+    // Đã tìm thấy bản mới nhưng tải/cài thất bại: phải báo cho người dùng thay vì im lặng.
+    (updateState.phase === "error" && Boolean(updateState.latestVersion));
   const latestVersion = updateState.latestVersion || "";
   const isDismissed = Boolean(latestVersion && dismissedVersion === latestVersion);
   const releaseDate = useMemo(() => formatUpdateDate(updateState.releaseDate), [updateState.releaseDate]);
@@ -51,7 +57,15 @@ export function AppUpdatePrompt() {
 
   if (!shouldShow || isDismissed) return null;
 
+  const isFailed = updateState.phase === "error";
+  const handleRetry = () => {
+    if (runtimeStatus) void checkForAppUpdate(runtimeStatus.config);
+  };
   const handlePrimaryAction = () => {
+    if (isFailed) {
+      handleRetry();
+      return;
+    }
     if (updateState.platform === "android") {
       void openAndroidUpdateDownload();
       return;
@@ -73,12 +87,14 @@ export function AppUpdatePrompt() {
         <div>
           <p className="cp-eyebrow text-sky-200">Bản cập nhật</p>
           <h2 className="mt-1 text-base font-semibold text-white">
-            {updateState.phase === "permission-required"
+            {isFailed
+              ? `Chưa cập nhật được CyPhim ${latestVersion}`
+              : updateState.phase === "permission-required"
               ? "Cần quyền để cài bản cập nhật"
               : `CyPhim ${latestVersion || "mới"} đã sẵn sàng`}
           </h2>
         </div>
-        {updateState.phase === "available" && latestVersion && (
+        {(updateState.phase === "available" || updateState.phase === "ready" || isFailed) && latestVersion && (
           <button
             type="button"
             onClick={() => setDismissedVersion(latestVersion)}
@@ -90,7 +106,9 @@ export function AppUpdatePrompt() {
       </div>
 
       <p className="mt-2 text-sm text-slate-300">
-        {updateState.platform === "android"
+        {isFailed
+          ? updateState.errorMessage || "Đã có lỗi khi tải hoặc cài bản cập nhật."
+          : updateState.platform === "android"
           ? updateState.phase === "permission-required"
             ? "APK đã tải và xác minh. Hãy bật quyền cài ứng dụng cho CyPhim trong mục quyền truy cập đặc biệt."
             : "CyPhim tự tải và xác minh APK; bạn chỉ cần xác nhận cài đặt khi Android yêu cầu."
