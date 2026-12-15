@@ -126,6 +126,46 @@ export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<Pl
   };
 }
 
+const MEDIA_ERROR_TEXT: Record<number, string> = {
+  1: "Phiên phát bị huỷ.",
+  2: "Lỗi mạng khi tải video.",
+  3: "Không giải mã được video.",
+  4: "Định dạng hoặc nguồn video không được hỗ trợ.",
+};
+
+// Gắn lắng nghe lỗi + hạn chót khởi động cho các nguồn không có cơ chế riêng (native HLS, MP4, MPEG-TS).
+function watchSimpleSourceStartup(options: CommonAttachmentOptions): () => void {
+  const { video, startupTimeoutMs, hooks } = options;
+  let stopped = false;
+  let startupTimer: number | null = null;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (startupTimer !== null) window.clearTimeout(startupTimer);
+    startupTimer = null;
+    video.removeEventListener("error", onError);
+    video.removeEventListener("loadedmetadata", clearStartupTimer);
+  };
+  const clearStartupTimer = () => {
+    if (startupTimer !== null) window.clearTimeout(startupTimer);
+    startupTimer = null;
+  };
+  const onError = () => {
+    if (stopped) return;
+    const code = video.error?.code ?? 0;
+    hooks.onFatalError(MEDIA_ERROR_TEXT[code] || video.error?.message || "Nguồn video gặp lỗi.");
+  };
+
+  video.addEventListener("error", onError);
+  video.addEventListener("loadedmetadata", clearStartupTimer, { once: true });
+  startupTimer = window.setTimeout(() => {
+    startupTimer = null;
+    if (!stopped) hooks.onFatalError("Nguồn video không phản hồi.");
+  }, startupTimeoutMs);
+  return stop;
+}
+
 export function attachNativeHlsSource(options: AttachSimpleSourceOptions): PlaybackSourceAttachment {
   const { video, url, recoveryKey, hooks } = options;
   video.src = url;
@@ -133,10 +173,12 @@ export function attachNativeHlsSource(options: AttachSimpleSourceOptions): Playb
   hooks.onPhaseChange("attaching");
   video.addEventListener("loadedmetadata", hooks.onMetadataReady, { once: true });
   video.addEventListener("canplay", hooks.onCanStart, { once: true });
+  const stopWatching = watchSimpleSourceStartup(options);
 
   return {
     kind: "hls",
     detach() {
+      stopWatching();
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -151,10 +193,12 @@ export function attachDirectMediaSource(options: AttachSimpleSourceOptions): Pla
   hooks.onPhaseChange("attaching");
   video.addEventListener("loadedmetadata", hooks.onMetadataReady, { once: true });
   video.addEventListener("canplay", hooks.onCanStart, { once: true });
+  const stopWatching = watchSimpleSourceStartup(options);
 
   return {
     kind: "media",
     detach() {
+      stopWatching();
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -183,10 +227,12 @@ export async function attachMpegTsSource(options: AttachSimpleSourceOptions): Pr
   hooks.onPhaseChange("attaching");
   video.addEventListener("loadedmetadata", hooks.onMetadataReady, { once: true });
   video.addEventListener("canplay", hooks.onCanStart, { once: true });
+  const stopWatching = watchSimpleSourceStartup(options);
 
   return {
     kind: "mpegts",
     detach() {
+      stopWatching();
       player.destroy();
     },
   };
