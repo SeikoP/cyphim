@@ -5,6 +5,7 @@ import { AndroidInitialPlaybackLoading } from "../features/player/components/And
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
 import { DesktopPlayerOverlay } from "../features/player/components/DesktopPlayerOverlay";
+import { PlayerErrorOverlay } from "../features/player/components/PlayerErrorOverlay";
 import { DesktopPlayerHeader } from "../features/player/components/DesktopPlayerHeader";
 import { PlayerGestureHud } from "../features/player/components/PlayerGestureHud";
 import { PlayerOptionsPanel } from "../features/player/components/PlayerOptionsPanel";
@@ -175,6 +176,8 @@ export function PlayerPage() {
     )
   );
   const shouldShowPlayerError = Boolean(playerError && !isTransientPlaybackRecoveryMessage);
+  // Lỗi của video hiện ngay trên khung phát (không đẩy bố cục); các trường hợp khác giữ khối lỗi phía trên.
+  const showErrorInPlayer = shouldShowPlayerError && Boolean(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl);
   const isDesktopTheaterMode = !isAndroidCompact && isTheaterMode && !isFullscreen && !isDesktopLightsOff;
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;
@@ -569,7 +572,7 @@ export function PlayerPage() {
           </div>
         </div>
       )}
-      {shouldShowPlayerError && (
+      {shouldShowPlayerError && !showErrorInPlayer && (
         <div className="cp-error">
           <p>{playerError}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -695,6 +698,9 @@ export function PlayerPage() {
                 <PlayerGestureHud gestureHud={gestureHud} useUnifiedGestureHud={useUnifiedGestureHud} />
                 {renderVideoControls()}
                 {isAndroidCompact && isFullscreen && sidebarOpen && renderCompactSidebarSheet()}
+                {showErrorInPlayer && playerError && (
+                  <PlayerErrorOverlay detail={playerError} detailHref={detailHref} onRetry={handleRetryCurrentEpisode} />
+                )}
               </div>
             ) : resolvedEmbedUrl ? (
               <div className="cp-player-media-frame">
