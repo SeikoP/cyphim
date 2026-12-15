@@ -5692,31 +5692,6 @@ select optgroup {
     object-position: center center;
   }
 
-  /* Nút nhỏ để gọi lại điều khiển khi nguồn embed (iframe) nuốt mọi thao tác chuột/chạm. */
-  .cp-player-embed-reveal {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    z-index: 11;
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 0;
-    border-radius: 999px;
-    background: rgba(2, 6, 12, 0.55);
-    color: #fff;
-    font-size: 1.1rem;
-    line-height: 1;
-    opacity: 0.6;
-    transition: opacity 0.15s ease;
-  }
-
-  .cp-player-embed-reveal:hover,
-  .cp-player-embed-reveal:focus-visible {
-    opacity: 1;
-  }
-
   .cp-player-stage-lights-off {
     border-radius: 0;
     border: none;

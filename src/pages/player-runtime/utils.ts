@@ -3,6 +3,7 @@ import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { FullscreenOrientationMode, PlayerKind, TapZone } from "./types";
 import { readAndroidOriginFromSearchParams, type AndroidNavigationOrigin } from "../../lib/android-navigation";
 import type { PlaybackSourcePreference } from "../../domain/media/playback-sources";
+import { getContinueResumeTime, isContinueCompleted } from "../../services/continue-progress";
 
 export type HlsErrorDataLike = {
   type?: unknown;
@@ -152,4 +153,9 @@ export function pickNewestProgress(
     if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt;
     return rightResume - leftResume;
   })[0];
+}
+
+// Tập đã xem xong (hoặc còn <= vài giây) thì mở lại phải phát từ đầu, không được nhảy tới mốc kết thúc.
+export function getPlaybackResumeTime(item: ContinueWatchingItem): number {
+  return isContinueCompleted(item) ? 0 : getContinueResumeTime(item);
 }

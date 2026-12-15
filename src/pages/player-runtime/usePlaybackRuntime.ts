@@ -8,7 +8,6 @@ import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode } from "../../services/text";
 import { getMovieDetail } from "../../services/phimapi/detail";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
-import { getContinueResumeTime } from "../../services/continue-progress";
 import {
   normalizeAvailableServers,
   findEpisodeInServer,
@@ -24,7 +23,7 @@ import {
   resolveAndroidGestureStartVolume,
 } from "./android-system-gesture-controls";
 import { getPlayerHotkeyAction } from "../player-hotkeys";
-import { buildPlaybackSwitchSessionPatch } from "./episode-switch-state";
+import { buildEpisodeSwitchSearchParams, buildPlaybackSwitchSessionPatch } from "./episode-switch-state";
 import { useFullscreenController } from "./fullscreen-controller";
 import { usePlaybackRecoveryController } from "./playback-recovery-controller";
 import { createPlaybackProgressWriter } from "./progress-writer";
@@ -36,7 +35,7 @@ import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { useSourceAttachmentController } from "./source-attachment-controller";
 import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, TapZone } from "./types";
-import { clampNumber, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
+import { clampNumber, getPlaybackResumeTime, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { EpisodeItem } from "../../types/movie";
 
@@ -955,7 +954,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     let timeoutId: number | null = null;
 
     const applyResolvedItem = (latestItem: ContinueWatchingItem | null, status: PlaybackRuntimeState["resumeResolutionStatus"]) => {
-      const nextResume = latestItem ? getContinueResumeTime(latestItem) : resumeSeed;
+      const nextResume = latestItem ? getPlaybackResumeTime(latestItem) : resumeSeed;
       const currentPlaybackTime = Number.isFinite(videoRef.current?.currentTime) ? videoRef.current?.currentTime ?? 0 : 0;
       const applied = nextResume > 0 && resumeController.queueResolvedResume({
         candidateResumeTime: nextResume,
@@ -1130,25 +1129,14 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
 
     clearPendingResume();
-    const next = new URLSearchParams(searchParams);
-    next.set("m3u8Url", targetEpisode.link_m3u8 || "");
-    next.set("embedUrl", targetEpisode.link_embed || "");
-    next.delete("mpegtsUrl");
-    next.delete("mediaUrl");
-    next.set("episodeName", targetEpisode.name);
-    next.set("episodeSlug", targetEpisode.slug || "");
-    next.set("serverName", targetServerName);
-    next.set("sourcePreference", targetSourcePreference);
-    next.delete("completed");
-
-    const nextResumeAt = Math.max(0, Math.floor(options?.resumeAt ?? 0));
-    if (options?.forceResume && nextResumeAt > 0) {
-      next.set("resumeAt", String(nextResumeAt));
-      next.set("resumeMode", "force");
-    } else {
-      next.set("resumeAt", "0");
-      next.delete("resumeMode");
-    }
+    const next = buildEpisodeSwitchSearchParams({
+      searchParams,
+      targetEpisode,
+      targetServerName,
+      sourcePreference: targetSourcePreference,
+      resumeAt: options?.resumeAt,
+      forceResume: options?.forceResume,
+    });
 
     setSearchParams(next, { replace: true });
     setSessionState(buildPlaybackSwitchSessionPatch({
