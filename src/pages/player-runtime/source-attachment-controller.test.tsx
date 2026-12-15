@@ -65,4 +65,29 @@ describe("source attachment controller", () => {
     await waitFor(() => expect(adapterMocks.attachHlsJsSource).toHaveBeenCalledTimes(1));
     expect(detach).not.toHaveBeenCalled();
   });
+
+  it("marks an embed-only source as embed even though no <video> element exists", async () => {
+    const setSessionState = vi.fn();
+    const props = createControllerProps({
+      videoRef: { current: null },
+      resolvedM3u8Url: "",
+      setSessionState,
+    });
+
+    renderHook(() => useSourceAttachmentController(props));
+
+    await waitFor(() => expect(setSessionState).toHaveBeenCalledWith(
+      expect.objectContaining({ playerKind: "embed", playbackSurface: "web" })
+    ));
+  });
+
+  it("reports startup failures instead of leaving the player stuck", async () => {
+    const handlePlaybackFailure = vi.fn();
+    adapterMocks.attachHlsJsSource.mockRejectedValueOnce(new Error("chunk load failed"));
+    const props = createControllerProps({ handlePlaybackFailure });
+
+    renderHook(() => useSourceAttachmentController(props));
+
+    await waitFor(() => expect(handlePlaybackFailure).toHaveBeenCalledWith("chunk load failed"));
+  });
 });

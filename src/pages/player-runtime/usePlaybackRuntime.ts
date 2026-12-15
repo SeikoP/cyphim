@@ -292,7 +292,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       ...stateRef.current,
       ...(overrides ?? {}),
     };
-    if (!isAndroidCompact && current.isPointerInsidePlayer && !current.isPlayerLocked) {
+    // Embed (iframe) nuốt sự kiện chuột nên không thể dựa vào con trỏ để giữ điều khiển: vẫn tự ẩn sau một lúc.
+    if (!isAndroidCompact && current.isPointerInsidePlayer && !current.isPlayerLocked && current.playerKind !== "embed") {
       if (!current.controlsVisible) {
         setSessionState({ controlsVisible: true });
       }
@@ -343,7 +344,10 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       controlsVisible: true,
       isPointerInsidePlayer: true,
     });
-  }, [clearControlsTimer, isAndroidCompact, setSessionState]);
+    if (stateRef.current.playerKind === "embed") {
+      scheduleControlsHide({ controlsVisible: true, isPointerInsidePlayer: true });
+    }
+  }, [clearControlsTimer, isAndroidCompact, scheduleControlsHide, setSessionState]);
 
   const handlePlayerPointerLeave = useCallback(() => {
     if (isAndroidCompact) return;
@@ -1490,11 +1494,11 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [applyResumePosition, clearControlsTimer, progressWriter, scheduleControlsHide, setSessionState, state.playerKind, syncVisualState]);
 
   useEffect(() => {
-    if (state.controlsVisible && (isAndroidCompact || !state.isPointerInsidePlayer)) {
+    if (state.controlsVisible && (isAndroidCompact || !state.isPointerInsidePlayer || state.playerKind === "embed")) {
       scheduleControlsHide();
     }
     return clearControlsTimer;
-  }, [clearControlsTimer, isAndroidCompact, scheduleControlsHide, state.controlsVisible, state.isPointerInsidePlayer]);
+  }, [clearControlsTimer, isAndroidCompact, scheduleControlsHide, state.controlsVisible, state.isPointerInsidePlayer, state.playerKind]);
 
   useEffect(() => {
     if (!state.controlsVisible || state.isPlayerLocked) {

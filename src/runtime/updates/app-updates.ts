@@ -59,6 +59,7 @@ let pendingDesktopUpdate: DesktopUpdate = null;
 let currentAndroidDownloadId = "";
 let androidPermissionResumeCleanup: (() => void) | null = null;
 let updateCheckStarted = false;
+let updateCheckInFlight: Promise<void> | null = null;
 
 let currentState: AppUpdateState = {
   phase: "idle",
@@ -105,6 +106,19 @@ function markCheckedAt(): number {
   const checkedAt = Date.now();
   writeLastCheckedAt(checkedAt);
   return checkedAt;
+}
+
+// Chuyển lỗi kỹ thuật của updater/mạng thành thông báo tiếng Việt dễ hiểu.
+export function describeUpdateError(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (!raw) return fallback;
+  if (/404|not found/i.test(raw)) return "Chưa tìm thấy thông tin bản phát hành mới. Hãy thử lại sau.";
+  if (/timed? ?out|timeout/i.test(raw)) return "Máy chủ cập nhật phản hồi quá chậm. Hãy kiểm tra mạng rồi thử lại.";
+  if (/network|fetch|dns|connect|offline|error sending request|os error/i.test(raw)) {
+    return "Không kết nối được máy chủ cập nhật. Hãy kiểm tra mạng rồi thử lại.";
+  }
+  if (/signature|pubkey|public key/i.test(raw)) return "Không xác minh được chữ ký bản cập nhật. Hãy tải bản mới từ trang release.";
+  return raw;
 }
 
 export function getAppUpdateStatus(): AppUpdateState {
@@ -247,7 +261,17 @@ async function checkAndroidUpdate(): Promise<void> {
   }
 }
 
-export async function checkForAppUpdate(config: AppRuntimeConfig): Promise<void> {
+export function checkForAppUpdate(config: AppRuntimeConfig): Promise<void> {
+  // Tránh chạy chồng khi tự kiểm tra và bấm kiểm tra thủ công cùng lúc.
+  if (updateCheckInFlight) return updateCheckInFlight;
+  const run = runAppUpdateCheck(config).finally(() => {
+    updateCheckInFlight = null;
+  });
+  updateCheckInFlight = run;
+  return run;
+}
+
+async function runAppUpdateCheck(config: AppRuntimeConfig): Promise<void> {
   const platform: AppUpdatePlatform =
     config.device === "android" ? "android" : config.device === "desktop" ? "desktop" : "web";
 
@@ -279,7 +303,7 @@ export async function checkForAppUpdate(config: AppRuntimeConfig): Promise<void>
     setUpdateState({
       phase: "error",
       currentVersion: await getCurrentAppVersion().catch(() => null),
-      errorMessage: error instanceof Error ? error.message : "Không kiểm tra được bản cập nhật.",
+      errorMessage: describeUpdateError(error, "Không kiểm tra được bản cập nhật."),
       lastCheckedAt: markCheckedAt(),
     });
   }
@@ -295,6 +319,8 @@ export function startAppUpdateChecks(config: AppRuntimeConfig): () => void {
 
   return () => {
     window.clearTimeout(timer);
+    // Cho phép khởi động lại (React StrictMode / mount lại) thay vì bỏ qua kiểm tra vĩnh viễn.
+    updateCheckStarted = false;
   };
 }
 
@@ -336,7 +362,7 @@ export async function installAvailableDesktopUpdate(): Promise<void> {
   } catch (error) {
     setUpdateState({
       phase: "error",
-      errorMessage: error instanceof Error ? error.message : "Không cài được bản cập nhật.",
+      errorMessage: describeUpdateError(error, "Không cài được bản cập nhật."),
     });
   }
 }
