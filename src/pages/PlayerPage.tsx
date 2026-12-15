@@ -569,7 +569,19 @@ export function PlayerPage() {
           </div>
         </div>
       )}
-      {shouldShowPlayerError && <div className="cp-error">{playerError}</div>}
+      {shouldShowPlayerError && (
+        <div className="cp-error">
+          <p>{playerError}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="cp-btn cp-btn-secondary text-xs" onClick={handleRetryCurrentEpisode}>
+              Thử lại
+            </button>
+            <Link to={detailHref} className="cp-btn cp-btn-ghost text-xs">
+              Đổi server ở trang chi tiết
+            </Link>
+          </div>
+        </div>
+      )}
       {completedResumeMessage && (
         <div className="cp-control-slab text-sm text-slate-300">{completedResumeMessage}</div>
       )}
