@@ -24,6 +24,8 @@ interface AndroidPlayerOverlayProps {
   episodeName: string;
   metaHint: string;
   autoplayCountdown: number;
+  /** Video đã phát hết: vẫn cho bấm "Tập sau" khi autoplay tắt hoặc đã huỷ đếm ngược. */
+  isPlaybackEnded?: boolean;
   nextEpisodeLabel: string;
   onNextEpisode?: () => void;
   availableServers: PlayerServer[];
@@ -57,6 +59,7 @@ export function AndroidPlayerOverlay({
   episodeName,
   metaHint,
   autoplayCountdown,
+  isPlaybackEnded = false,
   nextEpisodeLabel,
   onNextEpisode,
   availableServers,
@@ -170,15 +173,15 @@ export function AndroidPlayerOverlay({
           )}
 
           <div className={`cp-player-controls-mobile ${isFullscreen ? "cp-player-controls-mobile-fullscreen" : ""}`} data-player-control="true">
-            {autoplayCountdown > 0 && nextEpisodeLabel && onNextEpisode && (
+            {(autoplayCountdown > 0 || isPlaybackEnded) && nextEpisodeLabel && onNextEpisode && (
               <div className="cp-player-next-episode-row">
                 <button
                   type="button"
                   onClick={onNextEpisode}
-                  className="cp-player-next-episode-button is-counting pointer-events-auto"
+                  className={`cp-player-next-episode-button ${autoplayCountdown > 0 ? "is-counting" : ""} pointer-events-auto`}
                   aria-label={`Chuyển sang ${nextEpisodeLabel}`}
                 >
-                  <span>{`Tập sau · ${autoplayCountdown}s`}</span>
+                  <span>{autoplayCountdown > 0 ? `Tập sau · ${autoplayCountdown}s` : "Tập sau"}</span>
                   <strong>{nextEpisodeLabel}</strong>
                 </button>
               </div>

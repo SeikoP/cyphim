@@ -55,7 +55,7 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     resumeAt: Number(searchParams.get("resumeAt") || "0"),
     movieSlug: searchParams.get("movieSlug") || "unknown",
     canonicalMovieKey: searchParams.get("canonicalMovieKey") || "",
-    seasonNumber: searchParams.has("seasonNumber") ? Number(searchParams.get("seasonNumber")) : undefined,
+    seasonNumber: parseSeasonNumberParam(searchParams.get("seasonNumber")),
     episodeKey: searchParams.get("episodeKey") || "",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
     posterUrl: searchParams.get("posterUrl") || "",
@@ -71,6 +71,13 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     forceResume: searchParams.get("resumeMode") === "force",
     origin: readAndroidOriginFromSearchParams(searchParams),
   };
+}
+
+// Link không có mùa vẫn mang `seasonNumber=` rỗng; Number("") = 0 sẽ biến thành "mùa 0".
+function parseSeasonNumberParam(raw: string | null): number | undefined {
+  if (raw === null || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function isAndroidCompactRuntime(runtimeStatus: AppRuntimeStatus | null): boolean {

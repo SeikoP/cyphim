@@ -26,10 +26,20 @@ describe("buildEpisodeSwitchSearchParams", () => {
     expect(next.has("completed")).toBe(false);
   });
 
-  it("xoá episodeKey cũ khi tập mới không có key", () => {
+  it("tập mới không có episodeKey → suy ra từ tên/slug, không giữ key tập cũ", () => {
     const next = buildEpisodeSwitchSearchParams({
       searchParams: base(),
       targetEpisode: { name: "Tập 2", slug: "tap-2", link_m3u8: "https://x/2.m3u8", link_embed: "" },
+      targetServerName: "Vietsub #1",
+      sourcePreference: "direct",
+    });
+    expect(next.get("episodeKey")).toBe("tap-2");
+  });
+
+  it("không suy ra được key → xoá key cũ", () => {
+    const next = buildEpisodeSwitchSearchParams({
+      searchParams: base(),
+      targetEpisode: { name: "", slug: "", link_m3u8: "https://x/2.m3u8", link_embed: "" },
       targetServerName: "Vietsub #1",
       sourcePreference: "direct",
     });

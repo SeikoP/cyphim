@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { buildPlaybackRecoveryKey } from "../../runtime/recovery/playback-recovery";
-import { normalizeEpisodeKey, resolveSeasonEpisodeKey } from "../../lib/episode-identity";
+import { resolveSeasonEpisodeKey } from "../../lib/episode-identity";
 import { mediaRuntime } from "../../runtime";
 import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
@@ -11,6 +11,7 @@ import { findContinueWatchingItem, type ContinueWatchingItem } from "../../servi
 import {
   normalizeAvailableServers,
   findEpisodeInServer,
+  findNextPlayableEpisode,
   pickEpisodeForServer,
   resolveEpisodeSourcePreference,
   resolveServerSelection,
@@ -30,7 +31,13 @@ import { createPlaybackProgressWriter } from "./progress-writer";
 import { useEmbedWatchTracker } from "./embed-watch-tracker";
 import { getAutoplayProgressPercent, resolveAutoplayCountdownSeconds, resolveResumeSeed, shouldResolveStoredResume } from "./preferences";
 import { getPlaybackPlatformProfile } from "./platform-policy";
-import { createInitialPlaybackState, resolveCurrentPlaybackSourcePreference } from "./route-playback-policy";
+import {
+  carryOverSameMovieSessionState,
+  createInitialPlaybackState,
+  getPlaybackEpisodeIdentity,
+  getPlaybackMovieIdentity,
+  resolveCurrentPlaybackSourcePreference,
+} from "./route-playback-policy";
 import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { useSourceAttachmentController } from "./source-attachment-controller";
@@ -105,6 +112,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   const attachSessionRef = useRef(0);
   const startupPlayRequestRef = useRef<(() => Promise<void> | void) | null>(null);
   const switchedServerKeysRef = useRef<Set<string>>(new Set());
+  const routeIdentityRef = useRef<{ movie: string; episode: string } | null>(null);
   const mobileGestureRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -920,12 +928,21 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   }, [setSessionState, showGestureHud]);
 
   useEffect(() => {
-    const nextState = createInitialPlaybackState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
+    const previousIdentity = routeIdentityRef.current;
+    const nextIdentity = {
+      movie: getPlaybackMovieIdentity(routeState),
+      episode: getPlaybackEpisodeIdentity(routeState),
+    };
+    routeIdentityRef.current = nextIdentity;
+    const isSameMovie = previousIdentity?.movie === nextIdentity.movie;
+    const isSameEpisode = previousIdentity?.episode === nextIdentity.episode;
+    const initialState = createInitialPlaybackState(routeState, isAndroidCompact, resumeSeed, initialResumeResolutionStatus);
+    const nextState = isSameMovie ? carryOverSameMovieSessionState(stateRef.current, initialState) : initialState;
     const shouldPreserveFullscreen = document.fullscreenElement === playerContainerRef.current || stateRef.current.isFullscreen;
     const preservedOrientation = isAndroidCompact ? "landscape" : stateRef.current.fullscreenOrientationMode;
     nextState.playerAspectMode = platformProfile.defaultAspectMode;
     nextState.sidebarOpen = platformProfile.initialSidebarOpen;
-    nextState.isTheaterMode = platformProfile.theaterModeDefault;
+    if (!isSameMovie) nextState.isTheaterMode = platformProfile.theaterModeDefault;
     if (shouldPreserveFullscreen) {
       nextState.isFullscreen = true;
       nextState.fullscreenOrientationMode = preservedOrientation;
@@ -937,7 +954,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     }
     store.replaceState(nextState);
     resumeController.reset(resumeSeed);
-    switchedServerKeysRef.current.clear();
+    // Chỉ quên các server đã thử khi sang tập khác; đổi server cùng tập mà xoá thì sẽ chuyển qua lại vô hạn.
+    if (!isSameEpisode) switchedServerKeysRef.current.clear();
     startupPlayRequestRef.current = null;
   }, [initialResumeResolutionStatus, isAndroidCompact, platformProfile.defaultAspectMode, platformProfile.fullscreenAspectModeLandscape, platformProfile.fullscreenAspectModePortrait, platformProfile.initialSidebarOpen, platformProfile.theaterModeDefault, resumeController, resumeSeed, routeState, store]);
 
@@ -1308,14 +1326,8 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
 
     const handleVideoEnd = () => {
       if (!settings.autoplay) return;
-      const routeEpisodeKey = normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug);
-      const currentIndex = currentServer.items.findIndex((episode) => (
-        episode.name === routeState.episodeName ||
-        episode.slug === routeState.episodeSlug ||
-        (routeEpisodeKey && (episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug)) === routeEpisodeKey)
-      ));
-      const nextEpisode = currentIndex >= 0 ? currentServer.items[currentIndex + 1] : null;
-      if (!nextEpisode || (!nextEpisode.link_embed && !nextEpisode.link_m3u8)) return;
+      const nextEpisode = findNextPlayableEpisode(currentServer, routeState.episodeName, routeState.episodeSlug);
+      if (!nextEpisode) return;
       setSessionState({ nextEpisode, autoplayCountdown: autoplayCountdownSeconds });
       revealControls();
     };

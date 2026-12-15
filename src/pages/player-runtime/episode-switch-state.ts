@@ -1,4 +1,5 @@
 import type { EpisodeItem } from "../../types/movie";
+import { resolveSeasonEpisodeKey } from "../../lib/episode-identity";
 import type { PlaybackSourcePreference } from "../../domain/media/playback-sources";
 import type { FullscreenOrientationMode, PlaybackRuntimeState, PlayerAspectMode } from "./types";
 
@@ -54,8 +55,9 @@ export function buildEpisodeSwitchSearchParams(options: EpisodeSwitchSearchParam
   next.delete("mediaUrl");
   next.set("episodeName", targetEpisode.name);
   next.set("episodeSlug", targetEpisode.slug || "");
-  if (targetEpisode.episodeKey) {
-    next.set("episodeKey", targetEpisode.episodeKey);
+  const nextEpisodeKey = resolveTargetEpisodeKey(targetEpisode, searchParams);
+  if (nextEpisodeKey) {
+    next.set("episodeKey", nextEpisodeKey);
   } else {
     next.delete("episodeKey");
   }
@@ -72,4 +74,13 @@ export function buildEpisodeSwitchSearchParams(options: EpisodeSwitchSearchParam
     next.delete("resumeMode");
   }
   return next;
+}
+
+// Giữ cùng định dạng key với link mở từ trang chi tiết (season-N:tap-x) để tiến độ không bị tách đôi.
+function resolveTargetEpisodeKey(targetEpisode: EpisodeItem, searchParams: URLSearchParams): string {
+  const rawSeason = searchParams.get("seasonNumber");
+  const seasonNumber = rawSeason === null || rawSeason === "" ? undefined : Number(rawSeason);
+  return resolveSeasonEpisodeKey(targetEpisode.name, targetEpisode.slug, seasonNumber)
+    || targetEpisode.episodeKey
+    || "";
 }

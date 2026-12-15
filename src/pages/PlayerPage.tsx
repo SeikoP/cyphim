@@ -20,6 +20,7 @@ import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
+import { findNextPlayableEpisode } from "../domain/media/playback-sources";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
 
@@ -151,9 +152,6 @@ export function PlayerPage() {
   const currentDownloadId = `${movieSlug}_${episodeSlug || formattedEpisodeName}`;
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
   const canOpenCurrentOfflineItem = currentOfflineItem?.status === "completed";
-  const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
-  // Player nhúng tự nhớ vị trí xem, nên không hiện "Mốc xem lại" thủ công nữa.
-  const showEmbedResumeHint = false;
   const detailHref = movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/";
   const androidBackLabel = isFullscreen ? "Thoát toàn màn hình" : "Quay lại";
   const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
@@ -182,12 +180,9 @@ export function PlayerPage() {
     if (!currentServer) return -1;
     return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
   }, [currentServer, episodeName, episodeSlug]);
-  const completedResumeNextEpisode = useMemo(() => {
-    if (!currentServer || currentEpisodeIndex < 0) return null;
-    const candidate = currentServer.items[currentEpisodeIndex + 1];
-    if (!candidate || (!candidate.link_embed && !candidate.link_m3u8)) return null;
-    return candidate;
-  }, [currentEpisodeIndex, currentServer]);
+  const completedResumeNextEpisode = useMemo(() => (
+    currentServer ? findNextPlayableEpisode(currentServer, episodeName, episodeSlug) : null
+  ), [currentServer, episodeName, episodeSlug]);
   const nextPlayableEpisode = nextEpisode ?? completedResumeNextEpisode;
   const androidNextEpisodeLabel = nextPlayableEpisode ? formatEpisodeLabel(nextPlayableEpisode.name || "Tập tiếp theo") : "";
   const hasStartupRecoveryIssue = startupIssue === "resume-timeout";
@@ -390,13 +385,13 @@ export function PlayerPage() {
   const renderDesktopPlayerOverlay = () => {
     return (
       <DesktopPlayerOverlay
-        isEmbed={false}
         controlsVisible={controlsVisible}
         isDesktopPlayerExpanded={isDesktopPlayerExpanded}
         movieTitle={androidMovieTitle}
         episodeName={episodeName}
         metaHint={androidMetaHint}
         autoplayCountdown={autoplayCountdown}
+        isPlaybackEnded={phase === "ended"}
         nextEpisodeLabel={androidNextEpisodeLabel}
         onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
         isPlaying={isPlaying}
@@ -404,9 +399,6 @@ export function PlayerPage() {
         playbackDuration={playbackDuration}
         playbackDurationLabel={playbackDurationLabel}
         progressTrackStyle={progressTrackStyle}
-        showEmbedResumeHint={showEmbedResumeHint}
-        rememberedEmbedResumeTime={rememberedEmbedResumeTime}
-        embedResumeMessage={embedResumeMessage}
         sidebarOpen={sidebarOpen}
         isFullscreen={isFullscreen}
         isLightsOff={isLightsOff}
@@ -416,8 +408,6 @@ export function PlayerPage() {
         onSeekChange={onSeekChange}
         onBeginSliderSeek={beginSliderSeek}
         onFinishSliderSeek={finishSliderSeek}
-        onSetEmbedResumeMessage={setEmbedResumeMessage}
-        onDismissEmbedResumeHint={() => undefined}
         onToggleSidebar={toggleDesktopSidebar}
         onToggleFullscreen={onToggleFullscreen}
         onToggleLightsOff={toggleDesktopLightsOff}
@@ -441,6 +431,7 @@ export function PlayerPage() {
           episodeName={episodeName}
           metaHint={androidMetaHint}
           autoplayCountdown={autoplayCountdown}
+          isPlaybackEnded={phase === "ended"}
           nextEpisodeLabel={androidNextEpisodeLabel}
           onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
           availableServers={availableServers}
