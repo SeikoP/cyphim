@@ -244,6 +244,7 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
                   placeholder="Tên phim, tên gốc hoặc diễn viên..."
                   className="cp-input cp-search-command__input"
                   aria-label="Từ khóa tìm kiếm"
+                  autoFocus
                 />
               </div>
               <button type="submit" aria-label="Tìm kiếm" className="cp-btn cp-btn-primary shrink-0 px-5">
