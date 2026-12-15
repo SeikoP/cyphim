@@ -3,6 +3,7 @@ import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { FullscreenOrientationMode, PlayerKind, TapZone } from "./types";
 import { readAndroidOriginFromSearchParams, type AndroidNavigationOrigin } from "../../lib/android-navigation";
 import type { PlaybackSourcePreference } from "../../domain/media/playback-sources";
+import { getContinueResumeTime, isContinueCompleted } from "../../services/continue-progress";
 
 export type HlsErrorDataLike = {
   type?: unknown;
@@ -54,7 +55,7 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     resumeAt: Number(searchParams.get("resumeAt") || "0"),
     movieSlug: searchParams.get("movieSlug") || "unknown",
     canonicalMovieKey: searchParams.get("canonicalMovieKey") || "",
-    seasonNumber: searchParams.has("seasonNumber") ? Number(searchParams.get("seasonNumber")) : undefined,
+    seasonNumber: parseSeasonNumberParam(searchParams.get("seasonNumber")),
     episodeKey: searchParams.get("episodeKey") || "",
     movieName: searchParams.get("movieName") || (searchParams.get("movieSlug") || "unknown"),
     posterUrl: searchParams.get("posterUrl") || "",
@@ -70,6 +71,13 @@ export function createPlaybackRouteState(searchParams: URLSearchParams): Playbac
     forceResume: searchParams.get("resumeMode") === "force",
     origin: readAndroidOriginFromSearchParams(searchParams),
   };
+}
+
+// Link không có mùa vẫn mang `seasonNumber=` rỗng; Number("") = 0 sẽ biến thành "mùa 0".
+function parseSeasonNumberParam(raw: string | null): number | undefined {
+  if (raw === null || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 export function isAndroidCompactRuntime(runtimeStatus: AppRuntimeStatus | null): boolean {
@@ -152,4 +160,9 @@ export function pickNewestProgress(
     if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt;
     return rightResume - leftResume;
   })[0];
+}
+
+// Tập đã xem xong (hoặc còn <= vài giây) thì mở lại phải phát từ đầu, không được nhảy tới mốc kết thúc.
+export function getPlaybackResumeTime(item: ContinueWatchingItem): number {
+  return isContinueCompleted(item) ? 0 : getContinueResumeTime(item);
 }

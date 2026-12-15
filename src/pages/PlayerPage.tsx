@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AndroidEmbedOverlay } from "../features/player/components/AndroidEmbedOverlay";
 import { AndroidInitialPlaybackLoading } from "../features/player/components/AndroidInitialPlaybackLoading";
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
@@ -21,6 +20,7 @@ import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
+import { findNextPlayableEpisode } from "../domain/media/playback-sources";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
 
@@ -152,9 +152,6 @@ export function PlayerPage() {
   const currentDownloadId = `${movieSlug}_${episodeSlug || formattedEpisodeName}`;
   const currentOfflineItem = offlineDownloads.find((item) => item.id === currentDownloadId);
   const canOpenCurrentOfflineItem = currentOfflineItem?.status === "completed";
-  const rememberedEmbedResumeTime = Math.max(routeState.resumeAt || 0, playbackTime || 0);
-  // Player nhúng tự nhớ vị trí xem, nên không hiện "Mốc xem lại" thủ công nữa.
-  const showEmbedResumeHint = false;
   const detailHref = movieSlug && movieSlug !== "unknown" ? `/phim/${movieSlug}` : "/";
   const androidBackLabel = isFullscreen ? "Thoát toàn màn hình" : "Quay lại";
   const androidMetaHint = [currentSourceLabel, resolvedServerName || routeState.serverName].filter(Boolean).join(" · ");
@@ -183,12 +180,9 @@ export function PlayerPage() {
     if (!currentServer) return -1;
     return currentServer.items.findIndex((ep) => (ep.slug && ep.slug === episodeSlug) || ep.name === episodeName);
   }, [currentServer, episodeName, episodeSlug]);
-  const completedResumeNextEpisode = useMemo(() => {
-    if (!currentServer || currentEpisodeIndex < 0) return null;
-    const candidate = currentServer.items[currentEpisodeIndex + 1];
-    if (!candidate || (!candidate.link_embed && !candidate.link_m3u8)) return null;
-    return candidate;
-  }, [currentEpisodeIndex, currentServer]);
+  const completedResumeNextEpisode = useMemo(() => (
+    currentServer ? findNextPlayableEpisode(currentServer, episodeName, episodeSlug) : null
+  ), [currentServer, episodeName, episodeSlug]);
   const nextPlayableEpisode = nextEpisode ?? completedResumeNextEpisode;
   const androidNextEpisodeLabel = nextPlayableEpisode ? formatEpisodeLabel(nextPlayableEpisode.name || "Tập tiếp theo") : "";
   const hasStartupRecoveryIssue = startupIssue === "resume-timeout";
@@ -388,17 +382,16 @@ export function PlayerPage() {
     jumpToEpisode(nextPlayableEpisode, currentServer.name);
   }, [clearAutoplay, currentServer, jumpToEpisode, nextPlayableEpisode]);
 
-  const renderDesktopPlayerOverlay = (options: { embed?: boolean } = {}) => {
-    const isEmbed = options.embed ?? false;
+  const renderDesktopPlayerOverlay = () => {
     return (
       <DesktopPlayerOverlay
-        isEmbed={isEmbed}
         controlsVisible={controlsVisible}
         isDesktopPlayerExpanded={isDesktopPlayerExpanded}
         movieTitle={androidMovieTitle}
         episodeName={episodeName}
         metaHint={androidMetaHint}
         autoplayCountdown={autoplayCountdown}
+        isPlaybackEnded={phase === "ended"}
         nextEpisodeLabel={androidNextEpisodeLabel}
         onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
         isPlaying={isPlaying}
@@ -406,9 +399,6 @@ export function PlayerPage() {
         playbackDuration={playbackDuration}
         playbackDurationLabel={playbackDurationLabel}
         progressTrackStyle={progressTrackStyle}
-        showEmbedResumeHint={showEmbedResumeHint}
-        rememberedEmbedResumeTime={rememberedEmbedResumeTime}
-        embedResumeMessage={embedResumeMessage}
         sidebarOpen={sidebarOpen}
         isFullscreen={isFullscreen}
         isLightsOff={isLightsOff}
@@ -418,8 +408,6 @@ export function PlayerPage() {
         onSeekChange={onSeekChange}
         onBeginSliderSeek={beginSliderSeek}
         onFinishSliderSeek={finishSliderSeek}
-        onSetEmbedResumeMessage={setEmbedResumeMessage}
-        onDismissEmbedResumeHint={() => undefined}
         onToggleSidebar={toggleDesktopSidebar}
         onToggleFullscreen={onToggleFullscreen}
         onToggleLightsOff={toggleDesktopLightsOff}
@@ -443,6 +431,7 @@ export function PlayerPage() {
           episodeName={episodeName}
           metaHint={androidMetaHint}
           autoplayCountdown={autoplayCountdown}
+          isPlaybackEnded={phase === "ended"}
           nextEpisodeLabel={androidNextEpisodeLabel}
           onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
           availableServers={availableServers}
@@ -702,31 +691,7 @@ export function PlayerPage() {
               </div>
             ) : resolvedEmbedUrl ? (
               <div className="cp-player-media-frame">
-                {!controlsVisible && (
-                  <button
-                    type="button"
-                    className="cp-player-embed-reveal"
-                    onClick={() => revealControls()}
-                    aria-label="Hiện điều khiển phát"
-                  >
-                    <span aria-hidden="true">⋯</span>
-                  </button>
-                )}
-                {isAndroidCompact ? (
-                  <AndroidEmbedOverlay
-                    controlsVisible={controlsVisible}
-                    episodeName={episodeName}
-                    isFullscreen={isFullscreen}
-                    hasCompactOptionsSheet={hasCompactOptionsSheet}
-                    compactOptionsLabel={compactOptionsLabel}
-                    showEmbedResumeHint={showEmbedResumeHint}
-                    rememberedEmbedResumeTime={rememberedEmbedResumeTime}
-                    onToggleFullscreen={onToggleFullscreen}
-                    onOpenSidebarSheet={openSidebarSheet}
-                    onSetEmbedResumeMessage={setEmbedResumeMessage}
-                    onDismissEmbedResumeHint={() => undefined}
-                  />
-                ) : renderDesktopPlayerOverlay({ embed: true })}
+                {/* Dùng điều khiển mặc định của embed, không chồng thêm lớp điều hướng của app. */}
                 <iframe
                   src={resolvedEmbedUrl}
                   className="h-full w-full"
@@ -735,10 +700,7 @@ export function PlayerPage() {
                   loading="eager"
                   referrerPolicy="no-referrer"
                   title={`Trình phát ${formatEpisodeLabel(episodeName)}`}
-                  onLoad={() => {
-                    revealControls();
-                    syncPlayerViewport();
-                  }}
+                  onLoad={() => syncPlayerViewport()}
                 />
                 {isAndroidCompact && isFullscreen && sidebarOpen && renderCompactSidebarSheet()}
               </div>
@@ -750,9 +712,11 @@ export function PlayerPage() {
         </div>
         {isAndroidCompact && !isFullscreen && !isVideoPlayerKind(playerKind) && (
           <div className="cp-mobile-player-actions">
-            <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-primary">
-              Toàn màn hình
-            </button>
+            {playerKind !== "embed" && (
+              <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-primary">
+                Toàn màn hình
+              </button>
+            )}
             {hasCompactOptionsSheet && (
               <button type="button" onClick={() => openSidebarSheet()} className="cp-btn cp-btn-ghost">
                 {compactOptionsLabel}

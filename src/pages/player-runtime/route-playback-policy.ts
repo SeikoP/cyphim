@@ -1,4 +1,5 @@
 import type { PlaybackSourcePreference } from "../../domain/media/playback-sources";
+import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import type { PlaybackRuntimeState } from "./types";
 import type { PlaybackRouteState } from "./utils";
 
@@ -64,5 +65,32 @@ export function createInitialPlaybackState(
     sleepTimerRemainingSeconds: 0,
     gestureHud: null,
     seekFlash: null,
+  };
+}
+
+export function getPlaybackMovieIdentity(routeState: PlaybackRouteState): string {
+  return routeState.canonicalMovieKey || routeState.movieSlug;
+}
+
+// Danh tính tập (không gồm server): đổi server cùng tập vẫn là cùng một tập.
+export function getPlaybackEpisodeIdentity(routeState: PlaybackRouteState): string {
+  const episodeKey = routeState.episodeKey || normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug);
+  return `${getPlaybackMovieIdentity(routeState)}::${episodeKey}`;
+}
+
+// Chuyển tập trong cùng phim giữ lựa chọn của người xem (hẹn giờ ngủ, chế độ rạp, tắt đèn, độ sáng)
+// và danh sách server để thanh chọn tập/nút "tập tiếp" không chớp mất trong lúc tải lại metadata.
+export function carryOverSameMovieSessionState(
+  previous: PlaybackRuntimeState,
+  next: PlaybackRuntimeState,
+): PlaybackRuntimeState {
+  return {
+    ...next,
+    availableServers: previous.availableServers,
+    isTheaterMode: previous.isTheaterMode,
+    isLightsOff: previous.isLightsOff,
+    brightnessLevel: previous.brightnessLevel,
+    sleepTimerMinutes: previous.sleepTimerMinutes,
+    sleepTimerRemainingSeconds: previous.sleepTimerRemainingSeconds,
   };
 }

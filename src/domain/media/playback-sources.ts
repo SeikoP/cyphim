@@ -87,6 +87,18 @@ export function findEpisodeInServer(
   return server.items.find(matchesEpisode);
 }
 
+// Tập kế tiếp có nguồn phát được, bỏ qua tập trống link. Không tìm thấy tập hiện tại → null.
+export function findNextPlayableEpisode(
+  server: PlayerServer,
+  episodeName: string,
+  episodeSlug?: string
+): EpisodeItem | null {
+  const current = findEpisodeInServer(server, episodeName, episodeSlug);
+  if (!current) return null;
+  const currentIndex = server.items.indexOf(current);
+  return server.items.slice(currentIndex + 1).find((episode) => isPlayableEpisode(episode)) ?? null;
+}
+
 export function pickEpisodeForServer(
   server: PlayerServer,
   episodeName: string,

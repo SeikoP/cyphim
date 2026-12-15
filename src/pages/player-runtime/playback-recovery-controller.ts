@@ -45,6 +45,10 @@ export function usePlaybackRecoveryController({
     setSessionState({ playerError: `Lỗi phát video: ${reason}`, phase: "failed" });
   }, [recoveryKey, setSessionState]);
 
+  const buildTriedServerKey = useCallback((serverName: string) => (
+    `${routeState.movieSlug}::${normalizeEpisodeKey(routeState.episodeName, routeState.episodeSlug) || routeState.episodeName}::${serverName || "unknown"}`
+  ), [routeState.episodeName, routeState.episodeSlug, routeState.movieSlug]);
+
   const findAlternativePlaybackEpisode = useCallback((): {
     episode: EpisodeItem;
     serverName: string;
@@ -56,6 +60,8 @@ export function usePlaybackRecoveryController({
     const candidates: Array<{ episode: EpisodeItem; serverName: string; sourcePreference: "direct" | "embed" }> = [];
     for (const server of state.availableServers) {
       if (server.name === state.resolvedServerName) continue;
+      // Server đã thử và lỗi cho tập này: không quay lại, tránh chuyển qua lại giữa các server hỏng.
+      if (switchedServerKeysRef.current.has(buildTriedServerKey(server.name))) continue;
       // Không tự đổi từ lồng tiếng sang Vietsub (hoặc ngược lại) khi chuyển nguồn dự phòng.
       if (state.resolvedServerName && !isAudioCompatible(state.resolvedServerName, server.name)) continue;
       for (const episode of server.items) {
@@ -76,10 +82,10 @@ export function usePlaybackRecoveryController({
     }
 
     return candidates.find((candidate) => candidate.sourcePreference === "direct") || candidates[0] || null;
-  }, [routeState.episodeName, routeState.episodeSlug, state.availableServers, state.resolvedServerName]);
+  }, [buildTriedServerKey, routeState.episodeName, routeState.episodeSlug, state.availableServers, state.resolvedServerName, switchedServerKeysRef]);
 
   const switchToAlternativeHls = useCallback((reason: string): boolean => {
-    const currentKey = `${routeState.movieSlug}::${routeState.episodeSlug || routeState.episodeName}::${state.resolvedServerName || "unknown"}`;
+    const currentKey = buildTriedServerKey(state.resolvedServerName);
     if (switchedServerKeysRef.current.has(currentKey)) return false;
 
     const alternative = findAlternativePlaybackEpisode();
@@ -108,11 +114,9 @@ export function usePlaybackRecoveryController({
     );
     return true;
   }, [
+    buildTriedServerKey,
     findAlternativePlaybackEpisode,
     jumpToEpisode,
-    routeState.episodeName,
-    routeState.episodeSlug,
-    routeState.movieSlug,
     routeState.resumeAt,
     setSessionState,
     state.effectiveResumeAt,

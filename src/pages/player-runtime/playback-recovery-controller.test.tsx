@@ -190,4 +190,37 @@ describe("playback recovery controller", () => {
       { resumeAt: 245, forceResume: true }
     );
   });
+
+  it("không quay lại server đã lỗi khi server dự phòng cũng lỗi (không chuyển qua lại vô hạn)", () => {
+    // Nguồn khác đặt slug khác ("tap-04") cho cùng tập.
+    const thirdEpisode = { ...alternativeEpisode, slug: "tap-04", link_m3u8: "https://stream.example/third.m3u8" };
+    const availableServers: PlayerServer[] = [
+      { name: "VIP 1", items: [currentEpisode] },
+      { name: "VIP 2", items: [alternativeEpisode] },
+      { name: "VIP 3", items: [thirdEpisode] },
+    ];
+    // Một Set dùng chung cho cả phiên của tập, như usePlaybackRuntime giữ khi chỉ đổi server.
+    const triedServers = { current: new Set<string>() };
+    const jumpToEpisode = vi.fn();
+    const setSessionState = vi.fn();
+    const render = (serverName: string, episodeSlug = "tap-4") => renderHook(() => usePlaybackRecoveryController({
+      recoveryKey: `phim-a::tap-4::${serverName}`,
+      routeState: createRouteState({ serverName, episodeSlug }),
+      state: createRuntimeState(availableServers, { resolvedServerName: serverName }),
+      switchedServerKeysRef: triedServers,
+      setSessionState,
+      jumpToEpisode,
+    })).result;
+
+    expect(render("VIP 1").current.switchToAlternativeHls("lỗi")).toBe(true);
+    expect(jumpToEpisode).toHaveBeenLastCalledWith(alternativeEpisode, "VIP 2", undefined, expect.anything());
+
+    expect(render("VIP 2").current.switchToAlternativeHls("lỗi")).toBe(true);
+    expect(jumpToEpisode).toHaveBeenLastCalledWith(thirdEpisode, "VIP 3", undefined, expect.anything());
+
+    // Hết server chưa thử → dừng lại báo lỗi, không nhảy về VIP 1.
+    expect(render("VIP 3", "tap-04").current.switchToAlternativeHls("lỗi")).toBe(false);
+    expect(jumpToEpisode).toHaveBeenCalledTimes(2);
+    expect(setSessionState).toHaveBeenLastCalledWith({ playerError: "lỗi", phase: "failed" });
+  });
 });
