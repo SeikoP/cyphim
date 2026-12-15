@@ -4,6 +4,7 @@ import { getAppRuntimeConfig } from "../config/app-config";
 import { runtimeLogger } from "../core/logger";
 import { createRuntimeStatus, setRuntimeStatus } from "../status/runtime-status";
 import { runStorageMigrations } from "../storage/storage-migrations";
+import { isBenignRuntimeError } from "./benign-runtime-errors";
 
 const STALE_CACHE_PREFIXES = [
   "tmdb_trending_v1",
@@ -97,6 +98,7 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
       line: event.lineno,
       column: event.colno,
     });
+    if (isBenignRuntimeError(event.error, event.message)) return;
     if (window.__CYPHIM_APP_READY__) {
       window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
         detail: { message },
@@ -114,6 +116,7 @@ function installGlobalRuntimeDiagnostics(diagnostics: BootstrapDiagnostics): voi
         ? reason
         : "Promise bị reject nhưng không được xử lý.";
     runtimeLogger.error("window.unhandledrejection", reason, { area: "bootstrap" });
+    if (isBenignRuntimeError(reason)) return;
     if (window.__CYPHIM_APP_READY__) {
       window.dispatchEvent(new CustomEvent("cyphim:runtime-error", {
         detail: { message },

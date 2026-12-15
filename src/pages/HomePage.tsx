@@ -213,10 +213,13 @@ export function HomePage() {
     if (missingMetadata.length === 0) return;
 
     let cancelled = false;
-    missingMetadata.forEach((movie) => favoriteHydrationRef.current.add(movie.slug));
+    let settled = false;
+    const hydrationSlugs = favoriteHydrationRef.current;
+    missingMetadata.forEach((movie) => hydrationSlugs.add(movie.slug));
 
     Promise.allSettled(missingMetadata.map((movie) => getMovieDetail(movie.slug))).then((results) => {
       if (cancelled) return;
+      settled = true;
 
       const detailBySlug = new Map<string, Movie>();
       results.forEach((result) => {
@@ -245,10 +248,15 @@ export function HomePage() {
           // Không chặn UX nếu cloud enrich tạm thời lỗi.
         });
       });
+    }).catch(() => {
+      // Không chặn UX nếu bổ sung metadata yêu thích lỗi.
     });
 
     return () => {
       cancelled = true;
+      // Cho phép thử lại các phim chưa được bổ sung khi effect bị huỷ giữa chừng.
+      if (settled) return;
+      missingMetadata.forEach((movie) => hydrationSlugs.delete(movie.slug));
     };
   }, [favorites, homePreviewLimit]);
 
