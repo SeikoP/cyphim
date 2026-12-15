@@ -216,13 +216,19 @@ export function useSourceAttachmentController({
           playbackSurface: "web",
           phase: "attaching",
         });
-        playbackAttachmentRef.current = await attachMpegTsSource({
+        const mpegtsAttachment = await attachMpegTsSource({
           video,
           url: resolvedMpegtsUrl,
           recoveryKey: latestRuntimeHandlersRef.current.recoveryKey,
           startupTimeoutMs,
           hooks: createCommonHooks(),
         });
+        // Phiên attach đã bị thay thế trong lúc chờ: huỷ nguồn mới tạo để không rò rỉ/ghi đè nguồn hiện tại.
+        if (isStaleAttachSession()) {
+          mpegtsAttachment?.detach();
+          return;
+        }
+        playbackAttachmentRef.current = mpegtsAttachment;
         return;
       }
 
@@ -248,7 +254,11 @@ export function useSourceAttachmentController({
       video.load();
     };
 
-    void attachSource();
+    void attachSource().catch((error) => {
+      if (isStaleAttachSession()) return;
+      const reason = error instanceof Error ? error.message : "Không thể khởi tạo trình phát.";
+      latestRuntimeHandlersRef.current.handlePlaybackFailure(reason);
+    });
 
     return () => {
       cancelled = true;

@@ -1,6 +1,7 @@
 import { decodeUnicode } from "../../services/text";
 import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import type { EpisodeItem, MovieDetail } from "../../types/movie";
+import { findServerByName, isAudioCompatible } from "./server-audio";
 
 export interface PlayerServer {
   name: string;
@@ -105,10 +106,15 @@ export function resolveServerSelection(
     return { selectedServer: null, selectedEpisode: null };
   }
 
-  const preferredServer = servers.find((server) => server.name === decodeUnicode(options.preferredServerName || ""));
+  const preferredName = decodeUnicode(options.preferredServerName || "");
+  const preferredServer = findServerByName(servers, preferredName);
+  // Khi server ưu tiên không còn, thử các server cùng loại tiếng (lồng tiếng/Vietsub) trước.
+  const others = servers.filter((server) => server !== preferredServer);
+  const sameAudio = preferredName ? others.filter((server) => isAudioCompatible(preferredName, server.name)) : others;
+  const otherAudio = preferredName ? others.filter((server) => !isAudioCompatible(preferredName, server.name)) : [];
   const searchOrder = preferredServer
-    ? [preferredServer, ...servers.filter((server) => server !== preferredServer)]
-    : servers;
+    ? [preferredServer, ...sameAudio, ...otherAudio]
+    : [...sameAudio, ...otherAudio];
 
   for (const server of searchOrder) {
     const matchedEpisode = findEpisodeInServer(server, options.episodeName, options.episodeSlug, {

@@ -1,4 +1,5 @@
 import type { PlayerServer } from "../../domain/media/playback-sources";
+import { findServerByName, getServerAudioKind, isAudioCompatible } from "../../domain/media/server-audio";
 
 export interface SourceServerOption {
   label: string;
@@ -38,6 +39,10 @@ export function groupSourceServers(servers: PlayerServer[]): SourceServerGroup[]
 
 export function choosePreferredSourceServerName(servers: PlayerServer[], currentName: string): string {
   const manualServers = servers.filter((server) => !isAutomaticSource(server));
-  if (manualServers.some((server) => server.name === currentName)) return currentName;
+  const matched = findServerByName(manualServers, currentName);
+  if (matched) return matched.name;
+  // Giữ nguyên loại tiếng đang chọn (ví dụ lồng tiếng) trước khi rơi về Vietsub.
+  const sameAudio = currentName ? manualServers.find((server) => isAudioCompatible(currentName, server.name) && server.name !== currentName) : undefined;
+  if (sameAudio && currentName && getServerAudioKind(currentName) !== "unknown") return sameAudio.name;
   return manualServers.find((server) => /vietsub/i.test(server.name))?.name || manualServers[0]?.name || "";
 }

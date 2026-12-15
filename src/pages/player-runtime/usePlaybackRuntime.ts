@@ -1025,8 +1025,15 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       try {
         const detail = await getMovieDetail(routeState.movieSlug);
         const normalizedServers = normalizeAvailableServers(detail);
+        // Tiếp tục xem từ lịch sử không lưu tên server: suy ra server từ link đang phát để không tự đổi lồng tiếng sang Vietsub.
+        const playingUrls = [current.resolvedM3u8Url, current.resolvedMediaUrl, current.resolvedMpegtsUrl, current.resolvedEmbedUrl].filter(Boolean);
+        const serverFromPlayingUrl = playingUrls.length > 0
+          ? normalizedServers.find((server) => server.items.some((item) => (
+            playingUrls.includes(item.link_m3u8 || "") || playingUrls.includes(item.link_embed || "")
+          )))?.name
+          : undefined;
         const { selectedServer, selectedEpisode } = resolveServerSelection(normalizedServers, {
-          preferredServerName: routeState.serverName || current.resolvedServerName,
+          preferredServerName: routeState.serverName || current.resolvedServerName || serverFromPlayingUrl || "",
           episodeName: routeState.episodeName,
           episodeSlug: routeState.episodeSlug,
           requirePlayable: shouldResolveSource,
