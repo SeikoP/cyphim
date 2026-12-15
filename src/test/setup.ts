@@ -1,3 +1,9 @@
+import { vi } from "vitest";
+
+// Giả lập cấu hình Supabase để các test cloud không bị bỏ qua bởi guard thiếu cấu hình.
+vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
+vi.stubEnv("VITE_SUPABASE_ANON_KEY", "test-anon-key");
+
 class LocalStorageMock {
 	private store = new Map<string, string>();
 

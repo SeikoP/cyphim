@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { MutableRefObject } from "react";
+import { isAudioCompatible } from "../../domain/media/server-audio";
 import { normalizeEpisodeKey } from "../../lib/episode-identity";
 import { registerPlaybackFailure } from "../../runtime/recovery/playback-recovery";
 import type { EpisodeItem } from "../../types/movie";
@@ -55,6 +56,8 @@ export function usePlaybackRecoveryController({
     const candidates: Array<{ episode: EpisodeItem; serverName: string; sourcePreference: "direct" | "embed" }> = [];
     for (const server of state.availableServers) {
       if (server.name === state.resolvedServerName) continue;
+      // Không tự đổi từ lồng tiếng sang Vietsub (hoặc ngược lại) khi chuyển nguồn dự phòng.
+      if (state.resolvedServerName && !isAudioCompatible(state.resolvedServerName, server.name)) continue;
       for (const episode of server.items) {
         const episodeKey = episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug);
         const matchesEpisode = (
