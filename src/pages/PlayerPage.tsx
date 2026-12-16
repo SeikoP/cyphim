@@ -10,6 +10,7 @@ import { PlayerGestureHud } from "../features/player/components/PlayerGestureHud
 import { PlayerOptionsPanel } from "../features/player/components/PlayerOptionsPanel";
 import { CompactPlayerOptionsSheet, DesktopPlayerOptionsSheet } from "../features/player/components/PlayerOptionsSheets";
 import { PlayerSeekFlash } from "../features/player/components/PlayerSeekFlash";
+import { toSafeEmbedUrl } from "../lib/safe-embed-url";
 import { PlayerAutoplayBanner } from "../features/player/components/PlayerAutoplayBanner";
 import { navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
 import { useSettings } from "../contexts/SettingsContext";
@@ -689,11 +690,11 @@ export function PlayerPage() {
                   <PlayerErrorOverlay detail={playerError} detailHref={detailHref} onRetry={handleRetryCurrentEpisode} />
                 )}
               </div>
-            ) : resolvedEmbedUrl ? (
+            ) : toSafeEmbedUrl(resolvedEmbedUrl) ? (
               <div className="cp-player-media-frame">
                 {/* Dùng điều khiển mặc định của embed, không chồng thêm lớp điều hướng của app. */}
                 <iframe
-                  src={resolvedEmbedUrl}
+                  src={toSafeEmbedUrl(resolvedEmbedUrl)}
                   className="h-full w-full"
                   allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                   allowFullScreen
