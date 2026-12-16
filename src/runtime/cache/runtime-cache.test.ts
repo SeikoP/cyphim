@@ -3,6 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readRuntimeCache, writeRuntimeCache } from "./runtime-cache";
 
+// Object.keys(localStorage) không ổn định giữa jsdom, mock và localStorage của Node mới.
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "");
+
 describe("runtime cache limits", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -17,7 +20,7 @@ describe("runtime cache limits", () => {
       writeRuntimeCache(`phimapi_catalog_v1_${index}`, { index });
     }
 
-    const keys = Object.keys(localStorage).filter((key) => key.startsWith("phimapi_catalog_v1_"));
+    const keys = storageKeys().filter((key) => key.startsWith("phimapi_catalog_v1_"));
     expect(keys).toHaveLength(40);
     expect(readRuntimeCache<{ index: number }>("phimapi_catalog_v1_0", 100_000)).toBeNull();
     expect(readRuntimeCache<{ index: number }>("phimapi_catalog_v1_44", 100_000)?.index).toBe(44);
@@ -28,6 +31,6 @@ describe("runtime cache limits", () => {
       writeRuntimeCache(`custom_runtime_cache_${index}`, index);
     }
 
-    expect(Object.keys(localStorage).filter((key) => key.startsWith("custom_runtime_cache_"))).toHaveLength(45);
+    expect(storageKeys().filter((key) => key.startsWith("custom_runtime_cache_"))).toHaveLength(45);
   });
 });

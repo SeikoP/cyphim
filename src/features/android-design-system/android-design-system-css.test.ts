@@ -85,7 +85,7 @@ describe("Android design system CSS contract", () => {
   });
 
   it("keeps literal Android colors inside the theme token block", () => {
-    const css = readFileSync(cssPath, "utf8");
+    const css = readFileSync(cssPath, "utf8").replace(/\r\n/g, "\n");
     const rules = css.slice(css.indexOf("}\n") + 2);
 
     expect(rules).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(\s*\d/i);
