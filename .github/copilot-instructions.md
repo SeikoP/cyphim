@@ -99,7 +99,7 @@ Unique constraint: `(user_id, movie_slug, episode_name)` — dùng upsert.
 - Chỉ giữ one-off local value khi việc tập trung hóa thực sự làm code khó hiểu hơn; nếu một pattern xuất hiện từ 2 nơi trở lên thì phải được trích ra dùng chung.
 
 ## Patterns & conventions
-- **API nguồn**: chỉ dùng PhimAPI (`https://phimapi.com`), có thể override qua `VITE_PHIMAPI_BASE_URL`.
+- **API nguồn**: danh mục, tìm kiếm, chi tiết và danh tính lịch sử xem chỉ dùng PhimAPI (`https://phimapi.com`, override qua `VITE_PHIMAPI_BASE_URL`). Nguồn phụ (`src/services/playback-providers/`, hiện là NguonC qua `VITE_NGUONC_BASE_URL`) chỉ bổ sung server dự phòng trong player, tải nền và lỗi thì bỏ qua.
 - **Image URL PhimAPI**: ưu tiên URL tuyệt đối hoặc `APP_DOMAIN_CDN_IMAGE` từ response list; `phimApiImageUrl()` trong `api.ts` chuẩn hóa đường dẫn tương đối.
 - **Episode format**: PhimAPI trả `episodes[].server_data[]`; `normalizeEpisodes()` chuẩn hóa dữ liệu trước khi đưa vào player.
 - **Taxonomy**: `getTaxonomyOptions()` gọi trực tiếp `/the-loai` và `/quoc-gia`; không suy diễn taxonomy từ danh sách phim.
