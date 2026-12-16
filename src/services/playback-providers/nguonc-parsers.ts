@@ -40,6 +40,12 @@ function readYear(raw: RawRecord): number | undefined {
   return undefined;
 }
 
+// Nguồn bên thứ ba: chỉ nhận http(s), chặn javascript:/data: lọt vào iframe hoặc trình phát.
+function asHttpUrl(value: unknown): string {
+  const text = asString(value);
+  return /^https?:\/\//i.test(text) ? text : "";
+}
+
 function toSummary(raw: RawRecord): NguoncMovieSummary | null {
   const slug = asString(raw.slug);
   const name = asString(raw.name);
@@ -61,8 +67,8 @@ export function parseNguoncSearch(payload: unknown): NguoncMovieSummary[] {
 
 function parseEpisode(raw: RawRecord): EpisodeItem | null {
   const name = asString(raw.name);
-  const m3u8 = asString(raw.m3u8 || raw.link_m3u8);
-  const embed = asString(raw.embed || raw.link_embed);
+  const m3u8 = asHttpUrl(raw.m3u8 || raw.link_m3u8);
+  const embed = asHttpUrl(raw.embed || raw.link_embed);
   if (!name || (!m3u8 && !embed)) return null;
   return { name, slug: asString(raw.slug) || undefined, link_m3u8: m3u8, link_embed: embed, source: "nguonc" };
 }
