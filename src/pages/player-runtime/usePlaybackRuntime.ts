@@ -1137,7 +1137,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   ) => {
     const targetSourcePreference = resolveEpisodeSourcePreference(
       targetEpisode,
-      requestedSourcePreference || resolveCurrentPlaybackSourcePreference(routeState, stateRef.current.playerKind)
+      requestedSourcePreference || resolveCurrentPlaybackSourcePreference(routeState)
     );
     if (!targetSourcePreference) return;
 

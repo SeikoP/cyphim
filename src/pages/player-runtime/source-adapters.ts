@@ -1,5 +1,6 @@
 import { clearPlaybackRecoveryRecord } from "../../runtime/recovery/playback-recovery";
 import type { PlaybackSourceAttachment, PlaybackSourceAdapterHooks, QualityOption } from "./types";
+import { decideHlsErrorAction, HLS_MAX_NETWORK_RETRIES } from "./hls-error-policy";
 import { getHlsErrorText, type HlsErrorDataLike } from "./utils";
 
 interface CommonAttachmentOptions {
@@ -40,11 +41,16 @@ export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<Pl
     startPosition: resumeAt > 0 ? resumeAt : -1,
   });
 
+  const fallback = (reason: string) => {
+    if (onFallbackAlternative(reason)) return;
+    if (onFallbackEmbed(reason)) return;
+    hooks.onFatalError(reason);
+  };
+
+  // Nguồn chậm vẫn hơn nhảy nguồn: chỉ bỏ nguồn khi quá hạn khởi động thật sự.
   const startupTimer = window.setTimeout(() => {
     if (detached) return;
-    if (onFallbackAlternative("Nguồn HLS không phản hồi.")) return;
-    if (onFallbackEmbed("Nguồn HLS không phản hồi.")) return;
-    hooks.onFatalError("Nguồn HLS không phản hồi.");
+    fallback("Nguồn HLS không phản hồi.");
   }, startupTimeoutMs);
 
   hls.loadSource(url);
@@ -59,46 +65,64 @@ export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<Pl
     hooks.onMetadataReady();
   });
 
+  let hasStarted = false;
+  let networkRetries = 0;
+  let mediaRecoveries = 0;
+  let retryTimer: number | null = null;
+
+  // Tải được đoạn mới nghĩa là mạng đã ổn: lỗi mạng sau này được thử lại từ đầu.
+  hls.on(HlsCtor.Events.FRAG_LOADED, () => {
+    networkRetries = 0;
+  });
+
   hls.on(HlsCtor.Events.ERROR, (_event: string, data: HlsErrorDataLike) => {
     if (detached) return;
     const detailText = getHlsErrorText(data);
     const errorType = String(data.type || "");
+    const action = decideHlsErrorAction({
+      details: String(data.details || ""),
+      fatal: Boolean(data.fatal),
+      isNetworkError: errorType === HlsCtor.ErrorTypes.NETWORK_ERROR,
+      isMediaError: errorType === HlsCtor.ErrorTypes.MEDIA_ERROR,
+      hasStarted,
+      networkRetries,
+      mediaRecoveries,
+    });
 
-    if (data.details === "fragParsingError") {
-      if (onFallbackAlternative(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) return;
-      if (onFallbackEmbed(`Nguồn M3U8 hiện tại không tương thích: ${detailText}`)) return;
-      hooks.onFatalError(detailText);
+    if (action === "ignore") return;
+    if (data.fatal) window.clearTimeout(startupTimer);
+
+    if (action === "retry-load") {
+      networkRetries += 1;
+      hooks.onRecovering?.(`Nguồn M3U8 bị gián đoạn mạng, đang thử lại (${networkRetries}/${HLS_MAX_NETWORK_RETRIES}).`);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        if (detached) return;
+        try {
+          hls.startLoad();
+        } catch {
+          fallback(`Nguồn M3U8 lỗi mạng: ${detailText}`);
+        }
+      }, 1000 * networkRetries);
       return;
     }
 
-    if (!data.fatal) return;
-    window.clearTimeout(startupTimer);
-
-    if (errorType === HlsCtor.ErrorTypes.NETWORK_ERROR) {
-      hooks.onRecovering?.(`Nguồn M3U8 bị gián đoạn mạng: ${detailText}`);
-      try {
-        hls.startLoad();
-        return;
-      } catch {
-        // Fall through to fallback path.
-      }
-      if (onFallbackAlternative(`Nguồn M3U8 lỗi mạng: ${detailText}`)) return;
-    }
-
-    if (errorType === HlsCtor.ErrorTypes.MEDIA_ERROR) {
+    if (action === "recover-media") {
+      mediaRecoveries += 1;
       hooks.onRecovering?.(`Nguồn M3U8 gặp lỗi giải mã: ${detailText}`);
       try {
         hls.recoverMediaError();
         return;
       } catch {
-        // Fall through to fallback path.
+        // Không hồi phục được thì đổi nguồn bên dưới.
       }
-      if (onFallbackAlternative(`Nguồn M3U8 lỗi giải mã: ${detailText}`)) return;
     }
 
-    if (onFallbackAlternative(`Nguồn M3U8 gặp lỗi: ${detailText}`)) return;
-    if (onFallbackEmbed(`Nguồn M3U8 gặp lỗi: ${detailText}`)) return;
-    hooks.onFatalError(detailText);
+    const reason = data.details === "fragParsingError"
+      ? `Nguồn M3U8 hiện tại không tương thích: ${detailText}`
+      : `Nguồn M3U8 gặp lỗi: ${detailText}`;
+    fallback(reason);
   });
 
   video.addEventListener("loadedmetadata", () => {
@@ -110,6 +134,7 @@ export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<Pl
 
   video.addEventListener("canplay", () => {
     if (detached) return;
+    hasStarted = true;
     hooks.onCanStart();
   }, { once: true });
 
@@ -118,6 +143,7 @@ export async function attachHlsJsSource(options: AttachHlsJsOptions): Promise<Pl
     detach() {
       detached = true;
       window.clearTimeout(startupTimer);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       hls.destroy();
     },
     setQualityLevel(levelIndex) {
