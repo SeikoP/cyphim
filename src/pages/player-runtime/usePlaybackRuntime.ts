@@ -7,6 +7,8 @@ import { markEpisodeAsSeen } from "../../runtime/content/episode-tracker";
 import { cloudGetLatestWatchHistoryEntry } from "../../services/cloud";
 import { decodeUnicode } from "../../services/text";
 import { getMovieDetail } from "../../services/phimapi/detail";
+import { loadSupplementalServers } from "../../services/playback-providers/supplemental-sources";
+import { isSupplementalServer, mergeSupplementalServers } from "../../domain/media/supplemental-servers";
 import { findContinueWatchingItem, type ContinueWatchingItem } from "../../services/library";
 import {
   normalizeAvailableServers,
@@ -1062,14 +1064,16 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
       try {
         const detail = await getMovieDetail(routeState.movieSlug);
         const normalizedServers = normalizeAvailableServers(detail);
+        // Giữ server nguồn phụ đã tải khi chuyển tập trong cùng phim, tránh server đang xem biến mất rồi hiện lại.
+        const knownServers = mergeSupplementalServers(normalizedServers, current.availableServers.filter(isSupplementalServer));
         // Tiếp tục xem từ lịch sử không lưu tên server: suy ra server từ link đang phát để không tự đổi lồng tiếng sang Vietsub.
         const playingUrls = [current.resolvedM3u8Url, current.resolvedMediaUrl, current.resolvedMpegtsUrl, current.resolvedEmbedUrl].filter(Boolean);
         const serverFromPlayingUrl = playingUrls.length > 0
-          ? normalizedServers.find((server) => server.items.some((item) => (
+          ? knownServers.find((server) => server.items.some((item) => (
             playingUrls.includes(item.link_m3u8 || "") || playingUrls.includes(item.link_embed || "")
           )))?.name
           : undefined;
-        const { selectedServer, selectedEpisode } = resolveServerSelection(normalizedServers, {
+        const { selectedServer, selectedEpisode } = resolveServerSelection(knownServers, {
           preferredServerName: routeState.serverName || current.resolvedServerName || serverFromPlayingUrl || "",
           episodeName: routeState.episodeName,
           episodeSlug: routeState.episodeSlug,
@@ -1080,9 +1084,19 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
         if (cancelled) return;
 
         setSessionState({
-          availableServers: normalizedServers,
+          availableServers: knownServers,
           resolvedServerName: selectedServer?.name || current.resolvedServerName,
           episodeMetadataStatus: "ready",
+        });
+
+        // Server dự phòng từ nguồn phụ tải nền, không chặn việc phát nguồn PhimAPI.
+        void loadSupplementalServers(routeState.movieSlug, detail, normalizedServers).then((extraServers) => {
+          if (cancelled || extraServers.length === 0) return;
+          const routeServer = extraServers.find((server) => server.name === routeState.serverName);
+          setSessionState({
+            availableServers: mergeSupplementalServers(normalizedServers, extraServers),
+            ...(routeServer ? { resolvedServerName: routeServer.name } : {}),
+          });
         });
 
         if (!shouldResolveSource || !selectedEpisode) return;
@@ -1137,7 +1151,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
   ) => {
     const targetSourcePreference = resolveEpisodeSourcePreference(
       targetEpisode,
-      requestedSourcePreference || resolveCurrentPlaybackSourcePreference(routeState, stateRef.current.playerKind)
+      requestedSourcePreference || resolveCurrentPlaybackSourcePreference(routeState)
     );
     if (!targetSourcePreference) return;
 

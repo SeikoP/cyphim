@@ -4,6 +4,7 @@ import {
   createInitialPlaybackState,
   getPlaybackEpisodeIdentity,
   getPlaybackMovieIdentity,
+  resolveCurrentPlaybackSourcePreference,
 } from "./route-playback-policy";
 import { createPlaybackRouteState } from "./utils";
 
@@ -63,5 +64,15 @@ describe("carryOverSameMovieSessionState", () => {
     expect(next.nextEpisode).toBeNull();
     expect(next.playbackTime).toBe(0);
     expect(next.phase).toBe("idle");
+  });
+});
+
+describe("resolveCurrentPlaybackSourcePreference", () => {
+  it("tập sau quay lại M3U8 dù tập trước đã tự chuyển sang embed do lỗi", () => {
+    expect(resolveCurrentPlaybackSourcePreference(route({ m3u8Url: "https://x/a.m3u8" }))).toBe("direct");
+  });
+
+  it("giữ embed khi chính người xem chọn embed", () => {
+    expect(resolveCurrentPlaybackSourcePreference(route({ sourcePreference: "embed", embedUrl: "https://e" }))).toBe("embed");
   });
 });

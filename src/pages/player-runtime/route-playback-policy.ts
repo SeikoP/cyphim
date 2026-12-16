@@ -13,11 +13,9 @@ export function resolveRoutePlaybackUrls(routeState: PlaybackRouteState) {
   };
 }
 
-export function resolveCurrentPlaybackSourcePreference(
-  routeState: PlaybackRouteState,
-  playerKind: PlaybackRuntimeState["playerKind"],
-): PlaybackSourcePreference {
-  if (playerKind === "embed") return "embed";
+// Chỉ theo lựa chọn của người xem trên route. Embed do tự động dự phòng (nguồn M3U8 lỗi ở một tập)
+// không được kéo sang các tập sau, nếu không cả bộ phim sẽ bị kẹt ở nguồn embed.
+export function resolveCurrentPlaybackSourcePreference(routeState: PlaybackRouteState): PlaybackSourcePreference {
   return routeState.sourcePreference || "direct";
 }
 

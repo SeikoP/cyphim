@@ -6,6 +6,7 @@ import { decodeUnicode, normalizeDescription } from "../text";
 
 const MOVIE_SOURCE_LABELS: Record<MovieSourceId, string> = {
   phimapi: "PhimAPI",
+  nguonc: "NguonC",
 };
 
 function phimApiImageUrl(path: string, cdnBase = "https://phimimg.com"): string {

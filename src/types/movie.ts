@@ -1,4 +1,4 @@
-export type MovieSourceId = "phimapi";
+export type MovieSourceId = "phimapi" | "nguonc";
 export type MovieType = "single" | "series" | "hoathinh" | "tvshows";
 
 export interface Movie {

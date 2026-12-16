@@ -5,7 +5,7 @@ describe("playback platform policy", () => {
   it("uses desktop defaults for the regular runtime", () => {
     expect(getPlaybackPlatformProfile(false)).toEqual({
       platformTarget: "desktop",
-      startupTimeoutMs: 3000,
+      startupTimeoutMs: 12000,
       startupRetryIntervalMs: 180,
       startupRetryAttempts: 18,
       autoHideDelayMs: 1200,
@@ -23,7 +23,7 @@ describe("playback platform policy", () => {
   it("uses adaptive fullscreen defaults for android compact runtime", () => {
     expect(getPlaybackPlatformProfile(true)).toEqual({
       platformTarget: "android",
-      startupTimeoutMs: 4000,
+      startupTimeoutMs: 15000,
       startupRetryIntervalMs: 220,
       startupRetryAttempts: 24,
       autoHideDelayMs: 1800,

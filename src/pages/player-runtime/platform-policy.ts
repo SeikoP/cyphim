@@ -4,7 +4,7 @@ export function getPlaybackPlatformProfile(isAndroidCompact: boolean): PlaybackP
   if (isAndroidCompact) {
     return {
       platformTarget: "android",
-      startupTimeoutMs: 4000,
+      startupTimeoutMs: 15000,
       startupRetryIntervalMs: 220,
       startupRetryAttempts: 24,
       autoHideDelayMs: 1800,
@@ -21,7 +21,7 @@ export function getPlaybackPlatformProfile(isAndroidCompact: boolean): PlaybackP
 
   return {
     platformTarget: "desktop",
-    startupTimeoutMs: 3000,
+    startupTimeoutMs: 12000,
     startupRetryIntervalMs: 180,
     startupRetryAttempts: 18,
     autoHideDelayMs: 1200,

@@ -91,7 +91,8 @@ These violate framework defaults and are easy to get wrong — honor them:
 - **All user-facing UI text (labels, errors, placeholders, tooltips) must be in Vietnamese.** Comments may be Vietnamese or English; identifiers/routes stay English.
 - Routing must use **`HashRouter`**, never `BrowserRouter`.
 - Desktop/Android-only: do not write web-only/SSR code (`next/headers`, `cookies()`, server components).
-- Data source is **PhimAPI only** (`https://phimapi.com`, override via `VITE_PHIMAPI_BASE_URL`). TMDB is used for metadata/ranking via a proxy (`/__cyphim_tmdb` dev proxy or `workers/tmdb-proxy`).
+- Catalog, search, detail, slugs, and watch-history identity come from **PhimAPI only** (`https://phimapi.com`, override via `VITE_PHIMAPI_BASE_URL`). TMDB is used for metadata/ranking via a proxy (`/__cyphim_tmdb` dev proxy or `workers/tmdb-proxy`).
+- Supplemental playback sources (`src/services/playback-providers/`, currently NguonC via `VITE_NGUONC_BASE_URL`) only add backup servers in the player. They must match the PhimAPI movie strictly (title + year/series check), keep PhimAPI episode identity (`movieSlug + episodeKey`), load in the background, and fail silently.
 - Use React Context + hooks, **not Redux**.
 - Supabase Auth uses `@supabase/supabase-js` (browser client), not `@supabase/ssr`.
 - **Anti-hardcode design system**: before adding new arbitrary color/surface/border/radius/shadow/spacing values or repeating UI arrays (links, tabs, chips, menus), reuse the semantic classes in `src/index.css` and constants in `src/lib/ui-config.ts`. Record a pattern in centralized config once it appears in 2+ places.
