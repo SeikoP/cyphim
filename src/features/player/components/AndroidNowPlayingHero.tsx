@@ -62,7 +62,7 @@ export function AndroidNowPlayingHero({
           <div className="absolute inset-0 flex items-center justify-center bg-[#1b2130] text-[10px] text-slate-500">CyPhim</div>
         )}
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(4,6,10,0.12)_0%,rgba(4,6,10,0.38)_34%,rgba(4,6,10,0.84)_72%,rgba(4,6,10,0.96)_100%)]" />
-        <p className="cp-eyebrow absolute left-4 top-4 z-10 max-w-[52%] text-[11px] text-amber-200/90">Now Playing</p>
+        <p className="cp-eyebrow absolute left-4 top-4 z-10 max-w-[52%] text-[11px] text-amber-200/90">Đang phát</p>
         <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
           <button
             type="button"

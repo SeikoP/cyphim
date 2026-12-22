@@ -744,9 +744,9 @@ export function MovieDetailPage() {
               </h1>
               {originTitle && <p className="mt-1 truncate text-xs text-slate-400">{originTitle}</p>}
             </div>
-            <span className="cp-imdb-badge shrink-0">
-              IMDb {typeof movie.imdb?.vote_average === "number" ? movie.imdb.vote_average.toFixed(1) : "—"}
-            </span>
+            {Number(movie.imdb?.vote_average) > 0 && (
+              <span className="cp-imdb-badge shrink-0">IMDb {Number(movie.imdb?.vote_average).toFixed(1)}</span>
+            )}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">

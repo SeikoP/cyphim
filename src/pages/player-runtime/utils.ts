@@ -92,6 +92,15 @@ export function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/**
+ * Mép trên khi toàn màn hình dành cho thao tác vuốt thanh trạng thái của hệ thống.
+ * Khung phát nhỏ không có vùng này, nếu không gần nửa trên của video sẽ không nhận chạm.
+ */
+export function isInSystemEdgeZone(clientY: number, rect: DOMRect, isFullscreen: boolean): boolean {
+  if (!isFullscreen) return false;
+  return clientY - rect.top <= Math.max(72, Math.min(rect.height * 0.12, 120));
+}
+
 export function getTapZone(clientX: number, rect: DOMRect): TapZone {
   const relativeX = clientX - rect.left;
   if (relativeX <= rect.width * 0.32) return "left";

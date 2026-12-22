@@ -256,7 +256,8 @@
   padding-inline: 0.7rem;
   font-size: var(--cp-android-type-button);
   font-weight: 650;
-  line-height: 1;
+  /* overflow: hidden cắt dấu nặng và chân chữ nếu dòng thấp hơn cỡ chữ. */
+  line-height: 1.4;
   touch-action: manipulation;
   text-overflow: ellipsis;
   transition-duration: var(--cp-android-feedback-duration);

@@ -5844,6 +5844,15 @@ select optgroup {
     touch-action: none;
   }
 
+  /* Viền trong suốt mở rộng vùng chạm mà thanh tua vẫn mảnh. */
+  .cp-player-controls-mobile .cp-player-progress-touch {
+    box-sizing: content-box;
+    border: 0 solid transparent;
+    border-block-width: 0.9rem;
+    margin-block: -0.7rem;
+    background-clip: padding-box !important;
+  }
+
   .cp-player-progress-touch::-webkit-slider-thumb {
     height: 0.92rem;
     width: 0.92rem;
@@ -6398,16 +6407,16 @@ select optgroup {
   }
 
   .cp-player-mobile-meta--inline .cp-player-mobile-meta__title {
-    flex: 0 1 auto;
-    font-size: 0.62rem;
-    line-height: 1;
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    line-height: 1.4;
   }
 
   .cp-player-mobile-meta--inline .cp-player-mobile-meta__hint {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
-    font-size: 0.5rem;
-    line-height: 1;
+    font-size: 0.72rem;
+    line-height: 1.4;
     color: rgba(203, 213, 225, 0.82);
     text-align: left;
   }
@@ -6418,20 +6427,30 @@ select optgroup {
     color: rgba(203, 213, 225, 0.5);
   }
 
+  .cp-player-mobile-meta--inline .cp-player-mobile-meta__hint:first-child::before {
+    content: none;
+  }
+
+  .cp-player-mobile-overlay--inline .cp-player-mobile-center-button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
   .cp-player-mobile-meta--inline .cp-player-mobile-topbutton {
-    min-width: 1.4rem;
-    min-height: 1.4rem;
+    flex: 0 0 auto;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     border-radius: 999px;
   }
 
   .cp-player-mobile-meta--inline .cp-player-mobile-topbutton__icon {
-    width: 0.7rem;
-    height: 0.7rem;
+    width: 1.1rem;
+    height: 1.1rem;
   }
 
   .cp-player-mobile-meta--inline .cp-player-svg-icon--md {
-    width: 0.74rem;
-    height: 0.74rem;
+    width: 1.1rem;
+    height: 1.1rem;
   }
 
   .cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline {

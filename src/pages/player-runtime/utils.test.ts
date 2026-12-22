@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlaybackRouteState, pickNewestProgress, resolveFullscreenOrientationModeFromEnvironment } from "./utils";
+import { createPlaybackRouteState, pickNewestProgress, resolveFullscreenOrientationModeFromEnvironment, isInSystemEdgeZone } from "./utils";
 
 describe("player runtime utils", () => {
   it("prefers explicit screen orientation when available", () => {
@@ -93,5 +93,18 @@ describe("player runtime utils", () => {
     });
 
     expect(picked?.resumeTime).toBe(280);
+  });
+});
+
+describe("isInSystemEdgeZone", () => {
+  const rect = { top: 238, height: 184 } as DOMRect;
+
+  it("accepts taps on the upper part of the small inline player", () => {
+    expect(isInSystemEdgeZone(rect.top + 30, rect, false)).toBe(false);
+  });
+
+  it("leaves the top edge to the system in fullscreen", () => {
+    expect(isInSystemEdgeZone(rect.top + 30, rect, true)).toBe(true);
+    expect(isInSystemEdgeZone(rect.top + 90, rect, true)).toBe(false);
   });
 });

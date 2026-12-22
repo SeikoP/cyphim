@@ -652,7 +652,8 @@ export function PlayerPage() {
             onMouseEnter={() => handlePlayerPointerEnter()}
             onMouseLeave={() => handlePlayerPointerLeave()}
             onMouseMove={() => {
-              if (!controlsVisible) revealControls();
+              // Sau mỗi lần chạm, trình duyệt gửi thêm mousemove: chạm để ẩn nút sẽ làm nút hiện lại.
+              if (!isAndroidCompact && !controlsVisible) revealControls();
             }}
             onTouchStart={() => {
               if (!isAndroidCompact) revealControls();

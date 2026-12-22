@@ -7,7 +7,7 @@ export function getPlaybackPlatformProfile(isAndroidCompact: boolean): PlaybackP
       startupTimeoutMs: 15000,
       startupRetryIntervalMs: 220,
       startupRetryAttempts: 24,
-      autoHideDelayMs: 1800,
+      autoHideDelayMs: 3000,
       defaultAspectMode: "contain",
       fullscreenAspectModeLandscape: "contain",
       fullscreenAspectModePortrait: "contain",

@@ -100,7 +100,7 @@ export function AndroidPlayerOverlay({
             <div className="cp-player-mobile-meta__copy">
               <span className="cp-player-mobile-meta__hint">{movieTitle}</span>
               <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
-              {metaHint && <span className="cp-player-mobile-meta__hint">{metaHint}</span>}
+              {isFullscreen && metaHint && <span className="cp-player-mobile-meta__hint">{metaHint}</span>}
               {autoplayCountdown > 0 && nextEpisodeLabel && (
                 <span className="cp-player-mobile-meta__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
               )}

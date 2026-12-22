@@ -228,6 +228,19 @@ describe("PlayerPage android inline controls", () => {
     expect(screen.queryByText("Đường truyền tạm chậm, đang thử khôi phục phát.")).toBeNull();
   });
 
+  it("does not bring controls back on the mouse event browsers send after a tap", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({ controlsVisible: false });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP&m3u8Url=https://stream.example/tap-2.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.mouseMove(document.querySelector(".cp-player-stage") as HTMLElement);
+    expect(runtimeMock.value?.actions.revealControls).not.toHaveBeenCalled();
+  });
+
   it("uses the top-right fullscreen action in normal mode", () => {
     runtimeMock.value = createPlaybackRuntimeMock({
       isFullscreen: false,
@@ -239,7 +252,7 @@ describe("PlayerPage android inline controls", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Now Playing")).toBeTruthy();
+    expect(screen.getByText("Đang phát")).toBeTruthy();
     expect(screen.queryByText("Còn lại 22:55")).toBeNull();
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
     expect(document.querySelector(".cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline")).toBeTruthy();
