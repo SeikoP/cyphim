@@ -1,7 +1,10 @@
-import { useEffect, useRef } from "react";
+/** dismiss: người dùng chủ động đóng; replaced: bị một lớp khác mở đè lên. */
+export type OverlayCloseReason = "dismiss" | "replaced";
+
+type CloseOverlay = (reason: OverlayCloseReason) => void;
 
 interface OverlayLayer {
-  close: () => void;
+  close: CloseOverlay;
 }
 
 const layers: OverlayLayer[] = [];
@@ -10,7 +13,7 @@ const layers: OverlayLayer[] = [];
 export function closeTopOverlay(): boolean {
   const top = layers[layers.length - 1];
   if (!top) return false;
-  top.close();
+  top.close("dismiss");
   return true;
 }
 
@@ -22,12 +25,12 @@ function handleEscape(event: KeyboardEvent): void {
 }
 
 /** Đăng ký lớp phủ và đóng những lớp đang mở, để mỗi lúc chỉ có một lớp hiển thị. */
-export function openOverlay(close: () => void): () => void {
+export function openOverlay(close: CloseOverlay): () => void {
   const layer: OverlayLayer = { close };
   const previous = [...layers];
   if (layers.length === 0) window.addEventListener("keydown", handleEscape, true);
   layers.push(layer);
-  previous.forEach((item) => item.close());
+  previous.forEach((item) => item.close("replaced"));
 
   return () => {
     const index = layers.indexOf(layer);
@@ -35,16 +38,4 @@ export function openOverlay(close: () => void): () => void {
     layers.splice(index, 1);
     if (layers.length === 0) window.removeEventListener("keydown", handleEscape, true);
   };
-}
-
-export function useOverlayLayer(open: boolean, onClose: () => void): void {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    return openOverlay(() => closeRef.current());
-  }, [open]);
 }

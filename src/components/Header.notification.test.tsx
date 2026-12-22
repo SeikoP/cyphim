@@ -321,9 +321,21 @@ describe("Header notifications", () => {
 
     fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
     expect(screen.queryByRole("dialog", { name: "Trung tâm thông báo" })).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Phím tắt desktop" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Phím tắt desktop" }));
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes the narrow-screen menu when notifications open", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở menu điều hướng" }));
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(screen.getByRole("button", { name: "Mở menu điều hướng" }).getAttribute("aria-expanded")).toBe("false");
   });
 });

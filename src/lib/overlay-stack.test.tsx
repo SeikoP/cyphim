@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAndroidBackHandler } from "./android-navigation";
-import { closeTopOverlay, useOverlayLayer } from "./overlay-stack";
+import { useOverlayLayer } from "../contexts/use-overlay-layer";
+import { closeTopOverlay } from "./overlay-stack";
 
 function Panel({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
@@ -66,5 +67,23 @@ describe("overlay stack", () => {
     fireEvent.click(screen.getByText("Mở Trailer"));
     unmount();
     expect(closeTopOverlay()).toBe(false);
+  });
+
+  it("is already closable when the panel first appears", () => {
+    const close = vi.fn();
+    function OpenSheet() {
+      useOverlayLayer(true, close);
+      return null;
+    }
+    function Screen() {
+      // Chạy trước mọi effect thụ động, như một lần bấm back rất nhanh.
+      useLayoutEffect(() => {
+        closeTopOverlay();
+      }, []);
+      return <OpenSheet />;
+    }
+
+    render(<Screen />);
+    expect(close).toHaveBeenCalledWith("dismiss");
   });
 });

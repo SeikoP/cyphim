@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useOverlayLayer } from "../../../lib/overlay-stack";
+import { useOverlayLayer } from "../../../contexts/use-overlay-layer";
 import { formatEpisodeLabel } from "../../../services/text";
 
 interface CompactPlayerOptionsSheetProps {

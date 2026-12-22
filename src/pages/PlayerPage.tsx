@@ -179,7 +179,7 @@ export function PlayerPage() {
   // Lỗi của video hiện ngay trên khung phát (không đẩy bố cục); các trường hợp khác giữ khối lỗi phía trên.
   const showErrorInPlayer = shouldShowPlayerError && Boolean(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl);
   const expandedMode = getExpandedPlayerMode({ isAndroidCompact, isFullscreen, isLightsOff, isTheaterMode });
-  const expandedOptions = useExpandedOptionsSheet(expandedMode);
+  const expandedOptions = useExpandedOptionsSheet(expandedMode, episodeSlug || episodeName);
   const isDesktopTheaterMode = !isAndroidCompact && isTheaterMode && !isFullscreen && !isDesktopLightsOff;
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;

@@ -19,12 +19,14 @@ export function getExpandedPlayerMode(flags: ExpandedPlayerFlags): ExpandedPlaye
 /**
  * Danh sách tập khi player desktop đang mở rộng. Tách khỏi sidebar thường (mặc định mở),
  * nếu không thì vừa mở rộng hoặc sang tập mới là danh sách đã che mất video.
+ * Đổi chế độ hoặc đổi tập thì danh sách tự đóng.
  */
-export function useExpandedOptionsSheet(mode: ExpandedPlayerMode | null) {
-  const [openedIn, setOpenedIn] = useState<ExpandedPlayerMode | null>(null);
+export function useExpandedOptionsSheet(mode: ExpandedPlayerMode | null, episodeId: string) {
+  const [openedIn, setOpenedIn] = useState<string | null>(null);
+  const context = mode && `${mode}:${episodeId}`;
   return {
-    isOpen: mode !== null && openedIn === mode,
-    toggle: () => setOpenedIn((current) => (current === mode ? null : mode)),
+    isOpen: context !== null && openedIn === context,
+    toggle: () => setOpenedIn((current) => (current === context ? null : context)),
     close: () => setOpenedIn(null),
   };
 }

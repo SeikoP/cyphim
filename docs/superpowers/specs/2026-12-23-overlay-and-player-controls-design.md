@@ -18,7 +18,7 @@ Người dùng thấy nhiều bảng đè lên nhau và có lúc mất nút đi�
 - **Thư viện dialog ngoài:** thêm phụ thuộc và phải viết lại mọi bảng hiện có.
 
 ## Thiết kế
-- `src/lib/overlay-stack.ts`: ngăn xếp thuần và hook `useOverlayLayer(open, onClose)`; `useAndroidBackHandler` hỏi ngăn xếp trước khi điều hướng.
+- `src/lib/overlay-stack.ts`: ngăn xếp thuần; `src/contexts/use-overlay-layer.ts`: hook `useOverlayLayer(open, onClose)`; `useAndroidBackHandler` hỏi ngăn xếp trước khi điều hướng.
 - Lớp phủ desktop bắt đầu bên dưới thanh tiêu đề qua `--cp-titlebar-offset`; vùng kéo cạnh được portal ra `body`.
 - Ở chế độ mở rộng/tắt đèn/toàn màn hình, danh sách tập là sheet có trạng thái riêng, không dùng chung với sidebar thường. Embed có thanh nút nhỏ riêng vì app không điều khiển được video bên trong.
 - Cửa sổ mặc định 1280x720, tối thiểu 1024x640.

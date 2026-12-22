@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconPlay } from "../../features/player/components/PlayerIcons";
-import { useOverlayLayer } from "../../lib/overlay-stack";
+import { useOverlayLayer } from "../../contexts/use-overlay-layer";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
 

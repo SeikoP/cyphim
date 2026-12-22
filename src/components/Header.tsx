@@ -6,7 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { getAppChromeRouteState } from "../lib/app-chrome";
 import { useAndroidBackHandler } from "../lib/android-navigation";
-import { useOverlayLayer } from "../lib/overlay-stack";
+import { useOverlayLayer } from "../contexts/use-overlay-layer";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
@@ -145,6 +145,7 @@ export function Header() {
     width: 620,
   });
   const headerRef = useRef<HTMLElement | null>(null);
+  const shortcutsPanelRef = useRef<HTMLDivElement | null>(null);
   const desktopNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const desktopNotificationPanelRef = useRef<HTMLDivElement | null>(null);
@@ -190,12 +191,17 @@ export function Header() {
     };
   }, [isDesktopRuntime]);
 
-  useOverlayLayer(notificationsOpen, () => {
+  useOverlayLayer(mobileNavOpen, () => setMobileNavOpen(false));
+  useOverlayLayer(notificationsOpen, (reason) => {
     closeNotifications();
+    if (reason === "replaced") return;
     desktopNotificationButtonRef.current?.focus();
     mobileNotificationButtonRef.current?.focus();
   });
   useOverlayLayer(shortcutsOpen, () => setShortcutsOpen(false));
+  useEffect(() => {
+    if (shortcutsOpen) shortcutsPanelRef.current?.focus();
+  }, [shortcutsOpen]);
   // Màn hình không tự xử lý nút back vẫn phải đóng được bảng thông báo.
   useAndroidBackHandler(Boolean(isAndroidCompact) && notificationsOpen, returnUnhandledBack);
 
@@ -932,11 +938,12 @@ export function Header() {
           <div className="cp-shortcuts-overlay" onClick={() => setShortcutsOpen(false)}>
             <div className="cp-shortcuts-overlay__backdrop" />
             <div
+              ref={shortcutsPanelRef}
               role="dialog"
               aria-modal="true"
               aria-label="Phím tắt desktop"
               tabIndex={-1}
-              className="cp-shortcuts-panel"
+              className="cp-shortcuts-panel outline-none"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="cp-shortcuts-panel__head">
