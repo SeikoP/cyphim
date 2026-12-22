@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconPlay } from "../../features/player/components/PlayerIcons";
+import { useOverlayLayer } from "../../lib/overlay-stack";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
 
@@ -42,12 +43,7 @@ export function MovieTrailerButton({ trailerUrl, className, inline = false }: Mo
   const [error, setError] = useState("");
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open]);
+  useOverlayLayer(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open || !embedUrl || !iframeRef.current) return;

@@ -13,6 +13,7 @@
 @tailwind utilities;
 
 :root {
+  --cp-titlebar-offset: 0px;
   color-scheme: dark;
   --cp-accent-rgb: 16 185 129;
   --cp-accent-2-rgb: 45 212 191;
@@ -1148,7 +1149,7 @@ select optgroup {
     pointer-events: none;
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: 1190;
   }
 
   .cp-desktop-resize-handle {
@@ -1176,7 +1177,7 @@ select optgroup {
   .cp-desktop-resize-handle--west {
     top: 0.45rem;
     bottom: 0.45rem;
-    width: 0.35rem;
+    width: 0.25rem;
     cursor: ew-resize;
   }
 
@@ -1241,6 +1242,10 @@ select optgroup {
       inset 0 1px 0 rgba(255, 255, 255, 0.04);
     backdrop-filter: blur(24px) saturate(145%);
     -webkit-backdrop-filter: blur(24px) saturate(145%);
+  }
+
+  .cp-account-menu--guest {
+    width: 12rem;
   }
 
   .cp-account-menu__identity {
@@ -1465,7 +1470,7 @@ select optgroup {
 
   .cp-notification-overlay {
     position: fixed;
-    inset: 0;
+    inset: var(--cp-titlebar-offset) 0 0;
     z-index: 120;
     isolation: isolate;
   }
@@ -1780,7 +1785,7 @@ select optgroup {
 
   .cp-shortcuts-overlay {
     position: fixed;
-    inset: 0;
+    inset: var(--cp-titlebar-offset) 0 0;
     z-index: 123;
     isolation: isolate;
   }
@@ -4535,7 +4540,7 @@ select optgroup {
   .cp-trailer-player {
     position: fixed;
     z-index: 100;
-    inset: 0;
+    inset: var(--cp-titlebar-offset) 0 0;
     display: grid;
     place-items: center;
     background: var(--cp-bg-0);
@@ -7018,6 +7023,25 @@ select optgroup {
   .cp-player-mobile-actions--desktop .cp-player-svg-icon--md {
     width: 0.8rem;
     height: 0.8rem;
+  }
+
+  .cp-player-mode-bar {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 12;
+    display: flex;
+    gap: 0.4rem;
+    border-radius: 999px;
+    background: rgba(5, 8, 14, 0.78);
+    padding: 0.25rem;
+    opacity: 0.6;
+    transition: opacity 160ms ease;
+  }
+
+  .cp-player-mode-bar:hover,
+  .cp-player-mode-bar:focus-within {
+    opacity: 1;
   }
 
   .cp-player-desktop-sheet-backdrop {

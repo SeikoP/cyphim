@@ -12,10 +12,10 @@ describe("app chrome route state", () => {
     });
   });
 
-  it("hides the consumer shell for the admin command route", () => {
+  it("hides the consumer shell for the admin command route but keeps the window controls", () => {
     expect(getAppChromeRouteState("/admin")).toEqual({
       hideHeader: true,
-      showDesktopTitlebar: false,
+      showDesktopTitlebar: true,
       showBottomNav: false,
       showAndroidStickySearch: false,
       activeAndroidNav: null,

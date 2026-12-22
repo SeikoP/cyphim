@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Location, NavigateFunction, To } from "react-router-dom";
+import { closeTopOverlay } from "./overlay-stack";
 
 export type AndroidNavigationOriginKind =
   | "home"
@@ -141,9 +142,10 @@ export function useAndroidBackHandler(enabled: boolean, handler: () => boolean):
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
     const previousHandler = window.__CP_HANDLE_ANDROID_BACK__;
-    window.__CP_HANDLE_ANDROID_BACK__ = handler;
+    const handleBack = () => closeTopOverlay() || handler();
+    window.__CP_HANDLE_ANDROID_BACK__ = handleBack;
     return () => {
-      if (window.__CP_HANDLE_ANDROID_BACK__ === handler) {
+      if (window.__CP_HANDLE_ANDROID_BACK__ === handleBack) {
         window.__CP_HANDLE_ANDROID_BACK__ = previousHandler;
       }
     };

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Header } from "./Header";
 
@@ -109,10 +109,26 @@ describe("Header android shell", () => {
     expect(screen.queryByText("Cinema Library")).toBeNull();
     expect(screen.getByRole("link", { name: "Hồ sơ" }).getAttribute("href")).toBe("/tai-khoan");
     expect(screen.queryByText("Thư viện")).toBeNull();
-    expect(screen.queryByLabelText("Mở thông báo")).toBeNull();
     expect(screen.queryByText("Ctrl K")).toBeNull();
     expect(screen.queryByRole("button", { name: "Thu nhỏ cửa sổ" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Phóng to hoặc khôi phục cửa sổ" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Đóng cửa sổ" })).toBeNull();
+  });
+
+  it("opens notifications from the app bar and closes them with Android back", () => {
+    authState.user = { email: "user@example.com" };
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở thông báo" }));
+    expect(screen.getByRole("dialog", { name: "Trung tâm thông báo" })).toBeTruthy();
+
+    let handled = false;
+    act(() => { handled = window.__CP_HANDLE_ANDROID_BACK__?.() ?? false; });
+    expect(handled).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

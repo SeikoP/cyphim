@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Link } from "react-router-dom";
 import { formatDuration } from "../../../domain/playback/time";
 import { formatEpisodeLabel } from "../../../services/text";
 import {
@@ -14,6 +15,8 @@ import {
 interface DesktopPlayerOverlayProps {
   controlsVisible: boolean;
   isDesktopPlayerExpanded: boolean;
+  /** Chỉ truyền khi header của trang bị ẩn, để luôn còn đường quay lại phim. */
+  backHref?: string;
   movieTitle: string;
   episodeName: string;
   metaHint: string;
@@ -45,6 +48,7 @@ interface DesktopPlayerOverlayProps {
 export function DesktopPlayerOverlay({
   controlsVisible,
   isDesktopPlayerExpanded,
+  backHref,
   movieTitle,
   episodeName,
   metaHint,
@@ -85,6 +89,15 @@ export function DesktopPlayerOverlay({
           </div>
           <div className="cp-player-desktop-control-dock">
             <div className="cp-player-mobile-actions cp-player-mobile-actions--desktop">
+              {backHref && (
+                <Link
+                  to={backHref}
+                  className="cp-player-mobile-action cp-player-mobile-action--desktop-label pointer-events-auto"
+                  aria-label="Quay lại phim"
+                >
+                  <span>Quay lại</span>
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={onToggleSidebar}

@@ -548,10 +548,6 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const isForcedCountry = Boolean(forcedCountry);
   const canChangeListType = !(isAndroidCompact && (isForcedCategory || isForcedCountry));
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
-    if (isMobileSheetOpen) {
-      closeMobileSheet();
-      return true;
-    }
     return navigateBackWithFallback(navigate, browseRootHref, {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,

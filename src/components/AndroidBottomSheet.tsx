@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useOverlayLayer } from "../lib/overlay-stack";
 
 interface AndroidBottomSheetProps {
   title: string;
@@ -27,6 +28,7 @@ export function AndroidBottomSheet({
   onClose,
 }: AndroidBottomSheetProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  useOverlayLayer(true, onClose);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -40,11 +42,6 @@ export function AndroidBottomSheet({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
     if (event.key !== "Tab") return;
 
     const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []);
