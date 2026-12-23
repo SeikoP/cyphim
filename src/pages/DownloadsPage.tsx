@@ -207,7 +207,7 @@ export function DownloadsPage() {
             <div className="cp-detail-section cp-reveal p-5 sm:p-6">
                 <h1 className="cp-title-page">Phim đã tải</h1>
                 <p className="cp-subtitle mt-1">{isAndroidCompact ? "Quản lý các phim đang tải, đã tải xong hoặc cần thử lại." : "Theo dõi tiến trình tải HLS và xem offline trong ứng dụng."}</p>
-                <div className="cp-stat-grid mt-5">
+                {!(isAndroidCompact && items.length === 0) && <div className={`cp-stat-grid mt-5 ${isAndroidCompact ? "grid-cols-3 gap-2" : ""}`}>
                   <article className="cp-stat-card">
                     <p className="cp-stat-label">Đang tải</p>
                     <p className="cp-stat-value">{activeItems.length}</p>
@@ -220,7 +220,7 @@ export function DownloadsPage() {
                     <p className="cp-stat-label">Lỗi</p>
                     <p className="cp-stat-value">{failedItems.length}</p>
                   </article>
-                </div>
+                </div>}
             </div>
 
             {items.length === 0 ? (

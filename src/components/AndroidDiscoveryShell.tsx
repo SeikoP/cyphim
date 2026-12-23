@@ -1,11 +1,10 @@
 import type { FormEventHandler, ReactNode } from "react";
-import packageInfo from "../../package.json";
 
 interface AndroidDiscoveryShellProps {
-  eyebrow?: string;
-  version?: string;
   title: string;
   searchValue: string;
+  /** Mở sẵn bàn phím khi người dùng vừa bấm nút tìm trên thanh trên cùng. */
+  autoFocusSearch?: boolean;
   searchPlaceholder?: string;
   searchButtonLabel?: string;
   onSearchChange: (value: string) => void;
@@ -16,10 +15,9 @@ interface AndroidDiscoveryShellProps {
 }
 
 export function AndroidDiscoveryShell({
-  eyebrow = "CINEMA LIBRARY",
-  version = `Bản v${packageInfo.version}`,
   title,
   searchValue,
+  autoFocusSearch = false,
   searchPlaceholder = "Tìm tên phim, diễn viên, đạo diễn...",
   searchButtonLabel = "Tìm",
   onSearchChange,
@@ -31,18 +29,7 @@ export function AndroidDiscoveryShell({
   return (
     <>
       <header className="cp-android-discover-hero cp-reveal">
-        <div className="cp-android-discover-hero__copy">
-          <p className="cp-android-discover-hero__eyebrow">
-            <span>{eyebrow}</span>
-            <span className="cp-android-discover-hero__dot" aria-hidden="true" />
-            <span className="cp-android-discover-hero__version">{version}</span>
-          </p>
-          <h1>{title}</h1>
-        </div>
-        <div className="cp-android-discover-hero__status">
-          <span className="cp-android-discover-hero__ping" aria-hidden="true" />
-          <span>Đã đồng bộ</span>
-        </div>
+        <h1>{title}</h1>
       </header>
 
       <div className="cp-android-discover-suite cp-reveal" style={{ animationDelay: "20ms" }}>
@@ -55,6 +42,7 @@ export function AndroidDiscoveryShell({
             placeholder={searchPlaceholder}
             className="cp-input cp-android-discover-search__input"
             aria-label="Từ khóa tìm kiếm"
+            autoFocus={autoFocusSearch}
           />
           <button type="submit" aria-label="Tìm kiếm" className="cp-android-discover-search__submit">
             <span className="material-symbols-outlined" aria-hidden="true">search</span>

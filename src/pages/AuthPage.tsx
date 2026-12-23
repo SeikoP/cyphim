@@ -191,7 +191,7 @@ export function AuthPage() {
           <button
             type="button"
             onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); setInfo(null); }}
-            className="font-medium text-[#ff6a6a] hover:underline"
+            className="font-medium text-cinema-accent hover:underline"
           >
             {mode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
           </button>

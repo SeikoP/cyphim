@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountHubPage } from "./AccountHubPage";
 
@@ -22,12 +22,22 @@ const watchHistorySyncState = vi.hoisted(() => ({
   },
 }));
 
+const settingsMocks = vi.hoisted(() => ({
+  settings: { autoplay: true, quality: "auto", app_tone: "ember" },
+  updateAutoplay: vi.fn(),
+  updateQuality: vi.fn(),
+  updateAppTone: vi.fn(),
+}));
 const sharedFavoritesSpy = vi.fn();
 const syncCloudLibrarySpy = vi.fn();
 const userSettingsSubscribers = new Set<(result: { userId: string; localUpdatedAt: string | null; cloudUpdatedAt: string | null }) => void>();
 
 vi.mock("../contexts/AuthContext", () => ({
   useAuth: () => authState,
+}));
+
+vi.mock("../contexts/SettingsContext", () => ({
+  useSettings: () => settingsMocks,
 }));
 
 vi.mock("../runtime/status/runtime-status", () => ({
@@ -45,7 +55,10 @@ vi.mock("../runtime/status/runtime-status", () => ({
 }));
 
 vi.mock("../services/library", () => ({
-  getContinueWatching: () => [{ movieSlug: "movie-1" }],
+  getContinueWatching: () => [
+    { movieSlug: "movie-1", movieName: "Movie 1", episodeName: "Tập 1", currentTime: 1200, duration: 1200, updatedAt: 1 },
+    { movieSlug: "movie-1", movieName: "Movie 1", episodeName: "Tập 2", currentTime: 300, duration: 1200, updatedAt: 2 },
+  ],
   getFavorites: () => [{ slug: "movie-1", name: "Movie 1" }],
   onLibraryUpdated: () => () => {},
 }));
@@ -128,12 +141,35 @@ describe("AccountHubPage", () => {
     );
 
     expect(screen.getByRole("link", { name: "Đăng nhập" }).getAttribute("href")).toBe("/auth");
-    expect(screen.getByRole("link", { name: /Yêu thích/i }).getAttribute("href")).toBe("/danh-sach-xem");
+    const saved = screen.getByRole("region", { name: "Phim đã lưu" });
+    expect(within(saved).getByRole("link", { name: /Movie 1/ }).getAttribute("href")).toBe("/phim/movie-1");
+    expect(screen.queryByRole("link", { name: /Danh sách xem/i })).toBeNull();
     expect(screen.getByRole("link", { name: /Tải xuống/i }).getAttribute("href")).toBe("/tai-xuong");
-    expect(screen.getByRole("link", { name: /Lịch sử/i }).getAttribute("href")).toBe("/lich-su");
-    expect(screen.getByText("Tùy chọn & Hệ thống")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Lịch sử xem/i }).getAttribute("href")).toBe("/lich-su");
     expect(screen.queryByText("Phim nổi bật")).toBeNull();
     expect(screen.queryByTestId("android-app-version-section")).toBeNull();
+  });
+
+  it("lists each recent movie once with its latest episode", () => {
+    render(<MemoryRouter><AccountHubPage /></MemoryRouter>);
+
+    const recent = screen.getByRole("region", { name: "Xem gần đây" });
+    expect(within(recent).getAllByText("Movie 1")).toHaveLength(1);
+    expect(within(recent).getByText("Tập 2 · còn 15 phút")).toBeTruthy();
+    expect(sharedFavoritesSpy).not.toHaveBeenCalled();
+  });
+
+  it("changes playback and colour settings in place", () => {
+    render(<MemoryRouter><AccountHubPage /></MemoryRouter>);
+
+    const autoplay = screen.getByRole("switch", { name: "Tự chuyển tập" });
+    expect(autoplay.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(autoplay);
+    expect(settingsMocks.updateAutoplay).toHaveBeenCalledWith(false);
+    fireEvent.change(screen.getByLabelText("Chất lượng video"), { target: { value: "720p" } });
+    expect(settingsMocks.updateQuality).toHaveBeenCalledWith("720p");
+    fireEvent.change(screen.getByLabelText("Màu giao diện"), { target: { value: "ocean" } });
+    expect(settingsMocks.updateAppTone).toHaveBeenCalledWith("ocean");
   });
 
   it("renders the logged-in profile and signs out", async () => {
@@ -150,6 +186,7 @@ describe("AccountHubPage", () => {
     });
 
     expect(screen.queryByRole("link", { name: "Đăng nhập" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Danh sách xem/ }).getAttribute("href")).toBe("/danh-sach-xem");
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Đăng xuất/ }));
     expect(authState.signOut).toHaveBeenCalledOnce();

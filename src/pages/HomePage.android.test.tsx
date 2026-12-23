@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "./HomePage";
 
@@ -155,48 +155,57 @@ describe("HomePage android compact", () => {
     ]);
   });
 
-  it("renders the reduced launch hub without desktop-heavy sections", async () => {
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
-    );
+  const renderHome = () => render(
+    <MemoryRouter>
+      <HomePage />
+      <LocationProbe />
+    </MemoryRouter>
+  );
 
-    await waitFor(() => {
-      expect(screen.getByText("Mở phim đang dở.")).toBeTruthy();
-    });
+  it("invites new users to browse and shows the weekly trends", async () => {
+    renderHome();
 
-    expect(screen.getByRole("heading", { name: "Mở phim đang dở." }).className).toContain("whitespace-nowrap");
-    expect(screen.getByRole("link", { name: "Lịch sử" }).className).toContain("whitespace-nowrap");
-    expect(screen.getByText("Đang nổi bật")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Bảng xếp hạng" }).getAttribute("href")).toBe("/xep-hang");
-    expect(screen.getByRole("button", { name: "Series" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Phim lẻ" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Việt Nam" })).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.getByText("Trending Six")).toBeTruthy();
-    });
-    expect(screen.queryByRole("button", { name: "Tìm phim" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Khám phá" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Tải xuống" })).toBeNull();
-    expect(screen.queryByText("Xu hướng quốc tế")).toBeNull();
-    expect(screen.queryByText("Yêu thích")).toBeNull();
+    expect(screen.getByRole("link", { name: "Khám phá phim" }).getAttribute("href")).toBe("/danh-sach/phim-moi-cap-nhat");
+    const trending = screen.getByRole("region", { name: "Xu hướng tuần này" });
+    expect(within(trending).getByRole("link", { name: /Tất cả/ }).getAttribute("href")).toBe("/xep-hang");
+    expect(await within(trending).findByText("Trending Six")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Đang xem dở" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Sắp có tập mới" })).toBeNull();
   });
 
-  it("places search above a divider and the personal schedule in the same card", async () => {
-    render(
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
-    );
+  it("resumes the latest unfinished movie from the hero and lists the others", () => {
+    libraryMocks.getLatestContinueWatchingByMovie.mockReturnValue([
+      { movieSlug: "movie-1", movieName: "Movie One", episodeName: "Tập 3", episodeSlug: "tap-3", currentTime: 120, duration: 1800, updatedAt: 2, posterUrl: "a.jpg" },
+      { movieSlug: "movie-2", movieName: "Movie Two", episodeName: "Tập 1", episodeSlug: "tap-1", currentTime: 60, duration: 1800, updatedAt: 1, posterUrl: "b.jpg" },
+    ]);
+    renderHome();
 
-    const search = screen.getByRole("searchbox", { name: "Tìm phim" });
-    const divider = screen.getByTestId("android-home-search-schedule-divider");
-    const schedule = await screen.findByText("Lịch chiếu của bạn");
+    const hero = screen.getByRole("link", { name: "Xem tiếp Movie One, Tập 3 · còn 28 phút" });
+    expect(hero.getAttribute("href")).toContain("/player?");
+    expect(hero.getAttribute("href")).toContain("resumeAt=120");
+    const others = screen.getByRole("region", { name: "Đang xem dở" });
+    expect(within(others).getByText("Movie Two")).toBeTruthy();
+    expect(within(others).queryByText("Movie One")).toBeNull();
+  });
 
-    expect(search.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(divider.compareDocumentPosition(schedule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(search.closest(".cp-detail-section")).toBe(schedule.closest(".cp-detail-section"));
+  it("shows upcoming episodes of followed series", async () => {
+    scheduleMocks.getPersonalSchedule.mockResolvedValue([
+      { id: "s1", movieSlug: "series-1", title: "Series One", posterUrl: "", nextEpisode: { episodeNumber: 17, seasonNumber: 1, airDate: "2030-01-05" } },
+    ]);
+    renderHome();
+
+    const link = await screen.findByRole("link", { name: /Series One/ });
+    expect(link.getAttribute("href")).toBe("/phim/series-1");
+    expect(link.textContent).toContain("Tập 17");
+  });
+
+  it("falls back to search when a trending title cannot be matched", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: /Trending One/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location-probe").textContent).toMatch(/^\/(tim-kiem\?keyword=|phim\/)/);
+    });
   });
 
   it("builds the personal schedule from full watch history after an episode is completed", async () => {
@@ -266,29 +275,7 @@ describe("HomePage android compact", () => {
       </MemoryRouter>
     );
 
-    const image = await screen.findByAltText("Backdrop Only");
-    expect(image.getAttribute("src")).toBe("https://image.tmdb.org/t/p/w300/wide.jpg");
+    const tile = await screen.findByRole("button", { name: /Backdrop Only/ });
+    expect(tile.querySelector("img")?.getAttribute("src")).toBe("https://image.tmdb.org/t/p/w300/wide.jpg");
   });
-
-  it("supports explicit actor search from the Android home", async () => {
-    render(
-      <MemoryRouter>
-        <HomePage />
-        <LocationProbe />
-      </MemoryRouter>
-    );
-
-    const mode = screen.getByRole("group", { name: "Tìm kiếm theo" });
-    fireEvent.click(screen.getByRole("button", { name: "Diễn viên" }));
-    expect(mode.querySelector('[aria-pressed="true"]')?.textContent).toContain("Diễn viên");
-
-    const search = screen.getByRole("searchbox", { name: "Tìm phim" });
-    fireEvent.change(search, { target: { value: "Tony Leung" } });
-    fireEvent.submit(search.closest("form") as HTMLFormElement);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("location-probe").textContent).toBe("/tim-kiem?keyword=Tony+Leung&actor=Tony+Leung");
-    });
-  });
-
 });

@@ -30,3 +30,16 @@ export function getContinueProgressPercent(
   if (duration <= 0) return null;
   return Math.min(100, Math.max(0, (getContinueResumeTime(item) / duration) * 100));
 }
+
+/** "còn 28 phút", "đã xem xong", hoặc rỗng khi chưa biết thời lượng. */
+export function getContinueRemainingLabel(
+  item: Pick<ContinueWatchingItem, "currentTime" | "resumeTime" | "duration" | "completedAt">
+): string {
+  if (isContinueCompleted(item)) return "đã xem xong";
+  const duration = safeProgressNumber(item.duration);
+  if (duration <= 0) return "";
+  const minutes = Math.max(1, Math.ceil((duration - getContinueResumeTime(item)) / 60));
+  if (minutes < 60) return `còn ${minutes} phút`;
+  const rest = minutes % 60;
+  return `còn ${Math.floor(minutes / 60)} giờ${rest > 0 ? ` ${rest} phút` : ""}`;
+}

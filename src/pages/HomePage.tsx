@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSettings } from "../contexts/SettingsContext";
 import { IconPlay } from "../features/player/components/PlayerIcons";
@@ -22,15 +22,14 @@ import { decodeUnicode, formatEpisodeLabel } from "../services/text";
 import { getPersonalSchedule, type PersonalScheduleEntry } from "../services/personal-schedule";
 import { PersonalScheduleSection } from "../components/PersonalScheduleSection";
 import { HomeFavoritesSection } from "../components/HomeFavoritesSection";
+import { AndroidHome } from "./home/AndroidHome";
 import { HomeLatestSection } from "./home/HomeLatestSection";
-import { AndroidRankingList } from "./ranking/AndroidRankingList";
 import type { Movie } from "../types/movie";
 
 type TrendingType = "tv" | "movie";
 
 const TRENDING_CACHE_PREFIX = "home_trending_v2";
 const TRENDING_CACHE_TTL = 30 * 60 * 1000;
-const SEARCH_SHORTCUTS = HOME_QUICK_LINKS.slice(0, 3);
 
 const QUICK_REGIONS = TMDB_REGIONS.filter((region) => ["", "VN", "US", "KR", "CN", "JP"].includes(region.code));
 
@@ -106,7 +105,6 @@ export function HomePage() {
   const [isScheduleLoading, setIsScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [androidSearchMode, setAndroidSearchMode] = useState<"movie" | "actor">("movie");
   const [trendingType, setTrendingType] = useState<TrendingType>("tv");
   const [region, setRegion] = useState("");
   const [trending, setTrending] = useState<TmdbMovie[]>([]);
@@ -307,9 +305,6 @@ export function HomePage() {
     const trimmed = searchKeyword.trim();
     if (!trimmed) return;
     const params = new URLSearchParams({ keyword: trimmed });
-    if (isAndroidCompact && androidSearchMode === "actor") {
-      params.set("actor", trimmed);
-    }
     navigate(`/tim-kiem?${params.toString()}`);
   };
 
@@ -428,11 +423,13 @@ export function HomePage() {
   const spotlightTitle = heroContinueSpotlight
     ? heroContinueSpotlight.movieName
     : decodeUnicode(heroMovieSpotlight?.name || heroMovieSpotlight?.origin_name || heroMovieSpotlight?.original_name || heroMovieSpotlight?.slug || "");
+  const openTrendingMovie = (movie: TmdbMovie) =>
+    resolveTmdbMovieHref(movie)
+      .then((href) => navigate(href))
+      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
   const openTrendingSpotlightSearch = () => {
     if (!trendingSpotlight) return;
-    resolveTmdbMovieHref(trendingSpotlight)
-      .then((href) => navigate(href))
-      .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(trendingSpotlight))}`));
+    void openTrendingMovie(trendingSpotlight);
   };
 
   const openInternationalRanking = () => {
@@ -441,165 +438,22 @@ export function HomePage() {
 
   if (isAndroidCompact) {
     return (
-      <section className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-8">
-        <div className="cp-android-hero-card cp-reveal p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="cp-eyebrow">Tiếp tục</p>
-              <h1 className="cp-title-page mt-1 whitespace-nowrap text-[clamp(1.35rem,6vw,1.95rem)]">Mở phim đang dở.</h1>
-            </div>
-            <Link to="/lich-su" className="cp-btn cp-btn-ghost shrink-0 whitespace-nowrap text-xs">
-              Lịch sử
-            </Link>
-          </div>
-
-          {continueItems.length > 0 ? (
-            <div className="mt-4 space-y-3">
-              {continueItems.slice(0, 2).map((item) => {
-                const progress = getContinueProgressPercent(item);
-                const completed = isContinueCompleted(item);
-                const poster = getContinuePoster(item);
-                return (
-                  <Link
-                    key={`${item.movieSlug}_${item.episodeName}`}
-                    to={buildResumePlayerLink(item, { posterUrl: poster, origin: androidOrigin })}
-                    className="cp-soft-row cp-android-primary-list-item cp-android-profile-card-effect flex items-center gap-3 p-3"
-                  >
-                    <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-xl bg-[#1b2130]">
-                      {poster ? (
-                        <img src={poster} alt={item.movieName} loading="lazy" className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-[10px] text-slate-500">CyPhim</div>
-                      )}
-                      <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div className="cp-progress-fill h-full" style={{ width: `${progress ?? 0}%` }} />
-                      </div>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-sm font-semibold text-white">{item.movieName}</p>
-                      <p className="mt-1 text-xs text-slate-400">{formatEpisodeLabel(item.episodeName)}</p>
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        {formatUpdatedTime(item.updatedAt)} · {completed ? "Hoàn thành" : progress === null ? "Đang đồng bộ tiến trình" : `${Math.round(progress)}% tiến trình`}
-                      </p>
-                    </div>
-                    <span className="cp-btn cp-btn-primary px-3 py-2 text-xs"><IconPlay className="cp-btn-icon" />Mở</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-              Chưa có phim đang xem dở. Hãy tìm phim hoặc mở danh sách mới cập nhật.
-            </div>
-          )}
-        </div>
-
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "40ms" }}>
-          <p className="cp-eyebrow">Tìm nhanh</p>
-          <h2 className="cp-title-section mt-1">Bạn muốn xem gì?</h2>
-          <div className="cp-android-mode-switch mt-3" role="group" aria-label="Tìm kiếm theo" style={{ "--cp-android-mode-index": androidSearchMode === "actor" ? 1 : 0 } as CSSProperties}>
-            <span className="cp-android-mode-switch__indicator" aria-hidden="true" />
-            <button type="button" aria-pressed={androidSearchMode === "movie"} onClick={() => setAndroidSearchMode("movie")}>Phim</button>
-            <button type="button" aria-pressed={androidSearchMode === "actor"} onClick={() => setAndroidSearchMode("actor")}>Diễn viên</button>
-          </div>
-
-          <form onSubmit={onSearch} className="mt-4">
-            <div className="flex items-center gap-2">
-              <input
-                type="search"
-                value={searchKeyword}
-                onChange={(event) => setSearchKeyword(event.target.value)}
-                className="cp-input h-12 flex-1 px-4"
-                placeholder={androidSearchMode === "actor" ? "Tên diễn viên..." : "Tên phim Việt hoặc tên gốc..."}
-                aria-label="Tìm phim"
-              />
-              <button type="submit" className="cp-btn cp-btn-primary shrink-0 px-4">
-                Tìm
-              </button>
-            </div>
-          </form>
-
-          <div className="cp-android-chip-row mt-3">
-            {SEARCH_SHORTCUTS.map((chip) => (
-              <Link key={chip.href} to={chip.href} className="cp-chip whitespace-nowrap">
-                {chip.label}
-              </Link>
-            ))}
-          </div>
-
-          <div
-            data-testid="android-home-search-schedule-divider"
-            className="my-5 border-t border-white/10"
-            aria-hidden="true"
-          />
-          <PersonalScheduleSection entries={scheduleEntries} loading={isScheduleLoading} error={scheduleError} />
-        </div>
-
-        <div className="cp-detail-section cp-reveal p-4" style={{ animationDelay: "80ms" }}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="cp-eyebrow">Gợi ý nhanh</p>
-              <h2 className="cp-title-section mt-1">Đang nổi bật</h2>
-            </div>
-            <Link to="/xep-hang" className="cp-btn cp-btn-ghost whitespace-nowrap text-xs">
-              Bảng xếp hạng
-            </Link>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            <div className={`flex items-center gap-1 rounded-lg p-1 ${UI_CLASSNAMES.segmented}`} role="group" aria-label="Loại nội dung nổi bật">
-              <button
-                type="button"
-                aria-pressed={trendingType === "tv"}
-                onClick={() => setTrendingType("tv")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "tv" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
-              >
-                Series
-              </button>
-              <button
-                type="button"
-                aria-pressed={trendingType === "movie"}
-                onClick={() => setTrendingType("movie")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${trendingType === "movie" ? UI_CLASSNAMES.segmentedOptionActive : UI_CLASSNAMES.segmentedOptionIdle}`}
-              >
-                Phim lẻ
-              </button>
-            </div>
-            <div className="cp-android-chip-row">
-              {QUICK_REGIONS.map((item) => (
-                <button key={item.code || "global"} type="button" onClick={() => setRegion(item.code)} className={regionButtonClass(item.code)}>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {isTrendingLoading ? (
-            <div className="mt-4 space-y-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="h-24 animate-pulse rounded-2xl bg-white/[0.04]" />
-              ))}
-            </div>
-          ) : trendingRows.length > 0 ? (
-            <div className="mt-4">
-              <AndroidRankingList
-                movies={trendingRows.slice(0, 6)}
-                getImageUrl={getTrendingThumbnailUrl}
-                onSelect={(movie) => {
-                  resolveTmdbMovieHref(movie)
-                    .then((href) => navigate(href))
-                    .catch(() => navigate(`/tim-kiem?keyword=${encodeURIComponent(getTmdbTitle(movie))}`));
-                }}
-              />
-            </div>
-          ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-              Chưa có dữ liệu gợi ý. Bạn vẫn có thể đi thẳng vào tìm kiếm hoặc mở kho phim.
-            </div>
-          )}
-          {trendingError && <p className="mt-3 text-xs text-rose-300">{trendingError}</p>}
-        </div>
-      </section>
+      <AndroidHome
+        continueItems={continueItems}
+        getContinuePoster={getContinuePoster}
+        getPlayHref={(item) => buildResumePlayerLink(item, { posterUrl: getContinuePoster(item), origin: androidOrigin })}
+        browseHref={defaultCatalogHref}
+        schedule={{ entries: scheduleEntries, loading: isScheduleLoading, error: scheduleError }}
+        trending={{
+          movies: trending,
+          type: trendingType,
+          loading: isTrendingLoading || !secondarySectionsReady,
+          error: trendingError,
+          getImageUrl: getTrendingThumbnailUrl,
+          onTypeChange: setTrendingType,
+          onOpen: openTrendingMovie,
+        }}
+      />
     );
   }
 

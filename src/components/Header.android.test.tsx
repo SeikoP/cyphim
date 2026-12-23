@@ -78,7 +78,7 @@ vi.mock("../services/text", () => ({
 }));
 
 describe("Header android shell", () => {
-  it("shows the compact login entry for guests", () => {
+  it("offers search from the app bar and keeps the profile in the bottom navigation", () => {
     authState.user = null;
 
     render(
@@ -87,7 +87,8 @@ describe("Header android shell", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Đăng nhập")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tìm phim" }).getAttribute("href")).toBe("/tim-kiem");
+    expect(screen.getByRole("link", { name: "Hồ sơ" }).getAttribute("href")).toBe("/tai-khoan");
   });
 
   it("renders the simplified task-first navigation", () => {
@@ -103,7 +104,6 @@ describe("Header android shell", () => {
     expect(screen.getByText("Khám phá")).toBeTruthy();
     expect(screen.getByText("Tải xuống")).toBeTruthy();
     expect(screen.getByText("Hồ sơ")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Mở hồ sơ" }).getAttribute("href")).toBe("/tai-khoan");
     expect(screen.queryByText("user")).toBeNull();
     expect(screen.queryByText("Đã đồng bộ")).toBeNull();
     expect(screen.queryByText("Cinema Library")).toBeNull();

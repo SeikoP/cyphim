@@ -1,214 +1,199 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PlayerServer } from "../../domain/media/playback-sources";
 import { isPlayableEpisode } from "../../domain/media/playback-sources";
+import { buildEpisodeRanges, findCurrentEpisodeIndex } from "../../features/player/components/episode-window";
+import { getContinueProgressPercent, isContinueCompleted } from "../../services/continue-progress";
+import type { ContinueWatchingItem } from "../../services/library";
 import { formatEpisodeLabel } from "../../services/text";
 import type { EpisodeItem } from "../../types/movie";
 import { SourceServerSelector } from "./SourceServerSelector";
 import { choosePreferredSourceServerName } from "./source-server-groups";
+import "../../features/android-design-system/android-screen.css";
 
-const ANDROID_EPISODE_WINDOW_SIZE = 60;
-const ANDROID_LARGE_EPISODE_RANGE_SIZE = 100;
-const ANDROID_LARGE_EPISODE_THRESHOLD = 180;
+const EPISODE_RANGE_SIZE = 40;
+const JUMP_THRESHOLD = 180;
+
+export type EpisodeDownloadState = "none" | "downloading" | "completed" | "unavailable";
+
+interface EpisodeDownloadControls {
+  active: boolean;
+  getState: (serverName: string, episode: EpisodeItem) => EpisodeDownloadState;
+  onDownload: (serverName: string, episode: EpisodeItem) => void;
+}
 
 interface AndroidEpisodeSelectorProps {
   servers: PlayerServer[];
   selectedServerName: string;
-  totalPlayableEpisodes: number;
+  history: ContinueWatchingItem[];
+  /** Tập mà nút xem chính sẽ phát. */
+  currentEpisode?: EpisodeItem;
+  download: EpisodeDownloadControls;
   downloadMessage: string;
-  windowStart: number;
-  jumpInput: string;
   onSelectServer: (serverName: string) => void;
-  onWindowStartChange: (start: number) => void;
-  onJumpInputChange: (value: string) => void;
   buildEpisodePlayerHref: (serverName: string, episode: EpisodeItem) => string;
 }
 
-interface EpisodeWindow {
-  start: number;
-  end: number;
-  size: number;
-}
+const DOWNLOAD_STATE_LABELS: Record<EpisodeDownloadState, string> = {
+  none: "",
+  downloading: "đang tải",
+  completed: "đã tải",
+  unavailable: "không tải được",
+};
 
-function getEpisodeRanges(totalEpisodes: number) {
-  return Array.from({ length: Math.ceil(totalEpisodes / ANDROID_LARGE_EPISODE_RANGE_SIZE) }, (_, index) => {
-    const start = index * ANDROID_LARGE_EPISODE_RANGE_SIZE;
-    return {
-      start,
-      end: Math.min(totalEpisodes, start + ANDROID_LARGE_EPISODE_RANGE_SIZE),
-    };
-  });
-}
-
-function getEpisodeWindow(totalEpisodes: number, windowStart: number): EpisodeWindow {
-  const useLargeEpisodeNavigator = totalEpisodes >= ANDROID_LARGE_EPISODE_THRESHOLD;
-  const size = useLargeEpisodeNavigator
-    ? ANDROID_EPISODE_WINDOW_SIZE
-    : Math.max(ANDROID_EPISODE_WINDOW_SIZE, totalEpisodes || ANDROID_EPISODE_WINDOW_SIZE);
-  const start = Math.min(Math.max(0, windowStart), Math.max(0, totalEpisodes - size));
-  return { start, end: Math.min(totalEpisodes, start + size), size };
-}
-
-function AndroidLargeEpisodeNavigator({
-  totalEpisodes,
-  activeWindow,
-  jumpInput,
-  onWindowStartChange,
-  onJumpInputChange,
-}: {
-  totalEpisodes: number;
-  activeWindow: EpisodeWindow;
-  jumpInput: string;
-  onWindowStartChange: (start: number) => void;
-  onJumpInputChange: (value: string) => void;
-}) {
-  if (totalEpisodes < ANDROID_LARGE_EPISODE_THRESHOLD) return null;
-
-  const jumpToEpisode = () => {
-    const parsed = Number(jumpInput);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    const clampedTarget = Math.min(totalEpisodes, Math.max(1, parsed));
-    onWindowStartChange(Math.floor((clampedTarget - 1) / activeWindow.size) * activeWindow.size);
-    onJumpInputChange(String(clampedTarget));
-  };
-
-  return (
-    <div className="cp-android-episode-jump-card mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Nhảy tới tập</span>
-          <input
-            type="number"
-            min={1}
-            max={totalEpisodes}
-            value={jumpInput}
-            onChange={(event) => onJumpInputChange(event.target.value)}
-            className="cp-input h-11 w-full"
-            placeholder={`1 - ${totalEpisodes}`}
-            aria-label="Nhảy tới tập"
-          />
-        </label>
-        <button type="button" onClick={jumpToEpisode} className="cp-btn cp-btn-primary min-h-11 px-4 text-sm">
-          Đi tới
-        </button>
-      </div>
-      <p className="mt-2 text-[11px] text-slate-400">
-        Đang xem cửa sổ tập {activeWindow.start + 1}-{activeWindow.end} trong tổng {totalEpisodes} tập.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {getEpisodeRanges(totalEpisodes).map((range) => {
-          const active = activeWindow.start >= range.start && activeWindow.start < range.end;
-          return (
-            <button
-              key={`${range.start}-${range.end}`}
-              type="button"
-              onClick={() => onWindowStartChange(range.start)}
-              className={`cp-btn text-xs ${active ? "cp-btn-primary" : "cp-btn-ghost"}`}
-            >
-              {range.start + 1}-{range.end}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function AndroidEpisodeGrid({
-  serverName,
-  episodes,
-  activeWindow,
-  buildEpisodePlayerHref,
-}: {
+function EpisodeTile({ episode, index, item, current, serverName, download, href }: {
+  episode: EpisodeItem;
+  index: number;
+  item?: ContinueWatchingItem;
+  current: boolean;
   serverName: string;
-  episodes: EpisodeItem[];
-  activeWindow: EpisodeWindow;
-  buildEpisodePlayerHref: (serverName: string, episode: EpisodeItem) => string;
+  download: EpisodeDownloadControls;
+  href: string;
 }) {
-  const visibleEpisodes = episodes.slice(activeWindow.start, activeWindow.end);
-  if (episodes.length === 0) {
+  const label = formatEpisodeLabel(episode.name || `Tập ${index + 1}`);
+  const shortLabel = label.replace(/^Tập\s+/, "");
+  if (download.active) {
+    const state = download.getState(serverName, episode);
     return (
-      <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-        Chưa có tập khả dụng trên server này.
-      </div>
+      <button
+        type="button"
+        disabled={state !== "none"}
+        onClick={() => download.onDownload(serverName, episode)}
+        className="cp-android-screen-episode"
+        aria-label={[`Tải ${label}`, DOWNLOAD_STATE_LABELS[state]].filter(Boolean).join(", ")}
+      >
+        {state === "completed" ? `${shortLabel} ✓` : state === "downloading" ? `${shortLabel} …` : shortLabel}
+      </button>
     );
   }
 
+  const seen = item ? isContinueCompleted(item) : false;
+  const progress = item && !seen ? getContinueProgressPercent(item) : null;
   return (
-    <ul className="cp-android-episode-grid" aria-label="Các tập khả dụng">
-      {visibleEpisodes.map((episode, index) => {
-        const absoluteIndex = activeWindow.start + index;
-        return (
-          <li key={`${serverName}-${episode.slug || episode.name || absoluteIndex}`}>
-            <Link
-              to={buildEpisodePlayerHref(serverName, episode)}
-              className="cp-android-episode-card"
-            >
-              {formatEpisodeLabel(episode.name || `Tập ${absoluteIndex + 1}`)}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <Link
+      to={href}
+      className={`cp-android-screen-episode${seen ? " is-seen" : ""}`}
+      aria-label={[label, seen ? "đã xem" : progress !== null ? "đang xem dở" : ""].filter(Boolean).join(", ")}
+      aria-current={current ? "true" : undefined}
+    >
+      {shortLabel}
+      {progress !== null && !current && (
+        <span className="cp-android-screen-progress"><span style={{ width: `${progress}%` }} /></span>
+      )}
+    </Link>
   );
 }
 
-export function AndroidEpisodeSelector({
-  servers,
-  selectedServerName,
-  totalPlayableEpisodes,
-  downloadMessage,
-  windowStart,
-  jumpInput,
-  onSelectServer,
-  onWindowStartChange,
-  onJumpInputChange,
-  buildEpisodePlayerHref,
-}: AndroidEpisodeSelectorProps) {
-  const resolvedServerName = choosePreferredSourceServerName(servers, selectedServerName);
-  const selectedServer = servers.find((server) => server.name === resolvedServerName) || null;
-  const episodes = selectedServer?.items.filter(isPlayableEpisode) || [];
-  const activeWindow = getEpisodeWindow(episodes.length, windowStart);
+function EpisodeJump({ total, onJump }: { total: number; onJump: (episodeNumber: number) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      className="cp-android-screen-actions"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const parsed = Number(value);
+        if (Number.isFinite(parsed) && parsed > 0) onJump(Math.min(total, Math.floor(parsed)));
+      }}
+    >
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={total}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        className="cp-input min-w-0 flex-1"
+        placeholder={`Tìm tập 1 - ${total}`}
+        aria-label="Nhảy tới tập"
+      />
+      <button type="submit" className="cp-android-screen-action">Đi tới</button>
+    </form>
+  );
+}
+
+function EpisodeRanges({ ranges, selected, onSelect }: {
+  ranges: Array<{ start: number; end: number }>;
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = rowRef.current;
+    const chip = row?.children[selected] as HTMLElement | undefined;
+    if (row && chip) row.scrollLeft = chip.offsetLeft - row.offsetLeft - (row.clientWidth - chip.clientWidth) / 2;
+  }, [selected]);
+  return (
+    <div ref={rowRef} className="cp-android-screen-ranges" role="group" aria-label="Nhóm tập">
+      {ranges.map((range, index) => (
+        <button key={range.start} type="button" aria-pressed={index === selected} onClick={() => onSelect(index)} className="cp-android-screen-range">
+          {range.start + 1}-{range.end}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function EpisodeGrid({ server, history, currentEpisode, download, buildEpisodePlayerHref }: Pick<
+  AndroidEpisodeSelectorProps, "history" | "currentEpisode" | "download" | "buildEpisodePlayerHref"
+> & { server: PlayerServer }) {
+  const episodes = useMemo(() => server.items.filter(isPlayableEpisode), [server]);
+  const itemByIndex = useMemo(() => {
+    const result = new Map<number, ContinueWatchingItem>();
+    // Lịch sử xếp mới trước, nên giữ mốc đầu tiên gặp cho mỗi tập.
+    history.forEach((item) => {
+      const index = findCurrentEpisodeIndex(episodes, item.episodeName, item.episodeSlug || "");
+      if (index >= 0 && !result.has(index)) result.set(index, item);
+    });
+    return result;
+  }, [episodes, history]);
+  const currentIndex = currentEpisode ? findCurrentEpisodeIndex(episodes, currentEpisode.name, currentEpisode.slug || "") : -1;
+  const ranges = useMemo(() => buildEpisodeRanges(episodes.length, EPISODE_RANGE_SIZE), [episodes.length]);
+  const [selected, setSelected] = useState(() => Math.floor(Math.max(currentIndex, 0) / EPISODE_RANGE_SIZE));
+  const range = ranges[selected] ?? ranges[0];
+  if (!range) return <p className="cp-android-screen-meta">Chưa có tập khả dụng trên nguồn này.</p>;
 
   return (
-    <div
-      id="danh-sach-tap"
-      role="region"
-      aria-labelledby="danh-sach-tap-title"
-      className="cp-detail-section cp-reveal p-4"
-      style={{ animationDelay: "40ms" }}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="cp-eyebrow">Phát ngay</p>
-          <h2 id="danh-sach-tap-title" className="cp-title-section mt-1">Danh sách tập</h2>
-        </div>
-        <span className="cp-chip">{totalPlayableEpisodes} tập</span>
-      </div>
-
-      <SourceServerSelector servers={servers} selectedServerName={selectedServer?.name || ""} onSelectServer={onSelectServer} />
-
-      {downloadMessage && (
-        <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">
-          {downloadMessage}
-        </p>
+    <>
+      {episodes.length >= JUMP_THRESHOLD && (
+        <EpisodeJump total={episodes.length} onJump={(number) => setSelected(Math.floor((number - 1) / EPISODE_RANGE_SIZE))} />
       )}
+      {ranges.length > 1 && <EpisodeRanges ranges={ranges} selected={selected} onSelect={setSelected} />}
+      <ul className="cp-android-screen-episodes" aria-label="Các tập khả dụng">
+        {episodes.slice(range.start, range.end).map((episode, offset) => {
+          const index = range.start + offset;
+          return (
+            <li key={`${episode.slug || episode.name}-${index}`} className="grid min-w-0">
+              <EpisodeTile
+                episode={episode}
+                index={index}
+                item={itemByIndex.get(index)}
+                current={index === currentIndex}
+                serverName={server.name}
+                download={download}
+                href={buildEpisodePlayerHref(server.name, episode)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
 
-      <AndroidLargeEpisodeNavigator
-        totalEpisodes={episodes.length}
-        activeWindow={activeWindow}
-        jumpInput={jumpInput}
-        onWindowStartChange={onWindowStartChange}
-        onJumpInputChange={onJumpInputChange}
-      />
+export function AndroidEpisodeSelector({ servers, selectedServerName, onSelectServer, downloadMessage, ...grid }: AndroidEpisodeSelectorProps) {
+  const resolvedServerName = choosePreferredSourceServerName(servers, selectedServerName);
+  const selectedServer = servers.find((server) => server.name === resolvedServerName);
+  const total = selectedServer?.items.filter(isPlayableEpisode).length ?? 0;
 
-      <div className="mt-4">
-        <AndroidEpisodeGrid
-          serverName={selectedServer?.name || ""}
-          episodes={episodes}
-          activeWindow={activeWindow}
-          buildEpisodePlayerHref={buildEpisodePlayerHref}
-        />
-      </div>
-    </div>
+  return (
+    <section id="danh-sach-tap" aria-label="Danh sách tập" className="cp-android-screen-section">
+      <p className="cp-android-screen-meta" role="status">
+        {downloadMessage || (grid.download.active ? "Chạm vào tập bạn muốn tải về máy." : `${total} tập xem được`)}
+      </p>
+      <SourceServerSelector servers={servers} selectedServerName={selectedServer?.name || ""} onSelectServer={onSelectServer} />
+      {selectedServer
+        ? <EpisodeGrid key={selectedServer.name} server={selectedServer} {...grid} />
+        : <p className="cp-android-screen-meta">Phim này chưa có nguồn phát.</p>}
+    </section>
   );
 }

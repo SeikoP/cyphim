@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { formatEpisodeLabel } from "../../../services/text";
 import { IconDownload } from "./PlayerIcons";
+import "../../android-design-system/android-screen.css";
 import "./AndroidPlayerPanel.css";
 
 const PLAYBACK_RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
@@ -36,12 +37,12 @@ function getDownloadLabel(canOpen: boolean, busy: boolean): string {
 function AndroidPlayerActions(props: AndroidPlayerActionsProps) {
   const { nextEpisodeLabel, playbackRate, downloadBusy, canOpenDownload, canDownload } = props;
   return (
-    <div className="cp-android-player-actions">
+    <div className="cp-android-screen-actions">
       {props.onNextEpisode && (
         <button
           type="button"
           onClick={props.onNextEpisode}
-          className="cp-android-player-action cp-android-player-action--primary"
+          className="cp-android-screen-action cp-android-screen-action--primary"
           aria-label={`Chuyển sang ${nextEpisodeLabel}`}
         >
           Tập sau
@@ -51,7 +52,7 @@ function AndroidPlayerActions(props: AndroidPlayerActionsProps) {
         <select
           value={playbackRate}
           onChange={(event) => props.onPlaybackRateChange(Number(event.target.value))}
-          className="cp-android-player-action"
+          className="cp-android-screen-action"
           aria-label="Tốc độ phát"
         >
           {PLAYBACK_RATE_OPTIONS.map((rate) => (
@@ -63,7 +64,7 @@ function AndroidPlayerActions(props: AndroidPlayerActionsProps) {
         type="button"
         onClick={canOpenDownload ? props.onOpenDownload : props.onDownload}
         disabled={downloadBusy || !(canOpenDownload || canDownload)}
-        className="cp-android-player-action"
+        className="cp-android-screen-action"
         aria-label={canOpenDownload ? "Mở file đã tải" : "Tải tập hiện tại"}
       >
         <IconDownload className="cp-player-svg-icon cp-player-svg-icon--sm" />
@@ -83,20 +84,20 @@ export function AndroidPlayerDetails({
   ...actions
 }: AndroidPlayerDetailsProps) {
   return (
-    <section className="cp-android-player-panel" aria-label="Đang phát">
-      <div className="cp-android-player-heading">
+    <section className="cp-android-screen-section" aria-label="Đang phát">
+      <div className="cp-android-screen-heading">
         <div className="min-w-0">
-          <h1 className="cp-android-player-title">{movieTitle}</h1>
-          <p className="cp-android-player-meta">
+          <h1 className="cp-android-screen-title">{movieTitle}</h1>
+          <p className="cp-android-screen-meta">
             {[formatEpisodeLabel(episodeName), timeLabel].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <Link to={detailHref} className="cp-android-player-link" aria-label="Quay lại chi tiết phim">
+        <Link to={detailHref} className="cp-android-screen-link" aria-label="Quay lại chi tiết phim">
           Chi tiết
         </Link>
       </div>
       <AndroidPlayerActions {...actions} />
-      {downloadMessage && <p className="cp-android-player-meta" role="status">{downloadMessage}</p>}
+      {downloadMessage && <p className="cp-android-screen-meta" role="status">{downloadMessage}</p>}
       {children}
     </section>
   );

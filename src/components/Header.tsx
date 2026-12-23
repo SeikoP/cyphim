@@ -997,14 +997,14 @@ export function Header() {
               <div className="flex items-center gap-2">
                 {renderCompactNotificationButton("cp-android-appbar-button")}
                 <Link
-                  to={user ? "/tai-khoan" : "/auth"}
-                  aria-label={user ? "Mở hồ sơ" : undefined}
-                  className={`cp-btn cp-btn-ghost ${user ? "cp-android-appbar-button" : "cp-android-account-button"}`}
+                  to="/tim-kiem"
+                  state={{ focusSearch: true }}
+                  aria-label="Tìm phim"
+                  className="cp-btn cp-btn-ghost cp-android-appbar-button"
                 >
-                  <span className="cp-android-account-badge" aria-hidden="true">
-                    {user?.email?.[0]?.toUpperCase() || "C"}
-                  </span>
-                  {!user && <span>{compactAccountLabel}</span>}
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round">
+                    <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4 4" />
+                  </svg>
                 </Link>
               </div>
             </div>

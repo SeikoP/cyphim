@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconPlay } from "../../features/player/components/PlayerIcons";
 import { useOverlayLayer } from "../../contexts/use-overlay-layer";
 import { UI_CLASSNAMES } from "../../lib/ui-config";
 import { loadYouTubePlayerApi } from "../../services/youtube-player";
@@ -8,7 +7,7 @@ import { loadYouTubePlayerApi } from "../../services/youtube-player";
 interface MovieTrailerButtonProps {
   trailerUrl?: string;
   className?: string;
-  inline?: boolean;
+  label?: ReactNode;
 }
 
 function getYouTubeEmbedUrl(value?: string): string | null {
@@ -37,7 +36,7 @@ function getTrailerErrorMessage(errorCode?: number): string {
   return "Trailer không thể phát trong ứng dụng.";
 }
 
-export function MovieTrailerButton({ trailerUrl, className, inline = false }: MovieTrailerButtonProps) {
+export function MovieTrailerButton({ trailerUrl, className, label = "Xem trailer" }: MovieTrailerButtonProps) {
   const embedUrl = getYouTubeEmbedUrl(trailerUrl);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -66,9 +65,8 @@ export function MovieTrailerButton({ trailerUrl, className, inline = false }: Mo
   </>;
   return <>
     <button type="button" aria-label="Xem trailer" className={className || UI_CLASSNAMES.compactGhostButton} onClick={openTrailer}>
-      {inline ? <IconPlay className="cp-player-svg-icon cp-player-svg-icon--fill cp-player-svg-icon--xl" /> : "Xem trailer"}
+      {label}
     </button>
-    {open && inline && <div role="region" aria-label="Trailer" className="cp-trailer-inline">{player}</div>}
-    {open && !inline && createPortal(<div role="dialog" aria-modal="true" aria-label="Trailer" className="cp-trailer-player" onClick={() => setOpen(false)}>{player}</div>, document.body)}
+    {open && createPortal(<div role="dialog" aria-modal="true" aria-label="Trailer" className="cp-trailer-player" onClick={() => setOpen(false)}>{player}</div>, document.body)}
   </>;
 }

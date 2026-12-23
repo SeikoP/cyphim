@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { getSeriesDisplayTitle, groupMoviesBySeries } from "../../lib/series-grouping";
 import type { AndroidNavigationOrigin } from "../../lib/android-navigation";
 import type { Movie } from "../../types/movie";
+import "../../features/android-design-system/android-screen.css";
 
 interface AndroidSeasonSelectorProps {
   seasons: Movie[];
@@ -26,16 +27,13 @@ export function AndroidSeasonSelector({
   if (!group || !group.isSeries || group.seasons.length <= 1) return null;
 
   return (
-    <section className="cp-detail-section cp-android-season-selector p-4" aria-label="Chọn mùa">
-      <div className="cp-android-season-selector__head">
-        <div>
-          <p className="cp-eyebrow">Series</p>
-          <h2 className="cp-title-section">{getSeriesDisplayTitle(group)}</h2>
-        </div>
-        <span className="cp-android-badge">{group.seasonCount} mùa</span>
+    <section className="cp-android-screen-section" aria-label="Chọn mùa">
+      <div className="cp-android-screen-heading">
+        <h2 className="cp-android-screen-heading-text">{getSeriesDisplayTitle(group)}</h2>
+        <span className="cp-android-screen-meta">{group.seasonCount} mùa</span>
       </div>
 
-      <div className="cp-android-chip-row cp-android-season-selector__row">
+      <div className="cp-android-screen-ranges">
         {group.seasons.map((seasonMovie, index) => {
           const active = seasonMovie.slug === currentSlug;
           return (
@@ -44,9 +42,9 @@ export function AndroidSeasonSelector({
               to={`/phim/${seasonMovie.slug}`}
               state={{ ...(androidOrigin ? { androidOrigin } : {}), seriesSeasons: group.seasons }}
               aria-current={active ? "page" : undefined}
-              className={`cp-android-chip cp-android-season-selector__chip${active ? " cp-chip-active" : ""}`}
+              className="cp-android-screen-range inline-flex items-center"
             >
-              <span className="cp-android-control-label">{seasonLabel(seasonMovie, index)}</span>
+              {seasonLabel(seasonMovie, index)}
             </Link>
           );
         })}

@@ -13,6 +13,9 @@ const runtimeConfig = vi.hoisted(() => ({
   androidRequiresExternalPlayback: true,
 }));
 
+const watchHistory = vi.hoisted(() => ({ items: [] as unknown[] }));
+const startOfflineDownload = vi.hoisted(() => vi.fn());
+
 vi.mock("../components/LoadingSkeleton", () => ({
   LoadingSkeleton: () => <div>Loading</div>,
 }));
@@ -29,7 +32,7 @@ vi.mock("../contexts/AuthContext", () => ({
 
 vi.mock("../runtime", () => ({
   mediaRuntime: {
-    startOfflineDownload: vi.fn(),
+    startOfflineDownload,
   },
 }));
 
@@ -55,6 +58,7 @@ vi.mock("../services/cloud", () => ({
 }));
 
 vi.mock("../services/library", () => ({
+  getContinueWatching: () => watchHistory.items,
   isFavorite: () => false,
   onLibraryUpdated: () => () => {},
   toggleFavorite: vi.fn().mockReturnValue(true),
@@ -183,6 +187,8 @@ describe("MovieDetailPage android compact", () => {
   afterEach(() => {
     runtimeConfig.uiProfile = "android-compact";
     runtimeConfig.device = "android";
+    watchHistory.items = [];
+    startOfflineDownload.mockReset();
   });
 
   it("prioritizes watching and hides batch download controls from the main surface", async () => {
@@ -194,26 +200,14 @@ describe("MovieDetailPage android compact", () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getAllByRole("link", { name: "Xem phim ngay" }).length).toBeGreaterThan(0);
-    });
-
-    expect(screen.getByText("Danh sách tập")).toBeTruthy();
+    const watchLink = await screen.findByRole("link", { name: "Xem phim" });
+    expect(watchLink.getAttribute("href")).not.toContain("resumeAt=");
     expect(screen.getByRole("region", { name: "Danh sách tập" })).toBeTruthy();
     expect(screen.getByRole("list", { name: "Các tập khả dụng" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "PhimAPI · Vietsub" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "PhimAPI · Thuyết Minh" })).toBeTruthy();
     expect(screen.queryByText(/Tự động/)).toBeNull();
-    expect(screen.getByText("1 tập")).toBeTruthy();
-    expect(document.querySelector(".cp-android-episode-grid")).toBeTruthy();
-    expect(document.querySelector("#danh-sach-tap .cp-soft-row")).toBeNull();
-    const watchNowLink = screen.getByRole("link", { name: "Xem phim ngay" });
-    expect(screen.getAllByRole("link", { name: "Xem phim ngay" })).toHaveLength(1);
-    expect(watchNowLink.classList.contains("cp-btn-primary")).toBe(true);
-    expect(watchNowLink.querySelector("svg")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Tập" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
-    expect(screen.queryByText("Tải offline")).toBeNull();
+    expect(screen.getByText("1 tập xem được")).toBeTruthy();
     expect(screen.queryByText("Chọn tất cả tập có thể tải")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Diễn viên" }));
     expect(screen.getByRole("link", { name: "Nguyễn Văn A" }).getAttribute("href")).toBe(
@@ -306,7 +300,7 @@ describe("MovieDetailPage android compact", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Movie One" })).toBeTruthy());
 
     expect(document.querySelector(".cp-detail-android-hero img")?.getAttribute("src")).toBe("thumb.jpg");
-    expect(screen.getByRole("link", { name: "Xem phim ngay" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Xem phim" })).toBeTruthy();
     expect(screen.getByText("IMDb 9.1")).toBeTruthy();
   });
 
@@ -324,10 +318,9 @@ describe("MovieDetailPage android compact", () => {
     expect(screen.getByRole("region", { name: "Danh sách tập" })).toBeTruthy();
 
     expect(screen.getByRole("button", { name: "Lưu phim" }).querySelector("svg")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Tập phim" }).querySelector("svg")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Xem trailer" }));
-    expect(screen.getByRole("region", { name: "Trailer" }).closest(".cp-detail-android-hero")).toBeTruthy();
+    expect(screen.getByTitle("Trailer")).toBeTruthy();
     fireEvent.error(screen.getByTitle("Trailer"));
     expect(screen.queryByRole("link", { name: "Mở trên YouTube" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Đóng trailer" }));
@@ -381,10 +374,59 @@ describe("MovieDetailPage android compact", () => {
       expect(screen.getByLabelText("Nhảy tới tập")).toBeTruthy();
     });
 
-    expect(screen.getByText("1-100")).toBeTruthy();
-    expect(screen.getByText("Đang xem cửa sổ tập 1-60 trong tổng 1205 tập.")).toBeTruthy();
-    expect(screen.getByText("Tập 60")).toBeTruthy();
-    expect(screen.queryByText("Tập 61")).toBeNull();
+    expect(screen.getByRole("button", { name: "1-40" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("link", { name: "Tập 40" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Tập 41" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Nhảy tới tập"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đi tới" }));
+    expect(screen.getByRole("link", { name: "Tập 1000" })).toBeTruthy();
+  });
+
+  const renderThreeEpisodes = async () => {
+    vi.mocked(getMovieDetail).mockResolvedValueOnce({
+      movie: { slug: "movie-3", name: "Movie Three", origin_name: "Movie Three", poster_url: "", thumb_url: "", content: "", year: 2024, category: [], country: [] },
+      episodes: [{
+        server_name: "VIP",
+        items: [1, 2, 3].map((number) => ({ name: `Tập ${number}`, slug: `tap-${number}`, link_m3u8: `https://stream.example/${number}.m3u8` })),
+      }],
+    } as never);
+    render(
+      <MemoryRouter initialEntries={["/phim/movie-3"]}>
+        <Routes>
+          <Route path="/phim/:slug" element={<MovieDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await screen.findByRole("heading", { name: "Movie Three" });
+  };
+
+  it("resumes the unfinished episode and marks watched ones", async () => {
+    const base = { movieSlug: "movie-3", movieName: "Movie Three", posterUrl: "", duration: 1200 };
+    watchHistory.items = [
+      { ...base, episodeName: "Tập 1", episodeSlug: "tap-1", currentTime: 1200, updatedAt: 1 },
+      { ...base, episodeName: "Tập 2", episodeSlug: "tap-2", currentTime: 300, updatedAt: 2 },
+    ];
+    await renderThreeEpisodes();
+
+    const href = screen.getByRole("link", { name: "Xem tiếp Tập 2" }).getAttribute("href") || "";
+    expect(href).toContain("resumeAt=300");
+    expect(href).toContain("resumeMode=force");
+    expect(screen.getByRole("link", { name: "Tập 1, đã xem" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tập 2, đang xem dở" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("downloads the tapped episode only while download mode is on", async () => {
+    startOfflineDownload.mockResolvedValue({ mode: "started" });
+    await renderThreeEpisodes();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tải tập" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tải Tập 2" }));
+    await waitFor(() => expect(startOfflineDownload).toHaveBeenCalledOnce());
+    expect(startOfflineDownload).toHaveBeenCalledWith(expect.objectContaining({ episodeName: "Tập 2" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Xong" }));
+    expect(screen.getByRole("link", { name: "Tập 2" })).toBeTruthy();
   });
 
 

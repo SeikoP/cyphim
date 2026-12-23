@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted, isContinueNearEnd } from "./continue-progress";
+import { getContinueProgressPercent, getContinueResumeTime, isContinueCompleted, isContinueNearEnd, getContinueRemainingLabel } from "./continue-progress";
 
 describe("continue progress helpers", () => {
   it("uses resumeTime when it is newer than currentTime", () => {
@@ -40,5 +40,15 @@ describe("continue progress helpers", () => {
       duration: 0,
       completedAt: Date.parse("2026-05-03T08:00:00.000Z"),
     })).toBe(100);
+  });
+});
+
+describe("getContinueRemainingLabel", () => {
+  it("describes the time left, completion, and unknown durations", () => {
+    expect(getContinueRemainingLabel({ currentTime: 120, duration: 1800 })).toBe("còn 28 phút");
+    expect(getContinueRemainingLabel({ currentTime: 0, duration: 3900 })).toBe("còn 1 giờ 5 phút");
+    expect(getContinueRemainingLabel({ currentTime: 0, duration: 7200 })).toBe("còn 2 giờ");
+    expect(getContinueRemainingLabel({ currentTime: 1800, duration: 1800 })).toBe("đã xem xong");
+    expect(getContinueRemainingLabel({ currentTime: 60, duration: 0 })).toBe("");
   });
 });

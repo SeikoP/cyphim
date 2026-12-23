@@ -97,7 +97,7 @@ describe("SearchPage android flow", () => {
 
     await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
       "/danh-sach/phim-moi-cap-nhat?keyword=One+Piece",
-      { replace: true }
+      { replace: true, state: null }
     ));
   });
 
@@ -112,7 +112,7 @@ describe("SearchPage android flow", () => {
 
     await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
       "/danh-sach/phim-moi-cap-nhat?keyword=Nguy%E1%BB%85n+V%C4%83n+A&actor=Nguy%E1%BB%85n+V%C4%83n+A",
-      { replace: true }
+      { replace: true, state: null }
     ));
   });
 
@@ -127,7 +127,7 @@ describe("SearchPage android flow", () => {
 
     await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(
       "/danh-sach/phim-moi-cap-nhat?keyword=Hyun+Bin&actor=Hyun+Bin&actor_id=777",
-      { replace: true }
+      { replace: true, state: null }
     ));
   });
 

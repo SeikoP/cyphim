@@ -135,8 +135,8 @@ export function SearchPage({ androidDiscoveryPreset }: SearchPageProps) {
 
   useEffect(() => {
     if (!isAndroidCompact) return;
-    navigate(androidCatalogSearchHref, { replace: true });
-  }, [androidCatalogSearchHref, isAndroidCompact, navigate]);
+    navigate(androidCatalogSearchHref, { replace: true, state: location.state });
+  }, [androidCatalogSearchHref, isAndroidCompact, location.state, navigate]);
 
   useEffect(() => {
     let cancelled = false;

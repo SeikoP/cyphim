@@ -4,6 +4,7 @@ import { SettingsPanel } from "../components/SettingsPanel";
 import { AppVersionSection } from "../components/AppVersionSection";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
+import { APP_TONE_OPTIONS } from "../lib/settings-options";
 import { clearRuntimeCacheScope, type RuntimeCacheScope } from "../runtime/cache/cache-scopes";
 import { resetOperationRecoveryState, useOperationRecoveryStatus } from "../runtime/recovery/operation-recovery";
 import { getPlaybackRecoverySnapshot, resetPlaybackRecoveryState } from "../runtime/recovery/playback-recovery";
@@ -17,7 +18,6 @@ import { useCloudSyncStatus } from "../services/cloud-sync-status";
 import { getTaxonomyOptions } from "../services/phimapi/catalog";
 import { buildCatalogBrowseHref, CATALOG_LIST_TYPE_LABELS } from "../services/personalization";
 import { useWatchHistorySyncStatus } from "../services/watch-history-sync-status";
-import type { AppTone } from "../types/movie";
 import type { CatalogSortField, CatalogSortType, TaxonomyOption } from "../types/phimapi";
 
 type SettingsTab = "playback" | "browse" | "notifications" | "device" | "advanced";
@@ -50,16 +50,6 @@ const SORT_OPTIONS: Array<{ value: `${CatalogSortField}:${CatalogSortType}`; lab
   { value: "_id:desc", label: "Mới thêm" },
   { value: "year:desc", label: "Năm mới nhất" },
   { value: "year:asc", label: "Năm cũ nhất" },
-];
-
-const APP_TONE_OPTIONS: Array<{ value: AppTone; label: string; description: string }> = [
-  { value: "ember", label: "Lục bảo điện ảnh", description: "Tông mặc định OLED với điểm nhấn xanh lục bảo." },
-  { value: "gold", label: "Hổ phách", description: "Sang hơn, dịu hơn, hợp kiểu thư viện phim cổ điển." },
-  { value: "ocean", label: "Xanh lam", description: "Mát hơn, sáng rõ hơn ở các điểm nhấn và nút chính." },
-  { value: "jade", label: "Ngọc lục", description: "Êm hơn, hiện đại hơn, giảm cảm giác đỏ gắt toàn trang." },
-  { value: "violet", label: "Tím điện ảnh", description: "Tím sâu với điểm sáng dịu cho cảm giác màn ảnh đêm." },
-  { value: "wine", label: "Đỏ rượu vang", description: "Đỏ trầm, ấm và đậm chất phòng chiếu cổ điển." },
-  { value: "mono", label: "Trắng đen OLED", description: "Tối giản đơn sắc, tương phản rõ trên màn hình OLED." },
 ];
 
 const FEATURED_BROWSE_COUNTRY_SLUGS = ["han-quoc", "trung-quoc", "nhat-ban", "au-my", "thai-lan", "viet-nam"];
@@ -420,9 +410,11 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   const renderPlaybackTab = () => (
     <SettingsSection compact={isAndroidCompact} title="Tùy chọn phát lại" eyebrow="Phát lại">
-      <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
-        Các cài đặt này tác động trực tiếp tới cách player mở phim, tiếp tục từ mốc cũ và tự chuyển tập kế tiếp.
-      </div>
+      {!isAndroidCompact && (
+        <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm text-slate-300">
+          Các cài đặt này tác động trực tiếp tới cách player mở phim, tiếp tục từ mốc cũ và tự chuyển tập kế tiếp.
+        </div>
+      )}
       <SettingsPanel compact={Boolean(isAndroidCompact)} />
     </SettingsSection>
   );
@@ -1080,13 +1072,15 @@ export function SettingsPage({ initialTab = "playback" }: { initialTab?: Setting
 
   return (
     <section className={`mx-auto w-full max-w-7xl space-y-4 sm:px-8 ${isAndroidCompact ? "px-3 py-4" : "px-4 py-6"}`}>
-      <div className={isAndroidCompact ? "rounded-2xl border border-white/10 bg-white/[0.03] p-4" : "cp-detail-section cp-reveal p-5 sm:p-6"}>
+      <div className={isAndroidCompact ? "px-1" : "cp-detail-section cp-reveal p-5 sm:p-6"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className={isAndroidCompact ? "font-sora text-xl font-bold text-white" : "cp-title-page"}>Cài đặt</h1>
-            <p className={isAndroidCompact ? "mt-1 text-sm text-cinema-muted" : "cp-subtitle mt-1"}>
-              Tinh chỉnh trải nghiệm phát lại, cá nhân hóa cách duyệt phim và gom toàn bộ công cụ nâng cao vào một nơi gọn gàng hơn.
-            </p>
+            {!isAndroidCompact && (
+              <p className="cp-subtitle mt-1">
+                Tinh chỉnh trải nghiệm phát lại, cá nhân hóa cách duyệt phim và gom toàn bộ công cụ nâng cao vào một nơi gọn gàng hơn.
+              </p>
+            )}
           </div>
           {runtimeStatus && !isAndroidCompact && (
             <div className="cp-stat-grid min-w-[280px]">

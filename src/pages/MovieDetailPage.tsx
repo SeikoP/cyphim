@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { AndroidPosterTile, AndroidRail } from "../components/AndroidRail";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { MovieCard } from "../components/MovieCard";
 import { useAuth } from "../contexts/AuthContext";
@@ -21,7 +22,7 @@ import { getCategoryMovies, getNewMovies, searchMoviePage } from "../services/ph
 import { getMovieDetail } from "../services/phimapi/detail";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { cloudRemoveFavorite, cloudUpsertFavorite } from "../services/cloud";
-import { isFavorite, onLibraryUpdated, toggleFavorite } from "../services/library";
+import { getContinueWatching, isFavorite, onLibraryUpdated, toggleFavorite, type ContinueWatchingItem } from "../services/library";
 import { getMovieStatusMeta } from "../services/movie-status";
 import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import { chooseOfflineDownloadSource, type OfflineDownloadAvailabilityStatus } from "../services/offline-source";
@@ -31,14 +32,14 @@ import { translateToVietnamese } from "../services/translation";
 import { addMovieToWatchlist, getLocalWatchlistsState, syncWatchlistsWithCloud } from "../services/watchlists";
 import type { EpisodeItem, Movie, MovieDetail, Watchlist } from "../types/movie";
 import type { MoviePerson } from "../types/phimapi";
-import { AndroidEpisodeSelector } from "./movie-detail/AndroidEpisodeSelector";
+import { AndroidEpisodeSelector, type EpisodeDownloadState } from "./movie-detail/AndroidEpisodeSelector";
+import { AndroidMovieDetailHeader } from "./movie-detail/AndroidMovieDetailHeader";
 import { AndroidSeasonSelector } from "./movie-detail/AndroidSeasonSelector";
-import { IconPlay } from "../features/player/components/PlayerIcons";
-import { AndroidMovieDetailTabs } from "./movie-detail/AndroidMovieDetailTabs";
+import { AndroidMovieDetailTabs, type DetailTab } from "./movie-detail/AndroidMovieDetailTabs";
 import { MovieMetadataSections } from "./movie-detail/MovieMetadataSections";
-import { MovieTrailerButton } from "./movie-detail/MovieTrailerButton";
 import { SourceServerSelector } from "./movie-detail/SourceServerSelector";
 import { choosePreferredSourceServerName } from "./movie-detail/source-server-groups";
+import { getMovieHistory, resolveWatchTarget } from "./movie-detail/watch-target";
 import { useMovieMetadata } from "./movie-detail/useMovieMetadata";
 import { useSeriesSeasons } from "./movie-detail/useSeriesSeasons";
 
@@ -159,8 +160,8 @@ export function MovieDetailPage() {
   const [episodeGroupIndexes, setEpisodeGroupIndexes] = useState<Record<string, number>>({});
   const [selectedAndroidServerName, setSelectedAndroidServerName] = useState("");
   const [selectedDesktopServerName, setSelectedDesktopServerName] = useState("");
-  const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(0);
-  const [androidEpisodeJumpInput, setAndroidEpisodeJumpInput] = useState("");
+  const [androidTab, setAndroidTab] = useState<DetailTab>("episodes");
+  const [continueItems, setContinueItems] = useState<ContinueWatchingItem[]>(getContinueWatching);
   const [relatedMovies, setRelatedMovies] = useState<Movie[]>([]);
   const [isRelatedLoading, setIsRelatedLoading] = useState(false);
   const isAndroidCompact = runtimeStatus?.config.uiProfile === "android-compact";
@@ -343,6 +344,7 @@ export function MovieDetailPage() {
   const totalOfflineEmbeds = downloadableEpisodeOptions.length;
 
   const movie = detail?.movie;
+  const movieHistory = useMemo(() => getMovieHistory(continueItems, movie?.slug || ""), [continueItems, movie?.slug]);
   const seriesSeasons = useSeriesSeasons(movie, Boolean(isAndroidCompact), seededSeriesSeasons);
   const poster = movie ? getPosterUrl(movie) : "";
   const directors = Array.isArray(movie?.director) ? movie.director : movie?.director ? [movie.director] : [];
@@ -437,7 +439,7 @@ export function MovieDetailPage() {
           }))
           .sort((left, right) => right.score - left.score || (right.item.year ?? 0) - (left.item.year ?? 0))
           .map((entry) => entry.item)
-          .slice(0, isAndroidCompact ? 4 : RELATED_MOVIES_LIMIT);
+          .slice(0, RELATED_MOVIES_LIMIT);
 
         setRelatedMovies(prioritizedItems);
       } catch {
@@ -461,8 +463,6 @@ export function MovieDetailPage() {
     if (!isAndroidCompact) return;
     if (servers.length === 0) {
       setSelectedAndroidServerName("");
-      setAndroidEpisodeWindowStart(0);
-      setAndroidEpisodeJumpInput("");
       return;
     }
     setSelectedAndroidServerName((current) => choosePreferredSourceServerName(servers, current));
@@ -474,10 +474,12 @@ export function MovieDetailPage() {
   }, [isAndroidCompact, servers]);
 
   useEffect(() => {
-    if (!isAndroidCompact) return;
-    setAndroidEpisodeWindowStart(0);
-    setAndroidEpisodeJumpInput("");
-  }, [isAndroidCompact, selectedAndroidServerName, slug]);
+    setAndroidTab("episodes");
+    setDownloadSelectionMode(false);
+    setDownloadMessage("");
+  }, [slug]);
+
+  useEffect(() => onLibraryUpdated(() => setContinueItems(getContinueWatching())), []);
 
   useAndroidBackHandler(Boolean(isAndroidCompact), () =>
     navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)
@@ -523,7 +525,7 @@ export function MovieDetailPage() {
     setWatchlistMessage("Đã thêm phim vào danh sách.");
   };
 
-  const buildEpisodePlayerHref = (serverName: string, episode: EpisodeItem) => {
+  const buildEpisodePlayerHref = (serverName: string, episode: EpisodeItem, resumeAt = 0) => {
     const params = new URLSearchParams({
       embedUrl: episode.link_embed || "",
       m3u8Url: episode.link_m3u8 || "",
@@ -546,6 +548,10 @@ export function MovieDetailPage() {
       params,
       createAndroidNavigationOrigin("detail", getLocationHref(location), movie.slug)
     );
+    if (resumeAt > 0) {
+      params.set("resumeAt", String(resumeAt));
+      params.set("resumeMode", "force");
+    }
     return `/player?${params.toString()}`;
   };
 
@@ -567,6 +573,33 @@ export function MovieDetailPage() {
 
     return null;
   })();
+
+  const watchTarget = resolveWatchTarget(
+    [...servers].sort((left, right) => Number(right.name === activeSourceServerName) - Number(left.name === activeSourceServerName)),
+    movieHistory
+  );
+
+  const findEpisodeOption = (serverName: string, episode: EpisodeItem) => {
+    const items = servers.find((server) => server.name === serverName)?.items ?? [];
+    const index = items.indexOf(episode);
+    const label = formatEpisodeLabel(episode.name || `Tập ${index + 1}`);
+    return episodeOptionMap.get(`${serverName}__${episode.slug || label}__${index}`);
+  };
+
+  const getEpisodeDownloadState = (serverName: string, episode: EpisodeItem): EpisodeDownloadState => {
+    const option = findEpisodeOption(serverName, episode);
+    if (!option?.downloadable) return "unavailable";
+    if (episodeActionBusyKey === option.key) return "downloading";
+    const status = offlineDownloadsMap.get(option.downloadId)?.status;
+    return status === "completed" || status === "downloading" ? status : "none";
+  };
+
+  const onDownloadEpisode = (serverName: string, episode: EpisodeItem) => {
+    const option = findEpisodeOption(serverName, episode);
+    if (!option) return;
+    setDownloadMessage(`Đang tải ${option.label}…`);
+    void handleStartOfflineDownload(option);
+  };
 
   const onToggleEpisodeSelection = (key: string) => {
     setSelectedEpisodeKeys((prev) => {
@@ -720,95 +753,35 @@ export function MovieDetailPage() {
   };
 
   if (isAndroidCompact) {
+    const episodeStatus = statusMeta.totalEpisodesLabel || formatEpisodeLabel(movie.current_episode || movie.episode_current || "");
     return (
-      <section className="cp-detail-android mx-auto w-full max-w-7xl space-y-4 pb-5">
-        <div className="cp-detail-android-hero cp-reveal" style={{ animationDelay: "10ms" }}>
-          {heroBackdrop && (
-            <img src={heroBackdrop} alt="" className="h-full w-full object-cover" aria-hidden="true" />
-          )}
-          <button
-            type="button"
-            onClick={() => navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)}
-            className="cp-detail-android-back cp-btn min-h-11 text-sm"
-          >
-            Quay lại
-          </button>
-          <MovieTrailerButton trailerUrl={movie.trailer_url} className="cp-detail-trailer-button" inline />
-        </div>
-        <div className="cp-detail-android-info cp-reveal px-5" style={{ animationDelay: "20ms" }}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="cp-eyebrow">Nổi bật trên CyPhim</p>
-              <h1 className="mt-1 line-clamp-2 text-2xl font-extrabold tracking-tight text-white">
-                {decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)}
-              </h1>
-              {originTitle && <p className="mt-1 truncate text-xs text-slate-400">{originTitle}</p>}
-            </div>
-            {Number(movie.imdb?.vote_average) > 0 && (
-              <span className="cp-imdb-badge shrink-0">IMDb {Number(movie.imdb?.vote_average).toFixed(1)}</span>
-            )}
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-            {movie.year && <span>{movie.year}</span>}
-            <span>•</span>
-            <span>{statusMeta.statusLabel}</span>
-            {statusMeta.totalEpisodesLabel && <><span>•</span><span>{statusMeta.totalEpisodesLabel}</span></>}
-            {movie.quality && <span className="cp-chip">{decodeUnicode(movie.quality)}</span>}
-          </div>
-
-          {(movie.category || []).length > 0 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              {(movie.category || []).map((category) => <span key={category.slug} className="cp-chip shrink-0">{decodeUnicode(category.name)}</span>)}
-            </div>
-          )}
-
-          <div className="mt-4">
-            {firstPlayableEpisodeTarget ? (
-              <Link
-                to={buildEpisodePlayerHref(firstPlayableEpisodeTarget.serverName, firstPlayableEpisodeTarget.episode)}
-                className="cp-btn cp-btn-primary min-h-12 w-full justify-center text-sm"
-              >
-                <IconPlay className="cp-btn-icon" />
-                Xem phim ngay
-              </Link>
-            ) : (
-              <span className="cp-btn cp-btn-ghost min-h-12 w-full justify-center text-sm opacity-60">Chưa có nguồn phát</span>
-            )}
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-2">
-            <button
-              type="button"
-              aria-pressed={favorite}
-              onClick={() => onToggleFavorite()}
-              className={`cp-detail-action${favorite ? " is-active" : ""}`}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21V4.75Z" /></svg>
-              {favorite ? "Bỏ lưu" : "Lưu phim"}
-            </button>
-            <a href="#danh-sach-tap" className="cp-detail-action">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6.5h16v12H4zM8 3.5h8M9.5 10l5 2.5-5 2.5v-5Z" /></svg>
-              Tập phim
-            </a>
-          </div>
-
-          <div className="mt-4">
-            <p className={`text-sm leading-6 text-slate-300${showCollapsedDescription ? " line-clamp-3" : ""}`}>
-              {movieDescription || "Mở tập bên dưới để bắt đầu xem ngay."}
-            </p>
-            {shouldCollapseDescription && (
-              <button
-                type="button"
-                onClick={() => setDescriptionExpanded((expanded) => !expanded)}
-                className="cp-detail-description-toggle mt-2"
-                aria-expanded={descriptionExpanded}
-              >
-                {descriptionExpanded ? "Thu gọn" : "Xem thêm"}
-              </button>
-            )}
-          </div>
-        </div>
+      <section className="cp-detail-android mx-auto w-full max-w-3xl space-y-5 pb-5">
+        <AndroidMovieDetailHeader
+          movie={movie}
+          title={decodeUnicode(movie.name || movie.origin_name || movie.original_name || movie.slug)}
+          originTitle={originTitle}
+          backdropUrl={heroBackdrop}
+          episodeStatus={episodeStatus}
+          description={movieDescription}
+          canCollapseDescription={shouldCollapseDescription}
+          watchTarget={watchTarget}
+          watchHref={watchTarget ? buildEpisodePlayerHref(watchTarget.serverName, watchTarget.episode, watchTarget.resumeAt) : ""}
+          favorite={favorite}
+          onBack={() => navigateBackWithFallback(navigate, androidOrigin?.href || fallbackCatalogHref)}
+          onToggleFavorite={onToggleFavorite}
+          download={offlineDownloadAvailable && downloadableEpisodeOptions.length > 0 ? {
+            active: downloadSelectionMode,
+            onToggle: () => {
+              setDownloadMessage("");
+              setDownloadSelectionMode(!downloadSelectionMode);
+              if (downloadSelectionMode) return;
+              // Danh sách tập nằm dưới màn hình đầu, nên đưa tới đó để chọn tập.
+              window.requestAnimationFrame(() => {
+                document.getElementById("danh-sach-tap")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+              });
+            },
+          } : undefined}
+        />
 
         <AndroidSeasonSelector
           seasons={seriesSeasons.seasons}
@@ -817,35 +790,43 @@ export function MovieDetailPage() {
         />
 
         <AndroidMovieDetailTabs
+          activeTab={downloadSelectionMode ? "episodes" : androidTab}
+          onTabChange={(tab) => {
+            setDownloadSelectionMode(false);
+            setAndroidTab(tab);
+          }}
           episodes={<AndroidEpisodeSelector
+            key={movie.slug}
             servers={servers}
             selectedServerName={selectedAndroidServerName}
-            totalPlayableEpisodes={totalPlayableEpisodes}
+            history={movieHistory}
+            currentEpisode={watchTarget?.episode}
+            download={{ active: downloadSelectionMode, getState: getEpisodeDownloadState, onDownload: onDownloadEpisode }}
             downloadMessage={downloadMessage}
-            windowStart={androidEpisodeWindowStart}
-            jumpInput={androidEpisodeJumpInput}
             onSelectServer={setSelectedAndroidServerName}
-            onWindowStartChange={setAndroidEpisodeWindowStart}
-            onJumpInputChange={setAndroidEpisodeJumpInput}
             buildEpisodePlayerHref={buildEpisodePlayerHref}
           />}
-          cast={<div className="cp-detail-section p-4"><MovieMetadataSections
+          cast={<div className="cp-android-screen-section"><MovieMetadataSections
             people={movieMetadata.people}
             actorFallback={actorList}
             actorHref={getActorSearchHref}
           /></div>}
-          similar={<div className="cp-detail-section p-4">
-            <h2 className="cp-title-section">Có thể bạn cũng thích</h2>
-            {isRelatedLoading ? (
-              <div className="mt-4 grid grid-cols-2 gap-3">{Array.from({ length: 4 }).map((_, index) => <LoadingSkeleton key={index} rows={4} />)}</div>
-            ) : relatedMovies.length > 0 ? (
-              <div className="mt-4 grid grid-cols-2 gap-3">{relatedMovies.map((relatedMovie) => <MovieCard key={`${relatedMovie.slug}-${relatedMovie._id ?? ""}`} movie={relatedMovie} compact />)}</div>
-            ) : (
-              <div className="mt-4 rounded-2xl border border-dashed border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">Chưa lấy được gợi ý phù hợp.</div>
-            )}
-          </div>}
+          similar={<AndroidRail
+            title="Có thể bạn cũng thích"
+            loading={isRelatedLoading}
+            message={relatedMovies.length === 0 ? "Chưa lấy được gợi ý phù hợp." : undefined}
+          >
+            {relatedMovies.map((relatedMovie) => (
+              <AndroidPosterTile
+                key={relatedMovie.slug}
+                to={`/phim/${encodeURIComponent(relatedMovie.slug)}`}
+                title={decodeUnicode(relatedMovie.name || relatedMovie.origin_name || relatedMovie.slug)}
+                imageUrl={getPosterUrl(relatedMovie)}
+                meta={String(relatedMovie.year || "")}
+              />
+            ))}
+          </AndroidRail>}
         />
-
       </section>
     );
   }

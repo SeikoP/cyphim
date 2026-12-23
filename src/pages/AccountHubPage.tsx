@@ -5,13 +5,12 @@ import { useAuth } from "../contexts/AuthContext";
 import { hasBrowserHistoryEntry, useAndroidBackHandler } from "../lib/android-navigation";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { decodeUnicode } from "../services/text";
-import { cloudRemoveFavorite, cloudUpsertFavorite, syncCloudLibrary } from "../services/cloud";
+import { syncCloudLibrary } from "../services/cloud";
 import { useCloudSyncStatus } from "../services/cloud-sync-status";
 import {
   getContinueWatching,
   getFavorites,
   onLibraryUpdated,
-  toggleFavorite,
   type ContinueWatchingItem,
 } from "../services/library";
 import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
@@ -72,7 +71,6 @@ export function AccountHubPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [lastSettingsSyncAt, setLastSettingsSyncAt] = useState<number | null>(null);
-  const [activeLibraryTab, setActiveLibraryTab] = useState<"favorites" | "downloads" | "history">("favorites");
 
   const favoriteCount = favorites.length;
   const continueCount = continueItems.length;
@@ -98,6 +96,8 @@ export function AccountHubPage() {
   }, []);
 
   useEffect(() => {
+    // Màn hồ sơ Android không hiển thị bộ sưu tập chung.
+    if (isAndroidCompact) return;
     let cancelled = false;
 
     async function loadSharedFavorites() {
@@ -105,7 +105,7 @@ export function AccountHubPage() {
       setSharedFavoritesError("");
 
       try {
-        const items = await getSharedFavorites(isAndroidCompact ? 6 : 8);
+        const items = await getSharedFavorites(8);
         if (!cancelled) {
           setSharedFavorites(items);
         }
@@ -155,10 +155,13 @@ export function AccountHubPage() {
 
     try {
       const result = await syncCloudLibrary({ includeUserSettings: true });
-      const items = await getSharedFavorites(isAndroidCompact ? 6 : 8);
-      setSharedFavorites(items);
+      if (!isAndroidCompact) setSharedFavorites(await getSharedFavorites(8));
       const syncedCount = Object.values(result.domains).filter((entry) => entry.status === "synced").length;
       const failedCount = Object.values(result.domains).filter((entry) => entry.status === "failed").length;
+      if (isAndroidCompact) {
+        setSyncMessage(failedCount > 0 ? "Đồng bộ chưa trọn vẹn, hãy thử lại sau." : "Đã đồng bộ xong.");
+        return;
+      }
       setSyncMessage(
         failedCount > 0
           ? `Đồng bộ xong một phần. ${syncedCount} miền ổn định, ${failedCount} miền cần retry.`
@@ -169,16 +172,6 @@ export function AccountHubPage() {
     } finally {
       setSyncing(false);
     }
-  };
-
-  const handleRemoveFavorite = (movie: Movie) => {
-    const added = toggleFavorite(movie);
-    if (added) {
-      cloudUpsertFavorite(movie).catch(() => {});
-    } else {
-      cloudRemoveFavorite(movie.slug).catch(() => {});
-    }
-    setFavorites(getFavorites());
   };
 
   const heroSummary = user
@@ -298,29 +291,27 @@ export function AccountHubPage() {
     ];
   }, [cloudSyncHealthLabel, isAndroidCloudAuthoritative, isAndroidCompact, runtimeStatus, user]);
 
-if (isAndroidCompact) {
+  if (isAndroidCompact) {
+    const syncLabel = !user
+      ? "Đăng nhập để đồng bộ lịch sử xem"
+      : watchHistorySyncStatus.phase === "error" || failedCloudDomainLabels.length > 0
+        ? "Đồng bộ đang lỗi, dữ liệu vẫn còn trên máy"
+        : lastSyncAt
+          ? `Đồng bộ gần nhất: ${formatRelativeTime(new Date(lastSyncAt).toISOString())}`
+          : "Chưa đồng bộ trên máy này";
     return (
       <AccountHubCompactProfile
         isLoggedIn={Boolean(user)}
         isAdminUser={isAdminUser}
-        accountIdentity={accountIdentity}
+        accountIdentity={user ? accountIdentity : "Khách"}
         accountInitial={accountInitial}
-        lastSyncLabel={lastSyncLabel}
+        syncLabel={syncLabel}
         syncing={syncing}
-        syncMessage={syncMessage}
-        onManualSync={() => void handleManualSync()}
-        cloudStatusLabel={cloudStatusLabel}
-        cloudStatusClassName={cloudStatusClassName}
-        cloudSyncHealthLabel={cloudSyncHealthLabel}
-        cloudSyncHealthClassName={cloudSyncHealthClassName}
-        watchHistorySyncLabel={watchHistorySyncLabel}
-        watchHistorySyncClassName={watchHistorySyncClassName}
+        syncMessage={syncing ? "" : syncMessage}
         favorites={favorites}
-        downloads={downloads}
+        downloadCount={downloadCount}
         continueItems={continueItems}
-        activeLibraryTab={activeLibraryTab}
-        onActiveLibraryTabChange={setActiveLibraryTab}
-        onRemoveFavorite={handleRemoveFavorite}
+        onManualSync={() => void handleManualSync()}
         onSignOut={() => void signOut().catch(() => window.alert("Không thể đăng xuất lúc này."))}
       />
     );

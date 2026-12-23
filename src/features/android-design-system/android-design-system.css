@@ -1,12 +1,12 @@
 .cp-app-shell--android.cp-app-shell--android-design {
-  --cp-android-type-caption: 0.625rem;
-  --cp-android-type-chip: 0.6875rem;
-  --cp-android-type-button: 0.6875rem;
-  --cp-android-type-body: 0.8125rem;
+  --cp-android-type-caption: 0.6875rem;
+  --cp-android-type-chip: 0.75rem;
+  --cp-android-type-button: 0.8125rem;
+  --cp-android-type-body: 0.875rem;
   --cp-android-type-section: 0.9375rem;
   --cp-android-type-page: 1.0625rem;
   --cp-android-selected-rgb: 34 197 94;
-  --cp-android-button-height: 40px;
+  --cp-android-button-height: 44px;
   --cp-android-control-height: 48px;
   --cp-android-compact-height: 2rem;
   --cp-android-badge-height: 1.75rem;
@@ -414,9 +414,7 @@
 .cp-app-shell--android.cp-app-shell--android-design :where(.cp-detail-action) {
   min-height: calc(var(--cp-android-control-height) + var(--cp-space-sm));
   border-radius: var(--cp-android-poster-radius);
-  background: var(--cp-android-secondary-surface);
-  backdrop-filter: blur(var(--cp-glass-blur));
-  -webkit-backdrop-filter: blur(var(--cp-glass-blur));
+  background: transparent;
 }
 
 .cp-app-shell--android.cp-app-shell--android-design .cp-detail-action svg {
@@ -472,35 +470,6 @@
     transition: none;
   }
 }
-
-
-.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector {
-  display: grid;
-  gap: var(--cp-space-sm);
-}
-
-.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cp-space-sm);
-}
-
-.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__head > div {
-  min-width: 0;
-}
-
-.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__row {
-  gap: var(--cp-space-xs);
-  padding-bottom: var(--cp-space-2xs);
-}
-
-.cp-app-shell--android.cp-app-shell--android-design .cp-android-season-selector__chip {
-  min-width: 4.5rem;
-  justify-content: center;
-}
-
 
 .cp-app-shell--android.cp-app-shell--android-design .cp-android-discovery-series-card {
   min-width: 0;

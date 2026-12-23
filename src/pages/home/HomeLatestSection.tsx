@@ -1,25 +1,11 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MovieCard } from "../../components/MovieCard";
-import { getHomeLatestMovies } from "../../services/phimapi/catalog";
-import type { Movie } from "../../types/movie";
+import { useHomeLatestMovies } from "./useHomeLatestMovies";
 
 interface HomeLatestSectionProps { limit: number; }
 
 export function HomeLatestSection({ limit }: HomeLatestSectionProps) {
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    getHomeLatestMovies()
-      .then((items) => { if (!cancelled) setMovies(items.slice(0, limit)); })
-      .catch(() => { if (!cancelled) { setMovies([]); setError(true); } })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [limit]);
+  const { movies, loading, error } = useHomeLatestMovies(limit);
 
   return (
     <section className="cp-reveal" aria-label="Phim mới cập nhật">

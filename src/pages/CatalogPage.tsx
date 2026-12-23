@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type SyntheticEvent } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router-dom";
 import { AndroidBottomSheet } from "../components/AndroidBottomSheet";
 import { AndroidDiscoveryShell } from "../components/AndroidDiscoveryShell";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
@@ -177,6 +177,9 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
+  // Quay lại (POP) thì không bật bàn phím lần nữa.
+  const autoFocusSearch = navigationType !== "POP" && Boolean((location.state as { focusSearch?: boolean } | null)?.focusSearch);
   const [categoryOptions, setCategoryOptions] = useState<TaxonomyOption[]>([]);
   const [countryOptions, setCountryOptions] = useState<TaxonomyOption[]>([]);
   const [mobileSheetState, setMobileSheetState] = useState<MobileFilterSheetState>("closed");
@@ -889,6 +892,7 @@ export function CatalogPage({ androidDiscoveryPreset }: CatalogPageProps) {
 <AndroidDiscoveryShell
                 title={androidTitle}
                 searchValue={searchInput}
+                autoFocusSearch={autoFocusSearch}
                 searchPlaceholder={searchMode === "actor" ? "Tên diễn viên..." : "Tên Việt hoặc tên gốc..."}
                 onSearchChange={setSearchInput}
                 modeSwitch={(

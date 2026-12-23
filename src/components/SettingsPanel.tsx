@@ -6,16 +6,8 @@
 
 import React from 'react';
 import { useSettings } from '../contexts/SettingsContext';
+import { QUALITY_OPTIONS } from '../lib/settings-options';
 import { AutoplayCountdownSeconds, ResumeBehavior, VideoQuality } from '../types/movie';
-
-const QUALITY_OPTIONS: VideoQuality[] = [
-  'auto',
-  '360p',
-  '480p',
-  '720p',
-  '1080p',
-  '2160p',
-];
 
 const RESUME_OPTIONS: Array<{ value: ResumeBehavior; label: string; desc: string }> = [
   { value: 'auto', label: 'Tiếp tục từ mốc cũ', desc: 'Tự mở lại từ tiến độ đã lưu nếu có.' },
@@ -105,7 +97,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div
-      className={`cp-panel space-y-5 p-4 text-white sm:p-5 ${className}`}
+      className={`text-white ${compact ? "space-y-4" : "cp-panel space-y-5 p-4 sm:p-5"} ${className}`}
     >
       <div className="cp-reveal rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-4">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Khởi chạy phát lại</p>

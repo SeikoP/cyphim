@@ -10,10 +10,10 @@ describe("Android design system CSS contract", () => {
     const css = readFileSync(cssPath, "utf8");
 
     expect(css).toContain(".cp-app-shell--android.cp-app-shell--android-design");
-    expect(css).toContain("--cp-android-type-caption: 0.625rem");
-    expect(css).toContain("--cp-android-type-chip: 0.6875rem");
-    expect(css).toContain("--cp-android-type-button: 0.6875rem");
-    expect(css).toContain("--cp-android-type-body: 0.8125rem");
+    expect(css).toContain("--cp-android-type-caption: 0.6875rem");
+    expect(css).toContain("--cp-android-type-chip: 0.75rem");
+    expect(css).toContain("--cp-android-type-button: 0.8125rem");
+    expect(css).toContain("--cp-android-type-body: 0.875rem");
     expect(css).toContain("--cp-android-control-height: 48px");
     expect(css).toContain("--cp-android-control-radius: var(--cp-radius-full)");
     expect(css).toContain("--cp-android-touch-gap: var(--cp-space-xs)");
@@ -56,7 +56,6 @@ describe("Android design system CSS contract", () => {
   it("keeps the rendered discovery controls free of literal colors and radii", () => {
     const sharedCss = readFileSync(sharedCssPath, "utf8");
     const selectors = [
-      ".cp-android-discover-hero__eyebrow",
       ".cp-android-discover-search__icon",
       ".cp-android-discover-search__input",
       ".cp-android-mode-switch",
@@ -170,8 +169,8 @@ describe("Android design system CSS contract", () => {
     expect(sharedCss).toContain(".cp-helper-text");
     expect(sharedCss).toContain(".cp-subtitle:not(.cp-movie-origin-title)");
     expect(sharedCss).toContain("display: none");
-    expect(css).toContain("--cp-android-button-height: 40px");
-    expect(css).toContain("--cp-android-type-button: 0.6875rem");
+    expect(css).toContain("--cp-android-button-height: 44px");
+    expect(css).toContain("--cp-android-type-button: 0.8125rem");
     expect(sharedCss).toContain("min-height: 2.75rem");
     expect(accountSource).toContain("cp-subtitle");
     expect(settingsSource).toContain("cp-helper-text");

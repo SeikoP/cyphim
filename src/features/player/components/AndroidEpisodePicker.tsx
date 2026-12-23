@@ -7,6 +7,7 @@ import {
   buildEpisodeRanges,
   findCurrentEpisodeIndex,
 } from "./episode-window";
+import "../../android-design-system/android-screen.css";
 import "./AndroidPlayerPanel.css";
 
 interface AndroidEpisodePickerProps {
@@ -30,7 +31,7 @@ function EpisodeButton({ episode, index, active, onSelect }: {
       type="button"
       onClick={onSelect}
       disabled={!episode.link_embed && !episode.link_m3u8}
-      className="cp-android-player-episode"
+      className="cp-android-screen-episode"
       aria-label={`Phát ${label}`}
       aria-current={active ? "true" : undefined}
     >
@@ -67,21 +68,21 @@ export function AndroidEpisodePicker({
   if (!range) return null;
 
   return (
-    <section className="cp-android-player-panel" aria-label="Chọn tập">
-      <div className="cp-android-player-heading">
-        <h2 className="cp-android-player-section-title">Chọn tập</h2>
-        <button type="button" onClick={onOpenOptions} className="cp-android-player-link" aria-label="Đổi nguồn và chất lượng">
+    <section className="cp-android-screen-section" aria-label="Chọn tập">
+      <div className="cp-android-screen-heading">
+        <h2 className="cp-android-screen-heading-text">Chọn tập</h2>
+        <button type="button" onClick={onOpenOptions} className="cp-android-screen-link" aria-label="Đổi nguồn và chất lượng">
           <span>{sourceLabel || server.name}</span> ▾
         </button>
       </div>
       {ranges.length > 1 && (
-        <div ref={rangesRef} className="cp-android-player-ranges" role="group" aria-label="Nhóm tập">
+        <div ref={rangesRef} className="cp-android-screen-ranges" role="group" aria-label="Nhóm tập">
           {ranges.map((item, index) => (
             <button
               key={item.start}
               type="button"
               onClick={() => setSelectedRange(index)}
-              className="cp-android-player-range"
+              className="cp-android-screen-range"
               aria-pressed={item === range}
             >
               {item.start + 1}-{item.end}
@@ -89,7 +90,7 @@ export function AndroidEpisodePicker({
           ))}
         </div>
       )}
-      <div className="cp-android-player-episodes">
+      <div className="cp-android-screen-episodes">
         {items.slice(range.start, range.end).map((episode, offset) => {
           const index = range.start + offset;
           return (
