@@ -1,5 +1,9 @@
+import { normalizeEpisodeKey } from "../../../lib/episode-identity";
+import type { EpisodeItem } from "../../../types/movie";
+
 export const ANDROID_EPISODE_WINDOW_SIZE = 18;
 export const ANDROID_EPISODE_RANGE_SIZE = 50;
+export const ANDROID_INLINE_EPISODE_RANGE_SIZE = 20;
 export const ANDROID_LARGE_EPISODE_THRESHOLD = 24;
 
 export function clampEpisodeWindowStart(totalEpisodes: number, windowSize: number, requestedStart: number): number {
@@ -33,5 +37,17 @@ export function buildEpisodeRanges(totalEpisodes: number, rangeSize = ANDROID_EP
       start,
       end: Math.min(totalEpisodes, start + rangeSize),
     };
+  });
+}
+
+export function findCurrentEpisodeIndex(items: EpisodeItem[], episodeName: string, episodeSlug: string): number {
+  const routeKey = normalizeEpisodeKey(episodeName, episodeSlug);
+  return items.findIndex((episode) => {
+    const episodeKey = episode.episodeKey || normalizeEpisodeKey(episode.name, episode.slug);
+    return (
+      (episode.slug && episode.slug === episodeSlug) ||
+      (routeKey && episodeKey === routeKey) ||
+      episode.name === episodeName
+    );
   });
 }

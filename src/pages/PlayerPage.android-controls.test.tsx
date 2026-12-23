@@ -252,19 +252,14 @@ describe("PlayerPage android inline controls", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Đang phát")).toBeTruthy();
-    expect(screen.queryByText("Còn lại 22:55")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Phim A" })).toBeTruthy();
+    expect(screen.getByText("Tập 2 · 2:05 / 25:00")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Toàn màn hình" })).toBeTruthy();
     expect(document.querySelector(".cp-player-mobile-overlay--inline .cp-player-mobile-meta--inline")).toBeTruthy();
     expect(document.querySelector(".cp-player-stage--android")).toBeTruthy();
-    const episodeDetailsButton = screen.getByRole("button", { name: "Mở chi tiết tập" });
-    expect(episodeDetailsButton).toBeTruthy();
-    expect(episodeDetailsButton.textContent).toBe("Chọn tập");
-    expect(screen.queryByText("Chọn Tập")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Phát Tập 1" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Tùy chọn phát" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Phát Tập 2" }).getAttribute("aria-current")).toBe("true");
 
-    fireEvent.click(episodeDetailsButton);
+    fireEvent.click(screen.getByRole("button", { name: "Đổi nguồn và chất lượng" }));
     expect(runtimeMock.value?.actions.openSidebarSheet).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Toàn màn hình" }));
@@ -338,7 +333,25 @@ describe("PlayerPage android inline controls", () => {
     expect(runtimeMock.value?.actions.onToggleFullscreen).not.toHaveBeenCalled();
   });
 
-  it("replaces the inline Android episode rail with the compact episode selector", () => {
+  it("changes episode straight from the list under the video", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({ isFullscreen: false });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%201&episodeSlug=tap-1&serverName=VIP&m3u8Url=https://stream.example/tap-1.m3u8"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    const episodeTwo = expect.objectContaining({ slug: "tap-2" });
+    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 2" }));
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenLastCalledWith(episodeTwo, "VIP");
+
+    fireEvent.click(screen.getByRole("button", { name: "Chuyển sang Tập 2" }));
+    expect(runtimeMock.value?.actions.jumpToEpisode).toHaveBeenCalledTimes(2);
+    expect(runtimeMock.value?.actions.openSidebarSheet).not.toHaveBeenCalled();
+  });
+
+  it("opens a long inline episode list at the range being watched", () => {
     const manyEpisodes = createEpisodeItems(130);
     runtimeMock.value = createPlaybackRuntimeMock({
       isFullscreen: false,
@@ -352,9 +365,32 @@ describe("PlayerPage android inline controls", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("button", { name: "Mở chi tiết tập" })).toBeTruthy();
-    expect(document.querySelector(".cp-android-episode-jump-card--compact")).toBeNull();
+    expect(screen.getByRole("button", { name: "41-60" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Phát Tập 55" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Phát Tập 1" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "121-130" }));
+    expect(screen.getByRole("button", { name: "Phát Tập 130" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Phát Tập 55" })).toBeNull();
+  });
+
+  it("keeps a way back and the episode list but no speed control for embed sources", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isFullscreen: false,
+      playerKind: "embed",
+      resolvedM3u8Url: "",
+      resolvedEmbedUrl: "https://embed.example/2",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("link", { name: "Quay lại chi tiết phim" }).getAttribute("href")).toBe("/phim/phim-a");
+    expect(screen.getByRole("button", { name: "Phát Tập 1" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Tốc độ phát" })).toBeNull();
   });
 
   it("uses the same large-episode navigator inside the Android options sheet", () => {

@@ -1,0 +1,180 @@
+.cp-player-page--android {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cp-space-md);
+  padding-bottom: var(--cp-space-xl);
+}
+
+/* Video luôn ở đầu; thông báo và lỗi nằm bên dưới để không đẩy khung phát xuống. */
+.cp-player-page--android > .cp-player-layout {
+  order: -1;
+}
+
+.cp-player-page--android > :not(.cp-player-layout),
+.cp-player-page--android .cp-mobile-player-actions {
+  width: auto;
+  margin-inline: var(--cp-space-md);
+}
+
+.cp-player-page--android .cp-player-mobile-meta--inline {
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Nền đậm để nút phát không chìm vào cảnh sáng. */
+.cp-player-page--android .cp-player-mobile-overlay--inline :is(.cp-player-mobile-center-button, .cp-player-mobile-topbutton) {
+  background: rgb(5 7 11 / 0.6);
+  color: #fff;
+}
+
+.cp-player-page--android .cp-player-mobile-overlay--inline .cp-player-mobile-center-button-primary {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.cp-android-player-panel {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--cp-space-sm);
+  padding-inline: var(--cp-space-md);
+}
+
+.cp-android-player-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cp-space-sm);
+}
+
+.cp-android-player-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--cp-text-strong);
+  font-size: 1.1875rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.cp-android-player-section-title {
+  flex: 0 0 auto;
+  color: var(--cp-text-strong);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.cp-android-player-meta {
+  color: var(--cp-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-android-player-link {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--cp-space-2xs);
+  color: var(--cp-accent-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cp-android-player-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-android-player-actions {
+  display: flex;
+  gap: var(--cp-space-xs);
+}
+
+.cp-android-player-action {
+  display: inline-flex;
+  min-height: 3rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cp-space-xs);
+  border: 0;
+  border-radius: var(--cp-radius-full);
+  background: var(--cp-layer-3);
+  padding-inline: var(--cp-space-lg);
+  color: var(--cp-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.cp-android-player-action:only-child,
+.cp-android-player-action--primary {
+  flex: 1 1 auto;
+}
+
+.cp-android-player-action--primary,
+.cp-android-player-episode[aria-current="true"] {
+  background: var(--cp-accent);
+  color: var(--cp-on-accent);
+}
+
+.cp-android-player-ranges {
+  display: flex;
+  gap: var(--cp-space-xs);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cp-android-player-range {
+  min-height: 2.75rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--cp-border-strong);
+  border-radius: var(--cp-radius-full);
+  padding-inline: var(--cp-space-md);
+  color: var(--cp-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.cp-android-player-range[aria-pressed="true"] {
+  border-color: var(--cp-accent);
+  color: var(--cp-accent-2);
+}
+
+.cp-android-player-episodes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cp-space-xs);
+}
+
+.cp-android-player-episode {
+  min-height: 2.75rem;
+  overflow: hidden;
+  border-radius: var(--cp-radius-md);
+  background: var(--cp-layer-2);
+  padding-inline: var(--cp-space-2xs);
+  color: var(--cp-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.cp-android-player-action:disabled,
+.cp-android-player-episode:disabled {
+  opacity: 0.45;
+}
+
+.cp-android-player-panel :is(button, select, a):focus-visible {
+  outline: 2px solid var(--cp-accent);
+  outline-offset: 2px;
+}

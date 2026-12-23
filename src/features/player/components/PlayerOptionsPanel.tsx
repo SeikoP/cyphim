@@ -16,6 +16,7 @@ import {
   ANDROID_LARGE_EPISODE_THRESHOLD,
   buildEpisodeRanges,
   clampEpisodeWindowStart,
+  findCurrentEpisodeIndex,
   getEpisodeWindowStartForIndex,
 } from "./episode-window";
 
@@ -80,17 +81,10 @@ export function PlayerOptionsPanel({
     () => normalizeEpisodeKey(episodeName, episodeSlug),
     [episodeName, episodeSlug]
   );
-  const currentEpisodeIndex = useMemo(() => {
-    if (!currentServer) return -1;
-    return currentServer.items.findIndex((ep) => {
-      const episodeKey = ep.episodeKey || normalizeEpisodeKey(ep.name, ep.slug);
-      return (
-        (ep.slug && ep.slug === episodeSlug) ||
-        (currentRouteEpisodeKey && episodeKey === currentRouteEpisodeKey) ||
-        ep.name === episodeName
-      );
-    });
-  }, [currentRouteEpisodeKey, currentServer, episodeName, episodeSlug]);
+  const currentEpisodeIndex = useMemo(
+    () => currentServer ? findCurrentEpisodeIndex(currentServer.items, episodeName, episodeSlug) : -1,
+    [currentServer, episodeName, episodeSlug]
+  );
   const [episodePageIndex, setEpisodePageIndex] = useState(() => getEpisodePageIndex(currentEpisodeIndex));
   const totalEpisodes = currentServer?.items.length ?? 0;
   const [androidEpisodeWindowStart, setAndroidEpisodeWindowStart] = useState(() => (

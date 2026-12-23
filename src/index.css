@@ -7703,35 +7703,6 @@ select optgroup {
     }
   }
 
-  .cp-now-playing-action {
-    display: inline-flex;
-    min-height: 2rem;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3rem;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(0, 0, 0, 0.45);
-    padding: 0.38rem 0.7rem;
-    color: #fff;
-    font-size: 0.68rem;
-    font-weight: 750;
-    line-height: 1;
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
-  }
-
-  .cp-now-playing-action:hover {
-    background: rgba(0, 0, 0, 0.64);
-  }
-
-  .cp-now-playing-action:disabled {
-    cursor: not-allowed;
-    opacity: 0.48;
-  }
-
   .cp-mobile-player-sheet .cp-soft-list--player-sheet .space-y-3 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 0.52rem;
   }
@@ -7896,11 +7867,9 @@ select optgroup {
 }
 
   .cp-player-stage.cp-player-stage--android {
-    border-radius: 0.35rem;
-  }
-
-  .cp-player-shell-fullscreen.cp-player-stage--android {
+    border: 0;
     border-radius: 0;
+    box-shadow: none;
   }
 
   .cp-episode-grid {

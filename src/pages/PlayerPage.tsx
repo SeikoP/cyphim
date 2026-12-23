@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AndroidInitialPlaybackLoading } from "../features/player/components/AndroidInitialPlaybackLoading";
-import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
+import { AndroidEpisodePicker } from "../features/player/components/AndroidEpisodePicker";
+import { AndroidPlayerDetails } from "../features/player/components/AndroidPlayerDetails";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
 import { DesktopPlayerModeBar } from "../features/player/components/DesktopPlayerModeBar";
 import { DesktopPlayerOverlay } from "../features/player/components/DesktopPlayerOverlay";
@@ -21,9 +22,11 @@ import { inferOfflineSourceType } from "../services/offline-source";
 import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import { getExpandedPlayerMode, useExpandedOptionsSheet } from "./player-runtime/useExpandedOptionsSheet";
+import { usePlaybackRate } from "./player-runtime/usePlaybackRate";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
 import { findNextPlayableEpisode } from "../domain/media/playback-sources";
+import { formatDuration } from "../domain/playback/time";
 
 type PlayerKind = "none" | "embed" | "hls" | "media" | "mpegts";
 
@@ -85,7 +88,6 @@ export function PlayerPage() {
     currentServer,
     currentQualityLabel,
     currentSourceLabel,
-    progressPercent,
     progressTrackStyle,
     playbackDurationLabel,
     autoplayProgressPercent,
@@ -141,6 +143,7 @@ export function PlayerPage() {
     : resolvedMediaUrl
       ? `media:${resolvedMediaUrl}`
       : `mpegts:${resolvedMpegtsUrl}`;
+  const { playbackRate, setPlaybackRate } = usePlaybackRate(videoRef, directPlaybackSourceKey);
   const videoElementKey = isAndroidCompact ? "android-video" : "desktop-video";
   const isAndroidTapOverlayEnabled = isAndroidCompact && isInlineVideoSurface;
   const showAndroidCenterTransport = isAndroidCompact && isInlineVideoSurface && controlsVisible;
@@ -167,6 +170,7 @@ export function PlayerPage() {
     currentSourceLabel,
     currentQualityLabel !== "auto" ? currentQualityLabel : "Tự động",
   ].filter(Boolean);
+  const showAndroidPanel = isAndroidCompact && !isFullscreen;
   const useUnifiedGestureHud = isAndroidCompact && isFullscreen && isInlineVideoSurface;
   const isTransientPlaybackRecoveryMessage = Boolean(
     playerError &&
@@ -221,6 +225,7 @@ export function PlayerPage() {
   useEffect(() => {
     setEmbedResumeMessage("");
     setCompletedResumeMessage("");
+    setDownloadMessage("");
   }, [movieSlug, episodeName, episodeSlug]);
 
   useEffect(() => {
@@ -540,7 +545,7 @@ export function PlayerPage() {
 
   return (
     <section
-      className={`cp-player-page ${isAndroidCompact ? "cp-player-page--android" : "cp-player-page--desktop"} mx-auto w-full space-y-5 px-4 py-6 sm:px-8 ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}
+      className={`cp-player-page ${isAndroidCompact ? "cp-player-page--android" : "cp-player-page--desktop"} mx-auto w-full ${isAndroidCompact ? "" : "space-y-5 px-4 py-6 sm:px-8"} ${isTheaterMode || isFullscreen || isDesktopLightsOff ? "max-w-none" : "max-w-7xl"} ${isDesktopLightsOff ? "cp-player-page-lights-off" : ""} ${isDesktopTheaterMode ? "cp-player-page-theater" : ""}`}
     >
       {!isFullscreen && !isAndroidCompact && !isLightsOff && !isTheaterMode && (
         <DesktopPlayerHeader
@@ -608,36 +613,9 @@ export function PlayerPage() {
         <div className="cp-error">Không tìm thấy nguồn phát cho tập này. Bạn có thể quay lại trang chi tiết để đổi server hoặc tập khác.</div>
       )}
 
-      {isAndroidCompact && !isFullscreen && (
-        <AndroidNowPlayingHero
-          posterUrl={androidPosterUrl}
-          movieTitle={androidMovieTitle}
-          episodeName={episodeName}
-          detailHref={detailHref}
-          infoChips={androidInfoChips}
-          progressPercent={progressPercent}
-          nextEpisodeLabel={androidNextEpisodeLabel}
-          autoplayCountdown={autoplayCountdown}
-          downloadBusy={downloadBusy}
-          currentOfflineCompleted={currentOfflineItem?.status === "completed"}
-          canOpenCurrentOfflineItem={canOpenCurrentOfflineItem}
-          canDownloadCurrentEpisode={canDownloadCurrentEpisode}
-          onOpenDownloadedEpisode={() => {
-            handleOpenDownloadedEpisode().catch(() => {
-              setDownloadBusy(false);
-            });
-          }}
-          onDownloadCurrentEpisode={() => {
-            handleDownloadCurrentEpisode().catch(() => {
-              setDownloadBusy(false);
-            });
-          }}
-        />
-      )}
-
       <div className={`cp-player-layout ${isAndroidCompact ? "cp-player-layout--android" : "cp-player-layout--desktop"} ${isTheaterMode || isFullscreen ? "cp-player-layout-expanded" : ""} ${isDesktopTheaterMode ? "cp-player-layout--theater-focus" : ""}`}>
         <div className={`cp-player-main ${isAndroidCompact ? "cp-player-main--android" : "cp-player-main--desktop"} ${isDesktopTheaterMode ? "cp-player-main--theater-focus" : ""} space-y-4`}>
-          {!isLightsOff && !isDesktopTheaterMode && (
+          {!isAndroidCompact && !isLightsOff && !isDesktopTheaterMode && (
             <PlayerAutoplayBanner
               countdown={autoplayCountdown}
               nextEpisodeLabel={androidNextEpisodeLabel}
@@ -745,7 +723,43 @@ export function PlayerPage() {
             {expandedOptions.isOpen && renderDesktopSidebarOverlay()}
           </div>
         </div>
-        {isAndroidCompact && !isFullscreen && !isVideoPlayerKind(playerKind) && (
+        {showAndroidPanel && (
+          <AndroidPlayerDetails
+            movieTitle={androidMovieTitle}
+            episodeName={episodeName}
+            detailHref={detailHref}
+            timeLabel={isInlineVideoSurface && playbackDuration > 0 ? `${formatDuration(playbackTime)} / ${playbackDurationLabel}` : ""}
+            nextEpisodeLabel={androidNextEpisodeLabel}
+            playbackRate={isInlineVideoSurface ? playbackRate : undefined}
+            downloadBusy={downloadBusy}
+            downloadMessage={downloadMessage}
+            canOpenDownload={canOpenCurrentOfflineItem}
+            canDownload={canDownloadCurrentEpisode}
+            onNextEpisode={nextPlayableEpisode ? handleNextEpisode : undefined}
+            onPlaybackRateChange={setPlaybackRate}
+            onOpenDownload={handleOpenDownloadedEpisode}
+            onDownload={handleDownloadCurrentEpisode}
+          >
+            <PlayerAutoplayBanner
+              countdown={autoplayCountdown}
+              nextEpisodeLabel={androidNextEpisodeLabel}
+              progressPercent={autoplayProgressPercent}
+              onCancel={clearAutoplay}
+            />
+          </AndroidPlayerDetails>
+        )}
+        {showAndroidPanel && currentServer && currentServer.items.length > 0 && (
+          <AndroidEpisodePicker
+            server={currentServer}
+            episodeName={episodeName}
+            episodeSlug={episodeSlug}
+            sourceLabel={androidMetaHint}
+            onJumpToEpisode={jumpToEpisode}
+            onOpenOptions={openSidebarSheet}
+          />
+        )}
+
+        {showAndroidPanel && !currentServer?.items.length && !isVideoPlayerKind(playerKind) && (
           <div className="cp-mobile-player-actions">
             {playerKind !== "embed" && (
               <button type="button" onClick={() => onToggleFullscreen()} className="cp-btn cp-btn-primary">
@@ -758,25 +772,6 @@ export function PlayerPage() {
               </button>
             )}
           </div>
-        )}
-
-        {isAndroidCompact && !isFullscreen && currentServer && currentServer.items.length > 0 && (
-          <section className="cp-detail-section cp-reveal flex items-center justify-between gap-3 p-4" style={{ animationDelay: "50ms" }}>
-            <div className="min-w-0">
-              <p className="cp-eyebrow">Chọn tập</p>
-              <p className="mt-1 truncate text-xs text-slate-400">
-                {currentServer.name} · {currentServer.items.length} tập
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openSidebarSheet}
-              className="cp-btn cp-btn-ghost shrink-0"
-              aria-label="Mở chi tiết tập"
-            >
-              Chọn tập
-            </button>
-          </section>
         )}
 
         {isAndroidCompact && sidebarOpen && !isFullscreen && renderCompactSidebarSheet()}

@@ -98,11 +98,16 @@ export function AndroidPlayerOverlay({
               </span>
             </button>
             <div className="cp-player-mobile-meta__copy">
-              <span className="cp-player-mobile-meta__hint">{movieTitle}</span>
-              <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
-              {isFullscreen && metaHint && <span className="cp-player-mobile-meta__hint">{metaHint}</span>}
-              {autoplayCountdown > 0 && nextEpisodeLabel && (
-                <span className="cp-player-mobile-meta__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
+              {/* Ở khung dọc, tên phim và đếm ngược nằm ngay dưới video. */}
+              {isFullscreen && (
+                <>
+                  <span className="cp-player-mobile-meta__hint">{movieTitle}</span>
+                  <span className="cp-player-mobile-meta__title">{formatEpisodeLabel(episodeName)}</span>
+                  {metaHint && <span className="cp-player-mobile-meta__hint">{metaHint}</span>}
+                  {autoplayCountdown > 0 && nextEpisodeLabel && (
+                    <span className="cp-player-mobile-meta__hint">Tiếp theo sau {autoplayCountdown}s: {nextEpisodeLabel}</span>
+                  )}
+                </>
               )}
             </div>
             {isFullscreen ? (

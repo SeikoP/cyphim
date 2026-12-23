@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const runtimeMock = vi.hoisted(() => ({
@@ -326,7 +326,7 @@ describe("PlayerPage Android WebView primary playback", () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Phát Tập 2" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Tùy chọn phát" })).getByRole("button", { name: "Phát Tập 2" }));
 
     expect(runtime.actions.jumpToEpisode).toHaveBeenCalledWith(
       expect.objectContaining({
