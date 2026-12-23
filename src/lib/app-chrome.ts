@@ -30,7 +30,7 @@ export function getAppChromeRouteState(pathname: string): AppChromeRouteState {
 
   return {
     hideHeader: isPlayerRoute || isAdminRoute,
-    showDesktopTitlebar: isPlayerRoute,
+    showDesktopTitlebar: isPlayerRoute || isAdminRoute,
     showBottomNav: !isPlayerRoute && !isAdminRoute,
     showAndroidStickySearch: false,
     activeAndroidNav: isHomeRoute

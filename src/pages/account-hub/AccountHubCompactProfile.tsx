@@ -116,7 +116,7 @@ export default function AccountHubCompactProfile({
         <div className="flex items-center justify-between px-1 pb-1.5">
           <span className="text-[11px] font-semibold text-cinema-muted">Trạng thái tài khoản</span>
           <span className="font-badge-tech text-[10px] uppercase tracking-wider text-cinema-accent">
-            {isLoggedIn ? "Active" : "Guest"}
+            {isLoggedIn ? "Đã đăng nhập" : "Khách"}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">

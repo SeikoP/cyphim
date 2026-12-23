@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useOverlayLayer } from "../../../contexts/use-overlay-layer";
 import { formatEpisodeLabel } from "../../../services/text";
 
 interface CompactPlayerOptionsSheetProps {
@@ -20,6 +21,7 @@ export function CompactPlayerOptionsSheet({
   children,
   onClose,
 }: CompactPlayerOptionsSheetProps) {
+  useOverlayLayer(true, onClose);
   return (
     <div className={`cp-mobile-sheet-backdrop ${isFullscreen ? "cp-mobile-sheet-backdrop-player" : ""}`} role="presentation" onClick={onClose}>
       <aside
@@ -46,6 +48,7 @@ export function DesktopPlayerOptionsSheet({
   children,
   onClose,
 }: DesktopPlayerOptionsSheetProps) {
+  useOverlayLayer(true, onClose);
   return (
     <div className="cp-player-desktop-sheet-backdrop" role="presentation" onClick={onClose}>
       <aside

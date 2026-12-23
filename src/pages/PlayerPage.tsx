@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AndroidInitialPlaybackLoading } from "../features/player/components/AndroidInitialPlaybackLoading";
 import { AndroidNowPlayingHero } from "../features/player/components/AndroidNowPlayingHero";
 import { AndroidPlayerOverlay } from "../features/player/components/AndroidPlayerOverlay";
+import { DesktopPlayerModeBar } from "../features/player/components/DesktopPlayerModeBar";
 import { DesktopPlayerOverlay } from "../features/player/components/DesktopPlayerOverlay";
 import { PlayerErrorOverlay } from "../features/player/components/PlayerErrorOverlay";
 import { DesktopPlayerHeader } from "../features/player/components/DesktopPlayerHeader";
@@ -19,6 +20,7 @@ import { getOfflineDownloads, onOfflineDownloadsUpdated } from "../services/offl
 import { inferOfflineSourceType } from "../services/offline-source";
 import { formatEpisodeLabel } from "../services/text";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
+import { getExpandedPlayerMode, useExpandedOptionsSheet } from "./player-runtime/useExpandedOptionsSheet";
 import { usePlaybackRuntime } from "./player-runtime/usePlaybackRuntime";
 import { createPlaybackRouteState } from "./player-runtime/utils";
 import { findNextPlayableEpisode } from "../domain/media/playback-sources";
@@ -176,6 +178,8 @@ export function PlayerPage() {
   const shouldShowPlayerError = Boolean(playerError && !isTransientPlaybackRecoveryMessage);
   // Lỗi của video hiện ngay trên khung phát (không đẩy bố cục); các trường hợp khác giữ khối lỗi phía trên.
   const showErrorInPlayer = shouldShowPlayerError && Boolean(resolvedM3u8Url || resolvedMpegtsUrl || resolvedMediaUrl);
+  const expandedMode = getExpandedPlayerMode({ isAndroidCompact, isFullscreen, isLightsOff, isTheaterMode });
+  const expandedOptions = useExpandedOptionsSheet(expandedMode, episodeSlug || episodeName);
   const isDesktopTheaterMode = !isAndroidCompact && isTheaterMode && !isFullscreen && !isDesktopLightsOff;
   const currentEpisodeIndex = useMemo(() => {
     if (!currentServer) return -1;
@@ -365,6 +369,7 @@ export function PlayerPage() {
 
   const toggleDesktopLightsOff = () => {
     if (isAndroidCompact) return;
+    expandedOptions.close();
     if (!isLightsOff) {
       setSidebarOpen(false);
     }
@@ -373,8 +378,25 @@ export function PlayerPage() {
   };
 
   const toggleDesktopSidebar = () => {
-    setSidebarOpen((prev: boolean) => !prev);
+    if (expandedMode) expandedOptions.toggle();
+    else setSidebarOpen((prev: boolean) => !prev);
     revealControls();
+  };
+
+  const toggleDesktopTheaterMode = () => {
+    expandedOptions.close();
+    setIsTheaterMode((prev) => !prev);
+  };
+
+  const toggleDesktopFullscreen = () => {
+    expandedOptions.close();
+    onToggleFullscreen();
+  };
+
+  const exitExpandedMode = () => {
+    if (isFullscreen) toggleDesktopFullscreen();
+    else if (isLightsOff) toggleDesktopLightsOff();
+    else toggleDesktopTheaterMode();
   };
 
   const handleNextEpisode = useCallback(() => {
@@ -388,6 +410,7 @@ export function PlayerPage() {
       <DesktopPlayerOverlay
         controlsVisible={controlsVisible}
         isDesktopPlayerExpanded={isDesktopPlayerExpanded}
+        backHref={expandedMode && !isFullscreen ? detailHref : undefined}
         movieTitle={androidMovieTitle}
         episodeName={episodeName}
         metaHint={androidMetaHint}
@@ -400,7 +423,7 @@ export function PlayerPage() {
         playbackDuration={playbackDuration}
         playbackDurationLabel={playbackDurationLabel}
         progressTrackStyle={progressTrackStyle}
-        sidebarOpen={sidebarOpen}
+        sidebarOpen={expandedMode ? expandedOptions.isOpen : sidebarOpen}
         isFullscreen={isFullscreen}
         isLightsOff={isLightsOff}
         isTheaterMode={isTheaterMode}
@@ -410,9 +433,9 @@ export function PlayerPage() {
         onBeginSliderSeek={beginSliderSeek}
         onFinishSliderSeek={finishSliderSeek}
         onToggleSidebar={toggleDesktopSidebar}
-        onToggleFullscreen={onToggleFullscreen}
+        onToggleFullscreen={toggleDesktopFullscreen}
         onToggleLightsOff={toggleDesktopLightsOff}
-        onToggleTheaterMode={() => setIsTheaterMode((prev) => !prev)}
+        onToggleTheaterMode={toggleDesktopTheaterMode}
       />
     );
   };
@@ -510,7 +533,7 @@ export function PlayerPage() {
   );
 
   const renderDesktopSidebarOverlay = () => (
-    <DesktopPlayerOptionsSheet episodeName={episodeName} onClose={closeSidebarSheet}>
+    <DesktopPlayerOptionsSheet episodeName={episodeName} onClose={expandedOptions.close}>
       {renderPlayerOptionsPanel({ compact: true })}
     </DesktopPlayerOptionsSheet>
   );
@@ -629,7 +652,8 @@ export function PlayerPage() {
             onMouseEnter={() => handlePlayerPointerEnter()}
             onMouseLeave={() => handlePlayerPointerLeave()}
             onMouseMove={() => {
-              if (!controlsVisible) revealControls();
+              // Sau mỗi lần chạm, trình duyệt gửi thêm mousemove: chạm để ẩn nút sẽ làm nút hiện lại.
+              if (!isAndroidCompact && !controlsVisible) revealControls();
             }}
             onTouchStart={() => {
               if (!isAndroidCompact) revealControls();
@@ -708,7 +732,17 @@ export function PlayerPage() {
             ) : (
               <div className="cp-detail-section p-5 text-sm text-slate-300">Khu vực phát sẽ hiển thị tại đây khi có nguồn phát hợp lệ.</div>
             )}
-            {!isAndroidCompact && isLightsOff && sidebarOpen && renderDesktopSidebarOverlay()}
+            {expandedMode && !isInlineVideoSurface && (
+              <DesktopPlayerModeBar
+                detailHref={detailHref}
+                optionsOpen={expandedOptions.isOpen}
+                isFullscreen={isFullscreen}
+                isLightsOff={isLightsOff}
+                onToggleOptions={toggleDesktopSidebar}
+                onExitMode={exitExpandedMode}
+              />
+            )}
+            {expandedOptions.isOpen && renderDesktopSidebarOverlay()}
           </div>
         </div>
         {isAndroidCompact && !isFullscreen && !isVideoPlayerKind(playerKind) && (

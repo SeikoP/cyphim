@@ -272,4 +272,70 @@ describe("Header notifications", () => {
     expect(state.windowControls.closeAppWindow).toHaveBeenCalledTimes(1);
     expect(state.windowControls.startDraggingAppWindow).not.toHaveBeenCalled();
   });
+
+  it("gives desktop guests a menu with settings, downloads and ranking", () => {
+    state.authUser = null;
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở menu" }));
+
+    expect(screen.getByRole("link", { name: "Cài đặt" }).getAttribute("href")).toBe("/cai-dat");
+    expect(screen.getByRole("link", { name: "Phim đã tải" }).getAttribute("href")).toBe("/tai-xuong");
+    expect(screen.getByRole("link", { name: "Bảng xếp hạng quốc tế" }).getAttribute("href")).toBe("/xep-hang");
+    expect(screen.queryByRole("button", { name: "Đăng xuất" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Đăng nhập" })).toBeTruthy();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("link", { name: "Cài đặt" })).toBeNull();
+  });
+
+  it("keeps window resize handles outside the blurred header", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    const south = document.querySelector(".cp-desktop-resize-handle--south") as HTMLElement;
+    expect(screen.getByRole("banner").contains(south)).toBe(false);
+    // jsdom chưa có PointerEvent nên dùng MouseEvent để giữ được `button`.
+    fireEvent(south, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    expect(state.windowControls.startResizeDraggingAppWindow).toHaveBeenCalledWith("South");
+  });
+
+  it("shows only one header panel at a time", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /user@example.com/ }));
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(screen.queryByRole("link", { name: "Bảng xếp hạng quốc tế" })).toBeNull();
+    expect(screen.getAllByRole("dialog", { name: "Trung tâm thông báo" }).length).toBeGreaterThan(0);
+
+    fireEvent.keyDown(document.body, { key: "?", shiftKey: true });
+    expect(screen.queryByRole("dialog", { name: "Trung tâm thông báo" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Phím tắt desktop" }));
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes the narrow-screen menu when notifications open", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Header />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mở menu điều hướng" }));
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(screen.getByRole("button", { name: "Mở menu điều hướng" }).getAttribute("aria-expanded")).toBe("false");
+  });
 });

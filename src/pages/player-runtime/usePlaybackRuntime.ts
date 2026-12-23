@@ -44,7 +44,7 @@ import { createResumeController } from "./resume-controller";
 import { createSessionStore, useSessionStoreValue } from "./session-store";
 import { useSourceAttachmentController } from "./source-attachment-controller";
 import type { MobileGestureHud, PlaybackRuntimeState, PlaybackSourceAttachment, PlayerAspectMode, TapZone } from "./types";
-import { clampNumber, getPlaybackResumeTime, getTapZone, isAndroidCompactRuntime, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
+import { clampNumber, getPlaybackResumeTime, getTapZone, isAndroidCompactRuntime, isInSystemEdgeZone, isVideoPlayerKind, type PlaybackRouteState } from "./utils";
 import type { AppRuntimeStatus } from "../../runtime/status/runtime-status";
 import type { EpisodeItem } from "../../types/movie";
 
@@ -597,10 +597,7 @@ export function usePlaybackRuntime(options: UsePlaybackRuntimeOptions) {
     if (!video || !stage) return;
 
     const rect = stage.getBoundingClientRect();
-    const topGestureExclusionPx = Math.max(72, Math.min(rect.height * 0.12, 120));
-    if (event.clientY - rect.top <= topGestureExclusionPx) {
-      return;
-    }
+    if (isInSystemEdgeZone(event.clientY, rect, current.isFullscreen)) return;
     const side = event.clientX - rect.left < rect.width / 2 ? "left" : "right";
     const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
     const systemControls = androidSystemControlsRef.current;

@@ -408,7 +408,7 @@ export function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_15%_0%,rgba(229,9,20,.18),transparent_24%),radial-gradient(circle_at_86%_8%,rgba(216,162,76,.16),transparent_22%),linear-gradient(180deg,#070911_0%,#0b0f18_46%,#070911_100%)] text-cinema-text">
       <div className="mx-auto flex w-full max-w-[1540px] gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 rounded-[1.6rem] border border-white/[0.08] bg-black/30 p-4 shadow-panel backdrop-blur-xl xl:block">
+        <aside className="sticky top-[calc(var(--cp-titlebar-offset)+1rem)] hidden h-[calc(100vh-var(--cp-titlebar-offset)-2rem)] w-64 shrink-0 rounded-[1.6rem] border border-white/[0.08] bg-black/30 p-4 shadow-panel backdrop-blur-xl xl:block">
           <Link to="/" className="cp-brand-mark">
             <span className="cp-brand-copy">
               <span className="cp-brand-wordmark"><span className="cp-brand-wordmark__accent">Cy</span>Phim</span>

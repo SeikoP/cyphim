@@ -1,21 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { getAppChromeRouteState } from "../lib/app-chrome";
+import { useAndroidBackHandler } from "../lib/android-navigation";
+import { useOverlayLayer } from "../contexts/use-overlay-layer";
 import { UI_CLASSNAMES } from "../lib/ui-config";
 import { getTrackedNewEpisodeEntries, useEpisodeTrackerSnapshot } from "../runtime/content/episode-tracker";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
-import {
-  closeAppWindow,
-  minimizeAppWindow,
-  startDraggingAppWindow,
-  startResizeDraggingAppWindow,
-  toggleMaximizeAppWindow,
-  type ResizeDirection,
-} from "../runtime/window-controls";
+import { startDraggingAppWindow } from "../runtime/window-controls";
 import { decodeUnicode } from "../services/text";
 import { getPosterUrl } from "../services/poster";
 import { isCompletedEpisodeStatus } from "../services/movie-status";
@@ -32,6 +27,8 @@ import {
 import { getContinueWatching, getFavorites, onLibraryUpdated, type ContinueWatchingItem } from "../services/library";
 import { getOfflineDownloads, onOfflineDownloadsUpdated, type OfflineDownloadItem } from "../services/offline-downloads";
 import type { Movie } from "../types/movie";
+import { DesktopAccountMenu } from "./header/DesktopAccountMenu";
+import { DesktopWindowControls } from "./header/DesktopWindowControls";
 
 type NotificationFilter = "all" | "episodes" | "downloads" | "system";
 
@@ -121,6 +118,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tagName === "input" || tagName === "textarea" || tagName === "select";
 }
 
+function returnUnhandledBack(): boolean {
+  return false;
+}
+
 export function Header() {
   useEpisodeTrackerSnapshot();
   const { user, signOut } = useAuth();
@@ -131,7 +132,6 @@ export function Header() {
   const isAndroidGuest = runtimeStatus?.config.device === "android" && !user;
   const isAdminUser = user?.app_metadata?.role === "admin";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
@@ -144,6 +144,8 @@ export function Header() {
     left: 16,
     width: 620,
   });
+  const headerRef = useRef<HTMLElement | null>(null);
+  const shortcutsPanelRef = useRef<HTMLDivElement | null>(null);
   const desktopNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileNotificationButtonRef = useRef<HTMLButtonElement | null>(null);
   const desktopNotificationPanelRef = useRef<HTMLDivElement | null>(null);
@@ -154,7 +156,6 @@ export function Header() {
 
   useEffect(() => {
     setMobileNavOpen(false);
-    setAccountOpen(false);
     setNotificationsOpen(false);
     setShortcutsOpen(false);
   }, [location.pathname, location.search]);
@@ -165,23 +166,10 @@ export function Header() {
 
   const openSearch = useCallback(() => {
     setMobileNavOpen(false);
-    setAccountOpen(false);
     setNotificationsOpen(false);
     setShortcutsOpen(false);
     navigate("/tim-kiem");
   }, [navigate]);
-
-  const handleMinimizeWindow = useCallback(() => {
-    void minimizeAppWindow();
-  }, []);
-
-  const handleToggleMaximizeWindow = useCallback(() => {
-    void toggleMaximizeAppWindow();
-  }, []);
-
-  const handleCloseWindow = useCallback(() => {
-    void closeAppWindow();
-  }, []);
 
   const handleTitlebarPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
     if (!isDesktopRuntime || event.button !== 0 || event.detail > 1) return;
@@ -190,15 +178,35 @@ export function Header() {
     void startDraggingAppWindow();
   }, [isDesktopRuntime]);
 
-  const startResizeDrag = useCallback((direction: ResizeDirection) => (event: PointerEvent<HTMLSpanElement>) => {
-    if (!isDesktopRuntime || event.button !== 0) return;
-    event.preventDefault();
-    void startResizeDraggingAppWindow(direction);
+  // Lớp phủ desktop bắt đầu bên dưới thanh tiêu đề để nút cửa sổ luôn bấm được.
+  useLayoutEffect(() => {
+    if (!isDesktopRuntime) return;
+    const root = document.documentElement;
+    const syncOffset = () => root.style.setProperty("--cp-titlebar-offset", `${headerRef.current?.offsetHeight ?? 0}px`);
+    syncOffset();
+    window.addEventListener("resize", syncOffset);
+    return () => {
+      window.removeEventListener("resize", syncOffset);
+      root.style.removeProperty("--cp-titlebar-offset");
+    };
   }, [isDesktopRuntime]);
+
+  useOverlayLayer(mobileNavOpen, () => setMobileNavOpen(false));
+  useOverlayLayer(notificationsOpen, (reason) => {
+    closeNotifications();
+    if (reason === "replaced") return;
+    desktopNotificationButtonRef.current?.focus();
+    mobileNotificationButtonRef.current?.focus();
+  });
+  useOverlayLayer(shortcutsOpen, () => setShortcutsOpen(false));
+  useEffect(() => {
+    if (shortcutsOpen) shortcutsPanelRef.current?.focus();
+  }, [shortcutsOpen]);
+  // Màn hình không tự xử lý nút back vẫn phải đóng được bảng thông báo.
+  useAndroidBackHandler(Boolean(isAndroidCompact) && notificationsOpen, returnUnhandledBack);
 
   const navigateDesktopRoute = useCallback((path: string) => {
     setMobileNavOpen(false);
-    setAccountOpen(false);
     setNotificationsOpen(false);
     setShortcutsOpen(false);
     navigate(path);
@@ -498,14 +506,6 @@ export function Header() {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeNotifications();
-        desktopNotificationButtonRef.current?.focus();
-        mobileNotificationButtonRef.current?.focus();
-        return;
-      }
-
       if (event.key !== "Tab") return;
 
       const desktopPanel = desktopNotificationPanelRef.current;
@@ -559,7 +559,7 @@ export function Header() {
       document.body.style.overflow = previousOverflow;
       document.body.style.touchAction = previousTouchAction;
     };
-  }, [closeNotifications, notificationsOpen, updateNotificationOverlayPosition]);
+  }, [notificationsOpen, updateNotificationOverlayPosition]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -599,24 +599,15 @@ export function Header() {
       if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (key === "n") {
           event.preventDefault();
-          setAccountOpen(false);
-          setShortcutsOpen(false);
           setNotificationsOpen((prev) => !prev);
           return;
         }
 
         if (event.shiftKey && event.key === "?") {
           event.preventDefault();
-          setAccountOpen(false);
-          setNotificationsOpen(false);
           setShortcutsOpen((prev) => !prev);
           return;
         }
-      }
-
-      if (event.key === "Escape" && shortcutsOpen) {
-        event.preventDefault();
-        setShortcutsOpen(false);
       }
     };
 
@@ -624,7 +615,7 @@ export function Header() {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [navigateDesktopRoute, openSearch, shortcutsOpen]);
+  }, [navigateDesktopRoute, openSearch]);
 
   const openNotificationItem = (item: NotificationFeedItem) => {
     if (item.sourceIds && item.sourceIds.length > 0) {
@@ -795,6 +786,28 @@ export function Header() {
     },
   ];
 
+  const renderCompactNotificationButton = (className: string) => (
+    <button
+      ref={mobileNotificationButtonRef}
+      type="button"
+      onClick={() => setNotificationsOpen((prev) => !prev)}
+      className={`cp-btn cp-btn-ghost relative ${className}`}
+      aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
+      aria-haspopup="dialog"
+      aria-expanded={notificationsOpen}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
+      </svg>
+      {totalNotificationCount > 0 && (
+        <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+          {totalNotificationCount}
+        </span>
+      )}
+    </button>
+  );
+
   const notificationPortal =
     notificationsOpen && typeof document !== "undefined"
       ? createPortal(
@@ -925,11 +938,12 @@ export function Header() {
           <div className="cp-shortcuts-overlay" onClick={() => setShortcutsOpen(false)}>
             <div className="cp-shortcuts-overlay__backdrop" />
             <div
+              ref={shortcutsPanelRef}
               role="dialog"
               aria-modal="true"
               aria-label="Phím tắt desktop"
               tabIndex={-1}
-              className="cp-shortcuts-panel"
+              className="cp-shortcuts-panel outline-none"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="cp-shortcuts-panel__head">
@@ -968,7 +982,7 @@ export function Header() {
 
   return (
     <>
-      <header className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell} ${!isAndroidCompact ? "cp-desktop-titlebar-shell" : ""}`}>
+      <header ref={headerRef} className={`sticky top-0 z-40 ${UI_CLASSNAMES.headerShell} ${!isAndroidCompact ? "cp-desktop-titlebar-shell" : ""}`}>
         {isAndroidCompact ? (
           <div className="cp-android-header-shell">
             <div className="cp-android-appbar">
@@ -981,6 +995,7 @@ export function Header() {
               </Link>
 
               <div className="flex items-center gap-2">
+                {renderCompactNotificationButton("cp-android-appbar-button")}
                 <Link
                   to={user ? "/tai-khoan" : "/auth"}
                   aria-label={user ? "Mở hồ sơ" : undefined}
@@ -1074,129 +1089,22 @@ export function Header() {
                   </button>
                 </div>
 
-                {user ? (
-                  <div className="cp-account-menu-anchor relative hidden md:block">
-                    <button
-                      type="button"
-                      onClick={() => setAccountOpen((prev) => !prev)}
-                      className="cp-btn cp-nav-pill"
-                    >
-                      <span className="inline-block max-w-[170px] truncate align-middle">{user.email}</span> ▾
-                    </button>
-                    {accountOpen && (
-                      <div className="cp-panel cp-account-menu absolute right-0 top-[calc(100%+0.5rem)]">
-                        <div className="cp-account-menu__identity">
-                          <span className="cp-account-menu__avatar" aria-hidden="true">
-                            {user.email?.trim().charAt(0).toUpperCase() || "C"}
-                          </span>
-                          <span className="min-w-0">
-                            <strong>{compactAccountLabel}</strong>
-                            <em>{user.email}</em>
-                          </span>
-                        </div>
-
-                        <div className="cp-account-menu__actions">
-                          <Link to="/xep-hang" className="cp-account-menu__item">
-                            Bảng xếp hạng quốc tế
-                          </Link>
-                          <Link to="/danh-sach-xem" className="cp-account-menu__item">
-                            Danh sách xem
-                          </Link>
-                          <Link to="/tai-khoan" className="cp-account-menu__item">
-                            Account Hub
-                          </Link>
-                          {isAdminUser && (
-                            <Link to="/admin" className="cp-account-menu__item cp-account-menu__item--primary">
-                              Bảng admin
-                            </Link>
-                          )}
-                          <Link to="/tai-xuong" className="cp-account-menu__item">
-                            Phim đã tải
-                          </Link>
-                          <Link to="/cai-dat" className="cp-account-menu__item">
-                            Cài đặt
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => signOut()}
-                            className="cp-account-menu__item cp-account-menu__item--danger"
-                          >
-                            Đăng xuất
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
+                <DesktopAccountMenu
+                  key={location.key}
+                  email={user?.email}
+                  accountLabel={compactAccountLabel}
+                  isAdmin={isAdminUser}
+                  onSignOut={() => void signOut()}
+                />
+                {!user && (
                   <Link to="/auth" className="hidden cp-btn cp-btn-primary md:inline-flex">
                     Đăng nhập
                   </Link>
                 )}
 
-                {isDesktopRuntime ? (
-                  <div className="cp-desktop-window-controls" aria-label="Điều khiển cửa sổ">
-                    <button
-                      type="button"
-                      className="cp-desktop-window-control"
-                      aria-label="Thu nhỏ cửa sổ"
-                      title="Thu nhỏ"
-                      onClick={handleMinimizeWindow}
-                    >
-                      <span className="cp-desktop-window-icon cp-desktop-window-icon--minimize" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="cp-desktop-window-control"
-                      aria-label="Phóng to hoặc khôi phục cửa sổ"
-                      title="Phóng to hoặc khôi phục"
-                      onClick={handleToggleMaximizeWindow}
-                    >
-                      <span className="cp-desktop-window-icon cp-desktop-window-icon--maximize" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="cp-desktop-window-control cp-desktop-window-control--close"
-                      aria-label="Đóng cửa sổ"
-                      title="Đóng"
-                      onClick={handleCloseWindow}
-                    >
-                      <span className="cp-desktop-window-icon cp-desktop-window-icon--close" aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : null}
+                {isDesktopRuntime && <DesktopWindowControls />}
 
-                {isDesktopRuntime ? (
-                  <div className="cp-desktop-resize-handles" aria-hidden="true">
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north" onPointerDown={startResizeDrag("North")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--east" onPointerDown={startResizeDrag("East")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south" onPointerDown={startResizeDrag("South")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--west" onPointerDown={startResizeDrag("West")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north-east" onPointerDown={startResizeDrag("NorthEast")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--north-west" onPointerDown={startResizeDrag("NorthWest")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south-east" onPointerDown={startResizeDrag("SouthEast")} />
-                    <span className="cp-desktop-resize-handle cp-desktop-resize-handle--south-west" onPointerDown={startResizeDrag("SouthWest")} />
-                  </div>
-                ) : null}
-
-                <button
-                  ref={mobileNotificationButtonRef}
-                  type="button"
-                  onClick={() => setNotificationsOpen((prev) => !prev)}
-                  className="cp-btn cp-btn-ghost relative md:hidden"
-                  aria-label={isAndroidGuest ? "Mở hoạt động thiết bị" : "Mở thông báo"}
-                  aria-haspopup="dialog"
-                  aria-expanded={notificationsOpen}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-none stroke-current stroke-2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4a2 2 0 0 1-.6-1.4V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20a2 2 0 0 0 4 0" />
-                  </svg>
-                  {totalNotificationCount > 0 && (
-                    <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cinema-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {totalNotificationCount}
-                    </span>
-                  )}
-                </button>
+                {renderCompactNotificationButton("md:hidden")}
 
                 <button
                   type="button"

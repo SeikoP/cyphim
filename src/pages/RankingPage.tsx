@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { getLocationHref, navigateBackWithFallback, useAndroidBackHandler } from "../lib/android-navigation";
+import { useOverlayLayer } from "../contexts/use-overlay-layer";
 import { useAndroidDiscoverySession } from "../lib/android-discovery-session";
 import { useRuntimeStatus } from "../runtime/status/runtime-status";
 import {
@@ -160,11 +161,8 @@ export function RankingPage() {
   const activeFilterCount = [activeTab !== "all", Boolean(region), Boolean(year), timeWindow !== DEFAULT_TIME_WINDOW, sortBy !== DEFAULT_SORT_BY, Boolean(genreId), Boolean(rating), Boolean(voteCount)]
     .filter(Boolean).length;
 
+  useOverlayLayer(Boolean(isAndroidCompact && rankingFiltersOpen), () => setRankingFiltersOpen(false));
   useAndroidBackHandler(Boolean(isAndroidCompact), () => {
-    if (rankingFiltersOpen) {
-      setRankingFiltersOpen(false);
-      return true;
-    }
     return navigateBackWithFallback(navigate, "/xep-hang", {
       currentHref: getLocationHref(location),
       returnUnhandledWhenFallbackMatchesCurrent: true,

@@ -358,6 +358,8 @@ describe("PlayerPage desktop controls", () => {
 
     expect(screen.queryByText("Player")).toBeNull();
     expect(screen.queryByText("Quay lại chi tiết phim")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Tùy chọn phát" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Danh sách tập" }));
     expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
   });
 
@@ -430,5 +432,44 @@ describe("PlayerPage desktop controls", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Chuyển sang Tập 2" })).toBeNull();
+  });
+
+  it.each([
+    ["theater", { isTheaterMode: true }],
+    ["fullscreen", { isFullscreen: true }],
+  ])("opens the episode list over the video in %s mode", (_mode, flags) => {
+    runtimeMock.value = createPlaybackRuntimeMock({ ...flags, sidebarOpen: true });
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("dialog", { name: "Tùy chọn phát" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Danh sách tập" }));
+    expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Tùy chọn phát" })).toBeNull();
+  });
+
+  it("keeps back, episode list and exit controls when an expanded player falls back to embed", () => {
+    runtimeMock.value = createPlaybackRuntimeMock({
+      isTheaterMode: true,
+      playerKind: "embed",
+      resolvedM3u8Url: "",
+      resolvedEmbedUrl: "https://embed.example/2",
+    });
+    render(
+      <MemoryRouter initialEntries={["/player?movieSlug=phim-a&movieName=Phim%20A&episodeName=T%E1%BA%ADp%202&episodeSlug=tap-2&serverName=VIP"]}>
+        <PlayerPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("link", { name: "Quay lại phim" }).getAttribute("href")).toBe("/phim/phim-a");
+    fireEvent.click(screen.getByRole("button", { name: "Danh sách tập" }));
+    expect(screen.getByRole("dialog", { name: "Tùy chọn phát" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thu nhỏ player" }));
+    expect(runtimeMock.value?.actions.setIsTheaterMode).toHaveBeenCalledTimes(1);
   });
 });
